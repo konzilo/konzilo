@@ -8,14 +8,14 @@
 // `follow()` draws it anew, for the count as it is now.
 export function refusalsCount(document, { count, words, lead }) {
   const element = document.createElement('span');
-  element.className = 'konzilo-refusals';
+  element.className = 'kz-refusals';
   element.setAttribute('role', 'status');
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'konzilo-refusals-button';
+  button.className = 'kz-refusals-button';
   button.title = words.next;
   const icon = document.createElement('span');
-  icon.className = 'konzilo-icon';
+  icon.className = 'kz-icon';
   icon.setAttribute('aria-hidden', 'true');
   icon.textContent = 'warning';
   const said = document.createElement('span');

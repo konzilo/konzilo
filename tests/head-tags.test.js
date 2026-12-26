@@ -245,7 +245,7 @@ describe('a site built with astro build for https://www.example.com', () => {
   const design = {
     'src/layouts/Page.astro': [
       '---',
-      "import Head from '@kntnt/konzilo/astro/Head.astro';",
+      "import Head from '@konzilo/core/astro/Head.astro';",
       'const { entry, title, description } = Astro.props;',
       '---',
       '<html lang="sv-SE">',
@@ -412,11 +412,11 @@ describe('a site built with astro build for https://www.example.com', () => {
     for (const [file, bytes] of Object.entries(images)) writeFileSync(join(disk, file), bytes);
     repository = mkdtempSync(join(tmpdir(), 'konzilo-head-tags-'));
     // The core's dependencies, and the core itself as a site installs it.
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {
       if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     write('astro.config.mjs', astroConfig(integration));
     write('src/content.config.mjs', `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`);
     write('site-description.json', JSON.stringify(site));
@@ -565,7 +565,7 @@ describe('a site built with astro build for https://www.example.com', () => {
 test('a feed holds a formula as its MathML, which a reader draws, with its LaTeX, and without a style', async () => {
   const { readContentFile } = await import('../src/astro/reader.js');
   const { html } = readContentFile('---\ntitle: "Area"\n---\n\nThe area is $\\pi r^2$.\n\n$$\nx\n$$\n');
-  assert.equal(feedSafe(html, 'https://example.com/area/'), '<p>The area is <math><semantics><mrow><mi>π</mi><msup><mi>r</mi><mn class="tml-sml-pad">2</mn></msup></mrow><annotation encoding="application/x-tex">\\pi r^2</annotation></semantics></math>.</p>\n<div class="konzilo-math"><math display="block" class="tml-display"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></div>\n');
+  assert.equal(feedSafe(html, 'https://example.com/area/'), '<p>The area is <math><semantics><mrow><mi>π</mi><msup><mi>r</mi><mn class="tml-sml-pad">2</mn></msup></mrow><annotation encoding="application/x-tex">\\pi r^2</annotation></semantics></math>.</p>\n<div class="kz-math"><math display="block" class="tml-display"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></div>\n');
 });
 
 test('a feed holds an image cropped to its context as it is, without the whole picture its lightbox shows', () => {

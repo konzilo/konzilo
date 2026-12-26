@@ -33,7 +33,7 @@ describe('the count beside Save', () => {
     assert.equal(button.hidden, false);
     assert.equal(button.type, 'button');
     assert.equal(button.textContent.replace('warning', '').trim(), '4 problems on the page');
-    assert.equal(button.querySelector('.konzilo-icon[aria-hidden="true"]').textContent, 'warning');
+    assert.equal(button.querySelector('.kz-icon[aria-hidden="true"]').textContent, 'warning');
     assert.equal(button.title, 'Show the next problem');
     state.count = 1;
     element.follow();

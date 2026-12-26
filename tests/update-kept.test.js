@@ -42,7 +42,7 @@ const git = (at, ...args) => new Promise((done, fail) => {
 // A release of this checkout's own command, under the version `version`, in the store `store`.
 function releaseOfCheckout(store, version, image) {
   const at = join(store, 'releases', version);
-  const cli = join(at, 'cli/node_modules/@kntnt/konzilo');
+  const cli = join(at, 'cli/node_modules/@konzilo/core');
   mkdirSync(cli, { recursive: true });
   for (const part of ['bin', 'src']) cpSync(join(CHECKOUT, part), join(cli, part), { recursive: true });
   writeFileSync(join(cli, 'package.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(CHECKOUT, 'package.json'), 'utf8')), version }));

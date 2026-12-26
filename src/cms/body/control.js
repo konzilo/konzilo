@@ -109,6 +109,6 @@ export function bodyControl({ adminHost, library = null, terms = null, titles = 
       live.current?.setValue(value);
     }, [value]);
 
-    return React.createElement('div', { ref: host, id: forID, className: 'konzilo-body-host' });
+    return React.createElement('div', { ref: host, id: forID, className: 'kz-body-host' });
   };
 }

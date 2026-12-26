@@ -120,7 +120,7 @@ describe('an Admin\'s purge', () => {
     // The page as it stands now, the list read anew.
     await go(page, '#/pages/deleted');
     await page.reload();
-    const row = page.locator(`.konzilo-deleted tr[data-path="${path}"]`);
+    const row = page.locator(`.kz-deleted tr[data-path="${path}"]`);
     await row.waitFor({ timeout: 60_000 });
     await press(page, row.getByRole('button', { name: `Purge ‘${title}’ for good…` }));
     const dialog = page.getByRole('dialog', { name: `Purge ‘${title}’ for good?` });
@@ -135,7 +135,7 @@ describe('an Admin\'s purge', () => {
     assert.equal(await dialog.getByRole('button', { name: 'Purge for good', exact: true }).isDisabled(), true, 'not before the name is written');
     await box.focus();
     await page.keyboard.type(title);
-    await page.waitForFunction(() => [...document.querySelectorAll('.konzilo-purge-dialog button')].some((one) => one.textContent === 'Purge for good' && !one.disabled), null, { timeout: 10_000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('.kz-purge-dialog button')].some((one) => one.textContent === 'Purge for good' && !one.disabled), null, { timeout: 10_000 });
     await page.keyboard.press('Enter');
     const chosen = dialog.getByRole('button', { name: course });
     await chosen.waitFor({ timeout: 30_000 });
@@ -200,7 +200,7 @@ describe('an Admin\'s purge', () => {
 
         // An Editor has no way to purge.
         await go(ebba.page, '#/pages/deleted');
-        await ebba.page.locator(`.konzilo-deleted tr[data-path="${post.path}"]`).waitFor({ timeout: 60_000 });
+        await ebba.page.locator(`.kz-deleted tr[data-path="${post.path}"]`).waitFor({ timeout: 60_000 });
         assert.equal(await ebba.page.getByRole('button', { name: /^Purge .* for good…$/ }).count(), 0);
         assert.equal((await service('ebba', '/_konzilo/purge')).status, 403);
         // The page asks the service whether its reader may purge, and is refused; she leaves it, so
@@ -212,10 +212,10 @@ describe('an Admin\'s purge', () => {
         await choose();
         await purgedOnPage(anna.page, post.title);
         const purgedAt = Date.now();
-        await anna.page.waitForFunction(() => !document.querySelector('.konzilo-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: 60_000 });
-        await anna.page.locator('.konzilo-deleted table, .konzilo-deleted-state').first().waitFor({ timeout: 60_000 });
-        assert.equal(await anna.page.locator(`.konzilo-deleted tr[data-path="${post.path}"]`).count(), 0, 'the page lists it no more');
-        assert.match(await anna.page.locator('.konzilo-deleted').textContent(), /the last by Anna|the last by anna/i, 'and says who purged, and when');
+        await anna.page.waitForFunction(() => !document.querySelector('.kz-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: 60_000 });
+        await anna.page.locator('.kz-deleted table, .kz-deleted-state').first().waitFor({ timeout: 60_000 });
+        assert.equal(await anna.page.locator(`.kz-deleted tr[data-path="${post.path}"]`).count(), 0, 'the page lists it no more');
+        assert.match(await anna.page.locator('.kz-deleted').textContent(), /the last by Anna|the last by anna/i, 'and says who purged, and when');
 
         // Nothing of it in either repository cloned anew, nor in Forgejo.
         const source = clonedAnew(site, 'source', marker);

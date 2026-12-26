@@ -1,0 +1,9 @@
+---
+// The component `eyebrow`: an eyebrow, a label over a heading, drawn from its tree with the page's context.
+import { contextOf } from '../../design/render/context.js';
+import { renderDirective } from '../../design/render/render.js';
+
+// The place the core hands a component where the part around it says one is no attribute of its own.
+const { content, place, 'data-konzilo-block': block, ...attributes } = Astro.props;
+---
+<Fragment set:html={renderDirective('eyebrow', attributes, content, contextOf(Astro), { block })} />

@@ -1,0 +1,11 @@
+---
+// The sheet a page's header, content and footer stand on, with a main that takes the room the other two leave. Its props
+// are pageProps()'s of the design's settings, and `mainId`, the main's id, which the header's first link skips to. It
+// writes what pageHtml() of ../../design/frame/page-html.js writes, but streams the page's content.
+const { shadow = false, edgeLine = false, mainId = 'content', class: className, ...attributes } = Astro.props;
+---
+<div {...attributes} class:list={['kz-page', className]} data-konzilo-surface="page">
+  <slot name="header" />
+  <main id={mainId} tabindex="-1" class="kz-page-main" data-konzilo-shadow={shadow ? 'true' : undefined} data-konzilo-edge-line={edgeLine ? 'true' : undefined}><slot /></main>
+  <slot name="footer" />
+</div>

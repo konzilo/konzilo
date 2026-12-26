@@ -39,11 +39,11 @@ export const insertObjection = $command('KonziloInsertObjection', () => () => (s
 // the dialog takes them.
 function formControls(initial, view, getPos, siteForms) {
   let node = initial;
-  const dom = made('div', 'konzilo-form-field');
+  const dom = made('div', 'kz-form-field');
   dom.contentEditable = 'false';
-  made('span', 'konzilo-form-kind', dom).textContent = say('body.form');
-  const label = made('strong', 'konzilo-form-label', dom);
-  const button = made('span', 'konzilo-form-button', dom);
+  made('span', 'kz-form-kind', dom).textContent = say('body.form');
+  const label = made('strong', 'kz-form-label', dom);
+  const button = made('span', 'kz-form-button', dom);
   const show = () => {
     label.textContent = siteForms.labels[node.attrs.name] ?? node.attrs.name;
     button.textContent = node.attrs.button === null ? '' : say('body.formButtonSays', { text: node.attrs.button });
@@ -72,9 +72,9 @@ export const formView = (siteForms) => $view(formNode.node, () => (node, view, g
 
 // How the right to object shows in the field: what it is, and what visitors see in its place.
 export const objectionView = $view(objectionNode.node, () => () => {
-  const dom = made('div', 'konzilo-objection-field');
+  const dom = made('div', 'kz-objection-field');
   dom.contentEditable = 'false';
-  made('strong', 'konzilo-objection-label', dom).textContent = say('body.objection');
-  made('span', 'konzilo-objection-line', dom).textContent = say('body.objectionShows');
+  made('strong', 'kz-objection-label', dom).textContent = say('body.objection');
+  made('span', 'kz-objection-line', dom).textContent = say('body.objectionShows');
   return { dom, update: (next) => next.type.name === OBJECTION_NODE, ignoreMutation: () => true };
 });

@@ -426,7 +426,7 @@ describe('the removed accounts', () => {
     forgejo.has({ login: 'half', email: 'half@example.org', prohibit_login: true }, ['editors']);
     forgejo.has({ login: 'nils', email: 'nils@example.org' });
     forgejo.users.get('builder').prohibit_login = true;
-    forgejo.has({ login: 'kntnt', email: 'ops@example.org', is_admin: true, prohibit_login: true });
+    forgejo.has({ login: 'operator', email: 'ops@example.org', is_admin: true, prohibit_login: true });
     await accountsOf(forgejo).remove('ebba');
     assert.deepEqual(await accountsOf(forgejo).removed(), { removed: [
       { login: 'ebba', name: 'Ebba Editor', email: 'ebba@example.org' },
@@ -459,9 +459,9 @@ describe('giving a removed account a role', () => {
     const forgejo = standIn();
     forgejo.has({ login: 'nils', email: 'nils@example.org' });
     forgejo.users.get('builder').prohibit_login = true;
-    forgejo.has({ login: 'kntnt', email: 'ops@example.org', is_admin: true, prohibit_login: true });
+    forgejo.has({ login: 'operator', email: 'ops@example.org', is_admin: true, prohibit_login: true });
     const accounts = accountsOf(forgejo);
-    for (const login of ['anna', 'nils', 'builder', 'kntnt', 'konzilo', 'nobody']) assert.deepEqual(await accounts.restore(login, 'editor'), { refused: 'unknown' }, login);
+    for (const login of ['anna', 'nils', 'builder', 'operator', 'konzilo', 'nobody']) assert.deepEqual(await accounts.restore(login, 'editor'), { refused: 'unknown' }, login);
     assert.deepEqual(forgejo.patched, []);
   });
 
@@ -504,9 +504,9 @@ describe('deleting a removed account', () => {
     forgejo.has({ login: 'ebba', email: 'ebba@example.org' }, ['editors']);
     forgejo.has({ login: 'half', email: 'half@example.org', prohibit_login: true }, ['editors']);
     forgejo.users.get('builder').prohibit_login = true;
-    forgejo.has({ login: 'kntnt', email: 'ops@example.org', is_admin: true, prohibit_login: true });
+    forgejo.has({ login: 'operator', email: 'ops@example.org', is_admin: true, prohibit_login: true });
     const accounts = accountsOf(forgejo);
-    for (const login of ['anna', 'ebba', 'half', 'builder', 'kntnt', 'konzilo', 'nobody']) assert.deepEqual(await accounts.delete(login, login), { refused: 'unknown' }, login);
+    for (const login of ['anna', 'ebba', 'half', 'builder', 'operator', 'konzilo', 'nobody']) assert.deepEqual(await accounts.delete(login, login), { refused: 'unknown' }, login);
     assert.deepEqual(forgejo.deleted, []);
   });
 

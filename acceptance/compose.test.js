@@ -156,7 +156,7 @@ describe('a site in Compose', () => {
   };
 
   const openChooser = async (page, row = 'image', title = 'Choose an image', name = 'Image') => {
-    const editor = page.locator('.konzilo-body-visual .ProseMirror');
+    const editor = page.locator('.kz-body-visual .ProseMirror');
     await editor.waitFor({ timeout: 30_000 });
     await editor.locator('> p').last().click();
     // A paragraph runs over several lines, where End goes to the end of one. The editor takes a
@@ -550,10 +550,10 @@ describe('a site in Compose', () => {
       test('leaves a body alone when it is only opened and clicked in', async () => {
         const { page } = session;
         await page.getByText(`A title saved in ${engine}`).first().click();
-        const editor = page.locator('.konzilo-body-visual .ProseMirror');
+        const editor = page.locator('.kz-body-visual .ProseMirror');
         await editor.waitFor({ timeout: 30_000 });
         // The field goes on without its check if it does not load, so nothing else would tell.
-        assert.equal(await page.locator('.konzilo-body-note:visible').count(), 0, 'the early check is on');
+        assert.equal(await page.locator('.kz-body-note:visible').count(), 0, 'the early check is on');
         await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
         await editor.click();
         await page.getByRole('textbox', { name: 'Working name' }).click();
@@ -566,7 +566,7 @@ describe('a site in Compose', () => {
       test('saves text typed and made bold in the body, and the intake takes it', async () => {
         const { page } = session;
         const word = `typed${engine}`;
-        const editor = page.locator('.konzilo-body-visual .ProseMirror');
+        const editor = page.locator('.kz-body-visual .ProseMirror');
         await editor.locator('p').first().click();
         await page.keyboard.press(MAC_KEYS ? 'Meta+ArrowUp' : 'Control+Home');
         await page.keyboard.type(`${word} `, { delay: 30 });
@@ -591,7 +591,7 @@ describe('a site in Compose', () => {
         const target = await fileNamed('articles', 'Quiet harbours and the lantern');
         const id = target.path.split('/').at(-1).replace(/\.md$/, '');
         await openArticle(page, title);
-        const editor = page.locator('.konzilo-body-visual .ProseMirror');
+        const editor = page.locator('.kz-body-visual .ProseMirror');
         await editor.waitFor({ timeout: 30_000 });
         // The second paragraph, as the test before made the first one's first word bold, which
         // what is typed before it would take.
@@ -635,7 +635,7 @@ describe('a site in Compose', () => {
         await address.pressSequentially('lantern', { delay: 30 });
         await found.click({ timeout: 30_000 });
         assert.equal(await address.inputValue(), `konzilo:${id}`);
-        assert.match(await editing.locator('.konzilo-link-about').textContent(), /Quiet harbours and the lantern/);
+        assert.match(await editing.locator('.kz-link-about').textContent(), /Quiet harbours and the lantern/);
         await address.press('Enter');
         await editing.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -659,10 +659,10 @@ describe('a site in Compose', () => {
         const chooser = await openChooser(page);
         const choice = chooser.getByRole('button', { name: entry.alt, exact: true });
         await choice.waitFor({ timeout: 30_000 });
-        await page.waitForFunction(() => [...document.querySelectorAll('.konzilo-chooser-item img')].some((image) => image.complete && image.naturalWidth > 0), null, { timeout: 30_000 });
+        await page.waitForFunction(() => [...document.querySelectorAll('.kz-chooser-item img')].some((image) => image.complete && image.naturalWidth > 0), null, { timeout: 30_000 });
         await choice.click();
-        const image = page.locator(`.konzilo-image[data-src="${entry.src}"]`).last();
-        await image.locator('.konzilo-image-picture[data-state="shown"]').waitFor({ timeout: 30_000 });
+        const image = page.locator(`.kz-image[data-src="${entry.src}"]`).last();
+        await image.locator('.kz-image-picture[data-state="shown"]').waitFor({ timeout: 30_000 });
         assert.equal(await shows(image.locator('img')), true);
         const own = `${entry.alt}, as ${engine} has it`;
         await image.getByRole('button', { name: 'Edit the image' }).click();
@@ -673,7 +673,7 @@ describe('a site in Compose', () => {
         await held.fill(own);
         await editing.getByRole('button', { name: 'Done' }).click();
         await editing.waitFor({ state: 'detached' });
-        await image.locator('.konzilo-image-caption').click();
+        await image.locator('.kz-image-caption').click();
         await page.keyboard.type(`A caption in ${engine}`, { delay: 20 });
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -716,9 +716,9 @@ describe('a site in Compose', () => {
         assert.equal((await lastCommit(entry.src.slice(1))).sha, commit.sha, 'both in one commit');
         assert.equal(commit.author?.login ?? commit.commit.author.name, 'anna');
 
-        const image = page.locator(`.konzilo-image[data-src="${entry.src}"]`);
-        assert.equal(await image.locator('.konzilo-image-picture img').getAttribute('alt'), `Uploaded in ${engine}`);
-        await image.locator('.konzilo-image-picture[data-state="shown"]').waitFor({ timeout: 30_000 });
+        const image = page.locator(`.kz-image[data-src="${entry.src}"]`);
+        assert.equal(await image.locator('.kz-image-picture img').getAttribute('alt'), `Uploaded in ${engine}`);
+        await image.locator('.kz-image-picture[data-state="shown"]').waitFor({ timeout: 30_000 });
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
         const saved = await fileNamed('articles', title);
@@ -743,15 +743,15 @@ describe('a site in Compose', () => {
         await chooser.getByRole('button', { name: 'Add 2 images' }).click();
         await chooser.waitFor({ state: 'detached' });
 
-        const gallery = page.locator('.konzilo-gallery-field').last();
-        await gallery.locator('.konzilo-image-picture[data-state="shown"]').first().waitFor({ timeout: 30_000 });
+        const gallery = page.locator('.kz-gallery-field').last();
+        await gallery.locator('.kz-image-picture[data-state="shown"]').first().waitFor({ timeout: 30_000 });
         await gallery.getByRole('button', { name: 'Edit the gallery' }).click();
         const editing = page.getByRole('dialog', { name: 'Edit the gallery' });
         assert.notEqual(await editing.getByRole('textbox').first().evaluate((input) => getComputedStyle(input).caretColor), 'rgba(0, 0, 0, 0)', 'with a caret to write at');
-        await editing.locator('.konzilo-gallery-row').last().getByRole('button', { name: 'Move earlier' }).click();
+        await editing.locator('.kz-gallery-row').last().getByRole('button', { name: 'Move earlier' }).click();
         await editing.getByRole('button', { name: 'Done' }).click();
         await editing.waitFor({ state: 'detached' });
-        await gallery.locator('.konzilo-gallery-caption').click();
+        await gallery.locator('.kz-gallery-caption').click();
         await page.keyboard.type(`A gallery in ${engine}`, { delay: 20 });
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
@@ -760,7 +760,7 @@ describe('a site in Compose', () => {
         const inTheFile = await waitForFile(page, saved.path, (text) => text.includes(written));
         assert.ok(inTheFile.includes(written), `${written}\nis not in\n${inTheFile}`);
         const shown = await onTheSite(addressOf(saved.text), `A gallery in ${engine}`);
-        assert.match(shown, new RegExp(`<figure class="konzilo-gallery">.*alt="${second.alt}".*alt="${first.alt}".*<figcaption>A gallery in ${engine}</figcaption>`, 's'));
+        assert.match(shown, new RegExp(`<figure class="kz-gallery">.*alt="${second.alt}".*alt="${first.alt}".*<figcaption>A gallery in ${engine}</figcaption>`, 's'));
       });
 
       inChromium('embeds an address from `/embed`, and a visitor is asked for consent', async () => {
@@ -772,14 +772,14 @@ describe('a site in Compose', () => {
         await adding.getByRole('textbox', { name: 'The address' }).fill(video);
         await adding.getByRole('button', { name: 'Done' }).click();
         await adding.waitFor({ state: 'detached' });
-        assert.match(await page.locator('.konzilo-embed-field').last().textContent(), /YouTube/);
+        assert.match(await page.locator('.kz-embed-field').last().textContent(), /YouTube/);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
 
         const saved = await fileNamed('articles', title);
         const inTheFile = await waitForFile(page, saved.path, (text) => text.includes(`\n${video}\n`) || text.endsWith(`\n${video}`));
         assert.ok(inTheFile.includes(video), inTheFile);
         const shown = await onTheSite(addressOf(saved.text), 'data-embed="youtube"');
-        assert.match(shown, /<figure class="konzilo-embed" data-embed="youtube">/);
+        assert.match(shown, /<figure class="kz-embed" data-embed="youtube">/);
       });
 
       test('shows a visitor its images over the page, and steps through a gallery, by every way there is', async () => {
@@ -789,17 +789,17 @@ describe('a site in Compose', () => {
         await onTheSite(address, `A gallery in ${engine}`);
         await page.goto(`${site.origin.site}${address}`);
 
-        const gallery = page.locator('figure.konzilo-gallery').last();
-        const large = page.locator('dialog.konzilo-lightbox[open]');
-        const previous = large.locator('.konzilo-lightbox-previous');
-        const next = large.locator('.konzilo-lightbox-next');
+        const gallery = page.locator('figure.kz-gallery').last();
+        const large = page.locator('dialog.kz-lightbox[open]');
+        const previous = large.locator('.kz-lightbox-previous');
+        const next = large.locator('.kz-lightbox-next');
         const atPlace = (place) => page.waitForFunction((wanted) => {
-          const strip = document.querySelector('dialog.konzilo-lightbox[open] ul');
+          const strip = document.querySelector('dialog.kz-lightbox[open] ul');
           return Math.abs(strip.scrollLeft / strip.clientWidth - wanted) < 0.02;
         }, place);
         const locked = () => page.evaluate(() => getComputedStyle(document.documentElement).overflowY === 'hidden');
 
-        await gallery.locator('button.konzilo-lightbox-open').nth(1).click();
+        await gallery.locator('button.kz-lightbox-open').nth(1).click();
         await large.waitFor();
         await atPlace(1);
         assert.equal(await large.evaluate((dialog) => dialog.matches(':modal')), true);
@@ -809,14 +809,14 @@ describe('a site in Compose', () => {
 
         const picture = large.locator('li').nth(1).locator('img');
         await page.waitForFunction(() => {
-          const image = document.querySelectorAll('dialog.konzilo-lightbox[open] li img')[1];
+          const image = document.querySelectorAll('dialog.kz-lightbox[open] li img')[1];
           return image.complete && image.naturalWidth > 0;
         });
         const box = await picture.boundingBox();
         const before = await previous.boundingBox();
         assert.ok(box.height > 300, `as large as it can be: ${box.width} by ${box.height}`);
         assert.ok(before.x + before.width <= box.x, 'with the arrow outside the picture');
-        assert.equal(await large.locator('li').nth(1).locator('.konzilo-lightbox-place').textContent(), '2 of 2');
+        assert.equal(await large.locator('li').nth(1).locator('.kz-lightbox-place').textContent(), '2 of 2');
         assert.equal(await next.isVisible(), false, 'and none where there is no more');
 
         await page.keyboard.press('ArrowLeft');
@@ -833,16 +833,16 @@ describe('a site in Compose', () => {
         await large.waitFor({ state: 'hidden' });
         assert.equal(await locked(), false, 'and the page is free again');
 
-        await gallery.locator('button.konzilo-lightbox-open').nth(0).click();
+        await gallery.locator('button.kz-lightbox-open').nth(0).click();
         await large.waitFor();
         await atPlace(0);
         await page.mouse.click(4, 4);
         await large.waitFor({ state: 'hidden' });
 
-        const alone = page.locator(':not(.konzilo-gallery) > figure > button.konzilo-lightbox-open').first();
+        const alone = page.locator(':not(.kz-gallery) > figure > button.kz-lightbox-open').first();
         await alone.click();
         await large.waitFor();
-        assert.equal(await large.locator('.konzilo-lightbox-step').count(), 0, 'a single image has no arrows');
+        assert.equal(await large.locator('.kz-lightbox-step').count(), 0, 'a single image has no arrows');
         await large.getByRole('button', { name: 'Close' }).click();
         await large.waitFor({ state: 'hidden' });
       });
@@ -854,8 +854,8 @@ describe('a site in Compose', () => {
         await openArticle(page, title);
         await bringNear(page, 'group-terms.authors');
         const field = page.locator('section.field[data-key-path="group-terms.authors"]');
-        const chips = () => field.locator('.konzilo-chips-name').allTextContents();
-        await field.locator('.konzilo-chips-name', { hasText: 'Ines Holm' }).waitFor({ timeout: 30_000 });
+        const chips = () => field.locator('.kz-chips-name').allTextContents();
+        await field.locator('.kz-chips-name', { hasText: 'Ines Holm' }).waitFor({ timeout: 30_000 });
         if ((await chips()).includes('Rafael Berg')) {
           await field.getByRole('button', { name: 'Remove Rafael Berg' }).click();
         }
@@ -888,14 +888,14 @@ describe('a site in Compose', () => {
         assert.equal(made.author?.login ?? made.commit.author.name, 'anna');
 
         // Clear of the form's toolbar, which stays at the top of the pane as it scrolls.
-        await field.locator('.konzilo-chips-chip').first().evaluate((chip) => chip.scrollIntoView({ block: 'center' }));
-        const from = await field.locator('.konzilo-chips-chip', { hasText: newName }).boundingBox();
-        const to = await field.locator('.konzilo-chips-chip', { hasText: 'Ines Holm' }).boundingBox();
+        await field.locator('.kz-chips-chip').first().evaluate((chip) => chip.scrollIntoView({ block: 'center' }));
+        const from = await field.locator('.kz-chips-chip', { hasText: newName }).boundingBox();
+        const to = await field.locator('.kz-chips-chip', { hasText: 'Ines Holm' }).boundingBox();
         await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
         await page.mouse.down();
         await page.mouse.move(from.x + from.width / 2 - 8, from.y + from.height / 2 + 2, { steps: 3 });
         await page.mouse.move(to.x + 6, to.y + to.height / 2, { steps: 8 });
-        await field.locator('.konzilo-chips-chip[data-drop="before"]').waitFor();
+        await field.locator('.kz-chips-chip[data-drop="before"]').waitFor();
         await page.mouse.up();
         assert.deepEqual(await chips(), [newName, 'Ines Holm', 'Rafael Berg']);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -956,17 +956,17 @@ describe('a site in Compose', () => {
         await place.locator('input[type=file]').first().setInputFiles({ name: 'from-the-form@2x.jpg', mimeType: 'image/jpeg', buffer: bytes });
         await page.waitForFunction(() => {
           const field = document.querySelector('.field[data-key-path="src"]');
-          return field.querySelector('.konzilo-pick-picture img:not([hidden])') || field.querySelector('.konzilo-pick-note').textContent !== '';
+          return field.querySelector('.kz-pick-picture img:not([hidden])') || field.querySelector('.kz-pick-note').textContent !== '';
         }, null, { timeout: 60_000 });
-        assert.equal(await place.locator('.konzilo-pick-note').textContent(), '', warned.join('\n'));
+        assert.equal(await place.locator('.kz-pick-note').textContent(), '', warned.join('\n'));
         // Converted as it is chosen, a JPEG lossy unless the editor says otherwise, which converts
         // it again.
         const lossless = place.getByRole('checkbox', { name: 'Lossless compression' });
         assert.equal(await lossless.isChecked(), false);
-        const lossy = await place.locator('.konzilo-pick-name').textContent();
+        const lossy = await place.locator('.kz-pick-name').textContent();
         await lossless.focus();
         await page.keyboard.press('Space');
-        await page.waitForFunction((was) => document.querySelector('.field[data-key-path="src"] .konzilo-pick-name')?.textContent !== was, lossy, { timeout: 60_000 });
+        await page.waitForFunction((was) => document.querySelector('.field[data-key-path="src"] .kz-pick-name')?.textContent !== was, lossy, { timeout: 60_000 });
         assert.equal(await lossless.isChecked(), true);
         // A file named @2x has half its pixels as its display width, in a field of its own.
         const width = page.locator('.field[data-key-path="displayWidth"]').getByRole('group', { name: 'Display width' });
@@ -987,7 +987,7 @@ describe('a site in Compose', () => {
         // The focal point, in a field of its own over the file chosen, with the frames of the site's
         // aspect ratios, placed by the keyboard.
         const focal = page.locator('.field[data-key-path="focalPoint"]');
-        await focal.locator('.konzilo-focal-frame:not([hidden])').first().waitFor({ timeout: 30_000 });
+        await focal.locator('.kz-focal-frame:not([hidden])').first().waitFor({ timeout: 30_000 });
         const point = focal.getByRole('slider', { name: 'Focal point' });
         await point.focus();
         await page.keyboard.press('Shift+ArrowLeft');
@@ -1006,8 +1006,8 @@ describe('a site in Compose', () => {
 
         // The chooser reads Forgejo for itself, so a post opened now has it.
         await page.goto(`${site.origin.admin}/#/collections/articles/new`);
-        await page.locator('.konzilo-body-visual .ProseMirror').waitFor({ timeout: 30_000 });
-        await page.locator('.konzilo-body-visual .ProseMirror').click();
+        await page.locator('.kz-body-visual .ProseMirror').waitFor({ timeout: 30_000 });
+        await page.locator('.kz-body-visual .ProseMirror').click();
         await page.keyboard.type('/image', { delay: 30 });
         await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Image' }).waitFor();
         await page.keyboard.press('Enter');
@@ -1098,7 +1098,7 @@ describe('a site in Compose', () => {
         await page.getByText('Northern islands and the meadow').first().click();
         assert.equal((await reader).headers()['content-encoding'] !== undefined, true, 'its 3 MB of WebAssembly travel compressed');
         await page.getByRole('button', { name: 'Show Markdown' }).click();
-        const source = page.locator('.konzilo-body-source');
+        const source = page.locator('.kz-body-source');
         const was = await source.inputValue();
         await source.fill(`# A title in the body\n\n${was}`);
         const { path } = await fileNamed('articles', 'Northern islands and the meadow');
@@ -1134,7 +1134,7 @@ describe('a site in Compose', () => {
         await signIn(session, site);
         const { page } = session;
         await page.getByText('Quiet harbours and the lantern').first().click();
-        await page.locator('.konzilo-body-visual .ProseMirror').waitFor({ timeout: 30_000 });
+        await page.locator('.kz-body-visual .ProseMirror').waitFor({ timeout: 30_000 });
         // What holds something is open already, and a click would close it. A long form
         // renders what is below the window as it comes near, so each group is brought near,
         // and each bar goes to the top.
@@ -1749,7 +1749,7 @@ describe('a site in Compose', () => {
           if (/content.security.policy|refused to/i.test(line.text())) refused.push(line.text());
         });
         await page.goto(`${site.origin.site}/`);
-        const banner = page.locator('.konzilo-consent-banner');
+        const banner = page.locator('.kz-consent-banner');
         await banner.waitFor({ state: 'visible' });
         title = (await banner.locator('h2').textContent()).trim();
         await banner.getByRole('button', { name: 'Accept all' }).click();
@@ -2045,9 +2045,9 @@ describe('a site in Compose', () => {
       try {
         const { page } = session;
         await page.goto(`${site.origin.site}/search/?type=article&category=meadows&topics=orchards`);
-        await page.locator('.konzilo-search-results li a').first().waitFor();
+        await page.locator('.kz-search-results li a').first().waitFor();
         assert.match(await page.getByRole('status').textContent(), /^\d+ results? in Meadows and in Orchards$/);
-        const shown = await page.locator('.konzilo-search-results li > a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+        const shown = await page.locator('.kz-search-results li > a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
         assert.ok(shown.includes('/golden-harbours-and-the-harbour/') && !shown.includes('/every-element/'), shown.join(' '));
         const hidden = await page.locator('[data-konzilo-search] form input[type="hidden"]').evaluateAll((inputs) => inputs.map((input) => [input.name, input.value]));
         assert.deepEqual(hidden, [['type', 'article'], ['category', 'meadows'], ['topics', 'orchards']]);
@@ -2062,7 +2062,7 @@ describe('a site in Compose', () => {
       try {
         const { page } = session;
         await page.goto(`${site.origin.site}/search/?q=landscape`);
-        await page.locator('.konzilo-search-results li a').first().waitFor();
+        await page.locator('.kz-search-results li a').first().waitFor();
         assert.match(await page.getByRole('status').textContent(), /results? for ‘landscape’/);
         site.compose('stop', 'typesense');
         try {
@@ -2417,9 +2417,9 @@ describe('a site with demo content of its own, in Compose', { skip: machineNeede
     const page = await (await fetch(`${site.origin.site}${report.address}`)).text();
     const size = documentSizeText(pdfs.charter.length, 'en_GB');
     // Each link followed by its type and size, after the note a printed page numbers it by.
-    const note = '(?:<span class="konzilo-link-note"[^>]*>[^<]*</span>)?\\s*';
-    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf">${document.title.replace(/'/g, '(?:\'|&#39;)')}</a>${note}<span class="kn-content-file">PDF, ${size}</span>`), 'in its field');
-    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf"[^>]*>The charter</a>${note}<span class="kn-content-file">PDF, ${size}</span>`), 'and in its body');
+    const note = '(?:<span class="kz-link-note"[^>]*>[^<]*</span>)?\\s*';
+    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf">${document.title.replace(/'/g, '(?:\'|&#39;)')}</a>${note}<span class="kz-content-file">PDF, ${size}</span>`), 'in its field');
+    assert.match(page, new RegExp(`<a href="/documents/${document.slug}\\.pdf"[^>]*>The charter</a>${note}<span class="kz-content-file">PDF, ${size}</span>`), 'and in its body');
     assert.equal((await fetch(`${site.origin.site}/documents/${draft.document.slug}.pdf`)).status, 404);
   });
 

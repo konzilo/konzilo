@@ -325,7 +325,7 @@ describe('a site in two languages, in Compose', () => {
         } else {
           await own.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
         }
-        await own.locator('.konzilo-body-visual .ProseMirror').click();
+        await own.locator('.kz-body-visual .ProseMirror').click();
         await page.keyboard.type(`${title}.`);
       }
       if (!term) {
@@ -508,7 +508,7 @@ describe('a site in two languages, in Compose', () => {
     assert.equal(await changeable(group('sv_SE', 'group-ownAlike')), 0, 'the rating is read-only in Swedish');
     assert.ok(await changeable(group('sv_SE', 'group-own')) > 0, 'the mood is Swedish\'s own');
     assert.ok(await changeable(group('en_GB', 'group-ownAlike')) > 0, 'the rating is written in English');
-    assert.equal(await group('en_GB', 'group-ownAlike').locator('.konzilo-group-alike').count(), 0, 'nothing to say where it is written');
+    assert.equal(await group('en_GB', 'group-ownAlike').locator('.kz-group-alike').count(), 0, 'nothing to say where it is written');
     // Saved as a draft, so that the form is left with nothing unsaved.
     for (const [locale, title] of Object.entries({ en_GB: 'The quiet quay', sv_SE: 'Den tysta kajen' })) {
       await paneOf(page, locale).getByRole('textbox', { name: 'Working name', exact: true }).fill(title);
@@ -537,14 +537,14 @@ describe('a site in two languages, in Compose', () => {
     await paneOf(page, 'sv_SE').waitFor();
     const portrait = (locale) => paneOf(page, locale).locator('section.field[data-key-path="image"]');
     await portrait('sv_SE').scrollIntoViewIfNeeded();
-    const alt = portrait('sv_SE').locator('.konzilo-pick-alt input');
+    const alt = portrait('sv_SE').locator('.kz-pick-alt input');
     await alt.waitFor();
     assert.equal(await alt.inputValue(), TERMS.author.sv_SE.alt);
-    assert.equal(await portrait('sv_SE').locator('.konzilo-pick-followed').textContent(), 'The image is the same in every language, chosen in English (UK). Its alt text is written in each language.');
-    assert.equal(await portrait('sv_SE').locator('.konzilo-pick-choose:visible, .konzilo-pick-remove:visible, .konzilo-pick-focal:visible').count(), 0, 'no choice of image in Swedish');
-    await portrait('sv_SE').locator('.konzilo-pick-picture img:not([hidden])').waitFor();
-    assert.ok(await portrait('en_GB').locator('.konzilo-pick-choose:visible').count() > 0, 'the image is chosen in English');
-    assert.equal(await portrait('en_GB').locator('.konzilo-pick-followed:visible').count(), 0);
+    assert.equal(await portrait('sv_SE').locator('.kz-pick-followed').textContent(), 'The image is the same in every language, chosen in English (UK). Its alt text is written in each language.');
+    assert.equal(await portrait('sv_SE').locator('.kz-pick-choose:visible, .kz-pick-remove:visible, .kz-pick-focal:visible').count(), 0, 'no choice of image in Swedish');
+    await portrait('sv_SE').locator('.kz-pick-picture img:not([hidden])').waitFor();
+    assert.ok(await portrait('en_GB').locator('.kz-pick-choose:visible').count() > 0, 'the image is chosen in English');
+    assert.equal(await portrait('en_GB').locator('.kz-pick-followed:visible').count(), 0);
 
     await alt.fill('');
     await page.getByRole('button', { name: 'Save', exact: true }).click();

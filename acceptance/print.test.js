@@ -96,11 +96,11 @@ async function siteRepository() {
   for (const file of ['astro.config.mjs', 'site-description.json', 'package.json']) cpSync(join(template, file), join(repository, file));
   cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
   const modules = join(repository, 'node_modules');
-  mkdirSync(join(modules, '@kntnt'), { recursive: true });
+  mkdirSync(join(modules, '@konzilo'), { recursive: true });
   for (const name of readdirSync(join(core, 'node_modules'))) {
-    if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+    if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
   }
-  symlinkSync(core, join(modules, '@kntnt/konzilo'));
+  symlinkSync(core, join(modules, '@konzilo/core'));
   // Demo content is for a local copy alone.
   const copied = nodeSync([join(core, 'bin/konzilo-demo-content.js')], { cwd: repository, encoding: 'utf8', env: { ...astroEnvironment, KONZILO_ORIGIN: 'http://localhost:4321' } });
   assert.equal(copied.status, 0, copied.stderr + copied.stdout);
@@ -184,7 +184,7 @@ describe('a printed page of the site template, in Chromium', () => {
       const page = await opened(path);
       try {
         const { faults, elements } = await printFaults(page, { origin: ORIGIN, pagedList });
-        const notes = await page.locator('main .konzilo-link-note').count();
+        const notes = await page.locator('main .kz-link-note').count();
         const { blank, sheets } = await blankSheets(await page.pdf({ format: 'A4' }));
         assert.deepEqual(faults, [], `${name}, ${path}`);
         assert.deepEqual(blank, [], `${name}, ${path}: blank sheets`);
@@ -205,12 +205,12 @@ describe('a printed page of the site template, in Chromium', () => {
       const page = await opened(path);
       try {
         await page.emulateMedia({ media: 'screen' });
-        const written = page.locator('.konzilo-link-note, .konzilo-link-notes, .konzilo-printed-page');
+        const written = page.locator('.kz-link-note, .kz-link-notes, .kz-printed-page');
         assert.ok(await written.count() > 0, path);
         for (const one of await written.all()) assert.equal(await one.isVisible(), false, path);
         const tree = await page.locator('main').ariaSnapshot();
         assert.doesNotMatch(tree, /\[1\]|Links|of the list at/, path);
-        if (path === pages.list.path) assert.ok(await page.locator('.konzilo-pager').isVisible(), 'the pager shows on screen');
+        if (path === pages.list.path) assert.ok(await page.locator('.kz-pager').isVisible(), 'the pager shows on screen');
       } finally {
         await page.close();
       }
@@ -223,9 +223,9 @@ describe('a printed page of the site template, in Chromium', () => {
       // The player's service answers nothing of its own.
       await page.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '' }));
       await page.goto(`${origin}${pages.tour.path}`, { waitUntil: 'load' });
-      await page.locator('.konzilo-consent-banner button[data-konzilo-consent-action="accept"]').click();
-      await page.locator('figure.konzilo-embed > iframe').first().waitFor({ state: 'attached' });
-      const kept = page.locator('figure.konzilo-embed > iframe + a.konzilo-embed-printed-address');
+      await page.locator('.kz-consent-banner button[data-konzilo-consent-action="accept"]').click();
+      await page.locator('figure.kz-embed > iframe').first().waitFor({ state: 'attached' });
+      const kept = page.locator('figure.kz-embed > iframe + a.kz-embed-printed-address');
       assert.ok(await kept.count() > 0, 'a loaded player keeps its address');
       await page.emulateMedia({ media: 'screen' });
       for (const one of await kept.all()) assert.equal(await one.isVisible(), false, 'not on screen');
@@ -249,14 +249,14 @@ describe('a printed page of the site template, in Chromium', () => {
       document.head.append(style);
       main.insertAdjacentHTML('afterbegin', '<p class="planted">A paragraph paper leaves out.</p>');
     }, /<p\.planted>, shown on screen, is hidden on paper/],
-    ['a link without its note', 'article', (main) => { main.querySelector('.konzilo-link-note').remove(); }, /is not followed by its note \[1\]/],
-    ['a note with the wrong number', 'article', (main) => { main.querySelectorAll('.konzilo-link-note')[1].textContent = '[9]'; }, /is not followed by its note \[2\]/],
-    ['a list of addresses that does not match', 'article', (main) => { main.querySelector('.konzilo-link-notes-item').remove(); }, /the list of addresses holds/],
-    ['a pager printed', 'list', () => { document.querySelector('.konzilo-pager').style.setProperty('display', 'block', 'important'); }, /<nav\.konzilo-pager> prints/],
-    ['a paged list\'s line missing', 'list', () => { document.querySelector('.konzilo-printed-page').remove(); }, /prints 0 lines, not one/],
-    ['a paged list\'s line naming the wrong page', 'list', () => { const line = document.querySelector('.konzilo-printed-page'); line.textContent = line.textContent.replace('Page 2', 'Page 3'); }, /line says "Page 3 of 3/],
-    ['a paged list\'s line naming the wrong count', 'list', () => { const line = document.querySelector('.konzilo-printed-page'); line.textContent = line.textContent.replace('of 3', 'of 4'); }, /line says "Page 2 of 4/],
-    ['a paged list\'s line naming the wrong address', 'list', () => { const line = document.querySelector('.konzilo-printed-page'); line.textContent = line.textContent.replace('trees-by-the-harbour', 'trees'); }, /line says "Page 2 of 3 of the list at .*\/pages\/trees\/"/],
+    ['a link without its note', 'article', (main) => { main.querySelector('.kz-link-note').remove(); }, /is not followed by its note \[1\]/],
+    ['a note with the wrong number', 'article', (main) => { main.querySelectorAll('.kz-link-note')[1].textContent = '[9]'; }, /is not followed by its note \[2\]/],
+    ['a list of addresses that does not match', 'article', (main) => { main.querySelector('.kz-link-notes-item').remove(); }, /the list of addresses holds/],
+    ['a pager printed', 'list', () => { document.querySelector('.kz-pager').style.setProperty('display', 'block', 'important'); }, /<nav\.kz-pager> prints/],
+    ['a paged list\'s line missing', 'list', () => { document.querySelector('.kz-printed-page').remove(); }, /prints 0 lines, not one/],
+    ['a paged list\'s line naming the wrong page', 'list', () => { const line = document.querySelector('.kz-printed-page'); line.textContent = line.textContent.replace('Page 2', 'Page 3'); }, /line says "Page 3 of 3/],
+    ['a paged list\'s line naming the wrong count', 'list', () => { const line = document.querySelector('.kz-printed-page'); line.textContent = line.textContent.replace('of 3', 'of 4'); }, /line says "Page 2 of 4/],
+    ['a paged list\'s line naming the wrong address', 'list', () => { const line = document.querySelector('.kz-printed-page'); line.textContent = line.textContent.replace('trees-by-the-harbour', 'trees'); }, /line says "Page 2 of 3 of the list at .*\/pages\/trees\/"/],
   ];
 
   for (const [fault, name, plant, said] of PLANTED) {

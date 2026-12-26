@@ -20,13 +20,13 @@ test('names each data source whose module cannot be loaded, and why, and runs no
     };
     const sources = {
       whole: module('whole', `import { writeFileSync } from 'node:fs';\nexport async function read() { writeFileSync(${JSON.stringify(ran)}, ''); }\nsetInterval(() => {}, 1000);\n`),
-      gone: module('gone', "import { fetched } from '@kntnt/konzilo/no-such-part';\nexport const read = () => fetched;\n"),
+      gone: module('gone', "import { fetched } from '@konzilo/core/no-such-part';\nexport const read = () => fetched;\n"),
       other: module('other', 'export const fetchAll = () => [];\n'),
       slow: module('slow', 'await new Promise(() => setInterval(() => {}, 1000));\n'),
     };
     const unloaded = await unloadedSources({ sources }, folder, { limit: 3000 });
     assert.deepEqual(unloaded.map(({ source }) => source), ['gone', 'other', 'slow']);
-    assert.match(unloaded[0].message, /@kntnt\/konzilo/);
+    assert.match(unloaded[0].message, /@konzilo\/core/);
     assert.equal(unloaded[1].message, 'the module exports no function read({ state, settings, now, fetch })');
     assert.equal(unloaded[2].message, 'it had not loaded after 3 seconds');
     assert.equal(existsSync(ran), false);

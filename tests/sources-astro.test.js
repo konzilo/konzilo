@@ -1,5 +1,5 @@
 // What a site's templates are given of a data source (ADR 0079): lastSuccess() from
-// `@kntnt/konzilo/astro`, the moment of the source's last successful run as the build knew it, so
+// `@konzilo/core/astro`, the moment of the source's last successful run as the build knew it, so
 // that a page can say "prices as of 17:30", null before one, and a throw for a name the site does
 // not declare.
 

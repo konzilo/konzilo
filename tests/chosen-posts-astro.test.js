@@ -53,7 +53,7 @@ const files = {
   ].join('\n'),
   'src/pages/industries/[slug].astro': [
     '---',
-    "import Body from '@kntnt/konzilo/astro/Body.astro';",
+    "import Body from '@konzilo/core/astro/Body.astro';",
     "import { getCollection, render } from 'astro:content';",
     'export async function getStaticPaths() {',
     "  return (await getCollection('industries')).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));",
@@ -66,7 +66,7 @@ const files = {
   ].join('\n'),
   'src/pages/cases/[slug].astro': [
     '---',
-    "import { chosenPosts } from '@kntnt/konzilo/astro/chosen-posts';",
+    "import { chosenPosts } from '@konzilo/core/astro/chosen-posts';",
     "import { getCollection } from 'astro:content';",
     'export async function getStaticPaths() {',
     "  return (await getCollection('studies')).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));",
@@ -108,11 +108,11 @@ function builtSite(files) {
   };
   before(() => {
     repository = mkdtempSync(join(tmpdir(), 'konzilo-chosen-'));
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
-      if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+      if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     for (const [path, contents] of Object.entries(files)) {
       mkdirSync(dirname(join(repository, path)), { recursive: true });
       writeFileSync(join(repository, path), contents);

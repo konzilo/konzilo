@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { shellWords } from '../../acceptance/lib/own-server.js';
+import { PACKAGE_NAMES, packageFile } from '../../src/launcher/release-package.js';
 import { reachedOf } from './candidate.js';
 
 // Where the line keeps the site, its secrets and the account's release store, where the test keeps
@@ -71,7 +72,7 @@ export async function reached(remote, version) {
   const at = `${PLACES.store}/releases/${version}`;
   return reachedOf({
     version,
-    sha256sum: await remote.run(`sha256sum ${at}/kntnt-konzilo-${version}.tgz`, { quiet: true }),
+    sha256sum: await remote.run(PACKAGE_NAMES.map((name) => `${at}/${packageFile(name, version)}`).map((file) => `if [ -f ${file} ]; then sha256sum ${file}; fi`).join('; '), { quiet: true }),
     compose: await remote.run(`cat ${at}/core/compose/compose.yaml`, { quiet: true }),
   });
 }

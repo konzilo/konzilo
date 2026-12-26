@@ -89,7 +89,7 @@ describe('a form locked to the tab that has it open', () => {
     return page.locator(`[aria-label^="${title.replaceAll('"', '\\"')}"]`).first();
   };
   // The line above a read-only form, which Sveltia's bar holds.
-  const lineOf = (page, words) => page.locator('.konzilo-lock-line').filter({ hasText: words });
+  const lineOf = (page, words) => page.locator('.kz-lock-line').filter({ hasText: words });
   const saveButton = (page) => page.getByRole('button', { name: 'Save', exact: true });
   const errorDialog = (page) => page.getByRole('alertdialog', { name: /^Error$/ });
 
@@ -160,7 +160,7 @@ describe('a form locked to the tab that has it open', () => {
         assert.equal(await saveButton(anna.page).count(), 0, 'no Save');
 
         await line.getByRole('button', { name: 'Take over' }).click();
-        await anna.page.waitForFunction(() => document.querySelector('.konzilo-lock-line') === null);
+        await anna.page.waitForFunction(() => document.querySelector('.kz-lock-line') === null);
         assert.equal(await annasField.isEditable(), true);
 
         // The first tab is told at once, by name, keeps its changes to read, and saves nothing.
@@ -336,7 +336,7 @@ describe('a form locked to the tab that has it open', () => {
           assert.equal(await field.isEditable(), false, 'read-only while the service is asked');
           assert.equal(await saveButton(anna.page).count(), 0);
           release();
-          await anna.page.waitForFunction(() => document.querySelector('.konzilo-lock-line') === null, null, { timeout: 15_000 });
+          await anna.page.waitForFunction(() => document.querySelector('.kz-lock-line') === null, null, { timeout: 15_000 });
           assert.equal(await field.isEditable(), true);
           await toList(anna.page);
 
@@ -346,7 +346,7 @@ describe('a form locked to the tab that has it open', () => {
           await go(anna.page, `#/collections/articles/entries/${article(0)}`);
           await field.waitFor({ timeout: 30_000 });
           assert.equal(await field.isEditable(), false);
-          await anna.page.waitForFunction(() => document.querySelector('.konzilo-lock-line') === null, null, { timeout: 20_000 });
+          await anna.page.waitForFunction(() => document.querySelector('.kz-lock-line') === null, null, { timeout: 20_000 });
           assert.equal(await field.isEditable(), true);
         } finally {
           release();

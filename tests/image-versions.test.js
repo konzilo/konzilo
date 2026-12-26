@@ -110,7 +110,7 @@ const posts = [
 const cards = [
   '---',
   "import { Image } from 'astro:assets';",
-  "import { imageVersions } from '@kntnt/konzilo/astro/images';",
+  "import { imageVersions } from '@konzilo/core/astro/images';",
   "import stripes from '../../content/media/stripes.webp';",
   '---',
   '<html><head><title>Cards</title></head><body><Image src={stripes} alt="Stripes as a card" {...imageVersions(\'card\', { focalPoint: { x: 0.9, y: 0.5 } })} /><Image src={stripes} alt="Stripes as a hero" {...imageVersions(\'hero\')} /></body></html>',
@@ -119,7 +119,7 @@ const cards = [
 
 const article = [
   '---',
-  "import Body from '@kntnt/konzilo/astro/Body.astro';",
+  "import Body from '@konzilo/core/astro/Body.astro';",
   "import { getCollection, render } from 'astro:content';",
   'export async function getStaticPaths() {',
   "  return (await getCollection('articles')).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));",
@@ -136,7 +136,7 @@ const article = [
 const pictures = [
   '---',
   "import { Image } from 'astro:assets';",
-  "import { imageVersions } from '@kntnt/konzilo/astro/images';",
+  "import { imageVersions } from '@konzilo/core/astro/images';",
   "import wide from '../../../content/media/wide.webp';",
   "import tall from '../../../content/media/tall.webp';",
   'export function getStaticPaths() {',
@@ -159,10 +159,10 @@ async function siteRepository(options) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-image-versions-'));
   mkdirSync(join(repository, 'node_modules'));
   for (const name of readdirSync(join(core, 'node_modules'))) {
-    if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+    if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
   }
-  mkdirSync(join(repository, 'node_modules/@kntnt'));
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  mkdirSync(join(repository, 'node_modules/@konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   const sources = {
     'astro.config.mjs': astroConfig(integration, options),
     'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,

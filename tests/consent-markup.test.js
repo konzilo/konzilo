@@ -63,25 +63,25 @@ describe('the consent\'s markup functions', () => {
 
   test('give the banner, hidden, the dialog with a row per category and a switch per optional service, and the registry the client reads', () => {
     const page = parse(consentMarkup(input));
-    const root = page.querySelector('.konzilo-consent');
+    const root = page.querySelector('.kz-consent');
     assert.deepEqual(JSON.parse(root.dataset.konziloConsent), {
       revision: '0123456789abcdef',
       categories: { necessary: ['consent'], statistics: ['counter'], marketing: ['video'] },
       storage: { counter: [{ name: '_count', kind: 'cookie' }] },
       language: 'en-GB',
     });
-    const banner = root.querySelector('.konzilo-consent-banner');
+    const banner = root.querySelector('.kz-consent-banner');
     assert.equal(banner.hidden, true);
     assert.deepEqual([...banner.querySelectorAll('a')].map((link) => [text(link), link.href]), [['Privacy', 'https://www.example.com/privacy/'], ['Cookies', 'https://www.example.com/cookies/']]);
     assert.deepEqual([...banner.querySelectorAll('button')].map((button) => [button.className, button.dataset.konziloConsentAction, text(button)]), [
-      ['konzilo-consent-choice', 'accept', 'Accept all'],
-      ['konzilo-consent-choice', 'reject', 'Reject optional'],
-      ['konzilo-consent-secondary', 'customise', 'Customise'],
+      ['kz-consent-choice', 'accept', 'Accept all'],
+      ['kz-consent-choice', 'reject', 'Reject optional'],
+      ['kz-consent-secondary', 'customise', 'Customise'],
     ]);
-    const dialog = root.querySelector('dialog.konzilo-consent-dialog');
+    const dialog = root.querySelector('dialog.kz-consent-dialog');
     assert.deepEqual([...dialog.querySelectorAll('input[data-konzilo-consent-category]')].map((input) => [input.dataset.konziloConsentCategory, input.checked, input.disabled]), [['necessary', true, true], ['statistics', false, false], ['marketing', false, false]]);
     assert.deepEqual([...dialog.querySelectorAll('input[data-konzilo-consent-service]')].map((input) => [input.dataset.konziloConsentService, input.dataset.konziloConsentIn]), [['counter', 'statistics'], ['video', 'marketing']]);
-    assert.deepEqual([...dialog.querySelectorAll('.konzilo-consent-count')].map(text), ['1 service', '1 service', '1 service']);
+    assert.deepEqual([...dialog.querySelectorAll('.kz-consent-count')].map(text), ['1 service', '1 service', '1 service']);
   });
 
   test('give a placeholder\'s template to each optional service whose content shows in a frame, linking to the cookie policy', () => {
@@ -89,30 +89,30 @@ describe('the consent\'s markup functions', () => {
     const templates = [...page.querySelectorAll('[data-konzilo-consent] > template[data-konzilo-consent-placeholder]')];
     assert.deepEqual(templates.map((template) => template.dataset.konziloConsentPlaceholder), ['video']);
     const content = templates[0].content;
-    assert.equal(text(content.querySelector('.konzilo-embed-question')), 'Allow Video to play this content?');
-    assert.equal(text(content.querySelector('.konzilo-embed-storage')), 'Video Inc. (United States) receives data about your visit, which may be processed outside the EU and EEA. Cookies');
-    assert.equal(content.querySelector('.konzilo-embed-storage a').getAttribute('href'), 'https://www.example.com/cookies/');
+    assert.equal(text(content.querySelector('.kz-embed-question')), 'Allow Video to play this content?');
+    assert.equal(text(content.querySelector('.kz-embed-storage')), 'Video Inc. (United States) receives data about your visit, which may be processed outside the EU and EEA. Cookies');
+    assert.equal(content.querySelector('.kz-embed-storage a').getAttribute('href'), 'https://www.example.com/cookies/');
   });
 
   test('take the page\'s own texts and categories\' words, and the core\'s words in its language', () => {
     const texts = { ...registry.texts, banner: { ...registry.texts.banner, title: 'Din integritet' }, categories: { statistics: { name: 'Statistik', description: 'Räkning.' } } };
     const page = parse(consentMarkup({ ...input, texts, language: 'sv-SE' }));
-    assert.equal(text(page.querySelector('.konzilo-consent-banner h2')), 'Din integritet');
-    assert.deepEqual([...page.querySelectorAll('.konzilo-consent-category-name')].map(text), ['Necessary', 'Statistik', 'Marketing']);
-    assert.equal(text(page.querySelector('.konzilo-consent-always')), 'Alltid på');
+    assert.equal(text(page.querySelector('.kz-consent-banner h2')), 'Din integritet');
+    assert.deepEqual([...page.querySelectorAll('.kz-consent-category-name')].map(text), ['Necessary', 'Statistik', 'Marketing']);
+    assert.equal(text(page.querySelector('.kz-consent-always')), 'Alltid på');
     assert.equal(JSON.parse(page.querySelector('[data-konzilo-consent]').dataset.konziloConsent).language, 'sv-SE');
   });
 
   test('take the core\'s words from the catalogues the caller hands in, the page\'s language\'s, else British English\'s, and need them', () => {
-    const always = (given) => text(parse(consentMarkup({ ...input, ...given })).querySelector('.konzilo-consent-always'));
+    const always = (given) => text(parse(consentMarkup({ ...input, ...given })).querySelector('.kz-consent-always'));
     const catalogues = { ...CATALOGUES, en: { ...CATALOGUES.en, 'site.consent.alwaysOn': 'On, always' } };
     assert.equal(always({ catalogues }), 'On, always');
     assert.equal(always({ catalogues, language: 'de-DE' }), 'On, always');
     assert.equal(always({ catalogues, language: 'sv-SE' }), 'Alltid på');
     const german = { ...CATALOGUES, de: { ...CATALOGUES.en, 'site.consent.alwaysOn': 'Immer an', 'site.consent.serviceCount.one': '{count} Dienst' } };
     const page = parse(consentMarkup({ ...input, catalogues: german, language: 'de-DE' }));
-    assert.equal(text(page.querySelector('.konzilo-consent-always')), 'Immer an');
-    assert.deepEqual([...page.querySelectorAll('.konzilo-consent-count')].map(text), ['1 Dienst', '1 Dienst', '1 Dienst']);
+    assert.equal(text(page.querySelector('.kz-consent-always')), 'Immer an');
+    assert.deepEqual([...page.querySelectorAll('.kz-consent-count')].map(text), ['1 Dienst', '1 Dienst', '1 Dienst']);
     assert.equal(declarationView({ ...input, catalogues: german, language: 'de-DE' }).revised.date, '1. November 2026', 'formatted in the catalogue\'s language');
     const { catalogues: _, ...without } = input;
     assert.throws(() => consentMarkup(without), /needs the core's catalogues/);
@@ -121,7 +121,7 @@ describe('the consent\'s markup functions', () => {
   test('give a registry that asks no consent no banner, no dialog and no buttons, and still the registry', () => {
     const necessary = { ...registry, categories: [registry.categories[0]], services: [registry.services[0]] };
     const page = parse(consentMarkup({ ...input, registry: necessary }) + consentControlsMarkup({ ...input, registry: necessary }));
-    assert.equal(page.querySelector('.konzilo-consent-banner'), null);
+    assert.equal(page.querySelector('.kz-consent-banner'), null);
     assert.equal(page.querySelector('dialog'), null);
     assert.equal(page.querySelectorAll('button').length, 0);
     assert.deepEqual(JSON.parse(page.querySelector('[data-konzilo-consent]').dataset.konziloConsent).categories, { necessary: ['consent'] });
@@ -129,8 +129,8 @@ describe('the consent\'s markup functions', () => {
 
   test('give the footer controls with the links, the buttons hidden, either left out, and nothing when both are', () => {
     const page = parse(consentControlsMarkup(input));
-    assert.deepEqual([...page.querySelectorAll('.konzilo-consent-controls a')].map(text), ['Privacy', 'Cookies']);
-    assert.deepEqual([...page.querySelectorAll('.konzilo-consent-controls button')].map((button) => [button.dataset.konziloConsentAction, button.hidden]), [['change', true], ['withdraw', true]]);
+    assert.deepEqual([...page.querySelectorAll('.kz-consent-controls a')].map(text), ['Privacy', 'Cookies']);
+    assert.deepEqual([...page.querySelectorAll('.kz-consent-controls button')].map((button) => [button.dataset.konziloConsentAction, button.hidden]), [['change', true], ['withdraw', true]]);
     assert.equal(parse(consentControlsMarkup(input, { links: false })).querySelector('a'), null);
     assert.equal(parse(consentControlsMarkup(input, { buttons: false })).querySelector('button'), null);
     assert.equal(consentControlsMarkup(input, { links: false, buttons: false }), '');
@@ -142,7 +142,7 @@ describe('the consent\'s markup functions', () => {
     assert.ok(recorded.querySelector('[data-konzilo-declaration-id]'));
     const unrecorded = parse(cookieDeclarationMarkup(input, { level: 3 }));
     assert.equal(unrecorded.querySelector('[data-konzilo-declaration-id]'), null);
-    assert.deepEqual([...unrecorded.querySelectorAll('.konzilo-declaration-choice dt')].map(text), ['Made', 'Allows']);
+    assert.deepEqual([...unrecorded.querySelectorAll('.kz-declaration-choice dt')].map(text), ['Made', 'Allows']);
     assert.deepEqual([...unrecorded.querySelectorAll('h3, h4, h5')].map((heading) => `${heading.tagName} ${text(heading)}`).slice(0, 4), ['H3 Your choice', 'H3 Services and what they store', 'H4 Necessary', 'H5 Consent']);
     const consent = unrecorded.querySelector('#konzilo-declaration-service-consent dd a');
     assert.equal(consent.getAttribute('href'), 'https://www.example.com/privacy/');
@@ -153,7 +153,7 @@ describe('the consent\'s markup functions', () => {
 // records, with the client run on it as a site that is not Konzilo's runs
 // it.
 function visit({ stored } = {}) {
-  const html = `<!doctype html><html lang="en-GB"><head><title>A page</title></head><body>${consentMarkup(input)}<main>${cookieDeclarationMarkup(input)}<figure class="konzilo-embed" data-embed="video"><a href="https://video.example.net/1">https://video.example.net/1</a><template><iframe src="https://player.video.example.net/1" title="Video"></iframe></template></figure></main><footer>${consentControlsMarkup(input)}</footer></body></html>`;
+  const html = `<!doctype html><html lang="en-GB"><head><title>A page</title></head><body>${consentMarkup(input)}<main>${cookieDeclarationMarkup(input)}<figure class="kz-embed" data-embed="video"><a href="https://video.example.net/1">https://video.example.net/1</a><template><iframe src="https://player.video.example.net/1" title="Video"></iframe></template></figure></main><footer>${consentControlsMarkup(input)}</footer></body></html>`;
   const { window } = new JSDOM(html, { url: 'https://www.example.com/cookies/', runScripts: 'outside-only' });
   if (stored) window.localStorage.setItem('konzilo-consent', JSON.stringify(stored));
   window.eval(`(${consentClient})({ records: null });\n(${cookieDeclaration})();\n(${embedPanels})();`);
@@ -172,7 +172,7 @@ describe('where the markup names each stored item\'s domain', () => {
   test('the dialog and the declaration name the page\'s host, a shared domain with the sites below it, and the provider\'s', () => {
     const given = { ...input, registry: stored(items), host: 'www.example.com' };
     const dialog = parse(consentMarkup(given));
-    assert.deepEqual([...dialog.querySelector('#konzilo-consent-service-counter').closest('.konzilo-consent-service').querySelectorAll('.konzilo-consent-facts li')].map(text), [
+    assert.deepEqual([...dialog.querySelector('#konzilo-consent-service-counter').closest('.kz-consent-service').querySelectorAll('.kz-consent-facts li')].map(text), [
       'own: cookie, 1 day, on www.example.com',
       'shared: cookie, 1 day, on example.com and the sites below it',
       'theirs: cookie, 1 day, on count.example.com',
@@ -221,7 +221,7 @@ describe('the banner\'s default, written from the facts of the services that ask
   };
   const { text: _, ...banner } = registry.texts.banner;
   const texts = { ...registry.texts, banner };
-  const said = (facts, language = 'en-GB', given = texts) => text(parse(consentMarkup({ ...input, registry: asking(facts), texts: given, language })).querySelector('.konzilo-consent-banner .konzilo-consent-text'));
+  const said = (facts, language = 'en-GB', given = texts) => text(parse(consentMarkup({ ...input, registry: asking(facts), texts: given, language })).querySelector('.kz-consent-banner .kz-consent-text'));
   const english = (middle) => `This site uses only what it needs to work, unless you allow more. ${middle} You can change or withdraw your consent at any time, from the bottom of every page.`;
   const swedish = (middle) => `Webbplatsen använder bara det den behöver för att fungera, om du inte tillåter mer. ${middle} Du kan ändra eller återkalla ditt samtycke när som helst, längst ned på varje sida.`;
 
@@ -259,29 +259,29 @@ describe('where the statistics count visits without storage before consent', () 
 
   test('the dialog\'s statistics offer the right to object in two paragraphs, each with its link where its text has words in brackets, with the core\'s texts where the page\'s give none', () => {
     const page = parse(consentMarkup(offered));
-    const place = page.querySelector('#konzilo-consent-category-statistics').closest('.konzilo-consent-category').querySelector('details > .konzilo-consent-objection');
+    const place = page.querySelector('#konzilo-consent-category-statistics').closest('.kz-consent-category').querySelector('details > .kz-consent-objection');
     const [explanation, objected] = place.querySelectorAll('p');
     assert.match(text(explanation), /^We can’t see who you are, .* and when in the day\. .* If you disagree, you have the right to object\.$/);
-    assert.equal(explanation.innerHTML.endsWith('the right to <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="objection">object</a>.'), true);
-    assert.equal(objected.innerHTML, 'You have objected to the counting, so your visits are not counted. <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="resume">Undo your objection</a>');
+    assert.equal(explanation.innerHTML.endsWith('the right to <a href="#konzilo-consent-objection" class="kz-consent-objection-link" data-konzilo-consent-action="objection">object</a>.'), true);
+    assert.equal(objected.innerHTML, 'You have objected to the counting, so your visits are not counted. <a href="#konzilo-consent-objection" class="kz-consent-objection-link" data-konzilo-consent-action="resume">Undo your objection</a>');
     assert.equal(JSON.parse(page.querySelector('[data-konzilo-consent]').dataset.konziloConsent).objection, true);
-    assert.ok(page.querySelector('dialog.konzilo-consent-confirmation#konzilo-consent-objection'));
+    assert.ok(page.querySelector('dialog.kz-consent-confirmation#konzilo-consent-objection'));
     assert.equal(page.querySelectorAll('#konzilo-consent-objection p').length, 1, 'one appeal');
 
     const own = parse(consentMarkup({ ...offered, texts: { ...registry.texts, objection: { title: 'Stop counting me', text: 'We count <b>visits</b>; [say no] [twice] if you like.' } } }));
     assert.equal(text(own.querySelector('#konzilo-consent-objection-title')), 'Stop counting me');
     assert.equal(text(own.querySelector('#konzilo-consent-objection [data-konzilo-consent-action="cancel"]')), 'Cancel');
-    const ownText = own.querySelector('.konzilo-consent-objection-text');
-    assert.equal(ownText.innerHTML, 'We count &lt;b&gt;visits&lt;/b&gt;; <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="objection">say no</a> [twice] if you like.', 'the first words in brackets are the link, the rest is text');
+    const ownText = own.querySelector('.kz-consent-objection-text');
+    assert.equal(ownText.innerHTML, 'We count &lt;b&gt;visits&lt;/b&gt;; <a href="#konzilo-consent-objection" class="kz-consent-objection-link" data-konzilo-consent-action="objection">say no</a> [twice] if you like.', 'the first words in brackets are the link, the rest is text');
 
     const unmarked = parse(consentMarkup({ ...offered, texts: { ...registry.texts, objection: { text: 'You may object to the counting.', objected: 'You have objected.' } } }));
-    assert.deepEqual([...unmarked.querySelectorAll('.konzilo-consent-objection p')].map((paragraph) => [text(paragraph), text(paragraph.querySelector('a'))]), [
+    assert.deepEqual([...unmarked.querySelectorAll('.kz-consent-objection p')].map((paragraph) => [text(paragraph), text(paragraph.querySelector('a'))]), [
       ['You may object to the counting. Object', 'Object'],
       ['You have objected. Undo your objection', 'Undo your objection'],
     ], 'a text without brackets has the link after it');
 
     const swedish = parse(consentMarkup({ ...offered, language: 'sv-SE' }));
-    const [svExplanation, svObjected] = swedish.querySelectorAll('.konzilo-consent-objection p');
+    const [svExplanation, svObjected] = swedish.querySelectorAll('.kz-consent-objection p');
     assert.equal(text(svExplanation), 'Vi kan inte se vem du är, vi följer dig inte mellan besök och vi gör ingen profilering. Det enda vi gör är att räkna besöken: hur många de är, vilka sidor som läses och hur länge, från vilket land, med vilket språk och vilken webbläsare, och när på dygnet. Det gör vi med stöd av vårt berättigade intresse av att veta det. Håller du inte med har du rätt att invända.');
     assert.equal(text(svExplanation.querySelector('a')), 'invända');
     assert.deepEqual([text(svObjected), text(svObjected.querySelector('a'))], ['Du har invänt mot räkningen, så dina besök räknas inte. Ångra din invändning', 'Ångra din invändning']);
@@ -291,7 +291,7 @@ describe('where the statistics count visits without storage before consent', () 
 
   test('without the departure, or without a statistics category, nothing offers it', () => {
     const none = parse(consentMarkup(input) + consentControlsMarkup(input, { objection: true }) + cookieDeclarationMarkup(input));
-    assert.equal(none.querySelector('.konzilo-consent-objection, .konzilo-consent-objection-link, #konzilo-consent-objection'), null);
+    assert.equal(none.querySelector('.kz-consent-objection, .kz-consent-objection-link, #konzilo-consent-objection'), null);
     assert.equal(JSON.parse(none.querySelector('[data-konzilo-consent]').dataset.konziloConsent).objection, undefined);
     const uncounted = { ...counting, categories: counting.categories.filter((category) => category.id !== 'statistics'), services: counting.services.filter((service) => service.id !== 'counter') };
     assert.equal(consentView({ ...input, registry: uncounted }).objection, null);
@@ -300,11 +300,11 @@ describe('where the statistics count visits without storage before consent', () 
 
   test('the controls give the right to object where asked, hidden until the client shows it, and so does the declaration beside its buttons', () => {
     const controls = parse(consentControlsMarkup(offered, { links: false, buttons: false, objection: true }));
-    assert.deepEqual([...controls.querySelectorAll('.konzilo-consent-controls > *')].map((element) => [element.tagName, element.className, element.hidden]), [['DIV', 'konzilo-consent-objection', true]]);
-    assert.equal(controls.querySelectorAll('.konzilo-consent-objection p').length, 2);
-    assert.equal(parse(consentControlsMarkup(offered)).querySelector('.konzilo-consent-objection'), null, 'not by default');
+    assert.deepEqual([...controls.querySelectorAll('.kz-consent-controls > *')].map((element) => [element.tagName, element.className, element.hidden]), [['DIV', 'kz-consent-objection', true]]);
+    assert.equal(controls.querySelectorAll('.kz-consent-objection p').length, 2);
+    assert.equal(parse(consentControlsMarkup(offered)).querySelector('.kz-consent-objection'), null, 'not by default');
     const declaration = parse(cookieDeclarationMarkup(offered));
-    const place = declaration.querySelector('.konzilo-declaration-consent > .konzilo-consent-buttons + .konzilo-consent-objection');
+    const place = declaration.querySelector('.kz-declaration-consent > .kz-consent-buttons + .kz-consent-objection');
     assert.equal(place.hidden, true);
   });
 
@@ -322,21 +322,21 @@ describe('where the statistics count visits without storage before consent', () 
     const { window } = new JSDOM(html, { url: 'https://www.example.com/privacy/', runScripts: 'outside-only' });
     window.eval(`(${consentClient})({});`);
     for (const dialog of window.document.querySelectorAll('dialog')) Object.assign(dialog, { showModal() { this.open = true; }, close() { this.open = false; } });
-    const place = window.document.querySelector('main .konzilo-consent-objection');
+    const place = window.document.querySelector('main .kz-consent-objection');
     assert.equal(place.hidden, false);
-    window.document.querySelector('.konzilo-consent-banner [data-konzilo-consent-action="reject"]').click();
+    window.document.querySelector('.kz-consent-banner [data-konzilo-consent-action="reject"]').click();
     place.querySelector('a[data-konzilo-consent-action="objection"]').click();
     window.document.querySelector('[data-konzilo-consent-action="object"]').click();
     const kept = JSON.parse(window.localStorage.getItem('konzilo-consent'));
     assert.deepEqual(Object.keys(kept).sort(), ['categories', 'objection', 'revision', 'services', 'time']);
     assert.equal(window.konziloConsent.choice().objection, undefined, 'the choice is the choice alone');
-    for (const each of window.document.querySelectorAll('.konzilo-consent-objection')) {
+    for (const each of window.document.querySelectorAll('.kz-consent-objection')) {
       assert.equal(each.querySelector('a[data-konzilo-consent-action="objection"]').hasAttribute('href'), false);
-      assert.equal(each.querySelector('.konzilo-consent-objection-objected').hidden, false);
+      assert.equal(each.querySelector('.kz-consent-objection-objected').hidden, false);
     }
     window.konziloConsent.allow('counter');
     assert.equal(window.konziloConsent.objected(), false, 'allowing statistics ends it');
-    assert.deepEqual([...window.document.querySelectorAll('.konzilo-consent-objection')].map((each) => each.hidden), [true, true], 'and nothing of it shows while they are allowed');
+    assert.deepEqual([...window.document.querySelectorAll('.kz-consent-objection')].map((each) => each.hidden), [true, true], 'and nothing of it shows while they are allowed');
   });
 });
 
@@ -347,13 +347,13 @@ describe('on a legal page', () => {
       window.eval(`(${consentClient})(${JSON.stringify(options)});`);
       return window.document;
     };
-    const banner = (document) => document.querySelector('.konzilo-consent-banner').hidden;
+    const banner = (document) => document.querySelector('.kz-consent-banner').hidden;
     assert.equal(banner(page('', consentMarkup(input))), false);
     assert.equal(banner(page('', consentMarkup(input, { legalPage: true }))), true);
     assert.equal(banner(page('', consentMarkup(input), { legalPage: true })), true);
     const marked = page('<meta name="konzilo-consent" content="legal-page">', consentMarkup(input));
     assert.equal(banner(marked), true);
-    assert.deepEqual([...marked.querySelectorAll('.konzilo-consent-controls button')].map((button) => button.hidden), [false, false]);
+    assert.deepEqual([...marked.querySelectorAll('.kz-consent-controls button')].map((button) => button.hidden), [false, false]);
   });
 });
 
@@ -361,9 +361,9 @@ describe('a page made of the markup functions alone, with the client', () => {
   test('shows the banner and the footer\'s buttons, asks in the placeholder, and allows the necessary alone', () => {
     const window = visit();
     const { document } = window;
-    assert.equal(document.querySelector('.konzilo-consent-banner').hidden, false);
+    assert.equal(document.querySelector('.kz-consent-banner').hidden, false);
     assert.deepEqual([...document.querySelectorAll('footer button')].map((button) => button.hidden), [false, false]);
-    assert.equal(text(document.querySelector('figure.konzilo-embed .konzilo-embed-question')), 'Allow Video to play this content?');
+    assert.equal(text(document.querySelector('figure.kz-embed .kz-embed-question')), 'Allow Video to play this content?');
     assert.deepEqual(['consent', 'counter', 'video'].map(window.konziloConsent.service), [true, false, false]);
   });
 
@@ -371,20 +371,20 @@ describe('a page made of the markup functions alone, with the client', () => {
     const window = visit();
     const { document } = window;
     window.fetch = () => assert.fail('no record is sent');
-    document.querySelector('.konzilo-consent-banner [data-konzilo-consent-action="accept"]').click();
-    const choice = document.querySelector('.konzilo-declaration-choice');
+    document.querySelector('.kz-consent-banner [data-konzilo-consent-action="accept"]').click();
+    const choice = document.querySelector('.kz-declaration-choice');
     assert.equal(choice.hidden, false);
     assert.equal(choice.querySelector('[data-konzilo-declaration-id]'), null);
     assert.equal(choice.querySelector('time').getAttribute('datetime'), JSON.parse(window.localStorage.getItem('konzilo-consent')).time);
     assert.deepEqual([...choice.querySelectorAll('li')].filter((item) => !item.hidden).map(text), ['Necessary', 'Statistics', 'Marketing']);
-    assert.equal(document.querySelector('figure.konzilo-embed > iframe').getAttribute('src'), 'https://player.video.example.net/1');
+    assert.equal(document.querySelector('figure.kz-embed > iframe').getAttribute('src'), 'https://player.video.example.net/1');
     assert.equal(JSON.parse(window.localStorage.getItem('konzilo-consent')).unsent, undefined);
     assert.equal(JSON.parse(window.localStorage.getItem('konzilo-consent')).id, undefined, 'no consent ID without records');
   });
 
   test('a choice kept as before the right to object holds as it did, and objects to nothing', () => {
     const window = visit({ stored: { time: new Date(Date.now() - 60_000).toISOString(), revision: registry.revision, categories: { necessary: true, statistics: true, marketing: false }, services: { consent: true, counter: true, video: false } } });
-    assert.equal(window.document.querySelector('.konzilo-consent-banner').hidden, true);
+    assert.equal(window.document.querySelector('.kz-consent-banner').hidden, true);
     assert.equal(window.konziloConsent.service('counter'), true);
     assert.equal(window.konziloConsent.objected(), false);
   });
@@ -396,16 +396,16 @@ describe('a page made of the markup functions alone, with the client', () => {
     const time = new Date(Date.now() - 60_000).toISOString();
     window.localStorage.setItem('konzilo-consent', JSON.stringify({ time, revision: registry.revision, categories: { necessary: true, statistics: false, marketing: false }, services: { consent: true, counter: false, video: false } }));
     window.eval(`(${consentClient})({});\n(${cookieDeclaration})();`);
-    const shown = text(window.document.querySelector('.konzilo-declaration-choice time'));
+    const shown = text(window.document.querySelector('.kz-declaration-choice time'));
     assert.equal(shown, new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(time)));
     assert.notEqual(shown, new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(time)));
-    assert.equal(window.document.querySelector('.konzilo-declaration').dataset.konziloDeclarationLocale, 'en-GB');
+    assert.equal(window.document.querySelector('.kz-declaration').dataset.konziloDeclarationLocale, 'en-GB');
   });
 
   test('a choice with a consent ID, made where records are sent, holds there without the consent ID, and the next choice keeps none', () => {
     const id = '0b5c8e2a-4d1f-4c3b-9a7e-6f2d1c0b9a8e';
     const window = visit({ stored: { id, time: new Date(Date.now() - 60_000).toISOString(), revision: registry.revision, categories: { necessary: true, statistics: true, marketing: false }, services: { consent: true, counter: true, video: false } } });
-    assert.equal(window.document.querySelector('.konzilo-consent-banner').hidden, true);
+    assert.equal(window.document.querySelector('.kz-consent-banner').hidden, true);
     assert.equal(window.konziloConsent.service('counter'), true);
     assert.equal(window.konziloConsent.choice().id, undefined);
     window.konziloConsent.allow('video');
@@ -442,7 +442,7 @@ describe('a choice kept on a domain for every site below it', () => {
   test('a choice on one site is the choice on another below the domain, in a cookie on it, and the records wait in the origin\'s local storage', () => {
     const jar = browser();
     const first = open(jar, 'https://www.example.com/');
-    first.document.querySelector('.konzilo-consent-banner [data-konzilo-consent-action="reject"]').click();
+    first.document.querySelector('.kz-consent-banner [data-konzilo-consent-action="reject"]').click();
     const kept = cookieOf(first);
     assert.deepEqual(Object.keys(kept).sort(), ['categories', 'id', 'revision', 'services', 'time']);
     assert.deepEqual(kept.services, { consent: true, counter: false, video: false });
@@ -455,7 +455,7 @@ describe('a choice kept on a domain for every site below it', () => {
     assert.ok(months > 364 && months < 367, `kept ${months} days`);
 
     const other = open(jar, 'https://investors.example.com/');
-    assert.equal(other.document.querySelector('.konzilo-consent-banner').hidden, true);
+    assert.equal(other.document.querySelector('.kz-consent-banner').hidden, true);
     assert.deepEqual(JSON.parse(JSON.stringify(other.konziloConsent.choice())), kept);
     other.konziloConsent.allow('video');
     assert.equal(cookieOf(other).id, kept.id, 'one consent ID for both');
@@ -465,14 +465,14 @@ describe('a choice kept on a domain for every site below it', () => {
   test('a choice kept in local storage under the other rule is not carried over: the visitor is asked once more', () => {
     const stored = { id: '0b5c8e2a-4d1f-4c3b-9a7e-6f2d1c0b9a8e', time: new Date().toISOString(), revision: registry.revision, categories: { necessary: true, statistics: true, marketing: true }, services: { consent: true, counter: true, video: true } };
     const window = open(browser(), 'https://www.example.com/', { stored });
-    assert.equal(window.document.querySelector('.konzilo-consent-banner').hidden, false);
+    assert.equal(window.document.querySelector('.kz-consent-banner').hidden, false);
     assert.equal(window.konziloConsent.choice(), null);
   });
 
   test('withdrawing on one site removes cookies on the shared domain, the shared choice with them, and the other site removes what it stored and asks again at its next page view', () => {
     const jar = browser();
     const first = open(jar, 'https://www.example.com/');
-    first.document.querySelector('.konzilo-consent-banner [data-konzilo-consent-action="accept"]').click();
+    first.document.querySelector('.kz-consent-banner [data-konzilo-consent-action="accept"]').click();
     first.document.cookie = '_count=1; Domain=example.com; Path=/';
     const other = open(jar, 'https://investors.example.com/');
     other.localStorage.setItem('video-volume', '5');
@@ -486,7 +486,7 @@ describe('a choice kept on a domain for every site below it', () => {
     const next = open(jar, 'https://investors.example.com/');
     assert.equal(next.localStorage.getItem('video-volume'), null);
     assert.equal(jar.getCookiesSync('https://investors.example.com/').some((one) => one.key === '_count'), false);
-    assert.equal(next.document.querySelector('.konzilo-consent-banner').hidden, false, 'the withdrawal holds there too: it asks again');
+    assert.equal(next.document.querySelector('.kz-consent-banner').hidden, false, 'the withdrawal holds there too: it asks again');
   });
 
   test('every page removes, as it loads, what each service the choice does not allow stored, before a choice too', () => {

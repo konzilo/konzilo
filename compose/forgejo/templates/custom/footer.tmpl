@@ -6,9 +6,9 @@
 	const told = document.querySelector('#flash-message.flash-success');
 	if (!window.opener || !told) return;
 	window.addEventListener('message', ({ origin, source, data }) => {
-		if (origin !== editor || source !== window.opener || data === null || typeof data !== 'object' || data.type !== 'konzilo-sign-in-words' || typeof data.words !== 'string' || told.querySelector('.konzilo-go-on')) return;
+		if (origin !== editor || source !== window.opener || data === null || typeof data !== 'object' || data.type !== 'konzilo-sign-in-words' || typeof data.words !== 'string' || told.querySelector('.kz-go-on')) return;
 		const link = document.createElement('a');
-		link.className = 'ui primary button konzilo-go-on';
+		link.className = 'ui primary button kz-go-on';
 		link.href = '{{AppSubUrl}}/';
 		link.textContent = data.words;
 		if (typeof data.lang === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(data.lang)) link.lang = data.lang;

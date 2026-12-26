@@ -1,0 +1,30 @@
+/* A term's portrait: a term's image, such as an author's, round in a square box and cropped to cover it, on the
+   term's page over its heading group and, small, in an article's byline before each author's name, inside the link to
+   the author's page where there is one. No style may say where its focal point is, so the markup writes it in steps
+   of a tenth, `data-konzilo-focal-x` and `data-konzilo-focal-y`, which set the crop's position here; the middle where
+   it writes none. The boxes are the sizes the portrait is made in (src/design/images.js, PORTRAIT). */
+@layer kz-components {
+  .kz-portrait { display: block; inline-size: 6rem; block-size: 6rem; max-inline-size: none; border-radius: 50%; object-fit: cover; object-position: var(--kz-focal-x, 50%) var(--kz-focal-y, 50%); }
+  /* In the byline, the height of about a line of its small type, in the middle of the line, before the name. */
+  .kz-portrait[data-konzilo-portrait="byline"] { display: inline-block; inline-size: 1.5rem; block-size: 1.5rem; margin-inline-end: 0.375rem; vertical-align: middle; }
+  .kz-portrait[data-konzilo-focal-x="0"] { --kz-focal-x: 0%; }
+  .kz-portrait[data-konzilo-focal-x="10"] { --kz-focal-x: 10%; }
+  .kz-portrait[data-konzilo-focal-x="20"] { --kz-focal-x: 20%; }
+  .kz-portrait[data-konzilo-focal-x="30"] { --kz-focal-x: 30%; }
+  .kz-portrait[data-konzilo-focal-x="40"] { --kz-focal-x: 40%; }
+  .kz-portrait[data-konzilo-focal-x="60"] { --kz-focal-x: 60%; }
+  .kz-portrait[data-konzilo-focal-x="70"] { --kz-focal-x: 70%; }
+  .kz-portrait[data-konzilo-focal-x="80"] { --kz-focal-x: 80%; }
+  .kz-portrait[data-konzilo-focal-x="90"] { --kz-focal-x: 90%; }
+  .kz-portrait[data-konzilo-focal-x="100"] { --kz-focal-x: 100%; }
+  .kz-portrait[data-konzilo-focal-y="0"] { --kz-focal-y: 0%; }
+  .kz-portrait[data-konzilo-focal-y="10"] { --kz-focal-y: 10%; }
+  .kz-portrait[data-konzilo-focal-y="20"] { --kz-focal-y: 20%; }
+  .kz-portrait[data-konzilo-focal-y="30"] { --kz-focal-y: 30%; }
+  .kz-portrait[data-konzilo-focal-y="40"] { --kz-focal-y: 40%; }
+  .kz-portrait[data-konzilo-focal-y="60"] { --kz-focal-y: 60%; }
+  .kz-portrait[data-konzilo-focal-y="70"] { --kz-focal-y: 70%; }
+  .kz-portrait[data-konzilo-focal-y="80"] { --kz-focal-y: 80%; }
+  .kz-portrait[data-konzilo-focal-y="90"] { --kz-focal-y: 90%; }
+  .kz-portrait[data-konzilo-focal-y="100"] { --kz-focal-y: 100%; }
+}

@@ -1,0 +1,59 @@
+/* An article's opening and the headings of its body. The opening is a Hero, its headline in up to three parts in the
+   Heading Group, and a meta line under it. */
+@layer kz-components {
+  /* The meta line: the core's line, written by its type's format, such as "By {authors} • Published {date} in
+     {category}", with the byline, the published date and the category each an element of its own, and after it the
+     article's topics as pills, each a link to its topic's page. The topics are parted from the line by a bullet,
+     which stays with the line, so a wrapped meta line never starts with one. The byline and the category are links
+     in the line's muted colour, underlined, turning the text colour under the pointer. */
+  .kz-article-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25em 0.5em; margin: 0; color: var(--kz-text-muted); }
+  .kz-article-meta > :has(+ *)::after { content: "•" / ""; margin-inline-start: 0.5em; }
+  .kz-article-meta a { color: inherit; text-underline-offset: 0.18em; }
+  .kz-article-meta a:hover { color: var(--kz-text); }
+  .kz-article-topics { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.25em 0.4em; }
+  .kz-article-topics > a.kz-pill { color: var(--kz-button-text); text-decoration: none; }
+  .kz-article-topics > a.kz-pill:hover { color: var(--kz-button-text); text-decoration: underline; text-underline-offset: 0.18em; }
+
+  /* The body's headings carry no type: an article's steps are set by place. A crosshead is the step below a band's heading,
+     and each heading under it one more, so the reading column keeps the scale of reading. */
+  .kz-article-body .kz-body-text h2:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-3-size);
+    line-height: var(--kz-type-heading-3-line-height);
+    font-weight: var(--kz-type-heading-3-weight);
+    letter-spacing: var(--kz-type-heading-3-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-3-features);
+    font-stretch: var(--kz-type-heading-3-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-3-variation, normal);
+  }
+  .kz-article-body .kz-body-text h3:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-4-size);
+    line-height: var(--kz-type-heading-4-line-height);
+    font-weight: var(--kz-type-heading-4-weight);
+    letter-spacing: var(--kz-type-heading-4-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-4-features);
+    font-stretch: var(--kz-type-heading-4-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-4-variation, normal);
+  }
+  .kz-article-body .kz-body-text h4:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-5-size);
+    line-height: var(--kz-type-heading-5-line-height);
+    font-weight: var(--kz-type-heading-5-weight);
+    letter-spacing: var(--kz-type-heading-5-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-5-features);
+    font-stretch: var(--kz-type-heading-5-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-5-variation, normal);
+  }
+  .kz-article-body .kz-body-text :is(h5, h6):not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-6-size);
+    line-height: var(--kz-type-heading-6-line-height);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-heading-6-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-6-features);
+    font-stretch: var(--kz-type-heading-6-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-6-variation, normal);
+  }
+
+  /* An interview's question: a paragraph wholly in bold, set off from the answer before it and kept with the one after. */
+  .kz-body-text .kz-question { margin-block: 1.6em 0.5em; }
+  .kz-body-text .kz-question:first-child { margin-block-start: 0; }
+}

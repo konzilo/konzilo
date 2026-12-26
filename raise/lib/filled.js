@@ -63,15 +63,16 @@ export async function publishes(site, credential, title, { within } = {}) {
 
 // The dataset a site of its own templates declares, and the page that shows its rows, as files of the
 // site's own, { path: change(text) }, each given the file's text, or null for a new one: the built-in
-// templates declare none.
-export const DATASET_FILES = Object.freeze({
+// templates declare none. `name`: the core's package, as the release that makes the site names it,
+// which the page imports.
+export const datasetFiles = (name) => ({
   'site-description.json': (text) => written({
     ...JSON.parse(text),
     datasets: { results: { label: 'Results', key: 'quarter', columns: [{ name: 'quarter', type: 'string', required: true, label: 'Quarter' }, { name: 'revenue', type: 'number', label: 'Revenue' }] } },
   }),
   'src/pages/results.astro': () => [
     '---',
-    'import { dataset } from \'@kntnt/konzilo/astro\';',
+    `import { dataset } from '${name}/astro';`,
     '',
     'const { rows } = await dataset(\'results\', Astro.url);',
     '---',

@@ -1,0 +1,336 @@
+/* Section: a Band of up to three groups, media, head and body, as sectionParts() groups them
+   (src/format/konzilo-components/section.js). Its layout is read from what the groups hold, by six rules, the first
+   that matches deciding. The editor may explicitly pair its body's teasers and quotation with body="columns" below,
+   and centre a section whose parts stack with align="center"; what a section holds centres it no more. Each rule's
+   selector stands on the section's content, C below, `.kz-section > .kz-band-content`, and lays it out. What a rule
+   asks of a part inside C it sets as a custom property on C, which the part reads, so each long selector is written
+   once; where it asks more of its parts than a property could carry, as for the picture rule 1 crops, the rules on
+   the parts stand nested in the one rule on C. A series is one of `.kz-cards`, `.kz-cards-nav`, `.kz-timeline`,
+   `.kz-reasons` and `.kz-post-list` standing in the body; the first series is one with no series before it,
+   `:not(:is(…) ~ *)`. A :has() cannot hold another, so a question about a part of a part names the whole path inside
+   one :has(). */
+@layer kz-components {
+  .kz-section > .kz-band-content { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--kz-space-column-gap); align-items: start; }
+
+  /* The head: eyebrows, the heading and its deck in a heading group, and the actions after it. */
+  .kz-section-head, .kz-section-media {
+    --kz-reading-sticky-inset: calc(var(--kz-header-visible-height, 0rem) + var(--kz-space-component-gap));
+  }
+  .kz-section-head {
+    display: grid;
+    justify-self: var(--kz-section-head-place, stretch);
+    justify-items: var(--kz-section-align, start);
+    gap: var(--kz-space-component-gap);
+    inline-size: var(--kz-section-measure, auto);
+    min-inline-size: 0;
+    text-align: var(--kz-section-align, start);
+    overflow-wrap: anywhere;
+  }
+  .kz-section-head > * { margin: 0; }
+  .kz-section-head > .kz-actions { justify-content: var(--kz-section-align, start); }
+  .kz-section-head > .kz-heading-group {
+    --kz-section-deck-span: 1;
+    justify-self: stretch;
+    justify-items: var(--kz-section-align, start);
+    grid-template-columns: var(--kz-section-heading-columns, minmax(0, 1fr));
+    column-gap: var(--kz-space-column-gap);
+  }
+  .kz-section-head > .kz-heading-group:has(> .kz-heading-group-eyebrow) { --kz-section-deck-span: 2; }
+  .kz-section-head > .kz-heading-group:has(> .kz-heading-group-eyebrow + .kz-heading-group-eyebrow) { --kz-section-deck-span: 3; }
+  .kz-section-head > .kz-heading-group > :not(.kz-heading-group-deck) { grid-column: 1; }
+  .kz-section-head > .kz-heading-group > .kz-heading-group-deck { grid-column: var(--kz-section-deck-column, 1); grid-row: var(--kz-section-deck-from, auto) / span var(--kz-section-deck-span); align-self: end; }
+  .kz-section-head :is(.kz-heading-group-heading, .kz-heading-group-deck) { max-inline-size: var(--kz-layout-narrow); }
+
+  /* The body: everything else, in the order written, with Body Text's typography. A part with a class of its own stands a
+     column gap from its neighbours, and running text keeps the reading measure. The gap weighs one class and stands after
+     the parts' own files, so it wins over the space they and body text give themselves in other flows, a paragraph's
+     `0 1em` and a part's default margin, which would leave a part 1em from its neighbour here and a column gap there; a
+     rule that places a part in relation to another, such as fine print after a form, weighs more and wins. A label written
+     as a part's intro stands with its part, at the component gap, as Logos and Cards that lead on hold theirs. A script
+     between two blocks, as the one after a run of tables (table-runs.js), is no neighbour, nor the last child. */
+  .kz-section-body { inline-size: var(--kz-section-measure, auto); min-inline-size: 0; }
+  .kz-section-body > :where(* + [class], [class]:not(.kz-heading-group) + *, [class]:not(.kz-heading-group) + script + *) { margin-block-start: var(--kz-space-column-gap); }
+  .kz-section-body > p[data-konzilo-type="label"]:not([class]) { margin-block-end: 0; }
+  .kz-section-body > p[data-konzilo-type="label"]:not([class]) + [class] { margin-block-start: var(--kz-space-component-gap); }
+  .kz-section-body > :first-child { margin-block-start: 0; }
+  .kz-section-body > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
+  /* A form, and what a choice shows, keep their text at the start edge when the section is centred: labels, fields
+     and the button read down one edge, and the form's terms after it stand on that edge too. */
+  .kz-section-body > form, .kz-section-body > form + .kz-fine-print, .kz-section-body .kz-choice-panel { text-align: start; }
+  :where(.kz-section-body) > :where(p, ul, ol, dl, blockquote, h2, h3, h4, h5, h6):where(:not([class])) { max-inline-size: var(--kz-layout-narrow); margin-inline: var(--kz-section-text-margin, 0); }
+  /* A fact box stands in the reading column, as in an article, and not across the content width; in a centred
+     section it stands in the middle, as the text does. */
+  .kz-section-body > .kz-fact-box { max-inline-size: var(--kz-layout-narrow); margin-inline: var(--kz-section-text-margin, 0); }
+
+  /* An editor pairs a list of teasers with a quotation by body="columns". The head follows the section's rules above
+     them; the two blocks keep their document order, each at least 18rem wide where that fits, and stack otherwise.
+     The list's one teaser fills its column here alone; an ordinary series keeps its existing columns. */
+  .kz-section[data-konzilo-body="columns"] > .kz-band-content > .kz-section-body {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: var(--kz-space-column-gap);
+    align-items: center;
+  }
+  .kz-section[data-konzilo-body="columns"] > .kz-band-content > .kz-section-body > * {
+    min-inline-size: 0;
+    margin-block: 0;
+  }
+  .kz-section[data-konzilo-body="columns"] > .kz-band-content > .kz-section-body > .kz-post-list[data-konzilo-presentation="cards"] > .kz-cards:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Media: the picture the section begins with, and the pictures after it as its badges, with it. */
+  .kz-section-media { display: grid; align-content: start; justify-items: start; gap: var(--kz-space-component-gap); min-inline-size: 0; }
+  .kz-section-picture { display: block; inline-size: 100%; block-size: auto; border-radius: var(--kz-radius-card); }
+  /* A photo with its caption: the caption under the picture as a Figure's, small and muted on the section's Surface,
+     the component gap below it. */
+  .kz-section-figure { justify-self: stretch; margin: 0; min-inline-size: 0; }
+  .kz-section-caption { padding-block-start: var(--kz-space-component-gap); color: var(--kz-text-muted); overflow-wrap: anywhere; }
+  .kz-section-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kz-space-component-gap); margin: 0; padding: 0; list-style: none; }
+  .kz-section-badges > li { margin: 0; }
+  /* A badge is as tall as the recipe says and as wide as its proportions make it, shown whole: an SVG with only a viewBox has no
+     size of its own, and auto on both sides would draw it at none. */
+  /* As the hero's logo: at most 4rem high and never past its own size, an SVG 4rem high. */
+  .kz-section-badges img { display: block; inline-size: auto; block-size: auto; max-block-size: 4rem; max-inline-size: 8rem; object-fit: contain; object-position: left center; }
+  .kz-section-badges img:is([src$=".svg" i], [src*=".svg?" i], [src*=".svg#" i], [src^="data:image/svg" i]) { block-size: 4rem; }
+  .kz-section-badges img:dir(rtl) { object-position: right center; }
+
+  /* Rule 1, with a form in the body: the picture is what the form offers, so it is shown whole, as itself, and not cropped. */
+  .kz-section > .kz-band-content:has(> .kz-section-media):has(> .kz-section-body > form) > .kz-section-media { justify-items: center; }
+  .kz-section > .kz-band-content:has(> .kz-section-media):has(> .kz-section-body > form) .kz-section-picture { inline-size: auto; max-inline-size: min(100%, var(--kz-section-offer-size, 16rem)); max-block-size: min(36rem, 70svh); border-radius: 0; }
+  /* Its caption stands under it the same way, no wider than the room the picture has, and the picture in its middle. */
+  .kz-section > .kz-band-content:has(> .kz-section-media):has(> .kz-section-body > form) .kz-section-figure { justify-self: center; max-inline-size: min(100%, var(--kz-section-offer-size, 16rem)); }
+  .kz-section > .kz-band-content:has(> .kz-section-media):has(> .kz-section-body > form) .kz-section-figure > .kz-section-picture { margin-inline: auto; }
+
+  /* Rule 3: another form or a choice, where rules 1 and 2 have not matched. The head and body stand in a column of
+     Narrow's width at the start edge. What it holds centres no section: that is the editor's choice, by
+     align="center" below. */
+  .kz-section > .kz-band-content:not(:has(> .kz-section-media)):has(> .kz-section-body > :is(form, .kz-choice)):is(:not(:has(> .kz-section-head + .kz-section-body > form:first-child)), :has(> .kz-section-head :is(.kz-heading-group-deck, .kz-actions))) {
+    --kz-section-measure: min(100%, var(--kz-layout-narrow));
+  }
+
+  /* align="center": the editor centres a section whose parts stack, whatever it holds. The head stands in the middle,
+     and the body in a column of Narrow's width in the middle. Where the rules set parts side by side, a picture first
+     (1), a heading with a form right after it (2), a head with an accordion (4) or paragraphs (5) alone, or a body in
+     columns, the check refuses the attribute, and where it stands all the same the layout keeps the start edge at
+     every width. */
+  .kz-section[data-konzilo-align="center"]:not([data-konzilo-body="columns"]) > .kz-band-content:not(:has(> .kz-section-media)):is(:not(:has(> .kz-section-head + .kz-section-body > form:first-child)), :has(> .kz-section-head :is(.kz-heading-group-deck, .kz-actions))):not(:has(> .kz-section-head + .kz-section-body > .kz-accordion:only-child)):not(:has(> .kz-section-head + .kz-section-body > p):not(:has(> .kz-section-body > :not(p)))) {
+    --kz-section-head-place: center;
+    --kz-section-align: center;
+    --kz-section-measure: min(100%, var(--kz-layout-narrow));
+    --kz-section-text-margin: auto;
+    justify-items: center;
+    text-align: center;
+  }
+
+  /* Rule 6 centres no head: over a series a section's head keeps the start edge, as every other head does. */
+
+  @media (width >= 48rem) {
+    /* Rule 1: a picture first. It stands beside the head and the body, which stand in the middle of its height. */
+    .kz-section > .kz-band-content:has(> .kz-section-media) {
+      --kz-section-offer-size: 26rem;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: 1fr auto auto 1fr;
+      grid-template-areas: "media ." "media head" "media body" "media .";
+      column-gap: var(--kz-space-column-gap);
+      row-gap: 0;
+    }
+    .kz-section > .kz-band-content:has(> .kz-section-media) > .kz-section-media { grid-area: media; align-self: center; }
+    /* Where the head and body are taller than the picture, the picture grows to their height, cropped to fill it: below,
+       under The picture rule 1 crops. With badges, the picture and its badges stay together and follow at their own
+       size. Not with a form, whose picture is shown whole. */
+    .kz-section > .kz-band-content:has(> .kz-section-media):not(:has(> .kz-section-body > form)):has(.kz-section-badges) > .kz-section-media {
+      align-self: start;
+      position: sticky;
+      inset-block-start: var(--kz-reading-sticky-inset);
+    }
+    .kz-section > .kz-band-content:has(> .kz-section-media) > .kz-section-head { grid-area: head; }
+    .kz-section > .kz-band-content:has(> .kz-section-media) > .kz-section-body { grid-area: body; }
+    .kz-section > .kz-band-content:has(> .kz-section-media) > .kz-section-head + .kz-section-body { margin-block-start: var(--kz-space-column-gap); }
+
+    /* Rule 2: a heading with a form right after it, the head holding neither deck nor actions. The form stands beside the heading. */
+    .kz-section > .kz-band-content:not(:has(> .kz-section-media)):not(:has(> .kz-section-head :is(.kz-heading-group-deck, .kz-actions))):has(> .kz-section-head + .kz-section-body > form:first-child) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      column-gap: var(--kz-space-column-gap);
+    }
+  }
+
+  @media (width >= 60rem) {
+    /* Rule 4: a head and an accordion alone. The head stands beside it and stays in view under the header. A head taller
+       than the window below the header scrolls inside itself, so its end is never out of reach. */
+    .kz-section > .kz-band-content:not(:has(> .kz-section-media)):has(> .kz-section-head + .kz-section-body > .kz-accordion:only-child) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      column-gap: var(--kz-space-column-gap);
+    }
+    .kz-section > .kz-band-content:not(:has(> .kz-section-media)):has(> .kz-section-head + .kz-section-body > .kz-accordion:only-child) > .kz-section-head {
+      position: sticky;
+      inset-block-start: var(--kz-reading-sticky-inset);
+      max-block-size: calc(100dvh - var(--kz-reading-sticky-inset) - var(--kz-space-component-gap));
+      overflow-y: auto;
+      overscroll-behavior-block: contain;
+    }
+    /* Rule 5: a head and paragraphs only. The paragraphs stand beside the head. */
+    .kz-section > .kz-band-content:not(:has(> .kz-section-media)):has(> .kz-section-head + .kz-section-body > p):not(:has(> .kz-section-body > :not(p))) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      column-gap: var(--kz-space-column-gap);
+    }
+
+    /* Rule 6, the heading beside its deck: a long deck over a first series with pictures and five cards or more, which is
+       more than a row at three or four columns. The deck stands in the second column, level with the heading's last line.
+       A centred head keeps its deck under its heading, since no check can know how many posts a list will show. */
+    .kz-section:not([data-konzilo-align="center"]) > .kz-band-content:not(:has(> .kz-section-media)):not(:has(> .kz-section-body > :is(form, .kz-choice))):has(> .kz-section-head .kz-heading-group-deck[data-konzilo-deck="long"]):has(> .kz-section-head + .kz-section-body > :is(.kz-cards, .kz-cards-nav, .kz-post-list):not(:is(.kz-cards, .kz-cards-nav, .kz-timeline, .kz-reasons, .kz-post-list) ~ *) .kz-card-picture):is(
+      :has(> .kz-section-body > .kz-cards:not(:is(.kz-cards, .kz-cards-nav, .kz-timeline, .kz-reasons, .kz-post-list) ~ *) > :nth-child(5)),
+      :has(> .kz-section-body > :is(.kz-cards-nav, .kz-post-list):not(:is(.kz-cards, .kz-cards-nav, .kz-timeline, .kz-reasons, .kz-post-list) ~ *) > :is(.kz-cards, .kz-featured) > :nth-child(5))
+    ) {
+      --kz-section-heading-columns: minmax(0, 1fr) minmax(0, 1fr);
+      --kz-section-deck-column: 2;
+      --kz-section-deck-from: 1;
+    }
+  }
+
+  /* The side of the picture: the design's `section.picture-side`, which the core writes as
+     --kz-section-picture-side, since a site writes its sections' HTML. Alternating, the picture stands at the start
+     in the first section with a picture beside its text, at the end in the next, and so on, counted in page order
+     over every such section, so a band without one between them does not restart the count. A picture a form offers
+     takes its turn too. */
+  @media (width >= 48rem) {
+    @container style(--kz-section-picture-side: alternate) or style(--kz-section-picture-side: corners) or style(--kz-section-picture-side: corners-bleed) {
+      .kz-section:nth-child(even of .kz-section:has(> .kz-band-content > .kz-section-media)) > .kz-band-content {
+        grid-template-areas: ". media" "head media" "body media" ". media";
+      }
+    }
+  }
+
+  /* Corner to corner: the sides alternate as above, and a picture the rule crops to fill, neither offered by a form
+     nor with badges, fills its band's full height and exactly half the content area, with square corners, so the
+     pictures of two adjacent sections meet corner to corner; `corners-bleed` runs it from the middle of the content
+     area to the window's edge. The text keeps the band's space above and below and the column gap towards its
+     picture. Such a band meets the bands around it as at a change of background: it keeps both its spaces and the
+     band before it its end space, and no hairline stands between them, since its picture runs to its edge. A picture
+     a form offers, and one with badges, take their turn but stand in the band's space, shown as rule 1 shows them.
+     The content runs from window edge to window edge, on lines that the two halves of the content area share, as a
+     Hero's with a picture beside it does, so a picture inside the content area and one out to the window differ only
+     in where they end. The picture reaches over the band's space by a negative margin of that space. */
+  @container style(--kz-section-picture-side: corners) or style(--kz-section-picture-side: corners-bleed) {
+    /* The band's class written again, and the band's before it, weigh more than band.css's rules for two bands on one
+       Surface, a class and an attribute on each band and its neighbour, so these win in whatever order the two files
+       stand. The band before names the path to the picture inside its one :has(), which cannot hold the band's own. */
+    .kz-band.kz-section.kz-section:has(> .kz-band-content > .kz-section-media):where(:not(:has(> .kz-band-content > .kz-section-body > form), :has(> .kz-band-content .kz-section-badges))) {
+      padding-block: var(--kz-space-band);
+      &::before, & + .kz-band::before { content: none; }
+    }
+    .kz-band.kz-band:has(+ .kz-section > .kz-band-content > .kz-section-media):where(:not(:has(+ .kz-section > .kz-band-content > .kz-section-body > form), :has(+ .kz-section > .kz-band-content .kz-section-badges))) {
+      padding-block-end: var(--kz-space-band);
+    }
+  }
+
+  /* The picture rule 1 crops: a picture first, neither offered by a form nor with badges. Every rule on C or a part of it
+     that asks for this picture stands nested in this one rule, `&` standing for C, so its long selector is written once:
+     what rule 1 does with the picture, then what the sides above do with it. The two rules that count the sections ask
+     it of C's band inside `&:is(… > *)`, which css-tree, as the tests and the presentation read this file, parses where
+     a nested rule starting with the band's selector it cannot. */
+  .kz-section > .kz-band-content:has(> .kz-section-media):not(:has(> .kz-section-body > form)):not(:has(.kz-section-badges)) {
+    /* Rule 1: where the head and body are taller than the picture, the picture grows to their height, cropped to
+       fill it (object-fit: cover), so it never floats with space above it, and never short of its own proportions.
+       It grows to a square at the most, and to no more than most of the window; beside text longer still it keeps
+       that size and stays at the top of the window as the text scrolls by, as a following menu does. A photo with
+       its caption grows and follows as one, its caption under the picture: the two together take the size a picture
+       alone would, a square at the most and within 85svh, so the caption stays in the window with the picture. */
+    @media (width >= 48rem) {
+      & > .kz-section-media {
+        align-self: stretch;
+        grid-template-rows: 1fr;
+        container-type: inline-size;
+      }
+      & > .kz-section-media > :is(.kz-section-picture, .kz-section-figure) {
+        align-self: start;
+        position: sticky;
+        inset-block-start: var(--kz-reading-sticky-inset);
+        min-block-size: min(100%, 100cqi, 85svh);
+      }
+      & .kz-section-picture { object-fit: cover; }
+      /* The picture takes the height the figure has beyond its caption, so where the figure grows, the picture grows
+         with it and the caption stays under it. */
+      & .kz-section-figure { display: grid; grid-template-rows: 1fr auto; }
+      & .kz-section-figure > .kz-section-picture { align-self: stretch; }
+    }
+
+    /* Corner to corner, laid out on the lines described above. */
+    @container style(--kz-section-picture-side: corners) or style(--kz-section-picture-side: corners-bleed) {
+      & {
+        --kz-section-half: calc(var(--kz-layout-content-area) / 2);
+        inline-size: 100%;
+        grid-template-columns: [window-start] minmax(0, 1fr) [rail-start] var(--kz-section-half) [middle] var(--kz-section-half) [rail-end] minmax(0, 1fr) [window-end];
+        column-gap: 0;
+      }
+      & > :is(.kz-section-head, .kz-section-body) { grid-column: rail-start / rail-end; }
+      /* On a narrow window the picture stands first, at the band's start edge, as wide as the content area, and the
+         text under it, the column gap apart. */
+      & > .kz-section-media {
+        grid-column: rail-start / rail-end;
+        margin-block-start: calc(-1 * var(--kz-space-band));
+      }
+      & > .kz-section-media .kz-section-picture { border-radius: 0; }
+
+      @media (width >= 48rem) {
+        & {
+          --kz-section-picture-columns: rail-start / middle;
+          --kz-section-text-columns: middle / rail-end;
+          --kz-section-text-gap: var(--kz-space-column-gap) 0rem;
+          grid-template-rows: 1fr auto auto 1fr auto;
+          grid-template-areas: none;
+        }
+        /* The picture and a photo's caption stand in the content's grid themselves, so the caption can stand with the text. */
+        & > .kz-section-media,
+        & > .kz-section-media > .kz-section-figure {
+          display: contents;
+          container-type: normal;
+        }
+        /* As tall as its band, whatever the text makes that, and cropped to fill it; beside short text the band is as tall
+           as the picture's own proportions make it, up to 85svh. */
+        & > .kz-section-media .kz-section-picture {
+          grid-row: 1 / -1;
+          grid-column: var(--kz-section-picture-columns);
+          align-self: start;
+          position: static;
+          margin-block: calc(-1 * var(--kz-space-band));
+          block-size: auto;
+          min-block-size: calc(100% + 2 * var(--kz-space-band));
+          max-block-size: 85svh;
+          object-fit: cover;
+        }
+        & > :is(.kz-section-head, .kz-section-body) {
+          grid-column: var(--kz-section-text-columns);
+          margin-inline: var(--kz-section-text-gap);
+        }
+        & > .kz-section-head { grid-row: 2; }
+        & > .kz-section-body { grid-row: 3; }
+        /* A photo's caption stays with the text: at the foot of its column, the column gap at least under the body,
+           so the picture alone meets its neighbours corner to corner. */
+        & > .kz-section-media .kz-section-caption {
+          grid-row: 5;
+          grid-column: var(--kz-section-text-columns);
+          margin-inline: var(--kz-section-text-gap);
+          margin-block-start: var(--kz-space-column-gap);
+          padding-block-start: 0;
+        }
+        &:is(.kz-section:nth-child(even of .kz-section:has(> .kz-band-content > .kz-section-media)) > *) {
+          --kz-section-picture-columns: middle / rail-end;
+          --kz-section-text-columns: rail-start / middle;
+          --kz-section-text-gap: 0rem var(--kz-space-column-gap);
+        }
+      }
+    }
+    @container style(--kz-section-picture-side: corners-bleed) {
+      /* On a narrow window as wide as the window, its caption kept in the content area. */
+      & > .kz-section-media { grid-column: window-start / window-end; }
+      @media (width < 48rem) {
+        & > .kz-section-media .kz-section-caption { margin-inline: calc((100% - var(--kz-layout-content-area)) / 2); }
+      }
+      @media (width >= 48rem) {
+        & { --kz-section-picture-columns: window-start / middle; }
+        &:is(.kz-section:nth-child(even of .kz-section:has(> .kz-band-content > .kz-section-media)) > *) { --kz-section-picture-columns: middle / window-end; }
+      }
+    }
+  }
+}

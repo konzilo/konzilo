@@ -69,7 +69,7 @@ const FILES = {
     'const fromSite = createRequire(`${process.cwd()}/package.json`);',
     'const files = {',
     "  site: realpathSync(fromSite.resolve('astro/package.json')),",
-    "  core: realpathSync(createRequire(fromSite.resolve('@kntnt/konzilo/astro')).resolve('astro/package.json')),",
+    "  core: realpathSync(createRequire(fromSite.resolve('@konzilo/core/astro')).resolve('astro/package.json')),",
     '  required: realpathSync(required()),',
     '  optional: realpathSync(optional()),',
     '};',
@@ -92,9 +92,9 @@ const FILES = {
     "import { createRequire } from 'node:module';",
     "import { realpathSync } from 'node:fs';",
     "import { fileURLToPath } from 'node:url';",
-    "import * as lists from '@kntnt/konzilo/post-lists';",
+    "import * as lists from '@konzilo/core/post-lists';",
     '',
-    "const core = realpathSync(fileURLToPath(import.meta.resolve('@kntnt/konzilo/post-lists')));",
+    "const core = realpathSync(fileURLToPath(import.meta.resolve('@konzilo/core/post-lists')));",
     "const astro = realpathSync(createRequire(core).resolve('astro/package.json'));",
     "const own = realpathSync(fileURLToPath(import.meta.resolve('astro/package.json')));",
     'process.stdout.write(JSON.stringify({ core, astro, own, exports: Object.keys(lists).length }));',
@@ -104,11 +104,11 @@ const FILES = {
   'sources/proof.js': [
     "import { realpathSync } from 'node:fs';",
     "import { fileURLToPath } from 'node:url';",
-    "import * as lists from '@kntnt/konzilo/post-lists';",
+    "import * as lists from '@konzilo/core/post-lists';",
     "import { astroFile } from 'peer-required';",
     '',
     'export function read({ now }) {',
-    "  const core = realpathSync(fileURLToPath(import.meta.resolve('@kntnt/konzilo/post-lists')));",
+    "  const core = realpathSync(fileURLToPath(import.meta.resolve('@konzilo/core/post-lists')));",
     "  return { posts: [{ key: 'proof', type: 'report', title: 'From the image', date: now.toISOString(), fields: null, body: `core ${core} astro ${realpathSync(astroFile())} exports ${Object.keys(lists).length}` }] };",
     '}',
     '',
@@ -165,8 +165,8 @@ describe('a site that takes the core and Astro from the image', () => {
     for (const service of ['builder', 'preview', 'sources']) {
       await prepared(service);
       const found = inCopy(service, 'find node_modules \\( -name astro -o -name konzilo \\) \\( -type d -o -type l \\) | sort').trim().split('\n');
-      assert.deepEqual(found, ['node_modules/.bin/astro', 'node_modules/.bin/konzilo', 'node_modules/@kntnt/konzilo', 'node_modules/astro'], service);
-      assert.equal(inCopy(service, 'readlink node_modules/@kntnt/konzilo node_modules/astro'), `${CORE}\n${dirname(ASTRO)}\n`, service);
+      assert.deepEqual(found, ['node_modules/.bin/astro', 'node_modules/.bin/konzilo', 'node_modules/@konzilo/core', 'node_modules/astro'], service);
+      assert.equal(inCopy(service, 'readlink node_modules/@konzilo/core node_modules/astro'), `${CORE}\n${dirname(ASTRO)}\n`, service);
       for (const name of Object.keys(PACKAGES)) assert.match(inCopy(service, `cat node_modules/${name}/package.json`), new RegExp(`"name":"${name}"`), service);
     }
   });

@@ -17,7 +17,7 @@ export function editImage({ alt, address = null, focalPoint = null, frames = [],
     const form = dialogForm(dialog.body);
     const field = textRow(form, say('body.alt'), { required: true });
     field.value = alt;
-    const note = made('p', 'konzilo-dialog-note', form);
+    const note = made('p', 'kz-dialog-note', form);
     note.setAttribute('role', 'alert');
     dialogAnswers(form, dialog, { button: say('body.imageRemove'), words: say('body.imageRemoveAsk'), aside: say('body.imageRemoveAside'), keepWords: say('body.imageKeep') });
 

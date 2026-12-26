@@ -111,7 +111,7 @@ export function versionsInBody(contexts = IMAGE_CONTEXTS) {
         }
         if (/\.svg$/i.test(src.split(/[?#]/)[0])) return;
         const figure = ctx.parent(node);
-        const inGallery = isTag(figure, 'figure') && isTag(ctx.parent(figure), 'figure') && (ctx.parent(figure).properties?.className ?? []).includes('konzilo-gallery');
+        const inGallery = isTag(figure, 'figure') && isTag(ctx.parent(figure), 'figure') && (ctx.parent(figure).properties?.className ?? []).includes('kz-gallery');
         const context = contexts[inGallery ? 'gallery' : 'body'];
         const sizes = display === null ? context.sizes : sizesNoWider(context.sizes, display);
         if (context.ratio === null) {

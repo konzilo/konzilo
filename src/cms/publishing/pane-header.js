@@ -66,10 +66,10 @@ function draw(holder, facts, state) {
     holder.replaceChildren();
     return;
   }
-  holder.querySelector('.konzilo-pane-state-enable')?.remove();
-  let line = holder.querySelector('.konzilo-pane-state-line');
+  holder.querySelector('.kz-pane-state-enable')?.remove();
+  let line = holder.querySelector('.kz-pane-state-line');
   if (!line) {
-    line = made('span', 'konzilo-pane-state-line', holder);
+    line = made('span', 'kz-pane-state-line', holder);
     line.setAttribute('role', 'status');
   }
   line.replaceChildren();
@@ -78,11 +78,11 @@ function draw(holder, facts, state) {
   const language = languageName(facts.locale);
   if (!state.off) {
     line.dataset.tone = state.tone;
-    made('span', 'konzilo-pane-state-dot', line).setAttribute('aria-hidden', 'true');
+    made('span', 'kz-pane-state-dot', line).setAttribute('aria-hidden', 'true');
   } else line.dataset.state = 'off';
-  made('span', 'konzilo-pane-state-unseen', line, `${languageName(facts.locale, { alone: true })}: `);
+  made('span', 'kz-pane-state-unseen', line, `${languageName(facts.locale, { alone: true })}: `);
   made('span', null, line, state.off ? say('paneState.disabled') : state.words);
-  if (state.off && state.turnOn) madeButton('konzilo-pane-state-enable', say('paneState.enable'), holder, facts.turnOn, say('paneState.enableLanguage', { language }));
+  if (state.off && state.turnOn) madeButton('kz-pane-state-enable', say('paneState.enable'), holder, facts.turnOn, say('paneState.enableLanguage', { language }));
 }
 
 // Each pane header's place, `holder`, as the patched Sveltia hands it with the pane's facts, again

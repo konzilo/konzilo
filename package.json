@@ -1,5 +1,5 @@
 {
-  "name": "@kntnt/konzilo",
+  "name": "@konzilo/core",
   "version": "0.44.1",
   "description": "Konzilo's content format and Astro integration.",
   "license": "AGPL-3.0-or-later",
@@ -28,6 +28,10 @@
     "./design/schema.json": "./src/design/schema.json",
     "./design/default/*": "./src/design/default/*",
     "./design/surfaces.css": "./src/design/css/surfaces.css",
+    "./design/draw": "./src/design/draw.js",
+    "./design/footer-fit.js": "./src/design/frame/footer-fit.js",
+    "./design/scroll-state-polyfill.js": "./src/design/frame/scroll-state-polyfill.js",
+    "./design/scroll-timeline-polyfill.js": "./src/design/frame/scroll-timeline-polyfill.js",
     "./migrations": "./src/migrations/testing.js",
     "./post-lists": "./src/post-lists.js",
     "./search": "./src/search.js"

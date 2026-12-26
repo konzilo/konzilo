@@ -1,8 +1,8 @@
-// Konzilo's Astro integration, reached as `@kntnt/konzilo/astro`.
+// Konzilo's Astro integration, reached as `@konzilo/core/astro`.
 //
 // In the site's astro.config.mjs:    integrations: [konzilo()]
 // In the site's src/content.config.mjs:    export const collections = konziloCollections();
-//   (imported as `import { collections as konziloCollections } from '@kntnt/konzilo/astro'`)
+//   (imported as `import { collections as konziloCollections } from '@konzilo/core/astro'`)
 //
 // The collections come from the site description, site-description.json at
 // the root of the site repository, read when Astro starts.
@@ -51,7 +51,7 @@
 // Each image of a body is served in fixed widths, by `srcset` and `sizes`, those
 // of the context it is drawn in, a body's or a gallery's, with the lightbox's
 // widths too, from the site's design or else the core's (image-versions.js); a
-// site's templates take a hero's and a card's from `@kntnt/konzilo/astro/images`.
+// site's templates take a hero's and a card's from `@konzilo/core/astro/images`.
 //
 // The body styles a site names are loaded by every page (body-styles.js).
 //
@@ -461,7 +461,7 @@ function checkPresentations(described, components) {
 // a path from the site's root (`./src/components/TermPage.astro`), which
 // the integration puts at the address of each taxonomy whose description
 // declares one, and whose getStaticPaths() gives what termPages() from
-// `@kntnt/konzilo/astro/post-lists` gives for its route: each term of the
+// `@konzilo/core/astro/post-lists` gives for its route: each term of the
 // taxonomy, with its posts and its later pages. A taxonomy with an address
 // without it fails Astro's start and every build, naming it.
 // `bodyStyles`: the site's body styles, a list of stylesheets, each a path

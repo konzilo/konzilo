@@ -1,0 +1,515 @@
+{
+  "hero": {
+    "label": { "en": "Opening", "sv": "Inledning" },
+    "form": "container",
+    "body": "blocks",
+    "attributes": {
+      "surface": {
+        "type": "string",
+        "label": { "en": "Surface", "sv": "Platta" },
+        "values": ["page", "raised", "inverse", "tint", "brand", "accent", "tint-secondary", "brand-secondary", "accent-secondary", "tint-tertiary", "brand-tertiary", "accent-tertiary"],
+        "refusal": "An opening stands on page, raised, inverse, tint, brand or accent, or on tint, brand or accent in the second or third colour, such as tint-secondary or brand-tertiary, not on {value}. Leave it out for the design's own."
+      },
+      "height": {
+        "type": "string",
+        "label": { "en": "Height", "sv": "Höjd" },
+        "values": ["third", "half", "two-thirds", "full"],
+        "refusal": "An opening's height is third, half, two-thirds or full, its share of the screen, not {value}. Leave it out for the design's own."
+      },
+      "logoColors": {
+        "type": "string",
+        "label": { "en": "Logo’s colours", "sv": "Logotypens färger" },
+        "values": ["one", "own"],
+        "refusal": "An opening's logo is drawn in one colour, one, or in its own colours, as its file has them, own, not {value}. Leave it out for the design's own."
+      }
+    }
+  },
+  "section": {
+    "label": { "en": "Section", "sv": "Sektion" },
+    "form": "container",
+    "body": "blocks",
+    "attributes": {
+      "surface": {
+        "type": "string",
+        "label": { "en": "Surface", "sv": "Platta" },
+        "values": ["page", "raised", "inverse", "tint", "brand", "accent", "tint-secondary", "brand-secondary", "accent-secondary", "tint-tertiary", "brand-tertiary", "accent-tertiary"],
+        "default": "page",
+        "refusal": "A section stands on page, raised, inverse, tint, brand or accent, or on tint, brand or accent in the second or third colour, such as tint-secondary or brand-tertiary, not on {value}."
+      },
+      "anchor": {
+        "type": "string",
+        "label": { "en": "Anchor", "sv": "Ankare" },
+        "pattern": "^[a-z0-9_-]+$",
+        "refusal": "A section's anchor is lowercase letters a to z, digits, hyphens and underscores, so {value} cannot be one."
+      },
+      "body": {
+        "type": "string",
+        "label": { "en": "Body", "sv": "Innehåll" },
+        "values": ["columns"],
+        "refusal": "A section's body is columns, or stacked where this is left out, not {value}."
+      },
+      "align": {
+        "type": "string",
+        "label": { "en": "Alignment", "sv": "Justering" },
+        "values": ["start", "center"],
+        "default": "start",
+        "refusal": "A section's alignment is start or center, and start where this is left out, not {value}."
+      },
+      "type": {
+        "type": "string",
+        "label": { "en": "Type", "sv": "Typ" },
+        "values": ["cta"],
+        "refusal": "A section's type is cta, a call to action, not {value}. Leave the type out for an ordinary section."
+      }
+    },
+    "reasons": {
+      "columns-blocks": {
+        "short": { "en": "Blocks the columns cannot draw", "sv": "Block som kolumnerna inte kan rita" },
+        "what": {
+          "en": "A section with the setting ‘Body’ set to ‘columns’ draws two blocks side by side after its heading: one post list shown as cards, and one quote. This section does not hold just those two there: anything else would be drawn with each of its parts in a column of its own, and with fewer than the two there is nothing to set side by side.",
+          "sv": "En sektion med inställningen ”Innehåll” satt till ”columns” ritar två block sida vid sida efter rubriken: en inläggslista som visas som kort, och ett citat. Den här sektionen innehåller inte just de två där: allt annat skulle ritas med var och en av sina delar i en egen kolumn, och med färre än de två finns det inget att placera sida vid sida."
+        },
+        "how": {
+          "en": "Give the section just those two after its heading, or take out the setting ‘Body’.",
+          "sv": "Låt sektionen ha just de två efter rubriken, eller ta bort inställningen ”Innehåll”."
+        }
+      },
+      "centered-picture": {
+        "short": { "en": "Centred section that begins with an image", "sv": "Centrerad sektion som börjar med en bild" },
+        "what": {
+          "en": "A section that begins with an image sets the image beside its heading and text. Then there is no middle for them to stand in, so the setting ‘Alignment’ would be dropped.",
+          "sv": "En sektion som börjar med en bild placerar bilden bredvid rubriken och texten. Då finns det ingen mitt som de kan stå i, så inställningen ”Justering” skulle ignoreras."
+        },
+        "how": {
+          "en": "Take out the setting ‘Alignment’, or move the image down below the heading.",
+          "sv": "Ta bort inställningen ”Justering”, eller flytta ned bilden under rubriken."
+        }
+      },
+      "centered-columns": {
+        "short": { "en": "Centred section in columns", "sv": "Centrerad sektion i kolumner" },
+        "what": {
+          "en": "A section with its body in columns sets its two blocks side by side. Then there is no middle for them to stand in, so the setting ‘Alignment’ would be dropped.",
+          "sv": "En sektion med innehållet i kolumner placerar sina två block sida vid sida. Då finns det ingen mitt som de kan stå i, så inställningen ”Justering” skulle ignoreras."
+        },
+        "how": {
+          "en": "Take out the setting ‘Alignment’, or the setting ‘Body’.",
+          "sv": "Ta bort inställningen ”Justering” eller inställningen ”Innehåll”."
+        }
+      },
+      "centered-form": {
+        "short": { "en": "Centred section with a form after its heading", "sv": "Centrerad sektion med formulär efter rubriken" },
+        "what": {
+          "en": "A section with a form right after its heading sets the form beside the heading. Then there is no middle for them to stand in, so the setting ‘Alignment’ would be dropped.",
+          "sv": "En sektion med ett formulär direkt efter rubriken placerar formuläret bredvid rubriken. Då finns det ingen mitt som de kan stå i, så inställningen ”Justering” skulle ignoreras."
+        },
+        "how": {
+          "en": "Take out the setting ‘Alignment’, or add a paragraph between the heading and the form.",
+          "sv": "Ta bort inställningen ”Justering”, eller lägg till ett stycke mellan rubriken och formuläret."
+        }
+      },
+      "centered-accordion": {
+        "short": { "en": "Centred section with an accordion alone", "sv": "Centrerad sektion med enbart ett dragspel" },
+        "what": {
+          "en": "A section with an accordion alone under its heading sets the accordion beside the heading. Then there is no middle for them to stand in, so the setting ‘Alignment’ would be dropped.",
+          "sv": "En sektion med enbart ett dragspel under rubriken placerar dragspelet bredvid rubriken. Då finns det ingen mitt som de kan stå i, så inställningen ”Justering” skulle ignoreras."
+        },
+        "how": { "en": "Take out the setting ‘Alignment’.", "sv": "Ta bort inställningen ”Justering”." }
+      },
+      "centered-paragraphs": {
+        "short": { "en": "Centred section with paragraphs alone", "sv": "Centrerad sektion med enbart stycken" },
+        "what": {
+          "en": "A section with paragraphs alone under its heading sets the paragraphs beside the heading. Then there is no middle for them to stand in, so the setting ‘Alignment’ would be dropped.",
+          "sv": "En sektion med enbart stycken under rubriken placerar styckena bredvid rubriken. Då finns det ingen mitt som de kan stå i, så inställningen ”Justering” skulle ignoreras."
+        },
+        "how": { "en": "Take out the setting ‘Alignment’.", "sv": "Ta bort inställningen ”Justering”." }
+      },
+      "cta-columns": {
+        "short": { "en": "Columns in a call to action", "sv": "Kolumner i en uppmaning" },
+        "what": {
+          "en": "A section of the type ‘cta’, a call to action, sets its actions beside its text already, so its body cannot also be in columns, and the setting ‘Body’ would be dropped.",
+          "sv": "En sektion av typen ”cta”, en uppmaning, placerar redan knapparna bredvid texten, så innehållet kan inte också stå i kolumner, och inställningen ”Innehåll” skulle ignoreras."
+        },
+        "how": { "en": "Take out the setting ‘Body’.", "sv": "Ta bort inställningen ”Innehåll”." }
+      },
+      "cta-centered": {
+        "short": { "en": "Centred call to action", "sv": "Centrerad uppmaning" },
+        "what": {
+          "en": "A section of the type ‘cta’, a call to action, sets its actions beside its text, so it has no middle to stand in, and the setting ‘Alignment’ would be dropped.",
+          "sv": "En sektion av typen ”cta”, en uppmaning, placerar knapparna bredvid texten, så den har ingen mitt att stå i, och inställningen ”Justering” skulle ignoreras."
+        },
+        "how": {
+          "en": "Take out the setting ‘Alignment’, or the setting ‘Type’.",
+          "sv": "Ta bort inställningen ”Justering” eller inställningen ”Typ”."
+        }
+      },
+      "cta-after-actions": {
+        "short": { "en": "Block after the actions", "sv": "Block efter knapparna" },
+        "what": {
+          "en": "A section of the type ‘cta’, a call to action, draws its actions, a styled list of the type ‘actions’, last, beside its text or under it. This block stands after the actions, so it would be drawn before them, not where it is written.",
+          "sv": "En sektion av typen ”cta”, en uppmaning, ritar sina knappar, en formaterad lista av typen ”actions”, sist, bredvid texten eller under den. Det här blocket står efter knapparna, så det skulle ritas före dem och inte där det står."
+        },
+        "how": {
+          "en": "Move it up above the actions, or to a section of its own.",
+          "sv": "Flytta upp det ovanför knapparna, eller till en egen sektion."
+        }
+      }
+    }
+  },
+  "aside": {
+    "label": { "en": "Fact box", "sv": "Faktaruta" },
+    "form": "container",
+    "body": "blocks",
+    "attributes": {
+      "anchor": {
+        "type": "string",
+        "label": { "en": "Anchor", "sv": "Ankare" },
+        "pattern": "^[a-z0-9_-]+$",
+        "refusal": "A fact box's anchor is lowercase letters a to z, digits, hyphens and underscores, so {value} cannot be one."
+      }
+    }
+  },
+  "list": {
+    "label": { "en": "Styled list", "sv": "Formaterad lista" },
+    "form": "container",
+    "body": "blocks",
+    "attributes": {
+      "type": {
+        "type": "string",
+        "label": { "en": "Type", "sv": "Typ" },
+        "values": ["description", "values", "logos", "actions", "figures"],
+        "refusal": "A styled list is description, values, logos, actions or figures, not {value}. Leave the type out for a list with the design's bullets or markers."
+      },
+      "markers": {
+        "type": "string",
+        "label": { "en": "Markers", "sv": "Markörer" },
+        "pattern": "^(?:[v✓x✗]|\\((?:aa|[1aAiIα])(?:\\.(?:aa|[1aAiIα]))*\\)|(?:aa|[1aAiIα])(?:\\.(?:aa|[1aAiIα]))*[.)]?)?(?:/(?:[v✓x✗]|\\((?:aa|[1aAiIα])(?:\\.(?:aa|[1aAiIα]))*\\)|(?:aa|[1aAiIα])(?:\\.(?:aa|[1aAiIα]))*[.)]?)?)*$",
+        "refusal": "Markers are one value for each level, the levels apart by /: v or ✓ for a check, x or ✗ for a cross, or a numbering, 1, a, A, i, I, α or aa, with a full stop or a bracket after it, or in brackets, and dotted below the first level, such as 1./a) or 1/1.1. {value} is none of those."
+      },
+      "colors": {
+        "type": "string",
+        "label": { "en": "Logos’ colours", "sv": "Logotypernas färger" },
+        "values": ["one", "own"],
+        "refusal": "A styled list of logos draws them in one colour, one, or in their own colours, as their files have them, own, not {value}. Leave it out for the design's own."
+      }
+    },
+    "reasons": {
+      "colors-without-logos": {
+        "short": { "en": "Logos’ colours on a list of another type", "sv": "Logotypfärger på en lista av annan typ" },
+        "what": {
+          "en": "The setting ‘Logos’ colours’ says how a list’s logos are coloured, and only a list of the type ‘logos’ has any, so it would be dropped.",
+          "sv": "Inställningen ”Logotypernas färger” styr färgerna på listans logotyper, och bara en lista av typen ”logos” har några, så den skulle ignoreras."
+        },
+        "how": {
+          "en": "Take out the setting ‘Logos’ colours’, or change the type to ‘logos’ if the list is to show logos.",
+          "sv": "Ta bort inställningen ”Logotypernas färger”, eller ändra typen till ”logos” om listan ska visa logotyper."
+        }
+      },
+      "no-list": {
+        "short": { "en": "No list in the styled list", "sv": "Ingen lista i den formaterade listan" },
+        "what": {
+          "en": "A styled list draws the list it holds by its type and markers. This one holds no list, so its blocks would be drawn as plain text, and its type and markers, where it has them, dropped.",
+          "sv": "En formaterad lista ritar listan den innehåller efter sin typ och sina markörer. Den här innehåller ingen lista, så blocken skulle ritas som vanlig text, och typen och markörerna, om den har några, ignoreras."
+        },
+        "how": { "en": "Add a list to it.", "sv": "Lägg till en lista i den." }
+      },
+      "further-list": {
+        "short": { "en": "More than one list in a styled list", "sv": "Fler än en lista i en formaterad lista" },
+        "what": {
+          "en": "A styled list draws one list by its type and markers, the first it holds. This list is a further one, so it would be drawn as a plain list.",
+          "sv": "En formaterad lista ritar en enda lista efter sin typ och sina markörer, den första den innehåller. Den här listan är ytterligare en, så den skulle ritas som en vanlig lista."
+        },
+        "how": {
+          "en": "Move it to a styled list of its own, or join the lists into one.",
+          "sv": "Flytta den till en egen formaterad lista, eller slå ihop listorna till en."
+        }
+      },
+      "action-more-than-link": {
+        "short": { "en": "Action with more than its link", "sv": "Knapp med mer än sin länk" },
+        "what": {
+          "en": "In a list of the type ‘actions’, an item with a link is drawn as a button, from the link’s words alone. This item holds more than that, and the rest would be left out: words beside the link, a further link, a picture in the link or a list under the item.",
+          "sv": "I en lista av typen ”actions” ritas en punkt med en länk som en knapp, utifrån enbart länkens ord. Den här punkten innehåller mer än så, och resten skulle utelämnas: ord bredvid länken, ytterligare en länk, en bild i länken eller en lista under punkten."
+        },
+        "how": {
+          "en": "Keep only the link in the item, with words alone as its text, in bold for the main action.",
+          "sv": "Låt länken stå ensam i punkten, med enbart ord som text, i fetstil om den är huvudknappen."
+        }
+      },
+      "logo-more-than-picture": {
+        "short": { "en": "Logo with more than its picture", "sv": "Logotyp med mer än sin bild" },
+        "what": {
+          "en": "In a list of the type ‘logos’, an item with a picture is drawn as the picture alone, as a link where the picture is one. This item holds more than its picture, and the rest would be left out: words, a further picture or a list under it.",
+          "sv": "I en lista av typen ”logos” ritas en punkt med en bild som enbart bilden, som en länk om bilden är en länk. Den här punkten innehåller mer än sin bild, och resten skulle utelämnas: ord, ytterligare en bild eller en lista under den."
+        },
+        "how": {
+          "en": "Keep only the picture in the item, linked or not.",
+          "sv": "Låt bilden stå ensam i punkten, som länk eller inte."
+        }
+      },
+      "note-list": {
+        "short": { "en": "List under a figure’s note", "sv": "Lista under ett nyckeltals not" },
+        "what": {
+          "en": "In a list of the type ‘figures’, an item under a figure is its note, drawn as one line of text. This note has a list under it, which would be left out.",
+          "sv": "I en lista av typen ”figures” är en punkt under ett nyckeltal dess not, som ritas som en textrad. Den här noten har en lista under sig, och listan skulle utelämnas."
+        },
+        "how": {
+          "en": "Take the list out from under the note, or move its items up as notes of their own.",
+          "sv": "Ta bort listan under noten, eller flytta upp dess punkter som egna noter."
+        }
+      }
+    }
+  },
+  "cards": {
+    "label": { "en": "Cards", "sv": "Kort" },
+    "form": "container",
+    "body": "blocks",
+    "attributes": {
+      "type": {
+        "type": "string",
+        "label": { "en": "Type", "sv": "Typ" },
+        "values": ["navigation", "people"],
+        "refusal": "Cards are of the type navigation or people, or of none, not {value}."
+      },
+      "markers": {
+        "type": "string",
+        "label": { "en": "Markers", "sv": "Markörer" },
+        "pattern": "^(?:[v✓x✗]|\\((?:aa|[1aAiIα])\\)|(?:aa|[1aAiIα])[.)]?|heading)$",
+        "refusal": "Cards take one marker: v or ✓ for a check, x or ✗ for a cross, a numbering, 1, a, A, i, I, α or aa, with a full stop or a bracket after it, or in brackets, or heading for steps marked by their headings, such as years. {value} is none of those."
+      },
+      "picture": {
+        "type": "string",
+        "label": { "en": "Picture", "sv": "Bild" },
+        "values": ["behind"],
+        "refusal": "A card's picture stands behind its text, or above it where this is left out, not {value}."
+      },
+      "symbol": {
+        "type": "string",
+        "label": { "en": "Symbol", "sv": "Symbol" },
+        "values": ["item", "heading"],
+        "refusal": "A card's symbol stands by the card, item, or in its heading, heading, not {value}."
+      }
+    },
+    "reasons": {
+      "no-headings": {
+        "short": { "en": "Cards without headings", "sv": "Kort utan rubriker" },
+        "what": {
+          "en": "Each card begins at a heading, and there is none here, so no card would be drawn: what the cards hold would stand as plain blocks, and in cards of the type ‘navigation’ a line of text first as their label.",
+          "sv": "Varje kort börjar vid en rubrik, och här finns ingen, så inget kort skulle ritas: det som korten innehåller skulle stå som vanliga block, och i kort av typen ”navigation” skulle en inledande textrad bli kortens etikett."
+        },
+        "how": {
+          "en": "Add a heading for each card, with the card’s text under it.",
+          "sv": "Lägg till en rubrik för varje kort, med kortets text under."
+        }
+      },
+      "navigation-markers": {
+        "short": { "en": "Markers on link cards", "sv": "Markörer på länkkort" },
+        "what": {
+          "en": "Cards of the type ‘navigation’ are drawn as link cards, each with an arrow and no place for a marker, so the setting ‘Markers’ would be dropped.",
+          "sv": "Kort av typen ”navigation” ritas som länkkort, vart och ett med en pil och utan plats för en markör, så inställningen ”Markörer” skulle ignoreras."
+        },
+        "how": {
+          "en": "Take out the setting ‘Markers’, or the setting ‘Type’.",
+          "sv": "Ta bort inställningen ”Markörer” eller inställningen ”Typ”."
+        }
+      },
+      "steps-picture": {
+        "short": { "en": "Picture behind steps", "sv": "Bild bakom steg" },
+        "what": {
+          "en": "Cards whose markers are a numbering or ‘heading’ are drawn as steps, and a step has no picture behind its text, so the setting ‘Picture’ would be dropped.",
+          "sv": "Kort vars markörer är en numrering eller ”heading” ritas som steg, och ett steg har ingen bild bakom texten, så inställningen ”Bild” skulle ignoreras."
+        },
+        "how": {
+          "en": "Take out the setting ‘Picture’, or the markers.",
+          "sv": "Ta bort inställningen ”Bild” eller markörerna."
+        }
+      },
+      "steps-symbol": {
+        "short": { "en": "Symbol on steps", "sv": "Symbol på steg" },
+        "what": {
+          "en": "Cards whose markers are a numbering or ‘heading’ are drawn as steps, and a step shows no picture as a symbol, so the setting ‘Symbol’ would be dropped.",
+          "sv": "Kort vars markörer är en numrering eller ”heading” ritas som steg, och ett steg visar ingen bild som symbol, så inställningen ”Symbol” skulle ignoreras."
+        },
+        "how": {
+          "en": "Take out the setting ‘Symbol’, or the markers.",
+          "sv": "Ta bort inställningen ”Symbol” eller markörerna."
+        }
+      },
+      "navigation-no-link": {
+        "short": { "en": "Link card without a link", "sv": "Länkkort utan länk" },
+        "what": {
+          "en": "A card of the type ‘navigation’ leads on by the link in its heading. This heading holds no link, so its card would be drawn as a link card, with its arrow, and lead nowhere.",
+          "sv": "Ett kort av typen ”navigation” leder vidare genom länken i sin rubrik. Den här rubriken innehåller ingen länk, så kortet skulle ritas som ett länkkort, med sin pil, utan att leda någonstans."
+        },
+        "how": {
+          "en": "Make the heading a link to where the card leads.",
+          "sv": "Gör rubriken till en länk dit kortet ska leda."
+        }
+      },
+      "navigation-heading-links": {
+        "short": { "en": "Several links in a link card’s heading", "sv": "Flera länkar i ett länkkorts rubrik" },
+        "what": {
+          "en": "A card of the type ‘navigation’ is a link as a whole, by the first link in its heading. This heading holds more than one, and the others would lie under the card’s own link, where a click cannot reach them.",
+          "sv": "Ett kort av typen ”navigation” är en länk i sin helhet, genom den första länken i rubriken. Den här rubriken innehåller fler än en, och de övriga skulle hamna under kortets egen länk, där de inte går att klicka på."
+        },
+        "how": { "en": "Keep one link in the heading.", "sv": "Behåll en enda länk i rubriken." }
+      },
+      "navigation-further-link": {
+        "short": { "en": "Further link in a link card", "sv": "Ytterligare en länk i ett länkkort" },
+        "what": {
+          "en": "A card of the type ‘navigation’ is a link as a whole, by the link in its heading, and a link cannot hold another. There is a link here too, so the card would not be drawn as a link: only the words of its heading would lead on.",
+          "sv": "Ett kort av typen ”navigation” är en länk i sin helhet, genom länken i rubriken, och en länk kan inte innehålla en annan. Här finns också en länk, så kortet skulle inte ritas som en länk: bara rubrikens ord skulle leda vidare."
+        },
+        "how": { "en": "Take the links out of this text.", "sv": "Ta bort länkarna ur den här texten." }
+      },
+      "people-markers": {
+        "short": { "en": "Markers on people’s cards", "sv": "Markörer på personkort" },
+        "what": {
+          "en": "Cards of the type ‘people’ are drawn as people’s cards, which have no markers, so the setting ‘Markers’ would be dropped.",
+          "sv": "Kort av typen ”people” ritas som personkort, som inte har några markörer, så inställningen ”Markörer” skulle ignoreras."
+        },
+        "how": { "en": "Take out the setting ‘Markers’.", "sv": "Ta bort inställningen ”Markörer”." }
+      },
+      "people-picture": {
+        "short": { "en": "Picture behind people’s cards", "sv": "Bild bakom personkort" },
+        "what": {
+          "en": "Cards of the type ‘people’ show each picture as a portrait above the name, so the setting ‘Picture’ would be dropped.",
+          "sv": "Kort av typen ”people” visar varje bild som ett porträtt ovanför namnet, så inställningen ”Bild” skulle ignoreras."
+        },
+        "how": { "en": "Take out the setting ‘Picture’.", "sv": "Ta bort inställningen ”Bild”." }
+      },
+      "people-symbol": {
+        "short": { "en": "Symbol on people’s cards", "sv": "Symbol på personkort" },
+        "what": {
+          "en": "Cards of the type ‘people’ show each picture as a portrait, not as a symbol, so the setting ‘Symbol’ would be dropped.",
+          "sv": "Kort av typen ”people” visar varje bild som ett porträtt, inte som en symbol, så inställningen ”Symbol” skulle ignoreras."
+        },
+        "how": { "en": "Take out the setting ‘Symbol’.", "sv": "Ta bort inställningen ”Symbol”." }
+      }
+    }
+  },
+  "accordion": {
+    "label": { "en": "Accordion", "sv": "Dragspel" },
+    "form": "container",
+    "body": "blocks",
+    "attributes": {
+      "first": {
+        "type": "string",
+        "label": { "en": "First item", "sv": "Första delen" },
+        "values": ["open", "closed"],
+        "default": "closed",
+        "refusal": "An accordion's first item is open or closed, not {value}."
+      },
+      "expand": {
+        "type": "string",
+        "label": { "en": "Open at once", "sv": "Öppna samtidigt" },
+        "values": ["one", "many"],
+        "default": "many",
+        "refusal": "An accordion opens one item at a time or many, not {value}."
+      }
+    },
+    "reasons": {
+      "no-headings": {
+        "short": { "en": "Accordion without headings", "sv": "Dragspel utan rubriker" },
+        "what": {
+          "en": "Each item of an accordion begins at a heading, and there is none here, so no item would be drawn: what the accordion holds would stand as plain blocks.",
+          "sv": "Varje del i ett dragspel börjar vid en rubrik, och här finns ingen, så ingen del skulle ritas: det som dragspelet innehåller skulle stå som vanliga block."
+        },
+        "how": {
+          "en": "Add a heading for each item, with the item’s text under it.",
+          "sv": "Lägg till en rubrik för varje del, med delens text under."
+        }
+      }
+    },
+    "questions": true
+  },
+  "tabs": {
+    "label": { "en": "Tabs", "sv": "Flikar" },
+    "form": "container",
+    "body": "blocks",
+    "reasons": {
+      "no-headings": {
+        "short": { "en": "Tabs without headings", "sv": "Flikar utan rubriker" },
+        "what": {
+          "en": "Each tab begins at a heading, and there is none here, so no tab would be drawn: what the tabs hold would stand as plain blocks, a line of text first as their label.",
+          "sv": "Varje flik börjar vid en rubrik, och här finns ingen, så ingen flik skulle ritas: det som flikarna innehåller skulle stå som vanliga block, med en inledande textrad som flikarnas etikett."
+        },
+        "how": {
+          "en": "Add a heading for each tab, with the tab’s content under it.",
+          "sv": "Lägg till en rubrik för varje flik, med flikens innehåll under."
+        }
+      }
+    }
+  },
+  "toc": {
+    "label": { "en": "Table of contents", "sv": "Innehållsförteckning" },
+    "form": "container",
+    "body": "blocks",
+    "reasons": {
+      "no-headings": {
+        "short": { "en": "Table of contents without headings", "sv": "Innehållsförteckning utan rubriker" },
+        "what": {
+          "en": "A table of contents lists the headings it holds, and it holds none, so it would list nothing, and draw no more than its label.",
+          "sv": "En innehållsförteckning listar rubrikerna den innehåller, och den innehåller inga, så den skulle inte lista något, och inte rita mer än sin etikett."
+        },
+        "how": {
+          "en": "Add the headings to list, each with its text under it.",
+          "sv": "Lägg till rubrikerna som ska listas, var och en med sin text under."
+        }
+      },
+      "label-not-paragraph": {
+        "short": { "en": "Label that is no line of text", "sv": "Etikett som inte är en textrad" },
+        "what": {
+          "en": "What stands before the first heading of a table of contents is its label, drawn as one line of text. This block is no paragraph, eyebrow or small print, so only its words would be drawn, run together, and nothing else of it.",
+          "sv": "Det som står före den första rubriken i en innehållsförteckning är dess etikett, som ritas som en textrad. Det här blocket är varken ett stycke, en dårrad eller finstilt, så bara dess ord skulle ritas, i en följd, och inget annat av det."
+        },
+        "how": {
+          "en": "Write the label as a paragraph, or move this block down under a heading.",
+          "sv": "Skriv etiketten som ett stycke, eller flytta ned blocket under en rubrik."
+        }
+      },
+      "before-first-heading": {
+        "short": { "en": "More than a label before the first heading", "sv": "Mer än etiketten före första rubriken" },
+        "what": {
+          "en": "A table of contents draws one block before its first heading, its label. This block is a further one there, so it would be left out.",
+          "sv": "En innehållsförteckning ritar ett enda block före sin första rubrik, etiketten. Det här blocket är ytterligare ett där, så det skulle utelämnas."
+        },
+        "how": {
+          "en": "Move it down under a heading, or take it out.",
+          "sv": "Flytta ned det under en rubrik, eller ta bort det."
+        }
+      }
+    }
+  },
+  "choice": {
+    "label": { "en": "Choice", "sv": "Val" },
+    "form": "container",
+    "body": "blocks",
+    "reasons": {
+      "no-headings": {
+        "short": { "en": "Choice without answers", "sv": "Val utan svar" },
+        "what": {
+          "en": "Each answer of a choice begins at a heading, and there is none here, so no answer would be drawn: the choice would show its question alone.",
+          "sv": "Varje svar i ett val börjar vid en rubrik, och här finns ingen, så inget svar skulle ritas: valet skulle visa enbart sin fråga."
+        },
+        "how": {
+          "en": "Add a heading for each answer, with what the answer shows under it.",
+          "sv": "Lägg till en rubrik för varje svar, med det som svaret visar under."
+        }
+      }
+    }
+  },
+  "eyebrow": {
+    "label": { "en": "Eyebrow", "sv": "Dårrad" },
+    "form": "leaf",
+    "body": "text"
+  },
+  "small": {
+    "label": { "en": "Small print", "sv": "Finstilt" },
+    "form": "leaf",
+    "body": "text"
+  },
+  "breadcrumbs": {
+    "label": { "en": "Breadcrumbs", "sv": "Brödsmulor" },
+    "form": "leaf",
+    "body": "none"
+  }
+}

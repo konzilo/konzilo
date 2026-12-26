@@ -50,7 +50,7 @@ const site = (language, languages, menus) => ({
 // The design's route for every post, at its address in its language.
 const route = [
   '---',
-  "import { entryPages } from '@kntnt/konzilo/astro/languages';",
+  "import { entryPages } from '@konzilo/core/astro/languages';",
   "import Page from '../layouts/Page.astro';",
   'export async function getStaticPaths() {',
   "  return (await Promise.all(['articles', 'pages', 'notes'].map((collection) => entryPages(collection)))).flat();",
@@ -67,8 +67,8 @@ const route = [
 const design = {
   'src/layouts/Page.astro': [
     '---',
-    "import Breadcrumbs from '@kntnt/konzilo/astro/Breadcrumbs.astro';",
-    "import Head from '@kntnt/konzilo/astro/Head.astro';",
+    "import Breadcrumbs from '@konzilo/core/astro/Breadcrumbs.astro';",
+    "import Head from '@konzilo/core/astro/Head.astro';",
     'const { entry, title } = Astro.props;',
     '---',
     '<html lang="en-GB">',
@@ -175,11 +175,11 @@ describe('a site built with astro build for https://www.example.com', () => {
   before(() => {
     repository = mkdtempSync(join(tmpdir(), 'konzilo-breadcrumbs-'));
     // The core's dependencies, and the core itself as a site installs it.
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {
       if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     write('astro.config.mjs', astroConfig(integration));
     write('src/content.config.mjs', `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`);
     for (const [path, contents] of Object.entries(design)) write(path, contents);

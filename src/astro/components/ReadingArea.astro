@@ -1,0 +1,11 @@
+---
+// A column of text with an aside beside it: `side`, `end`, `start` or `none`, where the aside stands, and `stack`, `before`
+// or `after`, where it goes in a narrow window. The slots are written in reading order, and the stylesheet alone places
+// them.
+const { side = 'end', stack = 'before', class: className, ...attributes } = Astro.props;
+---
+<div {...attributes} class:list={['kz-reading-area', className]} data-konzilo-side={side} data-konzilo-stack={stack}>
+  {stack === 'before' && Astro.slots.has('aside') && <div class="kz-reading-area-aside"><slot name="aside" /></div>}
+  <div class="kz-reading-area-flow"><slot /></div>
+  {stack === 'after' && Astro.slots.has('aside') && <div class="kz-reading-area-aside"><slot name="aside" /></div>}
+</div>

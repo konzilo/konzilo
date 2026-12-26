@@ -2,7 +2,7 @@
    build, served beside the consent script at /_konzilo/consent/consent.css:
    the banner, the notice, the preferences dialog, the footer buttons the
    page holds, the placeholders and the cookie declaration, on the classes
-   konzilo-consent-*, konzilo-embed-* and konzilo-declaration-* of
+   kz-consent-*, kz-embed-* and kz-declaration-* of
    docs/site-design.md. It needs nothing of the page's: its colours, font
    and sizes are the custom properties below, which a page may set on its
    root to fit its own design, or it may replace the whole file with its own.
@@ -12,63 +12,63 @@
    out of print, and an embed's address kept for paper off the screen. */
 
 :where(:root) {
-  --konzilo-consent-font: system-ui, sans-serif;
-  --konzilo-consent-text: #1a1a1a;
-  --konzilo-consent-muted: #595959;
-  --konzilo-consent-accent: #1f5fa8;
-  --konzilo-consent-rule: #c8c8c8;
-  --konzilo-consent-background: #ffffff;
-  --konzilo-consent-on-accent: #ffffff;
-  --konzilo-consent-focus: #b35c00;
-  --konzilo-consent-space: 1rem;
-  --konzilo-consent-radius: 0.375rem;
-  --konzilo-consent-target: 44px;
+  --kz-consent-font: system-ui, sans-serif;
+  --kz-consent-text: #1a1a1a;
+  --kz-consent-muted: #595959;
+  --kz-consent-accent: #1f5fa8;
+  --kz-consent-rule: #c8c8c8;
+  --kz-consent-background: #ffffff;
+  --kz-consent-on-accent: #ffffff;
+  --kz-consent-focus: #b35c00;
+  --kz-consent-space: 1rem;
+  --kz-consent-radius: 0.375rem;
+  --kz-consent-target: 44px;
 }
 
 /* What the script has not shown stays hidden, whatever else styles it. */
-.konzilo-consent [hidden],
-.konzilo-consent-controls [hidden],
-.konzilo-declaration [hidden] {
+.kz-consent [hidden],
+.kz-consent-controls [hidden],
+.kz-declaration [hidden] {
   display: none !important;
 }
 
 /* The banner: a compact box at the foot of the window that blocks nothing.
    The notice that consent is withdrawn takes its place. */
-.konzilo-consent-banner,
-.konzilo-consent-notice {
+.kz-consent-banner,
+.kz-consent-notice {
   position: fixed;
-  inset-inline: var(--konzilo-consent-space);
-  inset-block-end: var(--konzilo-consent-space);
+  inset-inline: var(--kz-consent-space);
+  inset-block-end: var(--kz-consent-space);
   z-index: 10;
   box-sizing: border-box;
   max-inline-size: 36rem;
-  max-block-size: calc(100vh - 2 * var(--konzilo-consent-space));
+  max-block-size: calc(100vh - 2 * var(--kz-consent-space));
   margin-inline: auto;
   overflow: auto;
-  padding: var(--konzilo-consent-space);
-  font-family: var(--konzilo-consent-font);
-  color: var(--konzilo-consent-text);
-  background: var(--konzilo-consent-background);
-  border: 1px solid var(--konzilo-consent-rule);
-  border-radius: var(--konzilo-consent-radius);
+  padding: var(--kz-consent-space);
+  font-family: var(--kz-consent-font);
+  color: var(--kz-consent-text);
+  background: var(--kz-consent-background);
+  border: 1px solid var(--kz-consent-rule);
+  border-radius: var(--kz-consent-radius);
   box-shadow: 0 0.25rem 1.5rem rgb(0 0 0 / 0.2);
 }
 
-.konzilo-consent-title {
+.kz-consent-title {
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
 }
 
-.konzilo-consent-text,
-.konzilo-consent-introduction {
+.kz-consent-text,
+.kz-consent-introduction {
   margin: 0 0 0.75rem;
 }
 
-.konzilo-consent-notice .konzilo-consent-text {
+.kz-consent-notice .kz-consent-text {
   margin: 0;
 }
 
-.konzilo-consent-policies {
+.kz-consent-policies {
   display: flex;
   flex-wrap: wrap;
   gap: 0 1rem;
@@ -77,187 +77,187 @@
   list-style: none;
 }
 
-.konzilo-consent-policies a {
+.kz-consent-policies a {
   display: inline-flex;
   align-items: center;
-  min-block-size: var(--konzilo-consent-target);
-  color: var(--konzilo-consent-accent);
+  min-block-size: var(--kz-consent-target);
+  color: var(--kz-consent-accent);
 }
 
 /* The buttons wrap on a narrow screen. Accept all and Reject optional are
    alike, and share a row equally; the third button is visibly secondary. */
-.konzilo-consent-buttons {
+.kz-consent-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.konzilo-consent-buttons button,
-.konzilo-consent-close {
+.kz-consent-buttons button,
+.kz-consent-close {
   box-sizing: border-box;
-  min-block-size: var(--konzilo-consent-target);
-  min-inline-size: var(--konzilo-consent-target);
+  min-block-size: var(--kz-consent-target);
+  min-inline-size: var(--kz-consent-target);
   padding: 0.5rem 1rem;
   font: inherit;
-  border-radius: var(--konzilo-consent-radius);
+  border-radius: var(--kz-consent-radius);
   cursor: pointer;
 }
 
-.konzilo-consent-choice {
+.kz-consent-choice {
   flex: 1 1 10rem;
   font-weight: 600;
-  color: var(--konzilo-consent-on-accent);
-  background: var(--konzilo-consent-accent);
-  border: 2px solid var(--konzilo-consent-accent);
+  color: var(--kz-consent-on-accent);
+  background: var(--kz-consent-accent);
+  border: 2px solid var(--kz-consent-accent);
 }
 
-.konzilo-consent-secondary,
-.konzilo-consent-close {
-  color: var(--konzilo-consent-accent);
+.kz-consent-secondary,
+.kz-consent-close {
+  color: var(--kz-consent-accent);
   background: transparent;
   border: 2px solid transparent;
   text-decoration: underline;
 }
 
-.konzilo-consent :focus-visible,
-.konzilo-consent-controls :focus-visible,
-.konzilo-declaration :focus-visible {
-  outline: 3px solid var(--konzilo-consent-focus);
+.kz-consent :focus-visible,
+.kz-consent-controls :focus-visible,
+.kz-declaration :focus-visible {
+  outline: 3px solid var(--kz-consent-focus);
   outline-offset: 2px;
 }
 
 /* The preferences dialog, and the one that asks the visitor to confirm an
    objection. */
-.konzilo-consent-dialog,
-.konzilo-consent-confirmation {
+.kz-consent-dialog,
+.kz-consent-confirmation {
   box-sizing: border-box;
-  inline-size: min(40rem, calc(100% - 2 * var(--konzilo-consent-space)));
-  max-block-size: calc(100% - 2 * var(--konzilo-consent-space));
-  padding: var(--konzilo-consent-space);
-  font-family: var(--konzilo-consent-font);
-  color: var(--konzilo-consent-text);
-  background: var(--konzilo-consent-background);
-  border: 1px solid var(--konzilo-consent-rule);
-  border-radius: var(--konzilo-consent-radius);
+  inline-size: min(40rem, calc(100% - 2 * var(--kz-consent-space)));
+  max-block-size: calc(100% - 2 * var(--kz-consent-space));
+  padding: var(--kz-consent-space);
+  font-family: var(--kz-consent-font);
+  color: var(--kz-consent-text);
+  background: var(--kz-consent-background);
+  border: 1px solid var(--kz-consent-rule);
+  border-radius: var(--kz-consent-radius);
 }
 
-.konzilo-consent-dialog::backdrop,
-.konzilo-consent-confirmation::backdrop {
+.kz-consent-dialog::backdrop,
+.kz-consent-confirmation::backdrop {
   background: rgb(0 0 0 / 0.5);
 }
 
-.konzilo-consent-head,
-.konzilo-consent-row {
+.kz-consent-head,
+.kz-consent-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
 }
 
-.konzilo-consent-head .konzilo-consent-title {
+.kz-consent-head .kz-consent-title {
   flex: 1 1 auto;
   margin: 0;
 }
 
-.konzilo-consent-category {
+.kz-consent-category {
   padding-block: 0.75rem;
-  border-block-start: 1px solid var(--konzilo-consent-rule);
+  border-block-start: 1px solid var(--kz-consent-rule);
 }
 
-.konzilo-consent-category-name,
-.konzilo-consent-service-name {
+.kz-consent-category-name,
+.kz-consent-service-name {
   flex: 1 1 auto;
   margin: 0;
   font-size: 1.1rem;
 }
 
-.konzilo-consent-service-name {
+.kz-consent-service-name {
   font-size: 1rem;
 }
 
-.konzilo-consent-count,
-.konzilo-consent-always {
-  color: var(--konzilo-consent-muted);
+.kz-consent-count,
+.kz-consent-always {
+  color: var(--kz-consent-muted);
 }
 
-.konzilo-consent-description {
+.kz-consent-description {
   margin: 0.25rem 0 0.5rem;
 }
 
-.konzilo-consent-services summary {
+.kz-consent-services summary {
   padding-block: 0.625rem;
   line-height: 1.5;
-  color: var(--konzilo-consent-accent);
+  color: var(--kz-consent-accent);
   cursor: pointer;
 }
 
-.konzilo-consent-services ul {
+.kz-consent-services ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.konzilo-consent-service {
+.kz-consent-service {
   padding-block: 0.5rem;
-  border-block-start: 1px dashed var(--konzilo-consent-rule);
+  border-block-start: 1px dashed var(--kz-consent-rule);
 }
 
-.konzilo-consent-facts {
+.kz-consent-facts {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 0.25rem 0.75rem;
   margin: 0.5rem 0 0;
 }
 
-.konzilo-consent-facts dt {
+.kz-consent-facts dt {
   font-weight: 600;
 }
 
-.konzilo-consent-facts dd {
+.kz-consent-facts dd {
   margin: 0;
 }
 
-.konzilo-consent-facts ul {
+.kz-consent-facts ul {
   padding-inline-start: 1.25rem;
   list-style: disc;
 }
 
-.konzilo-consent-facts a {
+.kz-consent-facts a {
   display: inline-flex;
   align-items: center;
-  min-block-size: var(--konzilo-consent-target);
-  color: var(--konzilo-consent-accent);
+  min-block-size: var(--kz-consent-target);
+  color: var(--kz-consent-accent);
 }
 
 /* The right to object, below the statistics' services and wherever else
    it stands: a paragraph whose link is a word of its own, inline in its
    sentence, and plain text again once the visitor objects; then a second
    paragraph with the link that takes the objection back. */
-.konzilo-consent-objection {
+.kz-consent-objection {
   margin: 0.5rem 0 0;
 }
 
-.konzilo-consent-objection p {
+.kz-consent-objection p {
   margin: 0 0 0.5rem;
 }
 
-.konzilo-consent-objection-link {
-  color: var(--konzilo-consent-accent);
+.kz-consent-objection-link {
+  color: var(--kz-consent-accent);
   text-decoration: underline;
 }
 
-.konzilo-consent-objection-link:not([href]) {
+.kz-consent-objection-link:not([href]) {
   color: inherit;
   text-decoration: none;
   cursor: auto;
 }
 
-.konzilo-consent-confirmation {
-  inline-size: min(28rem, calc(100% - 2 * var(--konzilo-consent-space)));
+.kz-consent-confirmation {
+  inline-size: min(28rem, calc(100% - 2 * var(--kz-consent-space)));
 }
 
 @media (max-width: 30rem) {
-  .konzilo-consent-facts {
+  .kz-consent-facts {
     grid-template-columns: 1fr;
   }
 }
@@ -265,79 +265,79 @@
 /* The cookie declaration: the visitor's own consent with its buttons, and
    each service's facts beside their terms, then its table of what it
    stores. */
-.konzilo-declaration-service {
+.kz-declaration-service {
   margin-block: 1.5rem;
   padding-block-start: 0.75rem;
-  border-block-start: 1px solid var(--konzilo-consent-rule);
+  border-block-start: 1px solid var(--kz-consent-rule);
 }
 
-.konzilo-declaration dl {
+.kz-declaration dl {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 0.25rem 1rem;
 }
 
-.konzilo-declaration dt {
+.kz-declaration dt {
   font-weight: 600;
 }
 
-.konzilo-declaration dd {
+.kz-declaration dd {
   margin: 0;
 }
 
-.konzilo-declaration dd ul {
+.kz-declaration dd ul {
   margin: 0;
   padding-inline-start: 1.25rem;
 }
 
-.konzilo-declaration-revised,
-.konzilo-declaration-no-script {
-  color: var(--konzilo-consent-muted);
+.kz-declaration-revised,
+.kz-declaration-no-script {
+  color: var(--kz-consent-muted);
 }
 
 @media (max-width: 30rem) {
-  .konzilo-declaration dl {
+  .kz-declaration dl {
     grid-template-columns: 1fr;
   }
 }
 
 /* A switch: a track with a knob, the whole of it a 44 px target. */
-.konzilo-consent-switch {
+.kz-consent-switch {
   flex: none;
   box-sizing: border-box;
   inline-size: 4.5rem;
-  block-size: var(--konzilo-consent-target);
+  block-size: var(--kz-consent-target);
   margin: 0;
   appearance: none;
-  background: radial-gradient(circle 14px at 20px 50%, var(--konzilo-consent-background) 95%, transparent 100%) var(--konzilo-consent-muted);
-  border: 2px solid var(--konzilo-consent-muted);
-  border-radius: calc(var(--konzilo-consent-target) / 2);
+  background: radial-gradient(circle 14px at 20px 50%, var(--kz-consent-background) 95%, transparent 100%) var(--kz-consent-muted);
+  border: 2px solid var(--kz-consent-muted);
+  border-radius: calc(var(--kz-consent-target) / 2);
   cursor: pointer;
 }
 
-.konzilo-consent-switch:checked {
-  background: radial-gradient(circle 14px at calc(100% - 20px) 50%, var(--konzilo-consent-background) 95%, transparent 100%) var(--konzilo-consent-accent);
-  border-color: var(--konzilo-consent-accent);
+.kz-consent-switch:checked {
+  background: radial-gradient(circle 14px at calc(100% - 20px) 50%, var(--kz-consent-background) 95%, transparent 100%) var(--kz-consent-accent);
+  border-color: var(--kz-consent-accent);
 }
 
-.konzilo-consent-switch:disabled {
+.kz-consent-switch:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
 
 /* Motion only for a visitor who has not asked for less. */
 @media (prefers-reduced-motion: no-preference) {
-  .konzilo-consent-banner,
-  .konzilo-consent-notice {
-    animation: konzilo-consent-in 0.2s ease-out;
+  .kz-consent-banner,
+  .kz-consent-notice {
+    animation: kz-consent-in 0.2s ease-out;
   }
 
-  .konzilo-consent-switch {
+  .kz-consent-switch {
     transition: background-color 0.15s;
   }
 }
 
-@keyframes konzilo-consent-in {
+@keyframes kz-consent-in {
   from {
     opacity: 0;
     transform: translateY(1rem);
@@ -346,47 +346,47 @@
 
 /* An embed's placeholder: the question, what the service stores, and Allow
    and play. */
-.konzilo-embed {
+.kz-embed {
   margin-inline: 0;
-  font-family: var(--konzilo-consent-font);
-  color: var(--konzilo-consent-text);
+  font-family: var(--kz-consent-font);
+  color: var(--kz-consent-text);
 }
 
-.konzilo-embed-question {
+.kz-embed-question {
   margin: 0 0 0.5rem;
   font-weight: 600;
 }
 
-.konzilo-embed-storage {
+.kz-embed-storage {
   margin: 0 0 0.75rem;
 }
 
-.konzilo-embed-storage a {
-  color: var(--konzilo-consent-accent);
+.kz-embed-storage a {
+  color: var(--kz-consent-accent);
 }
 
-.konzilo-embed-allow {
+.kz-embed-allow {
   box-sizing: border-box;
-  min-block-size: var(--konzilo-consent-target);
+  min-block-size: var(--kz-consent-target);
   padding: 0.5rem 1rem;
   font: inherit;
   font-weight: 600;
-  color: var(--konzilo-consent-on-accent);
-  background: var(--konzilo-consent-accent);
-  border: 2px solid var(--konzilo-consent-accent);
-  border-radius: var(--konzilo-consent-radius);
+  color: var(--kz-consent-on-accent);
+  background: var(--kz-consent-accent);
+  border: 2px solid var(--kz-consent-accent);
+  border-radius: var(--kz-consent-radius);
   cursor: pointer;
 }
 
-.konzilo-embed-allow:focus-visible {
-  outline: 3px solid var(--konzilo-consent-focus);
+.kz-embed-allow:focus-visible {
+  outline: 3px solid var(--kz-consent-focus);
   outline-offset: 2px;
 }
 
 /* An embed's address, which its panel keeps after the player for paper
    alone once the service is allowed (ADR 0085), stays off the screen. */
 @media not print {
-  .konzilo-embed-printed-address {
+  .kz-embed-printed-address {
     display: none !important;
   }
 }
@@ -394,13 +394,13 @@
 /* The banner, the dialog and the buttons that need a screen stay out of
    print. */
 @media print {
-  .konzilo-consent-banner,
-  .konzilo-consent-notice,
-  .konzilo-consent-dialog,
-  .konzilo-consent-confirmation,
-  .konzilo-consent-objection-objected,
-  .konzilo-consent-controls .konzilo-consent-buttons,
-  .konzilo-declaration .konzilo-consent-buttons {
+  .kz-consent-banner,
+  .kz-consent-notice,
+  .kz-consent-dialog,
+  .kz-consent-confirmation,
+  .kz-consent-objection-objected,
+  .kz-consent-controls .kz-consent-buttons,
+  .kz-declaration .kz-consent-buttons {
     display: none !important;
   }
 }

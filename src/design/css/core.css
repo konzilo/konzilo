@@ -1,0 +1,564 @@
+/* What Konzilo writes on every site, whether or not it has these components: consent, embeds, forms, search, the
+   pager, the lightbox and the plain parts of a body, in the roles of the Surface they stand on. docs/site-design.md
+   lists every class and state. Most of this stands in a layer of its own, after the components. A form, a pager or a
+   list of results stands in body text, whose rules are as strong as these and may come later, since a site's
+   stylesheets do not reach the page in a set order. What the reader of a body writes with no class stands with the
+   components, below any rule with a class. */
+@layer kz-core, kz-base, kz-components, kz-konzilo;
+@layer kz-components {
+  /* An image and a gallery in a body. It is a bare figure. These stay below any rule with a class, so a component's
+     figure keeps its look and the lightbox's dialog can have the last word. A table's figure, which holds a table and
+     its note, is not an image's, and table.css draws it. */
+  :where(.kz-body-text) figure:where(:not(.kz-table-figure)) { margin-inline: 0; margin-block: var(--kz-space-column-gap); }
+  :where(.kz-body-text) figure img { display: block; max-inline-size: 100%; block-size: auto; border-radius: var(--kz-radius-card); }
+  :where(.kz-body-text) figcaption:where(:not(.kz-table-figure > *)) { padding-block-start: var(--kz-space-component-gap); color: var(--kz-text-muted); font-family: var(--kz-typeface-main); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); font-weight: var(--kz-type-small-weight); letter-spacing: var(--kz-type-small-letter-spacing); font-feature-settings: var(--kz-type-small-features); font-stretch: var(--kz-type-small-stretch, normal); font-variation-settings: var(--kz-type-small-variation, normal); overflow-wrap: anywhere; }
+
+  /* What the reader writes into a body with no class of its own. */
+  .kz-body-text pre {
+    --astro-code-foreground: var(--kz-text);
+    --astro-code-background: var(--kz-background-alt);
+    --astro-code-token-constant: var(--kz-link);
+    --astro-code-token-string: var(--kz-text-muted);
+    --astro-code-token-comment: var(--kz-text-muted);
+    --astro-code-token-keyword: var(--kz-link);
+    --astro-code-token-parameter: var(--kz-text);
+    --astro-code-token-function: var(--kz-link);
+    --astro-code-token-string-expression: var(--kz-text-muted);
+    --astro-code-token-punctuation: var(--kz-text-muted);
+    --astro-code-token-link: var(--kz-link);
+    margin-block: 0 1em;
+    padding: var(--kz-space-plate);
+    overflow-x: auto;
+    background: var(--kz-background-alt);
+    color: var(--kz-text);
+    border-radius: var(--kz-radius-control);
+    font-family: var(--kz-typeface-monospace);
+    font-size: var(--kz-type-small-size);
+    line-height: var(--kz-type-mono-line-height);
+    overflow-wrap: normal;
+  }
+  .kz-body-text pre code { font-size: inherit; }
+  /* A task list: a box in place of the bullet, item by item, so an item that is no task keeps its bullet. The box hangs
+     where a bullet would, with the item's words lined up with the others', and is centred on the first line, in a
+     paragraph too where the reader writes a loose list. */
+  .kz-body-text .task-list-item { position: relative; list-style: none; }
+  .kz-body-text .task-list-item > input[type="checkbox"], .kz-body-text .task-list-item > p:first-child > input[type="checkbox"]:first-child { position: absolute; inset-inline-end: 100%; inset-block-start: 0.3em; inset-block-start: calc(0.5lh - 0.9167rem / 2); inline-size: 0.9167rem; block-size: 0.9167rem; margin-block: 0; margin-inline: 0 0.55em; font: inherit; line-height: inherit; accent-color: var(--kz-accent); color-scheme: light; }
+  .kz-body-text [data-footnotes] { margin-block-start: 2em; padding-block-start: 1em; border-block-start: 1px solid var(--kz-border); color: var(--kz-text-muted); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); letter-spacing: var(--kz-type-small-letter-spacing); }
+  /* The footnotes' heading is for a screen reader alone. */
+  .sr-only { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* A formula: the MathML the core writes into a body, made by Temml 0.14.0 (docs/site-design.md, Formulas in a
+     body). Every design draws it in STIX Two Math, which the fonts command copies into a site's fonts folder and a
+     browser fetches only for a page that holds a formula. It takes the size and the colour of the text round it, and
+     none of the main typeface's weight, spacing, features or axes. */
+  math {
+    font-family: "STIX Two Math", math;
+    font-style: normal;
+    font-weight: normal;
+    font-stretch: normal;
+    font-variation-settings: normal;
+    font-size-adjust: none;
+    line-height: normal;
+    text-indent: 0;
+    text-transform: none;
+    letter-spacing: normal;
+    overflow-wrap: normal;
+    direction: ltr;
+    /* Firefox drops the dot on an i or a j without this. */
+    font-feature-settings: "dtls" off;
+  }
+  /* A block formula is as wide as itself, in the middle of its box. Chromium centres block math inside its own box,
+     whatever the text's alignment, so the box is the formula's width and is placed; Firefox and WebKit draw it as a
+     block only when told to. A body's block formula stands in the core's box, as a paragraph stands, with 1em after it,
+     and weighs nothing, so that a part which spaces what it holds keeps its own rule. */
+  math[display="block"] { display: block; inline-size: fit-content; margin-inline: auto; }
+  :where(.kz-body-text .kz-math:not(:last-child)) { margin-block-end: 1em; }
+
+  /* What Temml's MathML relies on, from its own stylesheet (Temml-STIX2.css) without its font rules, its line breaking,
+     which a formula the core writes never asks for, or its equation numbers, which the design does not draw. Each class
+     stands inside a formula, so that a site's own class of the same name is left alone. Temml's, by Ron Kok, under the
+     MIT licence in LICENSE-temml.txt beside this file. Its sides are logical here, the same sides in a formula, which
+     reads left to right, and its lengths in ex are in em at STIX Two Math's x-height, 0.473em: 0.5ex is 0.2365em. */
+  math * { border-color: currentColor; }
+  :where(math) .mathscr { font-feature-settings: "ss01"; }
+  /* The prime, aligned as STIX Two Math's ss04 draws it. */
+  mo.tml-prime { font-feature-settings: "ss04"; }
+  /* Cramped superscripts in WebKit. */
+  mfrac > :nth-child(2), msqrt, mover > :first-child { math-shift: compact; }
+  :where(math) .menclose { display: inline-block; position: relative; padding: 0.2365em 0; }
+  :where(math) .tml-cancelto {
+    display: inline-block;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    padding: 0.2365em 0;
+    background-color: currentColor;
+    -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><defs><marker id='a' markerHeight='5' markerUnits='strokeWidth' markerWidth='7' orient='auto' refX='7' refY='2.5'><path fill='black' d='m0 0 7 2.5L0 5z'/></marker></defs><line x2='100%25' y1='100%25' stroke='black' stroke-width='.06em' marker-end='url(%23a)' vector-effect='non-scaling-stroke'/></svg>");
+    mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><defs><marker id='a' markerHeight='5' markerUnits='strokeWidth' markerWidth='7' orient='auto' refX='7' refY='2.5'><path fill='black' d='m0 0 7 2.5L0 5z'/></marker></defs><line x2='100%25' y1='100%25' stroke='black' stroke-width='.06em' marker-end='url(%23a)' vector-effect='non-scaling-stroke'/></svg>");
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+  /* \cancel and \phase draw with backgrounds, which print too. */
+  menclose { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* An array's cells, aligned in Firefox and WebKit. */
+  :where(math) .tml-right { text-align: end; }
+  :where(math) .tml-left { text-align: start; }
+  /* A commutative diagram's labels that grow to the left, in Firefox and WebKit. */
+  :where(math) .tml-shift-left { margin-inline-start: -200%; }
+  /* An array's rows: MathML Core pads a cell 0.5ex above and below, and Temml's jot and small arrays ask for other, 0.7ex
+     and 0.35ex. */
+  mtable.tml-jot > mtr > mtd { padding-block: 0.3311em; }
+  mtable.tml-small mtd { padding-block: 0.16555em; }
+  /* Firefox. */
+  @supports (-moz-appearance: none) {
+    /* \vec without italic correction. */
+    :where(math) .tml-vec { transform: scale(0.75); }
+    /* \cancelto. */
+    :where(math) .ff-narrow { inline-size: 0; }
+    :where(math) .ff-nudge-left { margin-inline-start: -0.2em; }
+    /* The hidden rows of a \bordermatrix. */
+    :where(math) .ff-squash mtd { display: block; block-size: 0; }
+    /* The space between an array's rows: none, and a jot's 0.2ex. */
+    mtd, mtable.tml-small mtd { padding-block: 0; }
+    mtable.tml-jot > mtr > mtd { padding-block: 0.0946em; }
+  }
+  /* Chromium and WebKit: italic correction on a superscript. */
+  @supports (not (-moz-appearance: none)) {
+    :where(math) .tml-sml-pad { padding-inline-start: 0.05em; }
+    :where(math) .tml-med-pad { padding-inline-start: 0.1em; }
+    :where(math) .tml-lrg-pad { padding-inline-start: 0.15em; }
+  }
+  /* WebKit: an accent's italic correction, lowered by the x-height. */
+  @supports (-webkit-backdrop-filter: blur(0.0625rem)) {
+    :where(math) .wbk-acc { transform: translate(0em, 0.431em); }
+    :where(math) .wbk-sml { transform: translate(0.07em, 0); }
+    :where(math) .wbk-sml-acc { transform: translate(0.07em, 0.431em); }
+    :where(math) .wbk-sml-vec { transform: scale(0.75) translate(0.07em, 0); }
+    :where(math) .wbk-med { transform: translate(0.14em, 0); }
+    :where(math) .wbk-med-acc { transform: translate(0.14em, 0.431em); }
+    :where(math) .wbk-med-vec { transform: scale(0.75) translate(0.14em, 0); }
+    :where(math) .wbk-lrg { transform: translate(0.21em, 0); }
+    :where(math) .wbk-lrg-acc { transform: translate(0.21em, 0.431em); }
+    :where(math) .wbk-lrg-vec { transform: scale(0.75) translate(0.21em, 0); }
+  }
+  /* Chromium alone: an accent's italic correction, and the notations of MathML 3's menclose, which MathML Core and
+     Chromium do not draw, drawn by styles. */
+  @supports (not (-webkit-backdrop-filter: blur(0.0625rem))) and (not (-moz-appearance: none)) {
+    :where(math) .chr-sml { transform: translate(0.07em, 0); }
+    :where(math) .chr-sml-vec { transform: scale(0.75) translate(0.07em, 0); }
+    :where(math) .chr-med { transform: translate(0.14em, 0); }
+    :where(math) .chr-med-vec { transform: scale(0.75) translate(0.14em, 0); }
+    :where(math) .chr-lrg { transform: translate(0.21em, 0); }
+    :where(math) .chr-lrg-vec { transform: scale(0.75) translate(0.21em, 0); }
+    :where(math) .tml-shift-left { margin-inline-start: -100%; }
+    menclose { position: relative; padding: 0.2365em 0; }
+    :where(math) .tml-overline { padding-block: 0.1em 0; padding-inline: 0; border-block-start: 0.065em solid; }
+    :where(math) .tml-underline { padding-block: 0 0.1em; padding-inline: 0; border-block-end: 0.065em solid; }
+    :where(math) .tml-cancel { display: inline-block; position: absolute; inset-inline-start: 0.03125rem; inset-block-end: 0; inline-size: 100%; block-size: 100%; background-color: currentColor; }
+    :where(math) .upstrike { clip-path: polygon(0.05em 100%, 0em calc(100% - 0.05em), calc(100% - 0.05em) 0em, 100% 0.05em); }
+    :where(math) .downstrike { clip-path: polygon(0em 0.05em, 0.05em 0em, 100% calc(100% - 0.05em), calc(100% - 0.05em) 100%); }
+    :where(math) .sout { clip-path: polygon(0em calc(55% + 0.0333em), 0em calc(55% - 0.0333em), 100% calc(55% - 0.0333em), 100% calc(55% + 0.0333em)); }
+    :where(math) .tml-xcancel { clip-path: polygon(0.05em 0em, 0em 0.05em, calc(50% - 0.05em) 50%, 0em calc(100% - 0.05em), 0.05em 100%, 50% calc(50% + 0.05em), calc(100% - 0.05em) 100%, 100% calc(100% - 0.05em), calc(50% + 0.05em) 50%, 100% 0.05em, calc(100% - 0.05em) 0%, 50% calc(50% - 0.05em)); }
+    :where(math) .longdiv-top { border-block-start: 0.067em solid; padding-block: 0.1em 0.2em; padding-inline: 0.433em 0.2em; }
+    :where(math) .longdiv-arc { position: absolute; inset-block: 0 0.1em; inset-inline-start: -0.4em; inline-size: 0.7em; border: 0.067em solid; transform: translateY(-0.067em); border-radius: 70%; clip-path: inset(0 0 0 0.4em); box-sizing: border-box; }
+    :where(math) .menclose { display: inline-block; text-align: start; position: relative; }
+    :where(math) .phasor-bottom { border-block-end: 0.067em solid; padding-block: 0.2em 0.1em; padding-inline: 0.6em 0.2em; }
+    :where(math) .phasor-angle { display: inline-block; position: absolute; inset-inline-start: 0.03125rem; inset-block-end: -0.04em; block-size: 100%; aspect-ratio: 0.5; background-color: currentColor; clip-path: polygon(0.05em 100%, 0em calc(100% - 0.05em), calc(100% - 0.05em) 0em, 100% 0.05em); }
+    :where(math) .tml-fbox { padding: 0.25rem; border: 1px solid; }
+    :where(math) .circle-pad { padding: 0.267em; }
+    :where(math) .textcircle { position: absolute; inset: 0; border: 0.067em solid; border-radius: 50%; }
+    :where(math) .actuarial { padding-block: 0.03889em 0; padding-inline: 0.03889em; border-block-width: 0.08em 0; border-inline-width: 0 0.08em; border-style: solid; margin-inline-end: 0.03889em; }
+    /* A stretched \widetilde and \widehat. */
+    :where(math) .tml-tilde-2 { transform: scale(2, 1.1); }
+    :where(math) .tml-tilde-3 { transform: scale(3, 1.1); }
+    :where(math) .tml-tilde-4 { transform: scale(4, 1.1); }
+    :where(math) .tml-hat-1 { transform: scale(1.9, 1); }
+    :where(math) .tml-hat-2 { transform: scale(3.9, 1); }
+    :where(math) .tml-hat-3 { transform: scale(5.8, 1.1); }
+    :where(math) .tml-hat-4 { transform: scale(7.8, 1.1); }
+    /* An array's cells, aligned with what they hold, by values that have no logical form. */
+    :where(math) .tml-right { text-align: -webkit-right; }
+    :where(math) .tml-left { text-align: -webkit-left; }
+  }
+}
+@layer kz-konzilo {
+  /* The lightbox's dark overlay is the same in both modes, so these are colours, not roles of the page. A photograph
+     wants nothing of the design around it. */
+  :root {
+    --kz-lightbox-overlay: rgb(0 0 0 / 0.9);
+    --kz-lightbox-text: #fff;
+    --kz-lightbox-control: #222;
+  }
+
+  /* What a script has not shown stays hidden, whatever else below gives the element a display. */
+  :is(.kz-consent, .kz-consent-controls, .kz-declaration, .kz-form, .kz-search) [hidden],
+  :is(.kz-consent-banner, .kz-form-fields)[hidden] { display: none !important; }
+
+  /* Buttons, as Button, and as Button's outline. This list weighs nothing, so that any rule below on one of them holds. */
+  :where(.kz-consent-choice, .kz-consent-secondary, .kz-consent-close, .kz-form-send, .kz-embed-allow, .kz-search-box button, .kz-search form button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    flex: none;
+    justify-self: start;
+    min-block-size: 2.75rem;
+    padding: 0.8em 1.3em;
+    border: 0;
+    border-radius: var(--kz-radius-control);
+    font-family: var(--kz-typeface-main);
+    font-size: var(--kz-type-small-size);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-small-letter-spacing);
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    background: var(--kz-button-background);
+    color: var(--kz-button-text);
+    box-shadow: inset 0 0 0 var(--kz-frame-width) var(--kz-frame-ring, var(--kz-frame-color));
+    transition: background var(--kz-duration-feedback) var(--kz-easing-standard), color var(--kz-duration-feedback) var(--kz-easing-standard), box-shadow var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+  :is(.kz-consent-choice, .kz-form-send, .kz-search-box button, .kz-search form button):is(:hover, :active) { background: var(--kz-button-background-hover); }
+  :is(.kz-consent-secondary, .kz-consent-close, .kz-embed-allow) { background: transparent; color: var(--kz-text); box-shadow: inset 0 0 0 max(1px, var(--kz-frame-width)) var(--kz-border-strong); }
+  :is(.kz-consent-secondary, .kz-consent-close, .kz-embed-allow):is(:hover, :active) { box-shadow: inset 0 0 0 max(1px, var(--kz-frame-width)) var(--kz-text); }
+  @media (forced-colors: active) {
+    :is(.kz-consent-choice, .kz-consent-secondary, .kz-consent-close, .kz-form-send, .kz-embed-allow, .kz-search-box button, .kz-search form button) { border: 1px solid currentColor; }
+  }
+
+  /* The consent banner: a box that blocks nothing. */
+  .kz-consent-banner { position: fixed; inset-block-end: 1em; inset-inline-end: 1em; z-index: 6; inline-size: min(37rem, calc(100% - 2em)); max-block-size: calc(100dvh - 2em); overflow: auto; padding: 1.5em; background: var(--kz-background); color: var(--kz-text); border: 1px solid var(--kz-border); border-radius: var(--kz-radius-card); box-shadow: var(--kz-shadow-panel); }
+  .kz-consent-banner .kz-consent-title {
+    margin-block: 0 0.5em;
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-5-size);
+    line-height: var(--kz-type-heading-5-line-height);
+    font-weight: var(--kz-type-heading-5-weight);
+    letter-spacing: var(--kz-type-heading-5-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-5-features);
+    font-stretch: var(--kz-type-heading-5-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-5-variation, normal);
+  }
+  .kz-consent-text {
+    margin-block: 0 1em;
+    font-size: var(--kz-type-small-size);
+    line-height: var(--kz-type-small-line-height);
+    letter-spacing: var(--kz-type-small-letter-spacing);
+  }
+  .kz-consent-banner .kz-consent-policies { display: flex; flex-wrap: wrap; gap: 0 1em; margin-block: 0 1em; padding: 0; list-style: none; font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); }
+  .kz-consent-banner .kz-consent-buttons { display: grid; gap: 0.6em; }
+  .kz-consent-banner .kz-consent-buttons > button { inline-size: 100%; justify-self: stretch; white-space: normal; }
+
+  /* The preferences. */
+  .kz-consent-dialog { inline-size: min(54rem, calc(100% - 2 * var(--kz-layout-side-margin))); max-block-size: 90dvh; padding: 1.5em; background: var(--kz-background); color: var(--kz-text); border: 1px solid var(--kz-border); border-radius: var(--kz-radius-card); box-shadow: var(--kz-shadow-panel); }
+  .kz-consent-dialog::backdrop { background: var(--kz-background); opacity: 0.6; }
+  .kz-consent-head { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
+  .kz-consent-head .kz-consent-title {
+    margin: 0;
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-4-size);
+    line-height: var(--kz-type-heading-4-line-height);
+    font-weight: var(--kz-type-heading-4-weight);
+    letter-spacing: var(--kz-type-heading-4-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-4-features);
+    font-stretch: var(--kz-type-heading-4-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-4-variation, normal);
+  }
+  .kz-consent-introduction { margin-block: 1em; }
+  .kz-consent-category { margin-block-start: 0.75em; padding: 0.9em; background: var(--kz-background-alt); border: 1px solid var(--kz-border); border-radius: var(--kz-radius-control); }
+  .kz-consent-row { display: flex; align-items: center; gap: 1em; min-block-size: 2.75rem; }
+  .kz-consent-row > :is(.kz-consent-switch, .kz-consent-always) { margin-inline-start: auto; }
+  .kz-consent-category-name, .kz-consent-service-name { margin: 0; font: inherit; font-weight: var(--kz-type-heading-6-weight); }
+  :is(.kz-consent-count, .kz-consent-always) { color: var(--kz-text-muted); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); font-weight: var(--kz-type-small-weight); }
+  .kz-consent-description { margin-block: 0.25em 0.5em; }
+  /* The marker stands before its label, so it is a disclosure triangle, as a browser's own: towards the text's end while
+     closed, down while open. Its two strokes are the corner of a box turned an eighth, and the turn is mirrored where the
+     text runs from right to left, as the strokes are. */
+  .kz-consent-services > summary { --kz-disclosure-direction: 1; display: flex; align-items: center; gap: 0.6em; min-block-size: 2.75rem; cursor: pointer; list-style: none; }
+  .kz-consent-services > summary:dir(rtl) { --kz-disclosure-direction: -1; }
+  .kz-consent-services > summary::marker, .kz-consent-services > summary::-webkit-details-marker { display: none; content: ""; }
+  .kz-consent-services > summary::before { content: ""; flex: none; inline-size: 0.5em; block-size: 0.5em; margin-inline: 0.2em; border-inline-end: 2px solid currentColor; border-block-end: 2px solid currentColor; rotate: calc(-45deg * var(--kz-disclosure-direction)); transition: rotate var(--kz-duration-feedback) var(--kz-easing-standard); }
+  .kz-consent-services[open] > summary::before { rotate: calc(45deg * var(--kz-disclosure-direction)); }
+  .kz-consent-services > ul { margin: 0; padding: 0; list-style: none; }
+  .kz-consent-service { padding-block: 0.75em; border-block-start: 1px solid var(--kz-border); }
+  .kz-consent-facts { display: grid; grid-template-columns: fit-content(14em) minmax(0, 1fr); gap: 0.25em 0.75em; margin: 0; font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); overflow-wrap: anywhere; }
+  .kz-consent-facts dt { font-weight: var(--kz-type-heading-6-weight); }
+  .kz-consent-facts dd { margin: 0; }
+  .kz-consent-facts ul { margin: 0; padding-inline-start: 1.25em; }
+  :is(.kz-consent-facts, .kz-declaration) code { font-family: var(--kz-typeface-monospace); font-size: 0.9em; font-feature-settings: var(--kz-type-mono-features); font-stretch: var(--kz-type-mono-stretch, normal); font-variation-settings: var(--kz-type-mono-variation, normal); }
+  /* Accept and reject stay in view while the visitor reads a long category. */
+  .kz-consent-dialog > .kz-consent-buttons { position: sticky; inset-block-end: -1.5em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; margin-block: 0.75em -1.5em; padding-block: 0.75em 1.5em; background: var(--kz-background); }
+  .kz-consent-dialog > .kz-consent-buttons > .kz-consent-secondary { margin-inline-start: auto; }
+
+  /* The switch: on the input itself, with room for a finger around what is drawn. */
+  .kz-consent-switch { appearance: none; display: inline-grid; align-items: center; flex: none; inline-size: 2.6em; block-size: 2.75rem; margin: 0; background: none; border: 0; outline: 0; font: inherit; cursor: pointer; }
+  .kz-consent-switch::before { content: ""; grid-area: 1 / 1; inline-size: 2.6em; block-size: 1.5em; border: 1px solid var(--kz-border-strong); border-radius: 2em; background: var(--kz-background); }
+  .kz-consent-switch::after { content: ""; grid-area: 1 / 1; inline-size: 1.1em; block-size: 1.1em; margin-inline-start: 0.2em; border-radius: 50%; background: var(--kz-text); transition: translate var(--kz-duration-feedback) var(--kz-easing-standard); }
+  .kz-consent-switch:checked::before { background: var(--kz-button-background); border-color: var(--kz-button-background); }
+  .kz-consent-switch:checked::after { background: var(--kz-button-text); translate: 1em; }
+  .kz-consent-switch:checked:dir(rtl)::after { translate: -1em; }
+  .kz-consent-switch:focus-visible::before { outline: 2px solid var(--kz-focus); outline-offset: 2px; }
+  .kz-consent-switch:disabled { cursor: default; }
+  @media (forced-colors: active) {
+    .kz-consent-switch { appearance: auto; }
+    .kz-consent-switch::before, .kz-consent-switch::after { content: none; }
+  }
+
+  /* The footer's controls, where they lay out by themselves. In a Footer's cell, below, they are its links. */
+  .kz-consent-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 1.5em; }
+  .kz-consent-controls .kz-consent-policies { display: flex; flex-wrap: wrap; gap: 0 1.5em; margin: 0; padding: 0; list-style: none; }
+  .kz-consent-controls .kz-consent-policies a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+  .kz-consent-controls .kz-consent-buttons { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
+  .kz-consent-controls .kz-consent-secondary { padding: 0; background: none; box-shadow: none; border-radius: 0; font: inherit; letter-spacing: inherit; color: var(--kz-text); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.22em; }
+  .kz-consent-controls .kz-consent-secondary:is(:hover, :active) { box-shadow: none; text-decoration-color: currentColor; }
+
+  /* In a Footer's cell the controls are not a box of their own: what they hold takes the cell's place and looks like
+     its links, with the same separator, overhanging the start of the box to hide the one at a line's start. */
+  .kz-footer .kz-consent-controls { display: contents; }
+  .kz-footer :is(.kz-consent-policies, .kz-consent-buttons) { --kz-footer-separator: 1.4em; display: flex; flex-wrap: wrap; gap: 0; list-style: none; padding: 0; margin: 0; margin-inline-start: calc(-1 * var(--kz-footer-separator)); inline-size: calc(100% + var(--kz-footer-separator) + 0.0625rem); clip-path: inset(-0.25rem -0.25rem -0.25rem calc(var(--kz-footer-separator) - 0.25rem)); }
+  .kz-footer :is(.kz-consent-policies, .kz-consent-buttons):dir(rtl) { clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem); }
+  .kz-footer :is(.kz-consent-policies li, .kz-consent-secondary)::before { content: "•"; display: inline-block; inline-size: var(--kz-footer-separator); text-align: center; color: var(--kz-text-muted); }
+  .kz-footer .kz-consent-policies a { display: inline; min-block-size: 0; }
+  .kz-footer .kz-consent-secondary { display: inline-block; min-block-size: 0; white-space: nowrap; }
+  /* In column B of a footer whose text stands at the end, they wrap from the end, a separator after each,
+     overhanging the box's end, as the cell's own links do. */
+  @container (inline-size > 37.5rem) {
+    .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons) { justify-content: flex-end; margin-inline: -0.0625rem calc(-1 * var(--kz-footer-separator)); clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem); }
+    .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons):dir(rtl) { clip-path: inset(-0.25rem -0.25rem -0.25rem calc(var(--kz-footer-separator) - 0.25rem)); }
+    .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies li, .kz-consent-secondary)::before { content: none; }
+    .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies li, .kz-consent-secondary)::after { content: "•"; display: inline-block; inline-size: var(--kz-footer-separator); text-align: center; color: var(--kz-text-muted); }
+  }
+
+  @media (width <= 40rem) {
+    .kz-consent-banner { inset-block-end: 0; inset-inline: 0; inline-size: 100%; max-block-size: 90dvh; border-end-start-radius: 0; border-end-end-radius: 0; }
+  }
+  @media (width <= 30rem) {
+    .kz-consent-facts { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media print {
+    .kz-consent-banner, .kz-consent-dialog, .kz-consent-controls .kz-consent-buttons, .kz-declaration .kz-consent-buttons { display: none !important; }
+  }
+
+  /* The cookie declaration stands in a page's body text, whose styles its headings and tables take. */
+  .kz-declaration dl { display: grid; grid-template-columns: fit-content(14em) minmax(0, 1fr); gap: 0.25em 1em; margin-block: 0 1em; overflow-wrap: anywhere; }
+  .kz-declaration dt { font-weight: var(--kz-type-heading-6-weight); }
+  .kz-declaration dd { margin: 0; }
+  .kz-declaration dd ul { margin-block: 0; }
+  .kz-declaration dd li { margin-block: 0; }
+  @media (width <= 30rem) {
+    .kz-declaration dl { grid-template-columns: minmax(0, 1fr); }
+    .kz-declaration dd + dt { margin-block-start: 0.5em; }
+  }
+  .kz-declaration-service { margin-block: var(--kz-space-column-gap); padding-block-start: var(--kz-space-component-gap); border-block-start: 1px solid var(--kz-border); }
+  .kz-declaration :is(.kz-declaration-revised, .kz-declaration-no-script, .kz-declaration-none) { color: var(--kz-text-muted); }
+  .kz-declaration :is(.kz-declaration-consent, .kz-declaration-services, .kz-declaration-category, .kz-declaration-departures) { margin-block-end: var(--kz-space-column-gap); }
+  .kz-declaration .kz-declaration-choice { margin-block-end: var(--kz-space-component-gap); }
+  .kz-declaration .kz-consent-buttons { display: flex; flex-wrap: wrap; gap: 0.6em; }
+
+  /* Forms: as Form and Field. A form often stands in body text, so these name the form to stand above its margins. */
+  .kz-form, .kz-form-fields { display: grid; gap: var(--kz-space-component-gap); }
+  .kz-form { position: relative; margin-block: 0 1em; }
+  .kz-form .kz-form-field { display: grid; align-content: start; gap: 0.4em; min-inline-size: 0; inline-size: 100%; margin: 0; padding: 0; border: 0; }
+  .kz-form .kz-form-field > label, .kz-form legend { color: var(--kz-text); }
+  .kz-form .kz-form-required { color: var(--kz-text-muted); }
+  /* A link in a field's label or a group's legend, such as an acceptance line's to its policy, as the core writes it: a
+     plain `a`. It looks as a link in body text, wherever the form stands. */
+  .kz-form .kz-form-field > :is(label, legend) a { color: var(--kz-link); text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.06em; }
+  .kz-form .kz-form-field > :is(label, legend) a:hover { text-decoration-thickness: 0.12em; }
+  .kz-form :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), textarea, select) { display: block; inline-size: 100%; min-inline-size: 0; min-block-size: 2.75rem; padding: 0.6em 0.75em; border: 1px solid var(--kz-border-strong); border-radius: var(--kz-radius-control); background-color: var(--kz-background); color: var(--kz-text); font: inherit; }
+  .kz-form textarea { resize: block; }
+  /* A browser's own arrow stands too close to the edge, and cannot be moved, so a select draws its own: two strokes in its
+     text colour, for no picture file can take that colour, and a policy may refuse a picture written in here. */
+  .kz-form select {
+    --kz-select-stroke: transparent calc(50% - 0.06em), currentColor calc(50% - 0.06em), currentColor calc(50% + 0.06em), transparent calc(50% + 0.06em);
+    appearance: none;
+    padding-inline-end: 2.75em;
+    cursor: pointer;
+    background-image: linear-gradient(45deg, var(--kz-select-stroke)), linear-gradient(135deg, var(--kz-select-stroke));
+    background-size: 0.45em 0.45em;
+    background-position: right 1.4em center, right 1em center;
+    background-repeat: no-repeat;
+  }
+  .kz-form select:dir(rtl) { background-position: left 1em center, left 1.4em center; }
+  /* A checkbox, a radio button and the box beside its words: as Field's options, a target a finger can find. */
+  .kz-form .kz-form-choice { display: flex; align-items: center; gap: 0.6em; min-block-size: 2.75rem; }
+  .kz-form :is(.kz-form-checkbox, .kz-form-acceptance) { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 0.6em; min-block-size: 2.75rem; }
+  .kz-form :is(.kz-form-checkbox, .kz-form-acceptance) > :is(.kz-form-help, .kz-form-problem) { grid-column: 1 / -1; }
+  .kz-form :is(.kz-form-choice, .kz-form-checkbox, .kz-form-acceptance) label { cursor: pointer; }
+  /* The browser draws these parts itself, and they stay light on every Surface, as on Field. */
+  /* In rem, as Field's choices: em would follow the input's own font, which WebKit sets smaller than the others. */
+  .kz-form :is(input[type="checkbox"], input[type="radio"]) { flex: none; inline-size: 0.9167rem; block-size: 0.9167rem; margin: 0; accent-color: var(--kz-accent); color-scheme: light; cursor: pointer; }
+  .kz-form :is(.kz-form-help, .kz-form-problem) { margin: 0; font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); letter-spacing: var(--kz-type-small-letter-spacing); }
+  .kz-form .kz-form-help { color: var(--kz-text-muted); }
+  .kz-form .kz-form-problem { color: var(--kz-error); }
+  .kz-form [aria-invalid="true"]:not(fieldset) { border-color: var(--kz-error); }
+  .kz-form :is(input[type="checkbox"], input[type="radio"])[aria-invalid="true"] { outline: 1px solid var(--kz-error); outline-offset: 1px; }
+  .kz-form[aria-busy="true"] .kz-form-send { cursor: progress; }
+  .kz-form .kz-form-send:disabled { background: var(--kz-background-alt); color: var(--kz-text-muted); cursor: default; }
+  /* What came of sending: as Callout. The outcome the endpoint led a browser without a script back to shows by its fragment. */
+  .kz-form .kz-form-outcome:target { display: block !important; }
+  .kz-form :is(.kz-form-outcome, .kz-form-preview) { --kz-form-mark: var(--kz-info); margin: 0; padding: 1.25em; border: 1px solid var(--kz-form-mark); border-inline-start: 0.3rem solid var(--kz-form-mark); border-radius: var(--kz-radius-control); color: var(--kz-text); overflow-wrap: anywhere; }
+  .kz-form .kz-form-outcome p { margin: 0; }
+  .kz-form .kz-form-sent { --kz-form-mark: var(--kz-success); }
+  .kz-form .kz-form-too-many { --kz-form-mark: var(--kz-warning); }
+  .kz-form :is(.kz-form-invalid, .kz-form-refused, .kz-form-unavailable) { --kz-form-mark: var(--kz-error); }
+  /* The field only a robot fills in: out of sight, and out of the way. */
+  .kz-form .kz-form-trap { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* The pager. */
+  .kz-pager { margin-block: var(--kz-space-component-gap) 1em; }
+  /* Under the cards of a post list, as a presentation writes it, or after the list, the pager is a part of its own, a
+     column gap from them, as a section's body spaces its parts. */
+  .kz-post-list > .kz-pager { margin-block: var(--kz-space-column-gap) 0; }
+  .kz-post-list + .kz-pager { margin-block-start: var(--kz-space-column-gap); }
+  .kz-pager ul { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; margin: 0; padding: 0; list-style: none; }
+  .kz-pager ul > li { margin: 0; }
+  .kz-pager a, .kz-pager .kz-pager-gap { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: 0.4em; }
+  .kz-pager a { color: var(--kz-text); text-decoration: none; border-radius: var(--kz-radius-control); }
+  .kz-pager :is(.kz-pager-previous, .kz-pager-next) a { white-space: nowrap; }
+  .kz-pager a[aria-current="page"] { background: var(--kz-button-background); color: var(--kz-button-text); }
+  .kz-pager a:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+
+  /* A gallery in a body: its figures, under the rules for a figure in the layer below. The number of its pictures
+     sets its columns, as a series of cards' does: two for two, three for one or three, and from four on three or
+     four, whichever leaves the last row fuller; where four do not fit, the same choice between three and two, then
+     one, each column at least 12rem. Only the figures count, not the gallery's caption. The tracks fill the row
+     whether or not there are pictures for them, so a row is never left with an empty column at its end where the
+     pictures could have filled it. */
+  .kz-gallery {
+    --kz-series-minimum: 12rem;
+    --kz-series-gap: var(--kz-space-component-gap);
+    --kz-series-four: calc((100% - 3 * var(--kz-series-gap)) * 0.99 / 4);
+    --kz-series-three: calc((100% - 2 * var(--kz-series-gap)) * 0.99 / 3);
+    --kz-series-two: calc((100% - var(--kz-series-gap)) * 0.99 / 2);
+    --kz-series-wide: var(--kz-series-four);
+    --kz-series-middle: var(--kz-series-three);
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(
+      var(--kz-series-wide),
+      min(var(--kz-series-middle), (4 * var(--kz-series-minimum) + 3 * var(--kz-series-gap) - 100%) * 999),
+      min(var(--kz-series-two), (3 * var(--kz-series-minimum) + 2 * var(--kz-series-gap) - 100%) * 999),
+      min(100%, (2 * var(--kz-series-minimum) + var(--kz-series-gap) - 100%) * 999)
+    ), 1fr));
+    gap: var(--kz-series-gap);
+  }
+  .kz-gallery:has(> :nth-child(6n+4 of figure):nth-last-child(1 of figure)) { --kz-series-middle: var(--kz-series-two); }
+  .kz-gallery:has(
+    > :nth-child(1 of figure):nth-last-child(1 of figure),
+    > :nth-child(3 of figure):nth-last-child(1 of figure),
+    > :nth-child(12n+5 of figure):nth-last-child(1 of figure),
+    > :nth-child(12n+6 of figure):nth-last-child(1 of figure),
+    > :nth-child(12n+9 of figure):nth-last-child(1 of figure)
+  ) { --kz-series-wide: var(--kz-series-three); --kz-series-middle: var(--kz-series-three); }
+  .kz-gallery:has(> :nth-child(2 of figure):nth-last-child(1 of figure)) { --kz-series-wide: var(--kz-series-two); --kz-series-middle: var(--kz-series-two); }
+  .kz-gallery > figure { margin: 0; }
+  .kz-gallery > figure img { inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+  .kz-gallery > figcaption { grid-column: 1 / -1; padding-block-start: 0; }
+
+  /* The lightbox stands inside the body's wrapper. The core's modal.css makes it work: it has no layer, so it beats every
+     rule here on what it names, which is the margins and padding of its list, items, figure, words and image, and the
+     colour and size of its words. This takes back what it does not name, on a near-black overlay in both modes. */
+  /* The button round an image, which opens it: modal.css rings it in its own text colour when focused, the browser's
+     button text, black on a dark Surface too. Its colour is nothing else, for it holds only the image, so it is the
+     design's focus colour, and the ring with it. */
+  button.kz-lightbox-open { color: var(--kz-focus); }
+  dialog.kz-lightbox a { color: inherit; }
+  dialog.kz-lightbox a:focus-visible { outline-color: currentColor; }
+  dialog.kz-lightbox code { background: none; color: inherit; }
+  dialog.kz-lightbox figure img { border-radius: 0; }
+
+  /* A table in a body, in the wrapper the core is asked to write round it: the wrapper scrolls, so the table is a
+     table again, as wide as its column however few its columns, and as wide as its least column widths where those
+     are more; where those overflow the wrapper anyway, it takes 9rem a column, or less where its cells need less on
+     one line each. table.css sets that width, so this layer, after the components, writes none; nor the wrapper's, as
+     much as its part's padding wider where it reaches across it, with the shade at an edge while there is more to
+     scroll that way. Without the wrapper the table is its own scrollport (table.css) and keeps its own width. The
+     wrapper stands where the bare table stands, by table.css, which gives both their space round them in body text
+     and in the parts whose words flow as body text's do, and none of their own in a card. A table with a note stands
+     in a figure round the wrapper, the note after it, which table.css draws. */
+  .kz-table > table { display: table; margin: 0; }
+  @media print {
+    .kz-table { overflow: visible; }
+  }
+
+  /* A block formula's box, which the core writes round its `math`: as wide as its column, and where the formula is
+     wider, the box scrolls and the page does not widen. A formula reads left to right on a right-to-left page too, so
+     its box scrolls from the left, and the whole formula can be reached in every engine. In a section's body it stands in
+     the reading column, as the section's running text does, and is a part, a column gap from its neighbours, as a table
+     is. In print it shows whole, and is kept on one page. */
+  .kz-math { min-inline-size: 0; overflow-x: auto; overscroll-behavior-inline: contain; direction: ltr; }
+  .kz-section-body > .kz-math { max-inline-size: var(--kz-layout-narrow); margin-inline: var(--kz-section-text-margin, 0); }
+  @media print {
+    .kz-math { overflow: visible; break-inside: avoid; }
+  }
+
+  /* An embed: as Embed, a panel that loads nothing until the visitor allows it. Once allowed it holds the player alone. */
+  figure.kz-embed { display: flex; flex-direction: column; align-items: start; justify-content: center; gap: var(--kz-space-component-gap); min-block-size: 14rem; margin-inline: 0; padding: var(--kz-space-plate) min(var(--kz-space-plate), 6%); background: var(--kz-background-alt); color: var(--kz-text); border-radius: var(--kz-radius-card); overflow-wrap: anywhere; }
+  figure.kz-embed:has(> iframe) { display: block; min-block-size: 0; padding: 0; background: none; overflow: clip; }
+  figure.kz-embed > p { margin: 0; }
+  figure.kz-embed > .kz-embed-question {
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-6-size);
+    line-height: var(--kz-type-heading-6-line-height);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-heading-6-letter-spacing);
+  }
+  figure.kz-embed > :is(.kz-embed-storage, .kz-embed-no-script) { color: var(--kz-text-muted); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); letter-spacing: var(--kz-type-small-letter-spacing); }
+  figure.kz-embed > a { font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); }
+  /* The sentence that the site's script has not run shows only after a moment, so a script on its way does not call it up. */
+  .kz-embed-no-script { animation: kz-embed-late 2s step-end both; }
+  @keyframes kz-embed-late { from { visibility: hidden; } }
+
+  /* Search: the box, and the search page's results. */
+  .kz-search-box, .kz-search form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
+  :is(.kz-search-box, .kz-search form) label { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :is(.kz-search-box, .kz-search form) input { flex: 1 1 11rem; min-inline-size: 0; min-block-size: 2.75rem; padding: 0.625rem 0.75rem; border: 1px solid var(--kz-border-strong); border-radius: var(--kz-radius-control); background: var(--kz-background); color: var(--kz-text); font: inherit; }
+  :is(.kz-search-status, .kz-search-message, .kz-search-preview) { margin-block: var(--kz-space-component-gap) 0; color: var(--kz-text-muted); }
+  .kz-search-results { margin: 0; padding: 0; list-style: none; }
+  .kz-search-result { padding-block: var(--kz-space-component-gap); border-block-end: 1px solid var(--kz-border); }
+  .kz-search-result { margin: 0; }
+  .kz-search-result > a { font-weight: var(--kz-type-heading-6-weight); color: var(--kz-text); text-decoration: none; }
+  .kz-search-result > a:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+  .kz-search-about { margin-block: 0.25em 0; color: var(--kz-text-muted); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); letter-spacing: var(--kz-type-small-letter-spacing); }
+  .kz-search-type { font-weight: var(--kz-type-heading-6-weight); }
+  .kz-search-snippet { margin-block: 0.5em 0; }
+  .kz-search-snippet mark { background: var(--kz-background-hover); color: inherit; }
+  .kz-search-pages { display: flex; flex-wrap: wrap; gap: 0.4em 1.5em; margin-block-start: var(--kz-space-component-gap); }
+  .kz-search-pages a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
+
+  /* Paper. The core writes a link's number, the list of addresses and a paged list's line for paper, and hides them
+     on screen and the pager on paper by a rule of its own; here they take the design's small type. A number is in
+     brackets on the line, muted, so it is not taken for a footnote's mark, a raised figure; the list closes the main
+     content, across the content area, under a hairline, as a body's footnotes stand; a long address breaks anywhere
+     rather than leave the sheet. An embed prints its address alone, before consent and after it: no question, button
+     or player, nor a panel's fill. */
+  @media print {
+    .kz-link-note { margin-inline-start: 0.1em; color: var(--kz-text-muted); font-size: var(--kz-type-small-size); font-weight: var(--kz-type-body-weight); font-style: normal; letter-spacing: var(--kz-type-small-letter-spacing); font-variant-numeric: tabular-nums; vertical-align: baseline; white-space: nowrap; }
+    .kz-link-notes {
+      inline-size: min(100%, var(--kz-layout-content-area));
+      margin-block: var(--kz-space-column-gap) 0;
+      margin-inline: auto;
+      padding-block: var(--kz-space-component-gap) 0;
+      border-block-start: 1px solid var(--kz-border);
+      color: var(--kz-text-muted);
+      font-size: var(--kz-type-small-size);
+      line-height: var(--kz-type-small-line-height);
+      letter-spacing: var(--kz-type-small-letter-spacing);
+    }
+    .kz-link-notes-heading { margin-block: 0 0.5em; color: var(--kz-text); font-weight: var(--kz-type-heading-6-weight); break-after: avoid; }
+    /* The number hangs in the item's margin, floated there, so the space the core writes after it starts no line, and an
+       address's first line and a wrapped one start at one place. */
+    .kz-link-notes-item { margin: 0; padding-inline-start: 2.75em; overflow-wrap: anywhere; break-inside: avoid; }
+    .kz-link-notes-number { float: inline-start; inline-size: 2.75em; margin-inline-start: -2.75em; font-variant-numeric: tabular-nums; }
+    .kz-printed-page { margin-block: var(--kz-space-component-gap) 0; color: var(--kz-text-muted); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); letter-spacing: var(--kz-type-small-letter-spacing); overflow-wrap: anywhere; }
+    .kz-post-list > .kz-printed-page, .kz-post-list + .kz-pager + .kz-printed-page { margin-block-start: var(--kz-space-column-gap); }
+    .kz-pager, .kz-search-box, .kz-search form, .kz-form-send { display: none; }
+    figure.kz-embed, figure.kz-embed:has(> iframe) { display: block; min-block-size: 0; padding: 0; background: none; border-radius: 0; }
+    /* The core writes the player's display into its style, which only !important outweighs. */
+    figure.kz-embed > :not(a) { display: none !important; }
+    figure.kz-embed > a { color: var(--kz-text); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); }
+  }
+}

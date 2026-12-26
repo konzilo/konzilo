@@ -66,13 +66,16 @@ Each of these stands on many more, and so do Astro, Sveltia CMS and Milkdown. `T
 
 ## Files that hold material of others
 
-Konzilo's own files are under Konzilo's license ([`LICENSE`](LICENSE), with [`SITE-EXCEPTION.md`](SITE-EXCEPTION.md)). The files below hold material of others. Each is a file of its own, keeps the license it came under, and binds no other file.
+Konzilo's own files are under Konzilo's license ([`LICENSE`](LICENSE), with [`SITE-EXCEPTION.md`](SITE-EXCEPTION.md)). The files below hold material of others. Each is a file of its own, keeps the license it came under, and binds no other file. Temml's rules alone stand among Konzilo's own in a stylesheet, whose comment says which they are.
 
 | File | From | License |
 |---|---|---|
 | [`src/format/public-suffixes.json`](src/format/public-suffixes.json) | The rules of the [Public Suffix List](https://publicsuffix.org), `publicsuffix/list` on GitHub, at the commit the file names, in another shape | MPL-2.0, whose text is at <https://mozilla.org/MPL/2.0/> |
 | [`src/cms/notice-texts.json`](src/cms/notice-texts.json) | The license texts of the packages the editor's application holds that no installed package carries, each from the package's tarball, its repository or the SPDX License List at the release `versions.env` pins, as the file says of each | Each text's own license |
 | [`compose/forgejo/templates/user/auth/grant.tmpl`](compose/forgejo/templates/user/auth/grant.tmpl) | Forgejo's template at the same path, changed | Forgejo's: GPL-3.0-or-later, with the parts that came from Gitea under MIT |
+| [`src/design/directives/icon-set.js`](src/design/directives/icon-set.js) | The components' icons: [Lucide](https://lucide.dev)'s, by Lucide Icons and its contributors, and those for social media and feeds from [Tabler](https://tabler.io/icons), by Paweł Kuna, as the file marks them | ISC ([`LICENSE-lucide.txt`](src/design/directives/LICENSE-lucide.txt)) and MIT ([`LICENSE-tabler.txt`](src/design/directives/LICENSE-tabler.txt)) |
+| [`src/design/css/core.css`](src/design/css/core.css) | The rules Temml's MathML relies on, from [Temml](https://temml.org)'s stylesheet by Ron Kok, without its font rules | MIT ([`LICENSE-temml.txt`](src/design/css/LICENSE-temml.txt)) |
+| [`src/design/default/typefaces/`](src/design/default/typefaces/) | The default design's typefaces: Mona Sans and Mona Sans Mono, by the Mona Sans project's authors at GitHub, and STIX Two Math, by the STIX Fonts Project, cut to the characters of formulas | OFL-1.1, each font's license beside it |
 
 ## How the licenses fit
 

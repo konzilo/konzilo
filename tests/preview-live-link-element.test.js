@@ -54,7 +54,7 @@ test('is a link named in words, beside its icon, to the page it leads to, follow
 
 test('is greyed where it leads nowhere, with its reason beside it in words, and follows where it leads as that changes', () => {
   const { element, anchor, click, state } = page({ link: { href: null, to: 'post', why: 'unsaved' } });
-  const why = element.querySelector('.konzilo-live-link-why');
+  const why = element.querySelector('.kz-live-link-why');
   assert.equal(anchor.hasAttribute('href'), false);
   assert.equal(anchor.getAttribute('aria-disabled'), 'true');
   assert.equal(anchor.getAttribute('role'), 'link');

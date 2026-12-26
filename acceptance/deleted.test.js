@@ -73,9 +73,9 @@ describe('the Deleted page', () => {
     await page.getByRole('textbox', { name: 'Working name' }).waitFor({ state: 'detached' });
   };
   const historyOf = async (page) => {
-    const panel = page.locator('.konzilo-history');
+    const panel = page.locator('.kz-history');
     if (await panel.count() === 0) await page.locator('.sidebar [aria-label="History"]').first().click();
-    await panel.locator('.konzilo-history-list').waitFor({ timeout: 30_000 });
+    await panel.locator('.kz-history-list').waitFor({ timeout: 30_000 });
     return panel;
   };
   const workingName = (page) => page.getByRole('heading', { name: 'Name and address › Working name' });
@@ -134,7 +134,7 @@ describe('the Deleted page', () => {
 
         // Listed, newest first, with its name, its type, when and by whom, and by type.
         await go(anna.page, '#/pages/deleted');
-        const page = anna.page.locator('.konzilo-deleted');
+        const page = anna.page.locator('.kz-deleted');
         const listed = page.locator(`tr[data-path="${path}"]`);
         await listed.waitFor({ timeout: 30_000 });
         assert.equal(await page.locator('tbody tr').first().getAttribute('data-path'), path, 'the newest deletion first');
@@ -156,11 +156,11 @@ describe('the Deleted page', () => {
         await entry.waitFor();
         assert.match(await entry.textContent(), /Deleted on .* by ebba\./);
         assert.equal(await anna.page.evaluate(() => document.activeElement?.id), 'konzilo-deleted-title', 'the heading has the focus');
-        const field = entry.locator('.konzilo-deleted-fields .konzilo-history-field').filter({ has: workingName(anna.page) });
+        const field = entry.locator('.kz-deleted-fields .kz-history-field').filter({ has: workingName(anna.page) });
         assert.match(await field.textContent(), new RegExp(`Deleted ${engine}`));
         assert.equal(await entry.getByRole('textbox').count(), 0, 'nothing to change');
-        const revisions = entry.locator('.konzilo-history-list > li');
-        await anna.page.waitForFunction(() => document.querySelectorAll('.konzilo-deleted .konzilo-history-list > li').length >= 3, null, { timeout: 30_000 });
+        const revisions = entry.locator('.kz-history-list > li');
+        await anna.page.waitForFunction(() => document.querySelectorAll('.kz-deleted .kz-history-list > li').length >= 3, null, { timeout: 30_000 });
         assert.equal(await revisions.nth(0).getAttribute('data-commit'), deletion);
         assert.match(await revisions.nth(0).textContent(), /The file was removed in this save\./);
         assert.match(await revisions.nth(0).textContent(), /by ebba/);
@@ -172,7 +172,7 @@ describe('the Deleted page', () => {
         await anna.page.keyboard.press('Enter');
         const dialog = anna.page.getByRole('dialog', { name: 'Compare revisions' });
         await dialog.waitFor();
-        const title = dialog.locator('.konzilo-history-field').filter({ has: workingName(anna.page) });
+        const title = dialog.locator('.kz-history-field').filter({ has: workingName(anna.page) });
         assert.match(await title.textContent(), /Removed: Earlier/, 'marked word by word');
         assert.match(await title.textContent(), /Added: Deleted/);
         assert.equal(await dialog.getByRole('button', { name: /^Restore/ }).count(), 0, 'restored from its form, once it is back');
@@ -195,15 +195,15 @@ describe('the Deleted page', () => {
 
         // Its form's History shows its whole history, the deletion and the restore among them.
         const panel = await historyOf(anna.page);
-        await anna.page.waitForFunction((commit) => [...document.querySelectorAll('.konzilo-history .konzilo-history-list > li')].some((item) => item.dataset.commit === commit), earlier, { timeout: 30_000 });
+        await anna.page.waitForFunction((commit) => [...document.querySelectorAll('.kz-history .kz-history-list > li')].some((item) => item.dataset.commit === commit), earlier, { timeout: 30_000 });
         assert.match(await panel.locator(`li[data-commit="${now[0]}"]`).textContent(), /by anna/);
         assert.match(await panel.locator(`li[data-commit="${deletion}"]`).textContent(), /The file was removed in this save\./);
 
         // And the page lists it no more.
         await toList(anna.page);
         await go(anna.page, '#/pages/deleted');
-        await page.locator('table, .konzilo-deleted-state').first().waitFor({ timeout: 30_000 });
-        await anna.page.waitForFunction(() => !document.querySelector('.konzilo-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: 30_000 });
+        await page.locator('table, .kz-deleted-state').first().waitFor({ timeout: 30_000 });
+        await anna.page.waitForFunction(() => !document.querySelector('.kz-deleted-state[role="status"]')?.textContent.startsWith('Reading'), null, { timeout: 30_000 });
         assert.equal(await page.locator(`tr[data-path="${path}"]`).count(), 0);
       });
 

@@ -1,9 +1,9 @@
 // The core's helper for a site's own tests of its migration steps (ADR 0091), which the package
-// exports as `@kntnt/konzilo/migrations`: it runs the site's steps, as the builder does, over its
+// exports as `@konzilo/core/migrations`: it runs the site's steps, as the builder does, over its
 // demo content as the source repository holds it once seeded, or over source files a test gives,
 // and the intake over what they give, as a developer's checkout runs it, holding no one to a role.
 //
-//   import { runSteps } from '@kntnt/konzilo/migrations';
+//   import { runSteps } from '@konzilo/core/migrations';
 //   const { failed, changed, refusals } = await runSteps();
 //
 // A step runs over a file already in the new shape too, as one saved after the code changed, so a

@@ -1,0 +1,141 @@
+// Konzilo's own components as rule data (src/format/konzilo-components.js): that the core reads each as it reads a
+// component a site declares, and the presentations as a site's, what their attributes take and what they say of any other
+// value, and that each is drawn.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { COLUMN_COMPONENTS, KONZILO_COMPONENTS as components, KONZILO_PRESENTATIONS as presentations } from '../src/format/konzilo-components.js';
+import { markerAttributes } from '../src/format/konzilo-components/markers.js';
+import { readComponents, withComponents } from '../src/format/components.js';
+import { label } from '../src/checks.js';
+import { directiveRegistry } from '../src/astro/directives.js';
+import rules from '../src/format/rules.json' with { type: 'json' };
+import { DIRECTIVES } from '../src/design/render/render.js';
+
+test('the core reads each component, its label in both languages, and a page may hold them all', () => {
+  const problems = [];
+  const read = readComponents(components, rules, 'components', problems, label);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(Object.keys(read), ['hero', 'section', 'aside', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
+  assert.deepEqual(Object.values(read).map(({ element }) => element), Object.keys(read).map((name) => (name === 'list' ? 'list-directive' : name)), 'only the list is named as an element of the core\'s');
+  const registry = directiveRegistry(withComponents(rules, read));
+  for (const name of Object.keys(components)) assert.ok(registry.has(name), name);
+  const labels = Object.entries(components).flatMap(([name, one]) => [[name, one.label], ...Object.entries(one.attributes ?? {}).map(([attribute, setting]) => [`${name}.${attribute}`, setting.label])]);
+  for (const [at, one] of labels) {
+    assert.deepEqual(Object.keys(one), ['en', 'sv'], at);
+    for (const words of Object.values(one)) assert.ok(words !== '' && words.trim() === words, at);
+  }
+  // An attribute that takes listed values or a pattern says why it refuses another, with the value.
+  for (const [name, one] of Object.entries(components)) for (const [attribute, setting] of Object.entries(one.attributes ?? {})) {
+    if (setting.values || setting.pattern) assert.match(setting.refusal ?? '', /\{value\}/, `${name}.${attribute}`);
+  }
+});
+
+test('each component is drawn by a renderer and a component of its own, and each presentation by one', () => {
+  assert.deepEqual([...DIRECTIVES], Object.keys(components));
+  const written = (folder) => Object.fromEntries(readdirSync(new URL(`../src/astro/${folder}/`, import.meta.url)).filter((file) => file.endsWith('.astro')).map((file) => [file, readFileSync(new URL(`../src/astro/${folder}/${file}`, import.meta.url), 'utf8')]));
+  const drawnBy = (files, call) => Object.values(files).flatMap((source) => [...source.matchAll(new RegExp(`${call}\\('([a-z-]+)'`, 'g'))].map(([, name]) => name)).sort();
+  assert.deepEqual(drawnBy(written('directives'), 'renderDirective'), Object.keys(components).sort());
+  assert.deepEqual(drawnBy(written('presentations'), 'presentationHtml'), Object.keys(presentations).sort());
+});
+
+test('the presentations are declared with a label in both languages and the options they read', () => {
+  assert.deepEqual(Object.keys(presentations), ['cards', 'featured', 'filtered', 'rows']);
+  for (const [name, one] of Object.entries(presentations)) {
+    const problems = [];
+    for (const [at, given] of [[name, one.label], ...Object.entries(one.options ?? {}).map(([option, setting]) => [`${name}.${option}`, setting.label])]) {
+      label(given, at, problems);
+      assert.deepEqual(Object.keys(given), ['en', 'sv'], at);
+    }
+    assert.deepEqual(problems, []);
+  }
+  assert.deepEqual(Object.keys(presentations.filtered.options), ['filters']);
+  assert.deepEqual(Object.keys(presentations.rows.options), ['pictures', 'group']);
+});
+
+test('what stands in a column of text is a part of the components, and nothing changes the data', () => {
+  assert.deepEqual([...COLUMN_COMPONENTS], ['aside', 'list', 'accordion', 'tabs', 'choice', 'small']);
+  for (const name of COLUMN_COMPONENTS) assert.ok(Object.hasOwn(components, name), name);
+  assert.throws(() => { components.hero.attributes.height.values.push('any'); }, TypeError);
+  assert.throws(() => { presentations.rows.options.group.options.push('month'); }, TypeError);
+});
+
+test('a hero\'s Surface and height have no default: left out, each is the design\'s own', () => {
+  assert.equal(Object.hasOwn(components.hero.attributes.surface, 'default'), false);
+  assert.equal(Object.hasOwn(components.hero.attributes.height, 'default'), false);
+  for (const name of ['hero', 'section']) assert.deepEqual(components[name].attributes.surface.label, { en: 'Surface', sv: 'Platta' }, name);
+});
+
+test('a section takes align start or center, start where it is left out, and refuses any other value by name', () => {
+  const { align } = components.section.attributes;
+  assert.equal(align.type, 'string');
+  assert.deepEqual(align.values, ['start', 'center']);
+  assert.equal(align.default, 'start');
+  assert.equal(align.refusal.replaceAll('{value}', 'middle'), 'A section\'s alignment is start or center, and start where this is left out, not middle.');
+});
+
+// A section's type: `cta`, or an ordinary section where it is left out.
+test('a section takes the type cta, none where it is left out, and refuses any other by name', () => {
+  const { type } = components.section.attributes;
+  assert.equal(type.type, 'string');
+  assert.deepEqual(type.label, { en: 'Type', sv: 'Typ' });
+  assert.deepEqual(type.values, ['cta']);
+  assert.equal(Object.hasOwn(type, 'default'), false);
+  assert.equal(type.refusal.replaceAll('{value}', 'banner'), 'A section\'s type is cta, a call to action, not banner. Leave the type out for an ordinary section.');
+});
+
+// A styled list's types, key figures among them.
+test('a styled list takes the types description, values, logos, actions and figures, and refuses any other by name', () => {
+  const { type } = components.list.attributes;
+  assert.deepEqual(type.values, ['description', 'values', 'logos', 'actions', 'figures']);
+  assert.equal(Object.hasOwn(type, 'default'), false);
+  assert.equal(type.refusal.replaceAll('{value}', 'numbers'), 'A styled list is description, values, logos, actions or figures, not numbers. Leave the type out for a list with the design\'s bullets or markers.');
+});
+
+// A logo's colours where it stands: `one` or `own`, and the
+// design's `logos.colors` where it is left out, so neither has a default. The core names an attribute in camelCase.
+test('a hero takes logoColors and a styled list colors, one or own, the design\'s where left out, and refuse any other by name', () => {
+  const { logoColors } = components.hero.attributes;
+  const { colors } = components.list.attributes;
+  for (const setting of [logoColors, colors]) {
+    assert.equal(setting.type, 'string');
+    assert.deepEqual(setting.values, ['one', 'own']);
+    assert.equal(Object.hasOwn(setting, 'default'), false);
+  }
+  assert.deepEqual(logoColors.label, { en: 'Logo’s colours', sv: 'Logotypens färger' });
+  assert.deepEqual(colors.label, { en: 'Logos’ colours', sv: 'Logotypernas färger' });
+  assert.equal(logoColors.refusal.replaceAll('{value}', 'two'), 'An opening\'s logo is drawn in one colour, one, or in its own colours, as its file has them, own, not two. Leave it out for the design\'s own.');
+  assert.equal(colors.refusal.replaceAll('{value}', 'two'), 'A styled list of logos draws them in one colour, one, or in their own colours, as their files have them, own, not two. Leave it out for the design\'s own.');
+});
+
+// Cards' types, people's cards among them.
+test('cards take the types navigation and people, and refuse any other by name', () => {
+  const { type } = components.cards.attributes;
+  assert.deepEqual(type.label, { en: 'Type', sv: 'Typ' });
+  assert.deepEqual(type.values, ['navigation', 'people']);
+  assert.equal(Object.hasOwn(type, 'default'), false);
+  assert.equal(type.refusal.replaceAll('{value}', 'team'), 'Cards are of the type navigation or people, or of none, not team.');
+});
+
+test('the markers a list and cards take are what markerAttributes reads, and heading the cards\' own', () => {
+  const list = new RegExp(components.list.attributes.markers.pattern);
+  const cards = new RegExp(components.cards.attributes.markers.pattern);
+  const read = (markers) => markers.split('/').every((value, at) => value.trim() === '' || Object.keys(markerAttributes(markers, at + 1, !/^[v✓x✗]$/.test(value))).length > 0);
+  for (const value of ['v', '✓', 'x', '✗', '1', '1.', '1)', '(1)', 'a)', 'A.', 'i', 'I.', 'α', 'aa', '1./a)', '1/1.1', '1/1.1/1.1.1', 'A./A.1', '(i)/(a)', 'v/x', '1//a']) {
+    assert.match(value, list, value);
+    assert.ok(read(value), `markerAttributes reads ${value}`);
+  }
+  for (const value of ['b', '2', 'vv', '1.b', '(1', '1))', 'check', ' 1', 'A-', '1.)']) assert.doesNotMatch(value, list, value);
+  for (const value of ['v', 'x', '1', '1.', 'A.', '(i)', 'aa)']) assert.match(value, cards, value);
+  for (const value of ['1/a', '1.1', 'v/x', 'Heading', 'headings', 'heading/1', ' heading']) assert.doesNotMatch(value, cards, value);
+  // A timeline marked by its headings is the cards' own: a list has no heading to mark it by.
+  assert.match('heading', cards);
+  assert.doesNotMatch('heading', list);
+  assert.equal(components.cards.attributes.markers.refusal.replaceAll('{value}', 'years'), 'Cards take one marker: v or ✓ for a check, x or ✗ for a cross, a numbering, 1, a, A, i, I, α or aa, with a full stop or a bracket after it, or in brackets, or heading for steps marked by their headings, such as years. years is none of those.');
+});
+
+// The accordion alone says that it holds questions and answers, so that the core names those it draws as questions in the
+// page's structured data, by the rules it draws them by (src/format/questions.js).
+test('the accordion alone declares that it holds questions and answers', () => {
+  assert.deepEqual(Object.keys(components).filter((name) => components[name].questions), ['accordion']);
+});

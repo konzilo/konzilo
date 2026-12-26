@@ -2,7 +2,7 @@
 // whose categories declare an address, `/category/{slug}/`, and whose tags
 // declare none. The integration puts the page of the site's design that
 // `konzilo({ termPage })` names at each such taxonomy's address, and
-// termPages() from `@kntnt/konzilo/astro/post-lists` gives it each term of
+// termPages() from `@konzilo/core/astro/post-lists` gives it each term of
 // the taxonomy with its posts, through the evaluator, newest first, ten a
 // page, the posts of the term's children among them, as a term's
 // archive has them, and the pager from page 2. Each page's head is the
@@ -64,7 +64,7 @@ const components = {
   // The term page: the term's name and description, then its posts.
   'src/components/TermPage.astro': [
     '---',
-    // As `@kntnt/konzilo/astro/post-lists`, which this site has not installed.
+    // As `@konzilo/core/astro/post-lists`, which this site has not installed.
     `import { termPages } from ${JSON.stringify(join(core, 'src/astro/post-lists.js'))};`,
     `import Head from ${JSON.stringify(join(core, 'src/astro/Head.astro'))};`,
     "import List from './List.astro';",
@@ -161,7 +161,7 @@ describe('a site whose categories have pages', () => {
   test('builds each category\'s page at its address, its name, its description and its posts newest first, those of its children among them, ten a page', () => {
     assert.equal(built.status, 0, built.output);
     const first = built.main('category/news');
-    assert.ok(first.startsWith(`<h1>News</h1><p>What happens.</p>${listed(12, 11, 10, 9, 8, 7, 6, 5, 4, 3)}<nav class="konzilo-pager" aria-label="Pages">`), first);
+    assert.ok(first.startsWith(`<h1>News</h1><p>What happens.</p>${listed(12, 11, 10, 9, 8, 7, 6, 5, 4, 3)}<nav class="kz-pager" aria-label="Pages">`), first);
     assert.match(first, /<a href="\/category\/news\/page\/2\/" rel="next">Next page<\/a>/);
     assert.ok(built.main('category/news/page/2').startsWith(`<h1>News</h1><p>What happens.</p>${listed(2, 1)}<nav`));
     assert.equal(built.has('category/news/page/3/index.html'), false);

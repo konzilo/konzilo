@@ -43,7 +43,7 @@ const same = (seen, wanted) => assert.equal(seen, flat(wanted));
 // The field's text, where a selector's first compound matches, and what of it is no control and
 // no table's caption, which the element it styles is; a table's caption, which the site's rules
 // for a caption style alone.
-const WITHIN = ':is(.konzilo-site-body, .konzilo-site-body *)';
+const WITHIN = ':is(.kz-site-body, .kz-site-body *)';
 const NO_CONTROL = ':not([contenteditable=false], [contenteditable=false] *, [data-konzilo-table-caption])';
 const CAPTION = '[data-konzilo-table-caption]';
 const CAPTION_NO_CONTROL = ':not([contenteditable=false], [contenteditable=false] *)';
@@ -55,28 +55,28 @@ const alone = (compound, ids, after = '') => `${compound}${WITHIN}${lift(ids)}${
 describe('the site\'s body styles as the field takes them', () => {
   test('first take the editor\'s own text styles off the field\'s text, but for its controls', () => {
     const [first] = fieldStyles('p { color: red; }', { postcss }).split('\n');
-    assert.equal(first, '.konzilo-site-body :is(p, h1, h2, h3, h4, h5, h6, blockquote, pre, code, a, hr, strong, em, del, s, sub, sup, cite):not([contenteditable=false], [contenteditable=false] *, [data-konzilo-table-caption]):not([data-type], .ProseMirror-selectednode):not(#konzilo-lift) { all: revert; }');
+    assert.equal(first, '.kz-site-body :is(p, h1, h2, h3, h4, h5, h6, blockquote, pre, code, a, hr, strong, em, del, s, sub, sup, cite):not([contenteditable=false], [contenteditable=false] *, [data-konzilo-table-caption]):not([data-type], .ProseMirror-selectednode):not(#konzilo-lift) { all: revert; }');
   });
 
   test('style a table\'s caption by the site\'s rules for a caption, and by no other, and leave the field\'s own caption style where the site has none', () => {
     same(confined('.body-text caption, .body-text table > caption a { color: grey; }'), `.body-text${WITHIN}${lift(2)} ${CAPTION}${CAPTION_NO_CONTROL}, .body-text${WITHIN}${lift(2)} ${CAPTION} a${NO_CONTROL} { color: grey; }`);
-    same(confined('.body-text .konzilo-table > table > caption { color: grey; }'), `.body-text${WITHIN}${lift(2)} ${CAPTION}${CAPTION_NO_CONTROL} { color: grey; }`);
+    same(confined('.body-text .kz-table > table > caption { color: grey; }'), `.body-text${WITHIN}${lift(2)} ${CAPTION}${CAPTION_NO_CONTROL} { color: grey; }`);
     same(confined('caption::before, table.wide caption { content: "x"; }'), `${CAPTION}${WITHIN}${lift(2)}${CAPTION_NO_CONTROL}::before { content: "x"; }`);
     same(confined('.body-text p { margin: 0; }'), `.body-text${WITHIN}${lift(2)} p${NO_CONTROL} { margin: 0; }`);
     // A caption the site styles starts from the browser's look for one, as any text element the
     // field reverts does; one the site leaves alone keeps the field's own caption style.
     const [styled] = fieldStyles('.body-text caption { color: grey; }', { postcss }).split('\n');
-    assert.match(styled, / \.konzilo-site-body \[data-konzilo-table-caption\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}$/);
+    assert.match(styled, / \.kz-site-body \[data-konzilo-table-caption\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}$/);
     const [unstyled] = fieldStyles('.body-text p { color: grey; } .body-text figcaption { color: grey; }', { postcss }).split('\n');
     assert.doesNotMatch(unstyled, /\[data-konzilo-table-caption\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}/);
   });
 
   test('style a table\'s note by the site\'s rules for a table\'s figcaption, and by those for every figcaption, as the page does', () => {
     const NOTE = 'figcaption[data-konzilo-table-note]';
-    same(confined('.body-text .konzilo-table-figure > figcaption, figure.konzilo-table-figure figcaption a { color: grey; }'), `.body-text${WITHIN}${lift(2)} ${NOTE}${NO_CONTROL}, ${NOTE}${WITHIN}${lift(2)} a${NO_CONTROL} { color: grey; }`);
-    same(confined('.konzilo-table-figure > figcaption::before { content: "x"; }'), `${NOTE}${WITHIN}${lift(2)}${NO_CONTROL}::before { content: "x"; }`);
+    same(confined('.body-text .kz-table-figure > figcaption, figure.kz-table-figure figcaption a { color: grey; }'), `.body-text${WITHIN}${lift(2)} ${NOTE}${NO_CONTROL}, ${NOTE}${WITHIN}${lift(2)} a${NO_CONTROL} { color: grey; }`);
+    same(confined('.kz-table-figure > figcaption::before { content: "x"; }'), `${NOTE}${WITHIN}${lift(2)}${NO_CONTROL}::before { content: "x"; }`);
     // A figure named by more than the core's class is one the field cannot tell.
-    same(confined('.konzilo-table-figure.wide > figcaption, p { color: grey; }'), `${alone('p', 2)} { color: grey; }`);
+    same(confined('.kz-table-figure.wide > figcaption, p { color: grey; }'), `${alone('p', 2)} { color: grey; }`);
     // A rule for every figcaption reaches the note as it is, a figcaption in the field too.
     same(confined('.body-text figcaption { color: grey; }'), `.body-text${WITHIN}${lift(2)} figcaption${NO_CONTROL} { color: grey; }`);
     // A rule for the figcaption of every figure reaches the note too, as it does the note on the
@@ -85,9 +85,9 @@ describe('the site\'s body styles as the field takes them', () => {
     same(confined('figure figcaption a { color: grey; }'), `figure${WITHIN}${lift(2)} figcaption a${NO_CONTROL}, ${NOTE}${WITHIN}${lift(2)} a${NO_CONTROL} { color: grey; }`);
     // A note the site styles, as a table's figcaption or as any, starts from the browser's look
     // for one; one it leaves alone keeps the field's own note style.
-    for (const css of ['.konzilo-table-figure > figcaption { color: grey; }', '.body-text figcaption { color: grey; }', '.body-text figure > figcaption { color: grey; }']) {
+    for (const css of ['.kz-table-figure > figcaption { color: grey; }', '.body-text figcaption { color: grey; }', '.body-text figure > figcaption { color: grey; }']) {
       const [styled] = fieldStyles(css, { postcss }).split('\n');
-      assert.match(styled, / \.konzilo-site-body \[data-konzilo-table-note\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}$/, css);
+      assert.match(styled, / \.kz-site-body \[data-konzilo-table-note\]:not\(#konzilo-lift\) \{ all: revert; margin: 0; \}$/, css);
     }
     // A rule for the figcaption of a figure named by more, which the note in the field is not in,
     // leaves it the field's own note style.
@@ -98,15 +98,15 @@ describe('the site\'s body styles as the field takes them', () => {
   });
 
   test('reach the field\'s text alone, never one of its controls, above the editor\'s own styles', () => {
-    same(confined('h2 { font-size: 2rem; }'), 'h2:is(.konzilo-site-body, .konzilo-site-body *):not(#konzilo-lift#konzilo-lift):not([contenteditable=false], [contenteditable=false] *, [data-konzilo-table-caption]) { font-size: 2rem; }');
+    same(confined('h2 { font-size: 2rem; }'), 'h2:is(.kz-site-body, .kz-site-body *):not(#konzilo-lift#konzilo-lift):not([contenteditable=false], [contenteditable=false] *, [data-konzilo-table-caption]) { font-size: 2rem; }');
     same(confined('.body-text > * + *, a:hover { margin: 0; }'), `.body-text${WITHIN}${lift(2)} > * + *${NO_CONTROL}, ${alone('a:hover', 2)} { margin: 0; }`);
     same(confined('.body-text pre { font-family: monospace; }'), `.body-text${WITHIN}${lift(2)} pre${NO_CONTROL} { font-family: monospace; }`);
   });
 
   test('take the page\'s root and body for the field\'s text, and drop what holds only on another page', () => {
-    same(confined(':root { --ink: #111; }'), `.konzilo-site-body${lift(2)} { --ink: #111; }`);
+    same(confined(':root { --ink: #111; }'), `.kz-site-body${lift(2)} { --ink: #111; }`);
     same(confined('html body .body-text p, body > p { color: var(--ink); }'), `.body-text${WITHIN}${lift(2)} p${NO_CONTROL}, ${alone('p', 2)} { color: var(--ink); }`);
-    same(confined(':root:not(.dark) { --ink: #111; }'), `.konzilo-site-body:not(.dark)${lift(2)} { --ink: #111; }`);
+    same(confined(':root:not(.dark) { --ink: #111; }'), `.kz-site-body:not(.dark)${lift(2)} { --ink: #111; }`);
     same(confined('html.dark p, p { color: white; }'), `${alone('p', 2)} { color: white; }`);
     same(confined('html.dark p { color: white; }'), '');
   });
@@ -196,9 +196,9 @@ describe('the build of a site\'s body styles for the field', () => {
   test('is one stylesheet, with the site\'s imports, packages and PostCSS, and the class its templates wrap a body in', () => {
     assert.deepEqual(warned, []);
     assert.equal(built.bodyClass, 'body-text');
-    assert.match(built.css, /\.konzilo-site-body:not\(#konzilo-lift[^)]*\)\s*\{\s*--ink:\s*#1a1a2e/);
-    assert.match(built.css, /\.body-text:is\(\.konzilo-site-body[^{]* blockquote:not\(\[contenteditable=false\][^{]*\{\s*border-inline-start:\s*4px solid red/);
-    assert.match(built.css, /\.body-text:is\(\.konzilo-site-body[^{]* p:not\(\[contenteditable=false\][^{]*\{[^}]*font-family:\s*"?Test Serif/);
+    assert.match(built.css, /\.kz-site-body:not\(#konzilo-lift[^)]*\)\s*\{\s*--ink:\s*#1a1a2e/);
+    assert.match(built.css, /\.body-text:is\(\.kz-site-body[^{]* blockquote:not\(\[contenteditable=false\][^{]*\{\s*border-inline-start:\s*4px solid red/);
+    assert.match(built.css, /\.body-text:is\(\.kz-site-body[^{]* p:not\(\[contenteditable=false\][^{]*\{[^}]*font-family:\s*"?Test Serif/);
     assert.match(built.css, /\.processed-by-postcss/);
     assert.doesNotMatch(built.css, /@layer|@import/);
   });
@@ -259,7 +259,7 @@ describe('the editor\'s generated configuration', () => {
     const ran = writeConfiguration(site, out);
     assert.equal(ran.status, 0, ran.stderr);
     assert.deepEqual(readdirSync(out).sort(), ['body.css', 'config.en.json', 'config.json', 'config.sv.json']);
-    assert.match(readFileSync(join(out, 'body.css'), 'utf8'), /\.konzilo-site-body:not\(#konzilo-lift[^)]*\)\s*\{\s*--ink:\s*#1a1a2e/);
+    assert.match(readFileSync(join(out, 'body.css'), 'utf8'), /\.kz-site-body:not\(#konzilo-lift[^)]*\)\s*\{\s*--ink:\s*#1a1a2e/);
     for (const name of ['config.json', 'config.en.json', 'config.sv.json']) {
       assert.deepEqual(JSON.parse(readFileSync(join(out, name), 'utf8')).konzilo.bodyStyles, { stylesheet: 'body.css', bodyClass: 'body-text' }, name);
     }
@@ -288,13 +288,13 @@ describe('the body field\'s look', () => {
     useBodyStyles({ stylesheet: 'body.css', bodyClass: 'body-text' });
     const one = siteBodyStyles();
     const other = siteBodyStyles();
-    assert.deepEqual(one.classes, ['konzilo-site-body', 'body-text']);
+    assert.deepEqual(one.classes, ['kz-site-body', 'body-text']);
     const links = [...window.document.head.querySelectorAll('link[rel=stylesheet]')];
     assert.deepEqual(links.map((link) => link.href), ['http://localhost:3/body.css']);
     links[0].dispatchEvent(new window.Event('load'));
     await Promise.all([one.ready, other.ready]);
     useBodyStyles({ stylesheet: 'body.css', bodyClass: null });
-    assert.deepEqual(siteBodyStyles().classes, ['konzilo-site-body']);
+    assert.deepEqual(siteBodyStyles().classes, ['kz-site-body']);
     useBodyStyles(undefined);
     assert.equal(siteBodyStyles(), null, 'none for a site that names none');
   });

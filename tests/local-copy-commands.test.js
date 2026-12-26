@@ -181,11 +181,25 @@ describe('a local copy\'s commands', () => {
       for (const args of [['up'], ['down'], ['code'], ['compose', 'ps']]) {
         const refused = run(args);
         assert.equal(refused.status, 1, args.join(' '));
-        assert.equal(refused.stderr, 'konzilo: package.json:4: "astro" comes from Konzilo\'s images, as "@kntnt/konzilo" does, never from a site\'s own packages: remove "astro": "7.4.13" from "dependencies"\n');
+        assert.equal(refused.stderr, 'konzilo: package.json:4: "astro" comes from Konzilo\'s images, as "@konzilo/core" does, never from a site\'s own packages: remove "astro": "7.4.13" from "dependencies"\n');
       }
       assert.deepEqual(calls(), []);
     } finally {
       writeFileSync(join(site, 'package.json'), manifest);
+    }
+  });
+
+  test('refuses to run a site whose own files import the core by its package\'s former name, naming the import to write, and stops it all the same', () => {
+    mkdirSync(join(site, 'src'), { recursive: true });
+    writeFileSync(join(site, 'src/own.js'), "import '@kntnt/konzilo/astro';\n");
+    try {
+      const refused = run(['up']);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /^konzilo: src\/own\.js:1: import "@konzilo\/core\/astro" in place of "@kntnt\/konzilo\/astro"\n/);
+      assert.deepEqual(calls(), []);
+      assert.equal(run(['down']).status, 0);
+    } finally {
+      rmSync(join(site, 'src/own.js'));
     }
   });
 

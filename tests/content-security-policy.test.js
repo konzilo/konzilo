@@ -111,11 +111,11 @@ const pixel = {
 // built by Astro: { repository, built }, Astro's run.
 function build({ pages = {}, posts = [article], services = [] } = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-policy-'));
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   const files = {
     'astro.config.mjs': astroConfig(integration),
     'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
@@ -248,7 +248,7 @@ describe('the code of a release', () => {
         '</head><body><p style="color: blue">A</p><p style="color: blue">B</p>',
         '<svg><style>circle { fill: red }</style><circle style="fill: blue" r="1"/></svg>',
         '<noscript><p style="display: none">No script</p></noscript>',
-        '<figure class="konzilo-embed" data-embed="vimeo"><a href="https://vimeo.com/76979871">https://vimeo.com/76979871</a>',
+        '<figure class="kz-embed" data-embed="vimeo"><a href="https://vimeo.com/76979871">https://vimeo.com/76979871</a>',
         '<template><iframe src="https://player.vimeo.com/video/76979871?dnt=1" style="height: 1px"></iframe></template></figure>',
         '</body></html>',
       ].join('\n'),

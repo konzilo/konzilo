@@ -27,10 +27,10 @@ const main = (html) => /<main>(.*)<\/main>/s.exec(html)[1];
 // it, the explanation whose word in brackets is the link that opens the confirmation, and the
 // paragraph shown once the visitor objects, with the link that takes the objection back.
 const OBJECTION = [
-  '<div class="konzilo-consent-controls">',
-  '<div class="konzilo-consent-objection" data-konzilo-consent-objection hidden>',
-  '<p class="konzilo-consent-objection-text">We can’t see who you are, we don’t follow you from one visit to the next, and we don’t profile you. All we do is count the visits: how many there are, which pages are read and for how long, from which country, in which language and with which browser, and when in the day. We do so on our legitimate interest in knowing this. If you disagree, you have the right to <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="objection">object</a>.</p>',
-  '<p class="konzilo-consent-objection-objected" data-konzilo-consent-objected hidden>You have objected to the counting, so your visits are not counted. <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="resume">Undo your objection</a></p>',
+  '<div class="kz-consent-controls">',
+  '<div class="kz-consent-objection" data-konzilo-consent-objection hidden>',
+  '<p class="kz-consent-objection-text">We can’t see who you are, we don’t follow you from one visit to the next, and we don’t profile you. All we do is count the visits: how many there are, which pages are read and for how long, from which country, in which language and with which browser, and when in the day. We do so on our legitimate interest in knowing this. If you disagree, you have the right to <a href="#konzilo-consent-objection" class="kz-consent-objection-link" data-konzilo-consent-action="objection">object</a>.</p>',
+  '<p class="kz-consent-objection-objected" data-konzilo-consent-objected hidden>You have objected to the counting, so your visits are not counted. <a href="#konzilo-consent-objection" class="kz-consent-objection-link" data-konzilo-consent-action="resume">Undo your objection</a></p>',
   '</div>',
   '</div>',
 ].join('');
@@ -60,7 +60,7 @@ function visit(site, { stored } = {}) {
 }
 
 // The right to object in the post's body, not the dialog's.
-const inBody = (page) => page.document.querySelector('main > .konzilo-consent-controls > [data-konzilo-consent-objection]');
+const inBody = (page) => page.document.querySelector('main > .kz-consent-controls > [data-konzilo-consent-objection]');
 
 describe('the right to object in a body, on a site that counts visits without storage', () => {
   let site;

@@ -1,7 +1,7 @@
 // The core's texts a site may give its own of, in each of its languages
 //: the language switcher's label, a post list's text where it
-// matches nothing, a form's texts, search's, a page not found's, the site
-// template's frame's and its heading of "Recommended reading". The core gives each in
+// matches nothing, a form's texts, search's, a page not found's, the frame's,
+// the components' and the heading of "Recommended reading". The core gives each in
 // English and Swedish; a site gives its own per language in
 // `konzilo({ texts })`, and its main language's in `emptyList` and
 // `formTexts`; a language the core writes no texts in takes English, which
@@ -40,16 +40,16 @@ test('the plain text of a page not found is the core\'s in each language, and th
   assert.throws(() => givenTexts({ de_DE: { notFound: { title: '' } } }), /texts\.de_DE\.notFound\.title must be a text/);
 });
 
-// The site template's frame names its menus and labels the publisher's details, and its article
-// names the related posts under it, in each page's language, as its 404 page writes its text.
-test('the site template\'s frame and its heading of related posts are the core\'s in each language, and the site\'s where it gives its own', () => {
+// The frame names its menus and labels the publisher's details, and an article names the related
+// posts under it, in each page's language, as the 404 page writes its text.
+test('the frame\'s texts and the heading of related posts are the core\'s in each language, and the site\'s where it gives its own', () => {
   const given = givenTexts({ en_GB: { frame: { mainMenu: 'Menu' }, recommendedReading: 'More like this' } });
   const { texts } = siteTexts(swedishAndEnglish, given);
-  assert.deepEqual(texts.sv_SE.frame, { mainMenu: 'Huvudmeny', legalPages: 'Juridiska sidor', organisationNumber: 'Organisationsnummer', vatNumber: 'Momsregistreringsnummer', tradeRegister: 'Registrerad i {register}', supervisoryAuthority: 'Tillsynsmyndighet' });
-  assert.deepEqual(texts.en_GB.frame, { mainMenu: 'Menu', legalPages: 'Legal pages', organisationNumber: 'Organisation number', vatNumber: 'VAT number', tradeRegister: 'Registered in {register}', supervisoryAuthority: 'Supervisory authority' });
+  assert.deepEqual(texts.sv_SE.frame, { mainMenu: 'Huvudmeny', legalPages: 'Juridiska sidor', organisationNumber: 'Organisationsnummer', vatNumber: 'Momsregistreringsnummer', tradeRegister: 'Registrerad i {register}', supervisoryAuthority: 'Tillsynsmyndighet', skip: 'Hoppa till innehållet', menu: 'Meny', linkMenu: 'Huvudlänkar', openSearch: 'Sök', closeSearch: 'Stäng sökrutan', language: 'Språk' });
+  assert.deepEqual(texts.en_GB.frame, { mainMenu: 'Menu', legalPages: 'Legal pages', organisationNumber: 'Organisation number', vatNumber: 'VAT number', tradeRegister: 'Registered in {register}', supervisoryAuthority: 'Supervisory authority', skip: 'Skip to content', menu: 'Menu', linkMenu: 'Main', openSearch: 'Search', closeSearch: 'Close search', language: 'Language' });
   assert.equal(texts.sv_SE.recommendedReading, 'Rekommenderad läsning');
   assert.equal(texts.en_GB.recommendedReading, 'More like this');
-  assert.throws(() => givenTexts({ de_DE: { frame: { menu: 'Menü' } } }), /texts\.de_DE\.frame\.menu is not one of the texts of the site template's frame, which are mainMenu, legalPages, organisationNumber, vatNumber, tradeRegister, supervisoryAuthority/);
+  assert.throws(() => givenTexts({ de_DE: { frame: { button: 'Menü' } } }), /texts\.de_DE\.frame\.button is not one of the texts of the page's frame, which are mainMenu, legalPages, organisationNumber, vatNumber, tradeRegister, supervisoryAuthority, skip, menu, linkMenu, openSearch, closeSearch, language/);
   assert.throws(() => givenTexts({ de_DE: { recommendedReading: '' } }), /texts\.de_DE\.recommendedReading must be a text/);
   // The trade register's text places the register's name, so that a language may put it where its
   // word order has it, and a site's own text of it must place it too.
@@ -91,4 +91,20 @@ test('a text the core has not got, or one that is no text, fails at once, naming
   assert.throws(() => givenTexts({ de_DE: { forms: { submit: 'Go' } } }), /texts\.de_DE\.forms\.submit is not one of the form's texts/);
   assert.throws(() => givenTexts({ de_DE: { search: { find: 'Suche' } } }), /texts\.de_DE\.search\.find is not one of search's texts/);
   assert.throws(() => givenTexts({ German: {} }), /texts\.German is not a locale/);
+});
+
+// A component writes words of its own, such as a trail's name to a screen reader and a filtered
+// list's count, in each page's language.
+test('the components\' texts are the core\'s in each language, and the site\'s where it gives its own, a count placing each number', () => {
+  const given = givenTexts({ en_GB: { components: { contents: 'On this page', count: '{count} of {total} {noun} shown' } } });
+  const { texts } = siteTexts(swedishAndEnglish, given);
+  assert.equal(texts.sv_SE.components.contents, 'Innehåll');
+  assert.equal(texts.sv_SE.components.count, 'Visar {count} av {total} {noun}');
+  assert.equal(texts.en_GB.components.contents, 'On this page');
+  assert.equal(texts.en_GB.components.count, '{count} of {total} {noun} shown');
+  assert.equal(texts.en_GB.components.seeAlso, 'See also');
+  assert.throws(() => givenTexts({ de_DE: { components: { count: '{count} Beiträge' } } }), /texts\.de_DE\.components\.count must place \{total\}, as the core's text does: Showing \{count\} of \{total\} \{noun\}/);
+  assert.throws(() => givenTexts({ de_DE: { components: { trail: 'Pfad' } } }), /texts\.de_DE\.components\.trail is not one of the texts of the components, which are contents, seeAlso, /);
+  const [warning] = siteTexts([language('sv_SE', true), language('de_DE')]).warnings;
+  assert.match(warning, /components\.contents, components\.seeAlso, /);
 });

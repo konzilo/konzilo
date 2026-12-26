@@ -32,7 +32,7 @@ before(async () => {
     request.on('end', () => {
       requests.push({ method: request.method, url: request.url, headers: request.headers, body });
       response.setHeader('content-type', 'application/json');
-      const files = (version) => [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`].flatMap((name) => [name, `${name}.sigstore.json`]);
+      const files = (version) => [`konzilo-core-${version}.tgz`, `konzilo-compose-${version}.tgz`].flatMap((name) => [name, `${name}.sigstore.json`]);
       response.end(JSON.stringify(published.map((version) => ({ tag_name: `v${version}`, name: `v${version}`, draft: false, prerelease: false, assets: files(version).map((name) => ({ name, browser_download_url: `http://${request.headers.host}/${name}` })) }))));
     });
   });

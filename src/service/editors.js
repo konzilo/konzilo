@@ -178,8 +178,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   const mayReadLately = heldLately(async (credential) => (await accessTo({ forgejo, repository, credential, get })).reads);
 
   // Who is asking, as Forgejo says: `admin`, one in the organisation's team of Admins;
-  // `instanceAdministrator`, Kntnt's account on the instance, which is no Admin and may use the
-  // Admin's pages all the same (ADR 0044); `writer`, anyone else who may write; or null. Who is in
+  // `instanceAdministrator`, the operator's account on the instance, which is no Admin and may use
+  // the Admin's pages all the same (ADR 0044); `writer`, anyone else who may write; or null. Who is in
   // a team Forgejo tells only those in it and the instance administrator, so the service asks by a
   // credential of its own that can read the teams and nothing else.
   const organisation = repository.split('/')[0];

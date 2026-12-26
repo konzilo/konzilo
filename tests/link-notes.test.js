@@ -14,8 +14,8 @@ const ORIGIN = 'https://www.example.com';
 // a footer with links of their own.
 const page = (main, { lang = 'en-GB', head = '<title>A page</title>' } = {}) => `<!DOCTYPE html><html lang="${lang}"><head>${head}</head><body><header><a href="/">The Quiet Lantern</a></header><main>${main}</main><footer><a href="/privacy/">Privacy</a></footer></body></html>`;
 
-const note = (n) => `<span class="konzilo-link-note" data-konzilo-print>[${n}]</span>`;
-const notes = (heading, ...addresses) => `<div class="konzilo-link-notes" data-konzilo-print><p class="konzilo-link-notes-heading">${heading}</p>${addresses.map((address, at) => `<p class="konzilo-link-notes-item"><span class="konzilo-link-notes-number">[${at + 1}]</span> ${address}</p>`).join('')}</div>`;
+const note = (n) => `<span class="kz-link-note" data-konzilo-print>[${n}]</span>`;
+const notes = (heading, ...addresses) => `<div class="kz-link-notes" data-konzilo-print><p class="kz-link-notes-heading">${heading}</p>${addresses.map((address, at) => `<p class="kz-link-notes-item"><span class="kz-link-notes-number">[${at + 1}]</span> ${address}</p>`).join('')}</div>`;
 const STYLE = `<style>${PRINT_STYLE}</style>`;
 
 const printed = (main, options = {}) => printedPage(page(main, options), { path: '/harbour/', origin: ORIGIN, ...options });
@@ -51,7 +51,7 @@ test('numbers a link in a footnote\'s text, but neither the footnote\'s mark nor
 });
 
 test('leaves an embed\'s address as its link\'s words, once', () => {
-  const main = '<figure class="konzilo-embed" data-embed="youtube"><p class="konzilo-embed-no-script">The site\'s script has not run.</p><a href="https://www.youtube.com/watch?v=Kz3pQ8vXw1A&amp;t=90s">https://www.youtube.com/watch?v=Kz3pQ8vXw1A&amp;t=90s</a><template><iframe src="https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A?start=90"></iframe></template></figure>';
+  const main = '<figure class="kz-embed" data-embed="youtube"><p class="kz-embed-no-script">The site\'s script has not run.</p><a href="https://www.youtube.com/watch?v=Kz3pQ8vXw1A&amp;t=90s">https://www.youtube.com/watch?v=Kz3pQ8vXw1A&amp;t=90s</a><template><iframe src="https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A?start=90"></iframe></template></figure>';
   assert.equal(printed(main), page(main, { head: `<title>A page</title>${STYLE}` }));
 });
 
@@ -82,15 +82,15 @@ test('writes nothing of the notes with them off, and the list\'s heading in the 
 });
 
 test('leaves what it writes out of the Markdown alternate', () => {
-  const written = printed('<p>Read <a href="/about/">about the keeper</a>.</p><nav class="konzilo-pager" aria-label="Pages"><ul><li><a href="/harbour/" aria-label="Page 1">1</a></li><li><a href="/harbour/page/2/" aria-current="page">2</a></li></ul></nav>');
-  assert.match(written, /konzilo-link-notes/);
-  assert.match(written, /konzilo-printed-page/);
+  const written = printed('<p>Read <a href="/about/">about the keeper</a>.</p><nav class="kz-pager" aria-label="Pages"><ul><li><a href="/harbour/" aria-label="Page 1">1</a></li><li><a href="/harbour/page/2/" aria-current="page">2</a></li></ul></nav>');
+  assert.match(written, /kz-link-notes/);
+  assert.match(written, /kz-printed-page/);
   assert.equal(pageMarkdown({ html: written, url: `${ORIGIN}/harbour/` }).markdown, '\nRead [about the keeper](https://www.example.com/about/).\n');
 });
 
 // The pager Pager.astro draws on page 2 of 3 of the list at /news/, below `base`.
-const pager = (base = '') => `<nav class="konzilo-pager" aria-label="Pages"><ul><li class="konzilo-pager-previous"><a href="${base}/news/" rel="prev">Previous page</a></li><li><a href="${base}/news/" aria-label="Page 1">1</a></li><li><a href="${base}/news/page/2/" aria-label="Page 2" aria-current="page">2</a></li><li><a href="${base}/news/page/3/" aria-label="Page 3">3</a></li><li class="konzilo-pager-next"><a href="${base}/news/page/3/" rel="next">Next page</a></li></ul></nav>`;
-const line = (words) => `<p class="konzilo-printed-page" data-konzilo-print>${words}</p>`;
+const pager = (base = '') => `<nav class="kz-pager" aria-label="Pages"><ul><li class="kz-pager-previous"><a href="${base}/news/" rel="prev">Previous page</a></li><li><a href="${base}/news/" aria-label="Page 1">1</a></li><li><a href="${base}/news/page/2/" aria-label="Page 2" aria-current="page">2</a></li><li><a href="${base}/news/page/3/" aria-label="Page 3">3</a></li><li class="kz-pager-next"><a href="${base}/news/page/3/" rel="next">Next page</a></li></ul></nav>`;
+const line = (words) => `<p class="kz-printed-page" data-konzilo-print>${words}</p>`;
 
 test('writes after a paged list\'s pager which page of how many is printed and the list\'s first page, whole on the public origin, whether the notes are on or off', () => {
   const main = `<ul class="post-list"></ul>${pager()}`;
@@ -100,11 +100,11 @@ test('writes after a paged list\'s pager which page of how many is printed and t
   const below = printedPage(page(pager('/share/abc')), { path: '/share/abc/news/page/2/', origin: ORIGIN, base: '/share/abc/' });
   assert.equal(below, page(`${pager('/share/abc')}${line('Page 2 of 3 of the list at https://www.example.com/news/')}`, { head: `<title>A page</title>${STYLE}` }));
   const swedish = printedPage(page(pager(), { lang: 'sv-SE' }), { path: '/news/page/2/', origin: ORIGIN });
-  assert.match(swedish, /<p class="konzilo-printed-page" data-konzilo-print>Sida 2 av 3 i listan på https:\/\/www\.example\.com\/news\/<\/p>/);
+  assert.match(swedish, /<p class="kz-printed-page" data-konzilo-print>Sida 2 av 3 i listan på https:\/\/www\.example\.com\/news\/<\/p>/);
 });
 
 test('writes the line after a pager a presentation draws itself, with pages left out, on the first and the last page', () => {
-  const own = (current) => `<div class="kn-post-list"><nav class="konzilo-pager"><ol>${[1, 4, 5, 6, 9].map((n) => `<li><a href="/topics/sea/${n === 1 ? '' : `page/${n}/`}"${n === current ? ' aria-current="page"' : ''}>${n}</a></li>`).join('<li class="konzilo-pager-gap" aria-hidden="true">…</li>')}</ol></nav></div>`;
+  const own = (current) => `<div class="kz-post-list"><nav class="kz-pager"><ol>${[1, 4, 5, 6, 9].map((n) => `<li><a href="/topics/sea/${n === 1 ? '' : `page/${n}/`}"${n === current ? ' aria-current="page"' : ''}>${n}</a></li>`).join('<li class="kz-pager-gap" aria-hidden="true">…</li>')}</ol></nav></div>`;
   for (const [current, words] of [[5, 'Page 5 of 9'], [1, 'Page 1 of 9'], [9, 'Page 9 of 9']]) {
     const written = printedPage(page(own(current)), { path: '/topics/sea/', origin: ORIGIN });
     assert.ok(written.includes(`</nav>${line(`${words} of the list at https://www.example.com/topics/sea/`)}</div>`), written);
@@ -112,17 +112,17 @@ test('writes the line after a pager a presentation draws itself, with pages left
 });
 
 test('writes no line where the pager does not say its page, and hides such a pager on paper all the same', () => {
-  const unsaid = '<nav class="konzilo-pager"><a href="/news/">1</a><a href="/news/page/2/">2</a></nav>';
+  const unsaid = '<nav class="kz-pager"><a href="/news/">1</a><a href="/news/page/2/">2</a></nav>';
   assert.equal(printedPage(page(unsaid), { path: '/news/', origin: ORIGIN }), page(unsaid, { head: `<title>A page</title>${STYLE}` }));
 });
 
 test('gives no number to the links of a pager drawn without a nav, which does not print', () => {
-  const main = '<div class="konzilo-pager"><a href="/news/">1</a><a href="/news/page/2/" aria-current="page">2</a></div>';
+  const main = '<div class="kz-pager"><a href="/news/">1</a><a href="/news/page/2/" aria-current="page">2</a></div>';
   assert.equal(printedPage(page(main), { path: '/news/page/2/', origin: ORIGIN }), page(`${main}${line('Page 2 of 2 of the list at https://www.example.com/news/')}`, { head: `<title>A page</title>${STYLE}` }));
 });
 
 test('reads the page from a pager that marks it without a link, on the first page and a later one', () => {
-  const own = (current) => `<nav class="konzilo-pager"><ul>${[1, 2, 3].map((n) => (n === current ? `<li><span aria-current="page">${n}</span></li>` : `<li><a href="/news/${n === 1 ? '' : `page/${n}/`}">${n}</a></li>`)).join('')}</ul></nav>`;
+  const own = (current) => `<nav class="kz-pager"><ul>${[1, 2, 3].map((n) => (n === current ? `<li><span aria-current="page">${n}</span></li>` : `<li><a href="/news/${n === 1 ? '' : `page/${n}/`}">${n}</a></li>`)).join('')}</ul></nav>`;
   assert.ok(printedPage(page(own(1)), { path: '/news/', origin: ORIGIN }).includes(`</nav>${line('Page 1 of 3 of the list at https://www.example.com/news/')}`));
   assert.ok(printedPage(page(own(3)), { path: '/news/page/3/', origin: ORIGIN }).includes(`</nav>${line('Page 3 of 3 of the list at https://www.example.com/news/')}`));
 });
@@ -147,22 +147,22 @@ test('gives no number to a link whose words are its own address relative to the 
 });
 
 test('finds a pager whose class sits below the nav that holds it, writes its line and hides it on paper, and numbers none of its links', () => {
-  const main = '<p>The list.</p><nav aria-label="Pages"><div class="konzilo-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a><a href="/blog/3/">3</a></div></nav>';
+  const main = '<p>The list.</p><nav aria-label="Pages"><div class="kz-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a><a href="/blog/3/">3</a></div></nav>';
   assert.equal(printedPage(page(main), { path: '/blog/2/', origin: ORIGIN }), page(main.replace('</div></nav>', `</div>${line('Page 2 of 3 of the list at https://www.example.com/blog/')}</nav>`), { head: `<title>A page</title>${STYLE}` }));
 });
 
 test('hides on paper a pager outside the main content, or on a page without one, which takes no line', () => {
-  const outside = '<!DOCTYPE html><html lang="en-GB"><head><title>A page</title></head><body><main><p>The list.</p></main><nav class="konzilo-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a></nav></body></html>';
+  const outside = '<!DOCTYPE html><html lang="en-GB"><head><title>A page</title></head><body><main><p>The list.</p></main><nav class="kz-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a></nav></body></html>';
   assert.equal(printedPage(outside, { path: '/blog/2/', origin: ORIGIN }), outside.replace('</head>', `${STYLE}</head>`));
-  const bare = '<!DOCTYPE html><html lang="en-GB"><head><title>A page</title></head><body><div class="konzilo-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a></div></body></html>';
+  const bare = '<!DOCTYPE html><html lang="en-GB"><head><title>A page</title></head><body><div class="kz-pager"><a href="/blog/">1</a><a aria-current="page" href="/blog/2/">2</a></div></body></html>';
   assert.equal(printedPage(bare, { path: '/blog/2/', origin: ORIGIN }), bare.replace('</head>', `${STYLE}</head>`));
   assert.equal(printedPage(printedPage(bare, { path: '/blog/2/', origin: ORIGIN }), { path: '/blog/2/', origin: ORIGIN }), bare.replace('</head>', `${STYLE}</head>`), 'once');
 });
 
 test('gives a page with an embed the core\'s rule, which hides on screen the address a loaded player keeps for paper, the notes on or off', () => {
-  const main = '<figure class="konzilo-embed" data-embed="youtube"><a href="https://www.youtube.com/watch?v=Kz3pQ8vXw1A">https://www.youtube.com/watch?v=Kz3pQ8vXw1A</a><template><iframe src="https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A"></iframe></template></figure>';
+  const main = '<figure class="kz-embed" data-embed="youtube"><a href="https://www.youtube.com/watch?v=Kz3pQ8vXw1A">https://www.youtube.com/watch?v=Kz3pQ8vXw1A</a><template><iframe src="https://www.youtube-nocookie.com/embed/Kz3pQ8vXw1A"></iframe></template></figure>';
   for (const notesOn of [true, false]) assert.equal(printed(main, { notes: notesOn }), page(main, { head: `<title>A page</title>${STYLE}` }));
-  assert.match(PRINT_STYLE, /@media not print\{[^}]*\.konzilo-embed-printed-address[,{]/);
+  assert.match(PRINT_STYLE, /@media not print\{[^}]*\.kz-embed-printed-address[,{]/);
 });
 
 test('puts the core\'s rule before the first thing it concerns where the page has no head of its own', () => {

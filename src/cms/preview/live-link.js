@@ -13,18 +13,18 @@ let made = 0;
 export function liveLinkIn(document, { link, words, modified, ask, keep, go }) {
   made += 1;
   const element = document.createElement('span');
-  element.className = 'konzilo-live-link';
+  element.className = 'kz-live-link';
   const anchor = document.createElement('a');
-  anchor.className = 'konzilo-live-link-anchor';
+  anchor.className = 'kz-live-link-anchor';
   const icon = document.createElement('span');
-  icon.className = 'konzilo-icon';
+  icon.className = 'kz-icon';
   icon.setAttribute('aria-hidden', 'true');
   icon.textContent = 'visibility';
   const name = document.createElement('span');
   name.textContent = words.name;
   anchor.append(icon, name);
   const why = document.createElement('span');
-  why.className = 'konzilo-live-link-why';
+  why.className = 'kz-live-link-why';
   why.id = `konzilo-live-link-why-${made}`;
   element.append(anchor, why);
 

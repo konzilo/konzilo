@@ -39,8 +39,8 @@ const types = {
 // places the declaration after each post's body, imported from the package.
 const layout = [
   '---',
-  "import ConsentBanner from '@kntnt/konzilo/astro/ConsentBanner.astro';",
-  "import ConsentControls from '@kntnt/konzilo/astro/ConsentControls.astro';",
+  "import ConsentBanner from '@konzilo/core/astro/ConsentBanner.astro';",
+  "import ConsentControls from '@konzilo/core/astro/ConsentControls.astro';",
   `import { publicSite } from ${JSON.stringify(integration)};`,
   'const { languageTag } = publicSite();',
   '---',
@@ -60,7 +60,7 @@ const sources = {
   'src/layouts/Site.astro': layout,
   'src/pages/[slug].astro': [
     '---',
-    "import CookieDeclaration from '@kntnt/konzilo/astro/CookieDeclaration.astro';",
+    "import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';",
     "import { getCollection, render } from 'astro:content';",
     "import Site from '../layouts/Site.astro';",
     'export async function getStaticPaths() {',
@@ -122,11 +122,11 @@ const departures = [{ departure: 'necessaryService', service: 'vimeo', reason: '
 function build({ language = 'en_GB', posts = [videos, privacy, cookies], settings = siteSettings, consent = { departures }, base = '/' } = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-cookie-declaration-'));
   try {
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {
       if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     const files = {
       ...sources,
       'astro.config.mjs': astroConfig(integration).replace('export default {', `export default { base: ${JSON.stringify(base)},`),
@@ -177,11 +177,11 @@ describe('the cookie policy page of a site whose registry asks for consent', () 
   after(() => rmSync(site.repository, { recursive: true, force: true }));
 
   test('shows after its body each category of the registry, in the registry\'s order, with its name, its description and its services', () => {
-    const declaration = page.querySelector('main > .konzilo-declaration');
+    const declaration = page.querySelector('main > .kz-declaration');
     assert.ok(declaration, 'the declaration follows the body');
     assert.equal(declaration.previousElementSibling.textContent, 'What we store.');
     const registry = site.registry();
-    const categories = [...declaration.querySelectorAll('.konzilo-declaration-category')].map((category) => ({
+    const categories = [...declaration.querySelectorAll('.kz-declaration-category')].map((category) => ({
       name: text(category.querySelector('h3')),
       description: text(category.querySelector(':scope > p')),
       services: [...category.querySelectorAll('h4')].map(text),
@@ -192,7 +192,7 @@ describe('the cookie policy page of a site whose registry asks for consent', () 
   });
 
   test('shows each service with its provider and its country, a link to its privacy policy that names it, its purpose, the hosts it reaches and its transfers', () => {
-    const [consent, vimeo, counted, , youtube] = [...page.querySelectorAll('.konzilo-declaration-service')].map(serviceOf);
+    const [consent, vimeo, counted, , youtube] = [...page.querySelectorAll('.kz-declaration-service')].map(serviceOf);
     assert.deepEqual(Object.keys(counted.facts), ['Provider', 'Purpose', 'Addresses your browser contacts', 'Transfers outside the EU and EEA']);
     assert.deepEqual(counted.facts, {
       Provider: 'Example Counting Inc., United States. Example Counting Inc.’s privacy policy',
@@ -200,7 +200,7 @@ describe('the cookie policy page of a site whose registry asks for consent', () 
       'Addresses your browser contacts': ['cdn.counting.example.net', 'collect.counting.example.net'],
       'Transfers outside the EU and EEA': ['United States, on the basis of an adequacy decision or standard contractual clauses'],
     });
-    const link = [...page.querySelectorAll('.konzilo-declaration-service')][2].querySelector('dd a');
+    const link = [...page.querySelectorAll('.kz-declaration-service')][2].querySelector('dd a');
     assert.equal(link.getAttribute('href'), 'https://counting.example.net/privacy');
     assert.equal(youtube.facts.Provider, 'Google Ireland Limited, Ireland. Google Ireland Limited’s privacy policy');
     assert.deepEqual(youtube.facts['Addresses your browser contacts'], ['www.youtube-nocookie.com']);
@@ -211,7 +211,7 @@ describe('the cookie policy page of a site whose registry asks for consent', () 
   });
 
   test('shows for a necessary service why it is necessary, a departure\'s reason among them, and for no other', () => {
-    const [consent, vimeo, counted, , youtube] = [...page.querySelectorAll('.konzilo-declaration-service')].map(serviceOf);
+    const [consent, vimeo, counted, , youtube] = [...page.querySelectorAll('.kz-declaration-service')].map(serviceOf);
     assert.match(consent.facts['Why it is needed'], /\S/);
     assert.equal(vimeo.facts['Why it is needed'], 'Our courses are Vimeo videos.');
     assert.equal(counted.facts['Why it is needed'], undefined);
@@ -219,20 +219,20 @@ describe('the cookie policy page of a site whose registry asks for consent', () 
   });
 
   test('shows what each service stores in a table with headers, its name, kind, lifetime, party and the domain it is on, or says that its provider names nothing', () => {
-    const [consent, vimeo, counted, , youtube] = [...page.querySelectorAll('.konzilo-declaration-service')].map(serviceOf);
+    const [consent, vimeo, counted, , youtube] = [...page.querySelectorAll('.kz-declaration-service')].map(serviceOf);
     const headers = ['Name', 'Type', 'How long', 'Set by', 'Domain'];
     assert.deepEqual(consent.storage, { caption: 'What Consent stores in your browser', headers, rows: [['konzilo-consent', 'local storage', '12 months', 'This site', 'www.example.com']] });
     assert.deepEqual(counted.storage, { caption: 'What Example Counter stores in your browser', headers, rows: [['_count', 'cookie', '13 months', 'This site', 'www.example.com'], ['_count_session', 'cookie', 'until you close the browser', 'This site', 'www.example.com']] });
     assert.deepEqual(vimeo.storage.rows.find(([name]) => name === '__cf_bm'), ['__cf_bm', 'cookie', '30 minutes', 'Its provider', 'player.vimeo.com']);
     assert.equal(youtube.storage, 'Its provider lists nothing that it stores.');
-    for (const header of page.querySelectorAll('.konzilo-declaration thead th')) assert.equal(header.getAttribute('scope'), 'col');
+    for (const header of page.querySelectorAll('.kz-declaration thead th')) assert.equal(header.getAttribute('scope'), 'col');
   });
 
   test('shows each departure in plain words with its reason, and the day the registry last changed', () => {
-    const departures = page.querySelector('.konzilo-declaration-departures');
+    const departures = page.querySelector('.kz-declaration-departures');
     assert.equal(text(page.getElementById(departures.getAttribute('aria-labelledby'))), 'What this site does without your consent');
     assert.deepEqual([...departures.querySelectorAll('li')].map(text), ['Vimeo counts as necessary on this site, so it is always on, without your consent. The reason: Our courses are Vimeo videos.']);
-    const revised = page.querySelector('.konzilo-declaration-revised > time');
+    const revised = page.querySelector('.kz-declaration-revised > time');
     assert.equal(revised.getAttribute('datetime'), site.registry().revised);
     const [year, month, day] = site.registry().revised.split('-').map(Number);
     const date = new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -253,7 +253,7 @@ describe('the cookie policy page of a site whose registry asks for consent', () 
   });
 
   test('without the site\'s script, the visitor\'s own part says that it needs it, and shows no consent and no button', () => {
-    const own = page.querySelector('.konzilo-declaration-consent');
+    const own = page.querySelector('.kz-declaration-consent');
     const shown = [...own.querySelectorAll(':scope > *, :scope > div > *')].filter((element) => !element.closest('[hidden]') && element.tagName !== 'DIV').map((element) => `${element.tagName} ${text(element)}`);
     assert.deepEqual(shown, ['H2 Your choice', 'P Your choice is shown here when JavaScript is turned on in your browser.']);
     assert.deepEqual([...own.querySelectorAll('button')].map((button) => [text(button), button.type, button.dataset.konziloConsentAction, button.hidden]), [
@@ -263,8 +263,8 @@ describe('the cookie policy page of a site whose registry asks for consent', () 
   });
 
   test('another page shows no declaration', () => {
-    assert.equal(site.page('videos').querySelector('.konzilo-declaration'), null);
-    assert.equal(site.page('privacy').querySelector('.konzilo-declaration'), null);
+    assert.equal(site.page('videos').querySelector('.kz-declaration'), null);
+    assert.equal(site.page('privacy').querySelector('.kz-declaration'), null);
   });
 });
 
@@ -292,10 +292,10 @@ function visit(site, slug, { stored } = {}) {
 // What the visitor's own part of the declaration shows: its sentence, or
 // the consent ID, the time and what the choice allows; and its buttons.
 function ownConsent(visited) {
-  const own = visited.document.querySelector('.konzilo-declaration-consent');
+  const own = visited.document.querySelector('.kz-declaration-consent');
   const visible = (element) => !element.closest('[hidden]');
   const sentences = [...own.querySelectorAll(':scope > p')].filter(visible).map(text);
-  const choice = own.querySelector('.konzilo-declaration-choice');
+  const choice = own.querySelector('.kz-declaration-choice');
   return {
     sentences,
     choice: visible(choice)
@@ -328,18 +328,18 @@ describe('the visitor\'s own consent on the cookie policy page, with the site\'s
 
   test('after Accept all shows the browser\'s consent ID, when it was given and every category it allows, at once and on the next visit', () => {
     const visited = visit(site, 'cookies');
-    visited.document.querySelector('.konzilo-consent-banner button[data-konzilo-consent-action="accept"]').click();
+    visited.document.querySelector('.kz-consent-banner button[data-konzilo-consent-action="accept"]').click();
     const { id, time } = visited.kept();
     const shown = { sentences: [], choice: { id, time, allows: ['Necessary', 'Statistics', 'Marketing'] }, buttons: ['Change privacy settings', 'Withdraw consent'] };
     assert.deepEqual(ownConsent(visited), shown);
-    const given = visited.document.querySelector('.konzilo-declaration-choice time');
+    const given = visited.document.querySelector('.kz-declaration-choice time');
     assert.match(text(given), /\d{4}/);
     assert.deepEqual(ownConsent(visit(site, 'cookies', { stored: visited.kept() })), shown);
   });
 
   test('after Reject optional shows the necessary alone; a service allowed on its own, as a placeholder allows it, shows by its name', () => {
     const visited = visit(site, 'cookies');
-    visited.document.querySelector('.konzilo-consent-banner button[data-konzilo-consent-action="reject"]').click();
+    visited.document.querySelector('.kz-consent-banner button[data-konzilo-consent-action="reject"]').click();
     assert.deepEqual(ownConsent(visited).choice.allows, ['Necessary']);
     visited.signal.allow('youtube');
     assert.deepEqual(ownConsent(visited).choice.allows, ['Necessary', 'YouTube']);
@@ -352,7 +352,7 @@ describe('the visitor\'s own consent on the cookie policy page, with the site\'s
   test('Withdraw consent there rejects every optional service, keeps no choice and reloads, as the footer\'s does', () => {
     const visited = visit(site, 'cookies');
     visited.signal.allow('youtube');
-    visited.document.querySelector('.konzilo-declaration button[data-konzilo-consent-action="withdraw"]').click();
+    visited.document.querySelector('.kz-declaration button[data-konzilo-consent-action="withdraw"]').click();
     assert.equal(visited.signal.service('youtube'), false);
     assert.equal(visited.kept(), null);
     visited.later();
@@ -375,10 +375,10 @@ describe('the cookie policy page of a site in sv_SE', () => {
 
   test('shows the registry\'s texts in Swedish, and every word of the core\'s own in Swedish too', () => {
     const registry = site.registry();
-    const outline = [...page.querySelectorAll('.konzilo-declaration h2, .konzilo-declaration h3')].map(text);
+    const outline = [...page.querySelectorAll('.kz-declaration h2, .kz-declaration h3')].map(text);
     assert.deepEqual(outline, ['Ditt val', 'Tjänster och vad de lagrar', ...registry.categories.map((category) => category.name), 'Det här gör webbplatsen utan ditt samtycke']);
     assert.equal(registry.categories[0].name, 'Nödvändiga');
-    const [, , counted, , youtube] = [...page.querySelectorAll('.konzilo-declaration-service')].map(serviceOf);
+    const [, , counted, , youtube] = [...page.querySelectorAll('.kz-declaration-service')].map(serviceOf);
     assert.deepEqual(counted.facts, {
       Leverantör: 'Example Counting Inc., USA. Integritetspolicy för Example Counting Inc.',
       Syfte: 'Counts the visits to each page.',
@@ -392,16 +392,16 @@ describe('the cookie policy page of a site in sv_SE', () => {
     });
     assert.equal(youtube.storage, 'Leverantören anger inget som den lagrar.');
     assert.equal(youtube.facts.Syfte, registry.services.find((service) => service.id === 'youtube').purpose);
-    assert.deepEqual([...page.querySelectorAll('.konzilo-declaration-departures li')].map(text), ['Vimeo räknas som nödvändig på den här webbplatsen och är därför alltid på, utan ditt samtycke. Skälet: Our courses are Vimeo videos.']);
-    assert.match(text(page.querySelector('.konzilo-declaration-revised')), /^Listan ändrades senast den \d{1,2} [a-zåäö]+ \d{4}\.$/);
-    assert.equal(text(page.querySelector('.konzilo-declaration-no-script')), 'Ditt val visas här när JavaScript är påslaget i din webbläsare.');
-    assert.deepEqual([...page.querySelectorAll('.konzilo-declaration button')].map(text), ['Ändra integritetsinställningar', 'Återkalla samtycke']);
+    assert.deepEqual([...page.querySelectorAll('.kz-declaration-departures li')].map(text), ['Vimeo räknas som nödvändig på den här webbplatsen och är därför alltid på, utan ditt samtycke. Skälet: Our courses are Vimeo videos.']);
+    assert.match(text(page.querySelector('.kz-declaration-revised')), /^Listan ändrades senast den \d{1,2} [a-zåäö]+ \d{4}\.$/);
+    assert.equal(text(page.querySelector('.kz-declaration-no-script')), 'Ditt val visas här när JavaScript är påslaget i din webbläsare.');
+    assert.deepEqual([...page.querySelectorAll('.kz-declaration button')].map(text), ['Ändra integritetsinställningar', 'Återkalla samtycke']);
   });
 
   test('with the site\'s script, says in Swedish that no choice holds, and after Accept all names the categories it allows in Swedish', () => {
     const visited = visit(site, 'cookies');
     assert.deepEqual(ownConsent(visited).sentences, ['Du har inte gjort något val ännu, eller så gäller ditt förra val inte längre.']);
-    visited.document.querySelector('.konzilo-consent-banner button[data-konzilo-consent-action="accept"]').click();
+    visited.document.querySelector('.kz-consent-banner button[data-konzilo-consent-action="accept"]').click();
     assert.deepEqual(ownConsent(visited).choice.allows, site.registry().categories.map((category) => category.name));
   });
 });
@@ -411,12 +411,12 @@ test('a site in American English shows the declaration\'s dates in British Engli
   try {
     const page = site.page('cookies');
     assert.equal(page.documentElement.lang, 'en-US');
-    const revised = page.querySelector('.konzilo-declaration-revised > time');
+    const revised = page.querySelector('.kz-declaration-revised > time');
     const day = new Date(`${revised.getAttribute('datetime')}T00:00:00Z`);
     assert.equal(text(revised), new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(day));
     const visited = visit(site, 'cookies');
-    visited.document.querySelector('.konzilo-consent-banner button[data-konzilo-consent-action="reject"]').click();
-    const given = visited.document.querySelector('.konzilo-declaration-choice time');
+    visited.document.querySelector('.kz-consent-banner button[data-konzilo-consent-action="reject"]').click();
+    const given = visited.document.querySelector('.kz-declaration-choice time');
     assert.equal(text(given), new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(given.dateTime)));
   } finally {
     rmSync(site.repository, { recursive: true, force: true });
@@ -435,13 +435,13 @@ describe('the cookie policy page of a site whose registry asks no consent', () =
   after(() => rmSync(site.repository, { recursive: true, force: true }));
 
   test('says so in the visitor\'s own part, with no button, and declares the necessary services, the consent\'s own linking to the site\'s privacy policy', () => {
-    const own = page.querySelector('.konzilo-declaration-consent');
+    const own = page.querySelector('.kz-declaration-consent');
     assert.deepEqual([...own.children].map(text), ['Your choice', 'This site asks for no consent, since every service it uses counts as necessary.']);
-    assert.equal(page.querySelectorAll('.konzilo-declaration button').length, 0);
-    assert.deepEqual([...page.querySelectorAll('.konzilo-declaration-category h3')].map(text), ['Necessary']);
-    const link = page.querySelector('.konzilo-declaration-service dd a');
+    assert.equal(page.querySelectorAll('.kz-declaration button').length, 0);
+    assert.deepEqual([...page.querySelectorAll('.kz-declaration-category h3')].map(text), ['Necessary']);
+    const link = page.querySelector('.kz-declaration-service dd a');
     assert.deepEqual([text(link), link.getAttribute('href')], ['Privacy policy', '/privacy/']);
-    assert.equal(page.querySelector('.konzilo-declaration-departures'), null);
+    assert.equal(page.querySelector('.kz-declaration-departures'), null);
   });
 });
 
@@ -504,8 +504,8 @@ test('the declaration is on the page at the cookie policy\'s address, below the 
 test('a build below a base of its own, as a preview is, shows the declaration on the cookie policy page below it, and on no other', () => {
   const site = build({ base: '/preview/' });
   try {
-    assert.ok(site.page('cookies').querySelector('main > .konzilo-declaration'));
-    assert.equal(site.page('videos').querySelector('.konzilo-declaration'), null);
+    assert.ok(site.page('cookies').querySelector('main > .kz-declaration'));
+    assert.equal(site.page('videos').querySelector('.kz-declaration'), null);
   } finally {
     rmSync(site.repository, { recursive: true, force: true });
   }

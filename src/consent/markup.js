@@ -227,9 +227,9 @@ export function consentView({ registry, texts: given = registry.texts, legalPage
 
 // The buttons the client acts on, by their `data-konzilo-consent-action`:
 // accept and reject alike, any other secondary, and the dialog's close.
-const choice = (action, text) => `<button type="button" class="konzilo-consent-choice" data-konzilo-consent-action="${action}">${escape(text)}</button>`;
-const secondary = (action, text, hidden = false) => `<button type="button" class="konzilo-consent-secondary" data-konzilo-consent-action="${action}"${hidden ? ' hidden' : ''}>${escape(text)}</button>`;
-const policyList = (policies) => `<ul class="konzilo-consent-policies">${policies.map((page) => `<li>${policyLink(page, page.rel)}</li>`).join('')}</ul>`;
+const choice = (action, text) => `<button type="button" class="kz-consent-choice" data-konzilo-consent-action="${action}">${escape(text)}</button>`;
+const secondary = (action, text, hidden = false) => `<button type="button" class="kz-consent-secondary" data-konzilo-consent-action="${action}"${hidden ? ' hidden' : ''}>${escape(text)}</button>`;
+const policyList = (policies) => `<ul class="kz-consent-policies">${policies.map((page) => `<li>${policyLink(page, page.rel)}</li>`).join('')}</ul>`;
 
 // Text with a link in it, as HTML: the first words of `text` in square
 // brackets are the link, made by `link` from their escaped words, and the
@@ -249,11 +249,11 @@ export function linked(text, fallback, link) {
 // statistics, makes the explanation's link plain text once the visitor
 // objects, and shows the second paragraph then. `hidden` until it does.
 function objectionMarkup(objection, links) {
-  const link = (action) => (words) => `<a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="${action}">${words}</a>`;
+  const link = (action) => (words) => `<a href="#konzilo-consent-objection" class="kz-consent-objection-link" data-konzilo-consent-action="${action}">${words}</a>`;
   return [
-    '<div class="konzilo-consent-objection" data-konzilo-consent-objection hidden>',
-    `<p class="konzilo-consent-objection-text">${linked(objection.text, links.text, link('objection'))}</p>`,
-    `<p class="konzilo-consent-objection-objected" data-konzilo-consent-objected hidden>${linked(objection.objected, links.objected, link('resume'))}</p>`,
+    '<div class="kz-consent-objection" data-konzilo-consent-objection hidden>',
+    `<p class="kz-consent-objection-text">${linked(objection.text, links.text, link('objection'))}</p>`,
+    `<p class="kz-consent-objection-objected" data-konzilo-consent-objected hidden>${linked(objection.objected, links.objected, link('resume'))}</p>`,
     '</div>',
   ].join('');
 }
@@ -277,27 +277,27 @@ export function consentMarkup(input, { legalPage = false } = {}) {
   const parts = [];
   if (view.asks) {
     parts.push([
-      '<section class="konzilo-consent-banner" aria-labelledby="konzilo-consent-banner-title" hidden>',
-      `<h2 class="konzilo-consent-title" id="konzilo-consent-banner-title">${escape(texts.banner.title)}</h2>`,
-      `<p class="konzilo-consent-text">${escape(texts.banner.text)}</p>`,
+      '<section class="kz-consent-banner" aria-labelledby="konzilo-consent-banner-title" hidden>',
+      `<h2 class="kz-consent-title" id="konzilo-consent-banner-title">${escape(texts.banner.title)}</h2>`,
+      `<p class="kz-consent-text">${escape(texts.banner.text)}</p>`,
       view.policies.length > 0 ? policyList(view.policies) : '',
-      '<div class="konzilo-consent-buttons">',
+      '<div class="kz-consent-buttons">',
       choice('accept', texts.banner.accept),
       choice('reject', texts.banner.reject),
       secondary('customise', texts.banner.customise),
       '</div>',
       '</section>',
     ].join(''));
-    parts.push(`<div class="konzilo-consent-notice" role="status" hidden><p class="konzilo-consent-text">${escape(texts.notice.withdrawn)}</p></div>`);
+    parts.push(`<div class="kz-consent-notice" role="status" hidden><p class="kz-consent-text">${escape(texts.notice.withdrawn)}</p></div>`);
     parts.push([
-      '<dialog class="konzilo-consent-dialog" aria-labelledby="konzilo-consent-dialog-title">',
-      '<div class="konzilo-consent-head">',
-      `<h2 class="konzilo-consent-title" id="konzilo-consent-dialog-title">${escape(texts.dialog.title)}</h2>`,
-      `<button type="button" class="konzilo-consent-close" data-konzilo-consent-action="close">${escape(texts.dialog.close)}</button>`,
+      '<dialog class="kz-consent-dialog" aria-labelledby="konzilo-consent-dialog-title">',
+      '<div class="kz-consent-head">',
+      `<h2 class="kz-consent-title" id="konzilo-consent-dialog-title">${escape(texts.dialog.title)}</h2>`,
+      `<button type="button" class="kz-consent-close" data-konzilo-consent-action="close">${escape(texts.dialog.close)}</button>`,
       '</div>',
-      `<p class="konzilo-consent-introduction">${escape(texts.dialog.introduction)}</p>`,
+      `<p class="kz-consent-introduction">${escape(texts.dialog.introduction)}</p>`,
       ...view.categories.map((category) => categoryMarkup(category, labels, input.host ?? null, category.id === 'statistics' ? view.objection : null)),
-      '<div class="konzilo-consent-buttons">',
+      '<div class="kz-consent-buttons">',
       choice('accept', texts.dialog.accept),
       choice('reject', texts.dialog.reject),
       secondary('save', texts.dialog.save),
@@ -308,10 +308,10 @@ export function consentMarkup(input, { legalPage = false } = {}) {
     // to cancel alike.
     if (view.objection) {
       parts.push([
-        '<dialog class="konzilo-consent-confirmation" id="konzilo-consent-objection" aria-labelledby="konzilo-consent-objection-title" aria-describedby="konzilo-consent-objection-appeal">',
-        `<h2 class="konzilo-consent-title" id="konzilo-consent-objection-title">${escape(view.objection.title)}</h2>`,
-        `<p class="konzilo-consent-text" id="konzilo-consent-objection-appeal">${escape(view.objection.appeal)}</p>`,
-        '<div class="konzilo-consent-buttons">',
+        '<dialog class="kz-consent-confirmation" id="konzilo-consent-objection" aria-labelledby="konzilo-consent-objection-title" aria-describedby="konzilo-consent-objection-appeal">',
+        `<h2 class="kz-consent-title" id="konzilo-consent-objection-title">${escape(view.objection.title)}</h2>`,
+        `<p class="kz-consent-text" id="konzilo-consent-objection-appeal">${escape(view.objection.appeal)}</p>`,
+        '<div class="kz-consent-buttons">',
         choice('object', view.objection.confirm),
         choice('cancel', view.objection.cancel),
         '</div>',
@@ -323,13 +323,13 @@ export function consentMarkup(input, { legalPage = false } = {}) {
   for (const placeholder of view.placeholders) {
     parts.push([
       `<template data-konzilo-consent-placeholder="${escape(placeholder.service)}">`,
-      `<p class="konzilo-embed-question">${escape(placeholder.question)}</p>`,
-      `<p class="konzilo-embed-storage">${escape(placeholder.storage)}${cookiePolicy}</p>`,
-      `<button type="button" class="konzilo-embed-allow">${escape(placeholder.button)}</button>`,
+      `<p class="kz-embed-question">${escape(placeholder.question)}</p>`,
+      `<p class="kz-embed-storage">${escape(placeholder.storage)}${cookiePolicy}</p>`,
+      `<button type="button" class="kz-embed-allow">${escape(placeholder.button)}</button>`,
       '</template>',
     ].join(''));
   }
-  return `<div class="konzilo-consent" data-konzilo-consent="${escape(JSON.stringify(data))}">${parts.join('')}</div>`;
+  return `<div class="kz-consent" data-konzilo-consent="${escape(JSON.stringify(data))}">${parts.join('')}</div>`;
 }
 
 // A category of the dialog: its row with its name, its count and its
@@ -343,8 +343,8 @@ function categoryMarkup(category, labels, host, objection) {
   const services = category.services.map((service) => {
     const name = `konzilo-consent-service-${service.id}`;
     const toggle = service.necessary
-      ? `<span class="konzilo-consent-always">${escape(labels.alwaysOn)}</span>`
-      : `<input type="checkbox" role="switch" class="konzilo-consent-switch" aria-labelledby="${escape(name)}" data-konzilo-consent-service="${escape(service.id)}" data-konzilo-consent-in="${escape(category.id)}">`;
+      ? `<span class="kz-consent-always">${escape(labels.alwaysOn)}</span>`
+      : `<input type="checkbox" role="switch" class="kz-consent-switch" aria-labelledby="${escape(name)}" data-konzilo-consent-service="${escape(service.id)}" data-konzilo-consent-in="${escape(category.id)}">`;
     const provider = service.provider
       ? `${escape(service.provider.name)}, ${escape(service.provider.country)}. <a href="${escape(service.provider.privacyPolicy)}">${escape(labels.privacyPolicy)}</a>`
       : escape(labels.site);
@@ -352,9 +352,9 @@ function categoryMarkup(category, labels, host, objection) {
       ? `<ul>${service.storage.map((item) => `<li><code>${escape(item.name)}</code>: ${escape(item.kind)}, ${escape(item.lifetime)}, ${escape(before)}${domainMarkup(item.where, labels, host)}${escape(after)}</li>`).join('')}</ul>`
       : escape(labels.nothing);
     return [
-      '<li class="konzilo-consent-service">',
-      `<div class="konzilo-consent-row"><h4 class="konzilo-consent-service-name" id="${escape(name)}">${escape(service.name)}</h4>${toggle}</div>`,
-      '<dl class="konzilo-consent-facts">',
+      '<li class="kz-consent-service">',
+      `<div class="kz-consent-row"><h4 class="kz-consent-service-name" id="${escape(name)}">${escape(service.name)}</h4>${toggle}</div>`,
+      '<dl class="kz-consent-facts">',
       `<dt>${escape(labels.purpose)}</dt><dd>${escape(service.purpose)}</dd>`,
       service.necessity ? `<dt>${escape(labels.necessity)}</dt><dd>${escape(service.necessity)}</dd>` : '',
       `<dt>${escape(labels.provider)}</dt><dd>${provider}</dd>`,
@@ -364,14 +364,14 @@ function categoryMarkup(category, labels, host, objection) {
     ].join('');
   });
   return [
-    `<section class="konzilo-consent-category" aria-labelledby="${escape(id)}">`,
-    '<div class="konzilo-consent-row">',
-    `<h3 class="konzilo-consent-category-name" id="${escape(id)}">${escape(category.name)}</h3>`,
-    `<span class="konzilo-consent-count">${escape(category.count)}</span>`,
-    `<input type="checkbox" role="switch" class="konzilo-consent-switch" aria-labelledby="${escape(id)}" data-konzilo-consent-category="${escape(category.id)}"${category.necessary ? ' checked disabled' : ''}>`,
+    `<section class="kz-consent-category" aria-labelledby="${escape(id)}">`,
+    '<div class="kz-consent-row">',
+    `<h3 class="kz-consent-category-name" id="${escape(id)}">${escape(category.name)}</h3>`,
+    `<span class="kz-consent-count">${escape(category.count)}</span>`,
+    `<input type="checkbox" role="switch" class="kz-consent-switch" aria-labelledby="${escape(id)}" data-konzilo-consent-category="${escape(category.id)}"${category.necessary ? ' checked disabled' : ''}>`,
     '</div>',
-    `<p class="konzilo-consent-description">${escape(category.description)}</p>`,
-    `<details class="konzilo-consent-services"><summary>${escape(labels.details)}</summary><ul>${services.join('')}</ul>`,
+    `<p class="kz-consent-description">${escape(category.description)}</p>`,
+    `<details class="kz-consent-services"><summary>${escape(labels.details)}</summary><ul>${services.join('')}</ul>`,
     objection ? objectionMarkup(objection, labels.objectionLinks) : '',
     '</details>',
     '</section>',
@@ -395,9 +395,9 @@ export function consentControlsMarkup(input, { links = true, buttons = true, obj
   const withObjection = objection && view.objection !== null;
   if (policies.length === 0 && !withButtons && !withObjection) return '';
   return [
-    '<div class="konzilo-consent-controls">',
+    '<div class="kz-consent-controls">',
     policies.length > 0 ? policyList(policies) : '',
-    withButtons ? `<div class="konzilo-consent-buttons">${secondary('change', view.texts.footer.change, true)}${secondary('withdraw', view.texts.footer.withdraw, true)}</div>` : '',
+    withButtons ? `<div class="kz-consent-buttons">${secondary('change', view.texts.footer.change, true)}${secondary('withdraw', view.texts.footer.withdraw, true)}</div>` : '',
     withObjection ? objectionMarkup(view.objection, view.labels.objectionLinks) : '',
     '</div>',
   ].join('');
@@ -485,9 +485,9 @@ export function cookieDeclarationMarkup(input, { level = 2, records = null } = {
   const heading = (tag, id, text) => `<${tag} id="${escape(id)}">${escape(text)}</${tag}>`;
   const own = view.asks
     ? [
-        `<p class="konzilo-declaration-no-script">${escape(words.noScript)}</p>`,
-        `<p class="konzilo-declaration-none" hidden>${escape(words.none)}</p>`,
-        '<dl class="konzilo-declaration-choice" hidden>',
+        `<p class="kz-declaration-no-script">${escape(words.noScript)}</p>`,
+        `<p class="kz-declaration-none" hidden>${escape(words.none)}</p>`,
+        '<dl class="kz-declaration-choice" hidden>',
         records ? `<dt>${escape(words.id)}</dt><dd><code data-konzilo-declaration-id></code></dd>` : '',
         `<dt>${escape(words.given)}</dt><dd><time data-konzilo-declaration-time></time></dd>`,
         `<dt>${escape(words.allows)}</dt><dd><ul>`,
@@ -495,31 +495,31 @@ export function cookieDeclarationMarkup(input, { level = 2, records = null } = {
         ...view.categories.filter((one) => !one.necessary).flatMap((one) => one.services.map((item) => `<li data-konzilo-declaration-service="${escape(item.id)}" data-konzilo-declaration-in="${escape(one.id)}" hidden>${escape(item.name)}</li>`)),
         '</ul></dd>',
         '</dl>',
-        `<div class="konzilo-consent-buttons">${secondary('change', view.footer.change, true)}${secondary('withdraw', view.footer.withdraw, true)}</div>`,
+        `<div class="kz-consent-buttons">${secondary('change', view.footer.change, true)}${secondary('withdraw', view.footer.withdraw, true)}</div>`,
         view.objection ? objectionMarkup(view.objection, domainWords.objectionLinks) : '',
       ].join('')
     : `<p>${escape(words.asksNone)}</p>`;
   const services = view.categories.map((one) => [
-    `<section class="konzilo-declaration-category" aria-labelledby="konzilo-declaration-category-${escape(one.id)}">`,
+    `<section class="kz-declaration-category" aria-labelledby="konzilo-declaration-category-${escape(one.id)}">`,
     heading(category, `konzilo-declaration-category-${one.id}`, one.name),
     `<p>${escape(one.description)}</p>`,
     ...one.services.map((item) => serviceMarkup(item, { tag: service, words, domain })),
     '</section>',
   ].join(''));
   return [
-    `<div class="konzilo-declaration" data-konzilo-declaration data-konzilo-declaration-locale="${escape(view.locale)}">`,
-    '<section class="konzilo-declaration-consent" aria-labelledby="konzilo-declaration-consent">',
+    `<div class="kz-declaration" data-konzilo-declaration data-konzilo-declaration-locale="${escape(view.locale)}">`,
+    '<section class="kz-declaration-consent" aria-labelledby="konzilo-declaration-consent">',
     heading(top, 'konzilo-declaration-consent', words.consent),
     own,
     '</section>',
-    '<section class="konzilo-declaration-services" aria-labelledby="konzilo-declaration-services">',
+    '<section class="kz-declaration-services" aria-labelledby="konzilo-declaration-services">',
     heading(top, 'konzilo-declaration-services', words.services),
-    `<p class="konzilo-declaration-revised">${escape(view.revised.before)}<time datetime="${escape(view.revised.datetime)}">${escape(view.revised.date)}</time>${escape(view.revised.after)}</p>`,
+    `<p class="kz-declaration-revised">${escape(view.revised.before)}<time datetime="${escape(view.revised.datetime)}">${escape(view.revised.date)}</time>${escape(view.revised.after)}</p>`,
     ...services,
     '</section>',
     view.departures.length > 0
       ? [
-          '<section class="konzilo-declaration-departures" aria-labelledby="konzilo-declaration-departures">',
+          '<section class="kz-declaration-departures" aria-labelledby="konzilo-declaration-departures">',
           heading(top, 'konzilo-declaration-departures', words.departures),
           `<ul>${view.departures.map((departure) => `<li>${escape(departure.text)} ${escape(words.reason)} ${escape(departure.reason)}</li>`).join('')}</ul>`,
           '</section>',
@@ -548,7 +548,7 @@ function serviceMarkup(service, { tag, words, domain }) {
       ].join('')
     : `<p>${escape(words.nothing)}</p>`;
   return [
-    `<section class="konzilo-declaration-service" id="${escape(id)}" aria-labelledby="${escape(id)}-name">`,
+    `<section class="kz-declaration-service" id="${escape(id)}" aria-labelledby="${escape(id)}-name">`,
     `<${tag} id="${escape(id)}-name">${escape(service.name)}</${tag}>`,
     '<dl>',
     `<dt>${escape(words.provider)}</dt><dd>${escape(provider)}${policy}</dd>`,

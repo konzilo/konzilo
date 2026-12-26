@@ -45,7 +45,7 @@ The editor shows it as a search among the pages, by title, and the build writes 
 
 ```astro
 ---
-import { chosenPosts } from '@kntnt/konzilo/astro/chosen-posts';
+import { chosenPosts } from '@konzilo/core/astro/chosen-posts';
 const pages = await chosenPosts(report, 'about');
 ---
 <ul>{pages.map(({ entry, url }) => <li><a href={url}>{entry.data.title}</a></li>)}</ul>
@@ -98,7 +98,7 @@ A change of the site's code that changes its content's shape, a field renamed, r
    ```js
    import assert from 'node:assert/strict';
    import { test } from 'node:test';
-   import { runSteps } from '@kntnt/konzilo/migrations';
+   import { runSteps } from '@konzilo/core/migrations';
 
    test('the steps bring an old article forward, and the intake takes it', async () => {
      const files = [{ path: 'articles/aaaaaaaaaaaa.md', text: '---\ntitle: "Lamps"\nheadline: "Lamps"\nslug: lamps\nstatus: published\ndate: 2026-11-01T08:00:00Z\nsummary: Lit at dusk.\n---\n\nText.\n' }];
@@ -114,7 +114,7 @@ A change of the site's code that changes its content's shape, a field renamed, r
 
 ## A site's release
 
-A site runs the newest release of the major its `package.json` names, `engines.konzilo`, which Konzilo's command takes on a developer's computer at each command, from the release address, checked against its signatures, and keeps in the release store outside the site's folder ([`compose/`](../compose/README.md#konzilos-command-on-a-computer), [ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). A release of the same major is backward compatible, so a site that works with one release works with every later one of its major, and an update changes none of the site's own files: what the built-in templates gain reaches a site that runs them with the release, and a site whose templates were written out keeps its own, as the changelog's notes on the site template say what it might take over by hand. A new major waits for the site's developer, who checks the site against the changelog, changes `engines.konzilo` and commits, or, for a site a server made of its own on the built-in templates, for its owner, by `konzilo update --major` ([Updating a site on a server](../compose/README.md#updating-a-site-on-a-server)).
+A site runs the newest release of the major its `package.json` names, `engines.konzilo`, which Konzilo's command takes on a developer's computer at each command, from the release address, checked against its signatures, and keeps in the release store outside the site's folder ([`compose/`](../compose/README.md#konzilos-command-on-a-computer), [ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). A release of the same major is backward compatible, so a site that works with one release works with every later one of its major, and an update changes none of the site's own files: what the built-in templates gain reaches a site that runs them with the release, and a site whose templates were written out keeps its own, as the changelog's notes on the site template say what it might take over by hand. A new major waits for the site's developer, who checks the site against the changelog, changes `engines.konzilo` and what else the changelog says to, and commits, or, for a site a server made of its own on the built-in templates, for its owner, by `konzilo update --major` ([Updating a site on a server](../compose/README.md#updating-a-site-on-a-server)).
 
 A site holds no `vendor/`, no Compose file of Konzilo's and no `overrides` of the core's: each Compose command on it runs with the release's Compose files, which name each of the core's images by its digest, signed, listed and scanned, and the site's `.env`, with a `compose.override.yaml` of the site's own after them where it has one ([`compose/`](../compose/README.md#a-developers-day)).
 

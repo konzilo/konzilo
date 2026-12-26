@@ -140,15 +140,15 @@ header nav li > ul span {
 }
 
 /* The search box, last in the header, and the form on the search page. */
-.konzilo-search-box {
+.kz-search-box {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   margin-inline-start: auto;
 }
 
-.konzilo-search-box label,
-.konzilo-search label {
+.kz-search-box label,
+.kz-search label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -157,15 +157,15 @@ header nav li > ul span {
   white-space: nowrap;
 }
 
-.konzilo-search form {
+.kz-search form {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
 
-.konzilo-search-box input,
-.konzilo-search input {
+.kz-search-box input,
+.kz-search input {
   box-sizing: border-box;
   inline-size: 11rem;
   min-block-size: var(--site-target);
@@ -177,12 +177,12 @@ header nav li > ul span {
   border-radius: var(--site-radius);
 }
 
-.konzilo-search input {
+.kz-search input {
   flex: 1 1 16rem;
 }
 
-.konzilo-search-box button,
-.konzilo-search button {
+.kz-search-box button,
+.kz-search button {
   box-sizing: border-box;
   min-block-size: var(--site-target);
   padding: 0 1rem;
@@ -195,46 +195,46 @@ header nav li > ul span {
   cursor: pointer;
 }
 
-.konzilo-search-box button:hover,
-.konzilo-search button:hover {
+.kz-search-box button:hover,
+.kz-search button:hover {
   text-decoration: underline;
 }
 
-.konzilo-search-status {
+.kz-search-status {
   margin-block: 1rem;
   color: var(--body-muted);
 }
 
-.konzilo-search-results {
+.kz-search-results {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.konzilo-search-result {
+.kz-search-result {
   padding-block: 1.25rem;
   border-block-end: 1px solid var(--body-rule);
 }
 
-.konzilo-search-result > a {
+.kz-search-result > a {
   font-size: 1.125rem;
   font-weight: 600;
   color: var(--body-text);
   text-decoration: none;
 }
 
-.konzilo-search-result > a:hover {
+.kz-search-result > a:hover {
   color: var(--body-link);
   text-decoration: underline;
 }
 
-.konzilo-search-about {
+.kz-search-about {
   margin-block: 0.125rem 0;
   font-size: 0.875rem;
   color: var(--body-muted);
 }
 
-.konzilo-search-snippet {
+.kz-search-snippet {
   margin-block: 0.5rem 0;
 }
 
@@ -441,12 +441,12 @@ body > footer {
 }
 
 body > footer a,
-body > footer .konzilo-consent-secondary {
+body > footer .kz-consent-secondary {
   color: inherit;
 }
 
 body > footer a:hover,
-body > footer .konzilo-consent-secondary:hover {
+body > footer .kz-consent-secondary:hover {
   color: var(--body-link);
 }
 
@@ -465,15 +465,15 @@ body > footer nav a {
   min-block-size: var(--site-target);
 }
 
-body > footer .konzilo-consent-controls {
+body > footer .kz-consent-controls {
   margin-inline-start: auto;
 }
 
-body > footer .konzilo-consent-buttons {
+body > footer .kz-consent-buttons {
   gap: 0 1.5rem;
 }
 
-body > footer .konzilo-consent-secondary {
+body > footer .kz-consent-secondary {
   padding-inline: 0;
 }
 
@@ -507,17 +507,17 @@ body > footer .konzilo-consent-secondary {
     flex-direction: column;
   }
 
-  .konzilo-search-box {
+  .kz-search-box {
     margin-inline-start: 0;
   }
 
-  .konzilo-search-box input {
+  .kz-search-box input {
     flex: 1 1 auto;
     inline-size: auto;
     min-inline-size: 0;
   }
 
-  body > footer .konzilo-consent-controls {
+  body > footer .kz-consent-controls {
     margin-inline-start: 0;
   }
 }

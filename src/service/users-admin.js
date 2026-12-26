@@ -12,10 +12,10 @@
 // nothing.
 //
 // Listed are the members of the teams `admins`, `editors` and `reviewers`, each in the role the
-// build counts, a Reviewer wherever they are in `reviewers`. The instance administrator, Kntnt's
-// account, is listed to nobody, and a question about it is answered as about an account that does
-// not exist; the machine accounts, which are in no team, are left out wherever they are. Where
-// Forgejo cannot send mail, nobody is added and no link is sent, since a first password shown to an
+// build counts, a Reviewer wherever they are in `reviewers`. The instance administrator, the
+// operator's account, is listed to nobody, and a question about it is answered as about an account
+// that does not exist; the machine accounts, which are in no team, are left out wherever they are.
+// Where Forgejo cannot send mail, nobody is added and no link is sent, since a first password shown to an
 // Admin would let them set up the person's second factor (ADR 0007).
 
 import { randomUUID } from 'node:crypto';

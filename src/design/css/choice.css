@@ -1,0 +1,101 @@
+@layer kz-components {
+  /* Choice: an exclusive group of <details name>, none open beforehand. Each summary is an answer drawn as a big
+     button, and the rest of its <details> the answer's panel, which stands under the answers. No script: the browser
+     opens one and closes the others. Where a browser cannot lay ::details-content out on its own, each panel stands
+     under its own answer. */
+  .kz-choice { margin-block: 1.5em; min-inline-size: 0; }
+  .kz-choice-label { margin-block-end: var(--kz-space-component-gap); }
+  .kz-choice-label > * { margin: 0; }
+  .kz-choice-item { min-inline-size: 0; }
+  .kz-choice-item + .kz-choice-item { margin-block-start: var(--kz-space-component-gap); }
+  .kz-choice-answer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75em;
+    min-inline-size: 0;
+    min-block-size: 4rem;
+    margin: 0;
+    padding: 1em 1.25em;
+    border-radius: var(--kz-radius-card);
+    position: relative;
+    box-shadow: var(--kz-shadow-box);
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-5-size);
+    line-height: var(--kz-type-heading-5-line-height);
+    font-weight: var(--kz-type-heading-5-weight);
+    letter-spacing: var(--kz-type-heading-5-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-5-features);
+    font-stretch: var(--kz-type-heading-5-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-5-variation, normal);
+    text-align: start;
+    overflow-wrap: anywhere;
+    list-style: none;
+    cursor: pointer;
+    transition: box-shadow var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+  .kz-choice-answer::-webkit-details-marker { display: none; }
+  /* The ring is a layer of its own, so it shows whether or not the design has shadows: a shadow of none cannot join a
+     list of shadows. */
+  .kz-choice-answer::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 max(1px, var(--kz-frame-width)) var(--kz-border-strong);
+    pointer-events: none;
+    transition: box-shadow var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+  /* A round mark at the end, as a choice of one draws it: empty, and filled where the answer is chosen. */
+  .kz-choice-answer::after {
+    content: "";
+    flex: none;
+    inline-size: 1.125em;
+    block-size: 1.125em;
+    border: 2px solid var(--kz-border-strong);
+    border-radius: 50%;
+    transition: border-color var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+  .kz-choice-answer:hover { box-shadow: var(--kz-shadow-box-lifted); }
+  .kz-choice-answer:hover::before { box-shadow: inset 0 0 0 max(1px, var(--kz-frame-width)) var(--kz-text); }
+  .kz-choice-answer:hover::after { border-color: var(--kz-text); }
+  /* The chosen answer is ringed by the accent. A click on it keeps it chosen; Enter or Space may still close it, as a
+     disclosure does. */
+  .kz-choice-item[open] > .kz-choice-answer { box-shadow: var(--kz-shadow-box); cursor: default; pointer-events: none; }
+  .kz-choice-item[open] > .kz-choice-answer::before { box-shadow: inset 0 0 0 max(2px, var(--kz-frame-width)) var(--kz-accent); }
+  .kz-choice-item[open] > .kz-choice-answer::after { border-color: var(--kz-accent); background: radial-gradient(circle closest-side, var(--kz-accent) 55%, transparent 60%); }
+  /* Its inline padding, none unplated, is stated once, in `--kz-part-inline-start` and `-end`, which a table that scrolls
+     in it reaches across (table.css). */
+  .kz-choice-panel { --kz-part-inline-start: 0rem; --kz-part-inline-end: 0rem; margin-block-start: var(--kz-space-component-gap); min-inline-size: 0; }
+  .kz-choice-panel[data-konzilo-surface] { --kz-part-inline-start: var(--kz-space-plate); --kz-part-inline-end: var(--kz-space-plate); padding-block: var(--kz-space-plate); padding-inline: var(--kz-part-inline-start) var(--kz-part-inline-end); border: var(--kz-frame-width) solid var(--kz-frame-color); border-radius: var(--kz-radius-card); box-shadow: var(--kz-shadow-box); }
+  .kz-choice-panel > :first-child { margin-block-start: 0; }
+  .kz-choice-panel > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
+
+  /* The answers side by side, each at least 14rem, and the chosen answer's panel on the whole line under them. Their
+     number sets their columns, so that no answer stands alone on a row: two for two or four, three for any other
+     number. Each answer takes a hair under its column's share, which flex-grow gives back; where that share is under
+     14rem it takes 14rem, and the answers wrap as they fit. */
+  @supports selector(::details-content) {
+    .kz-choice { --kz-choice-columns: 3; display: flex; flex-wrap: wrap; gap: var(--kz-space-component-gap); }
+    .kz-choice:has(> :nth-child(2 of .kz-choice-item):nth-last-child(1 of .kz-choice-item), > :nth-child(4 of .kz-choice-item):nth-last-child(1 of .kz-choice-item)) { --kz-choice-columns: 2; }
+    .kz-choice-label { flex-basis: 100%; margin-block-end: 0; }
+    .kz-choice-item { display: contents; }
+    .kz-choice-answer { flex: 1 1 min(100%, max(14rem, (100% - (var(--kz-choice-columns) - 1) * var(--kz-space-component-gap)) * 0.99 / var(--kz-choice-columns))); }
+    .kz-choice-item::details-content { order: 1; flex-basis: 100%; min-inline-size: 0; }
+    .kz-choice-item:not([open])::details-content { display: none; }
+    .kz-choice-panel { margin-block-start: 0; }
+  }
+  @media (forced-colors: active) {
+    .kz-choice-answer { border: 1px solid currentColor; }
+    .kz-choice-item[open] > .kz-choice-answer { border: 2px solid currentColor; }
+    .kz-choice-item[open] > .kz-choice-answer::after { background: currentColor; }
+  }
+  /* On paper every panel shows, each under its answer, which is then no button. */
+  @media print {
+    .kz-choice { display: block; }
+    .kz-choice-item { display: block; }
+    .kz-choice-item::details-content, .kz-choice-item:not([open])::details-content { display: block; content-visibility: visible; }
+    .kz-choice-answer::after { content: none; }
+    .kz-choice-panel { margin-block-start: var(--kz-space-component-gap); }
+  }
+}

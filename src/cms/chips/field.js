@@ -13,8 +13,8 @@
 // items not chosen that `typed` finds, each { id, name, about }; and `emptyWords(typed)`, what the
 // list says where it lists none. `words` names its own words in the catalogues, each whole, so that
 // the catalogues' check finds it: `inOrder`, `moveHint`, `moved`, `remove`, `removed`, `added`,
-// `search` and `showAll`. `kind` names its own class beside each shared one, `konzilo-<kind>-chip` beside
-// `konzilo-chips-chip`, so that it draws what is its own.
+// `search` and `showAll`. `kind` names its own class beside each shared one, `kz-<kind>-chip` beside
+// `kz-chips-chip`, so that it draws what is its own.
 
 import '../body/field.css';
 import { button } from '../body/dialog.js';
@@ -32,23 +32,23 @@ export const sameIds = (one, other) => one.length === other.length && one.every(
 // changed (ADR 0073).
 export function mountChips(host, { value, changed, label, kind, words, nameOf, chipOf, offered, emptyWords, single = false, max, readOnly = false, forID = '' }) {
   fields += 1;
-  const own = `konzilo-chips-${fields}`;
+  const own = `kz-chips-${fields}`;
   const said = (key, values) => say(words[key], values);
   let chosen = [...value];
   let active = -1;
   let shown = [];
 
-  const root = made('div', `konzilo-chips konzilo-${kind}`, host);
+  const root = made('div', `kz-chips kz-${kind}`, host);
   const hint = made('span', '', root);
   hint.id = `${own}-hint`;
   hint.hidden = true;
   hint.textContent = said('moveHint');
-  const chips = made('ul', 'konzilo-chips-list', root);
+  const chips = made('ul', 'kz-chips-list', root);
   chips.setAttribute('aria-label', single ? label : said('inOrder', { label }));
 
-  const pick = made('div', 'konzilo-chips-pick', root);
-  const box = made('div', 'konzilo-chips-box', pick);
-  const input = made('input', `konzilo-chips-input konzilo-${kind}-input`, box);
+  const pick = made('div', 'kz-chips-pick', root);
+  const box = made('div', 'kz-chips-box', pick);
+  const input = made('input', `kz-chips-input kz-${kind}-input`, box);
   input.type = 'text';
   if (forID) input.id = forID;
   input.autocomplete = 'off';
@@ -60,21 +60,21 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
   input.setAttribute('aria-expanded', 'false');
   input.setAttribute('aria-controls', `${own}-options`);
   // The keyboard opens the list from the box itself, so the button takes the mouse alone.
-  const open = button('konzilo-chips-open', '▾', box);
+  const open = button('kz-chips-open', '▾', box);
   open.tabIndex = -1;
   open.setAttribute('aria-label', said('showAll'));
   open.title = said('showAll');
-  const popup = made('div', 'konzilo-chips-popup', box);
+  const popup = made('div', 'kz-chips-popup', box);
   popup.hidden = true;
-  const list = made('ul', 'konzilo-chips-options', popup);
+  const list = made('ul', 'kz-chips-options', popup);
   list.id = `${own}-options`;
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', label);
-  const empty = made('p', 'konzilo-chips-empty', popup);
-  const note = made('p', 'konzilo-chips-note', root);
+  const empty = made('p', 'kz-chips-empty', popup);
+  const note = made('p', 'kz-chips-note', root);
   note.setAttribute('role', 'alert');
   // What a change did, for whoever hears the page rather than sees it.
-  const spoken = made('p', 'konzilo-chips-spoken', root);
+  const spoken = made('p', 'kz-chips-spoken', root);
   spoken.setAttribute('role', 'status');
 
   const tell = (words_) => {
@@ -96,7 +96,7 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
 
   // Where the keys were, once the chips are drawn again.
   const focusChip = (id, part = 'name') => {
-    chips.querySelector(`[data-id="${CSS.escape(id)}"] .konzilo-chips-${part}`)?.focus();
+    chips.querySelector(`[data-id="${CSS.escape(id)}"] .kz-chips-${part}`)?.focus();
   };
 
   const remove = (id, part) => {
@@ -126,7 +126,7 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
   };
   // The chip under the pointer, and which side of it; chips stand in a row that may wrap.
   const landingOf = ({ target, clientX }) => {
-    const chip = target.closest?.('.konzilo-chips-chip');
+    const chip = target.closest?.('.kz-chips-chip');
     if (!chip) return null;
     const { left, width } = chip.getBoundingClientRect();
     return { chip, after: clientX >= left + width / 2 };
@@ -140,14 +140,14 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
     chips.replaceChildren();
     for (const [at, id] of chosen.entries()) {
       const { name, title, missing = false, about = null } = chipOf(id, { movable: movable() });
-      const chip = made('li', `konzilo-chips-chip konzilo-${kind}-chip`, chips);
+      const chip = made('li', `kz-chips-chip kz-${kind}-chip`, chips);
       chip.dataset.id = id;
       chip.draggable = movable();
       if (missing) chip.dataset.missing = '';
       if (title) chip.title = title;
-      const shownName = made('span', 'konzilo-chips-name', chip);
+      const shownName = made('span', 'kz-chips-name', chip);
       shownName.textContent = name;
-      const described = about ? made('span', 'konzilo-chips-about', chip) : null;
+      const described = about ? made('span', 'kz-chips-about', chip) : null;
       if (described) {
         described.id = `${own}-about-${at}`;
         described.textContent = about;
@@ -167,7 +167,7 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
           remove(id, 'name');
         }
       });
-      const removing = button('konzilo-chips-remove', '✕', chip);
+      const removing = button('kz-chips-remove', '✕', chip);
       removing.setAttribute('aria-label', said('remove', { name }));
       removing.title = said('remove', { name });
       if (described) removing.setAttribute('aria-describedby', described.id);
@@ -223,13 +223,13 @@ export function mountChips(host, { value, changed, label, kind, words, nameOf, c
     active = shown.length === 0 ? -1 : Math.max(0, Math.min(active, shown.length - 1));
     list.replaceChildren();
     shown.forEach((item, at) => {
-      const option = made('li', `konzilo-chips-option konzilo-${kind}-option`, list);
+      const option = made('li', `kz-chips-option kz-${kind}-option`, list);
       option.id = `${own}-option-${at}`;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', String(at === active));
       if (item.about) {
-        made('span', 'konzilo-chips-title', option).textContent = item.name;
-        made('span', 'konzilo-chips-about', option).textContent = item.about;
+        made('span', 'kz-chips-title', option).textContent = item.name;
+        made('span', 'kz-chips-about', option).textContent = item.about;
       } else option.textContent = item.name;
       // The keys stay in the box while the mouse chooses.
       option.addEventListener('mousedown', (event) => event.preventDefault());

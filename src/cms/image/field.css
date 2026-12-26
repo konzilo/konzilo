@@ -1,63 +1,63 @@
 /* The image field: the picture on the left, its name and the buttons on the right, the alt text
    under them, in Sveltia's colours, so that it follows light and dark mode. */
-.konzilo-pick { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px 16px; align-items: start; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color); }
-.konzilo-pick * { box-sizing: border-box; }
-.konzilo-pick-picture { width: 160px; height: 120px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--sui-control-border-color); border-radius: 6px; background: var(--sui-secondary-background-color); }
-.konzilo-pick-picture img { width: 100%; height: 100%; object-fit: contain; }
-.konzilo-pick-picture img[hidden], .konzilo-pick [hidden] { display: none; }
-.konzilo-pick-empty { padding: 8px; font-size: 13px; text-align: center; color: var(--sui-secondary-foreground-color); }
-.konzilo-pick-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.konzilo-pick-name { margin: 0; overflow-wrap: anywhere; }
-.konzilo-pick-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.konzilo-pick-buttons button { height: 32px; padding: 0 12px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; cursor: pointer; }
-.konzilo-pick-buttons button:hover { background: var(--sui-hover-background-color); }
-.konzilo-pick-buttons button:disabled { opacity: 0.5; cursor: default; }
+.kz-pick { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px 16px; align-items: start; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color); }
+.kz-pick * { box-sizing: border-box; }
+.kz-pick-picture { width: 160px; height: 120px; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--sui-control-border-color); border-radius: 6px; background: var(--sui-secondary-background-color); }
+.kz-pick-picture img { width: 100%; height: 100%; object-fit: contain; }
+.kz-pick-picture img[hidden], .kz-pick [hidden] { display: none; }
+.kz-pick-empty { padding: 8px; font-size: 13px; text-align: center; color: var(--sui-secondary-foreground-color); }
+.kz-pick-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.kz-pick-name { margin: 0; overflow-wrap: anywhere; }
+.kz-pick-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.kz-pick-buttons button { height: 32px; padding: 0 12px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; cursor: pointer; }
+.kz-pick-buttons button:hover { background: var(--sui-hover-background-color); }
+.kz-pick-buttons button:disabled { opacity: 0.5; cursor: default; }
 /* Download, with its icon before its words, as Sveltia draws a button with an icon. */
-.konzilo-pick-buttons .konzilo-pick-download { display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; }
-.konzilo-pick-buttons .konzilo-pick-download[hidden] { display: none; }
-.konzilo-pick-note { margin: 0; color: var(--sui-error-foreground-color, #c62828); }
-.konzilo-pick-note:empty { display: none; }
-.konzilo-pick-alt { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
-.konzilo-pick-alt span { font-size: 13px; font-weight: 600; color: var(--sui-secondary-foreground-color); }
-.konzilo-pick-alt input { height: 32px; padding: 0 10px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; }
+.kz-pick-buttons .kz-pick-download { display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; }
+.kz-pick-buttons .kz-pick-download[hidden] { display: none; }
+.kz-pick-note { margin: 0; color: var(--sui-error-foreground-color, #c62828); }
+.kz-pick-note:empty { display: none; }
+.kz-pick-alt { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
+.kz-pick-alt span { font-size: 13px; font-weight: 600; color: var(--sui-secondary-foreground-color); }
+.kz-pick-alt input { height: 32px; padding: 0 10px; border: 1px solid var(--sui-control-border-color); border-radius: 6px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; }
 /* A cropped image: wider, filled, with the safe zone marked; a stand-in: the main image, faded. */
-.konzilo-pick.konzilo-pick-crop { grid-template-columns: 240px minmax(0, 1fr); }
-.konzilo-pick-crop .konzilo-pick-picture { position: relative; width: 240px; height: auto; }
-.konzilo-pick-crop .konzilo-pick-picture img { object-fit: cover; }
+.kz-pick.kz-pick-crop { grid-template-columns: 240px minmax(0, 1fr); }
+.kz-pick-crop .kz-pick-picture { position: relative; width: 240px; height: auto; }
+.kz-pick-crop .kz-pick-picture img { object-fit: cover; }
 /* What lies outside the safe zone is tinted red, and what lies inside is shown as it is. */
-.konzilo-pick-safe { position: absolute; inset: 0; margin: auto; box-shadow: 0 0 0 100vmax rgb(220 38 38 / 0.4); pointer-events: none; }
-.konzilo-pick-standin img { opacity: 0.45; }
+.kz-pick-safe { position: absolute; inset: 0; margin: auto; box-shadow: 0 0 0 100vmax rgb(220 38 38 / 0.4); pointer-events: none; }
+.kz-pick-standin img { opacity: 0.45; }
 /* The library entry's Lossless compression under its file, and what it does, with what the field
    is busy with. */
-.konzilo-pick-check label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.konzilo-pick-check input:disabled + span { color: var(--sui-secondary-foreground-color); }
-.konzilo-pick-check .konzilo-dialog-hint { margin: 4px 0 0; font-size: 13px; color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); }
-.konzilo-pick-status { margin: 0; color: var(--sui-secondary-foreground-color); }
-.konzilo-pick-status:empty { display: none; }
+.kz-pick-check label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.kz-pick-check input:disabled + span { color: var(--sui-secondary-foreground-color); }
+.kz-pick-check .kz-dialog-hint { margin: 4px 0 0; font-size: 13px; color: var(--sui-tertiary-foreground-color, var(--sui-secondary-foreground-color)); }
+.kz-pick-status { margin: 0; color: var(--sui-secondary-foreground-color); }
+.kz-pick-status:empty { display: none; }
 /* Where a term's image is chosen, in another language's form, said as a field held the same in
    each says it (groups/group.css). */
-.konzilo-pick-followed { margin: 0; font-size: var(--sui-font-size-small); line-height: var(--sui-line-height-compact); color: var(--sui-tertiary-foreground-color); }
+.kz-pick-followed { margin: 0; font-size: var(--sui-font-size-small); line-height: var(--sui-line-height-compact); color: var(--sui-tertiary-foreground-color); }
 /* An image's focal point: the picture, with the point on it and a frame for each aspect ratio
    (focal-point.js), the hint under it and the button that clears the point. */
-.konzilo-focal { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color, inherit); }
-.konzilo-focal [hidden] { display: none !important; }
+.kz-focal { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font: 14px/1.4 var(--sui-font-family-default, system-ui, sans-serif); color: var(--sui-primary-foreground-color, inherit); }
+.kz-focal [hidden] { display: none !important; }
 /* The room the picture takes: none beside the picture's own, but in a dialog the most the picture
    can take, whatever picture comes, so that the dialog keeps its size. Its picture may come a
    moment after it opens, and a dialog drawn around the page's middle that grew then would move
    its buttons from under a press begun on one, which would end on something else. */
-.konzilo-focal-stage { display: contents; }
-.konzilo-dialog .konzilo-focal-stage { display: block; align-self: stretch; height: 320px; line-height: 0; }
-.konzilo-focal-picture { position: relative; display: inline-block; max-width: 100%; line-height: 0; cursor: crosshair; touch-action: none; user-select: none; }
-.konzilo-focal-picture img { display: block; max-width: 100%; max-height: 320px; border-radius: 4px; }
-.konzilo-focal-frame { position: absolute; box-sizing: border-box; border: 2px dashed #fff; outline: 1px solid rgb(0 0 0 / 0.6); pointer-events: none; }
-.konzilo-focal-frame:nth-of-type(2n) { border-color: #ffd54f; }
-.konzilo-focal-frame:nth-of-type(3n) { border-color: #80deea; }
-.konzilo-focal-frame-label { position: absolute; top: 2px; left: 2px; padding: 1px 4px; border-radius: 3px; background: rgb(0 0 0 / 0.7); color: #fff; font-size: 11px; line-height: 1.3; white-space: nowrap; }
-.konzilo-focal-point { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: rgb(220 38 38 / 0.85); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7), 0 1px 4px rgb(0 0 0 / 0.5); cursor: grab; }
-.konzilo-focal-point:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
-.konzilo-focal-point.konzilo-focal-none { background: rgb(255 255 255 / 0.4); border-style: dashed; }
-.konzilo-focal-hint, .konzilo-focal-empty { margin: 0; font-size: 13px; line-height: 1.4; color: var(--sui-secondary-foreground-color, #555); }
-.konzilo-focal-clear { height: 32px; padding: 0 12px; border: 1px solid var(--sui-control-border-color, #ccc); border-radius: 6px; background: var(--sui-control-background-color, #fff); color: var(--sui-control-foreground-color, inherit); font: inherit; cursor: pointer; }
-.konzilo-focal-clear:disabled { opacity: 0.5; cursor: default; }
+.kz-focal-stage { display: contents; }
+.kz-dialog .kz-focal-stage { display: block; align-self: stretch; height: 320px; line-height: 0; }
+.kz-focal-picture { position: relative; display: inline-block; max-width: 100%; line-height: 0; cursor: crosshair; touch-action: none; user-select: none; }
+.kz-focal-picture img { display: block; max-width: 100%; max-height: 320px; border-radius: 4px; }
+.kz-focal-frame { position: absolute; box-sizing: border-box; border: 2px dashed #fff; outline: 1px solid rgb(0 0 0 / 0.6); pointer-events: none; }
+.kz-focal-frame:nth-of-type(2n) { border-color: #ffd54f; }
+.kz-focal-frame:nth-of-type(3n) { border-color: #80deea; }
+.kz-focal-frame-label { position: absolute; top: 2px; left: 2px; padding: 1px 4px; border-radius: 3px; background: rgb(0 0 0 / 0.7); color: #fff; font-size: 11px; line-height: 1.3; white-space: nowrap; }
+.kz-focal-point { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: rgb(220 38 38 / 0.85); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7), 0 1px 4px rgb(0 0 0 / 0.5); cursor: grab; }
+.kz-focal-point:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
+.kz-focal-point.kz-focal-none { background: rgb(255 255 255 / 0.4); border-style: dashed; }
+.kz-focal-hint, .kz-focal-empty { margin: 0; font-size: 13px; line-height: 1.4; color: var(--sui-secondary-foreground-color, #555); }
+.kz-focal-clear { height: 32px; padding: 0 12px; border: 1px solid var(--sui-control-border-color, #ccc); border-radius: 6px; background: var(--sui-control-background-color, #fff); color: var(--sui-control-foreground-color, inherit); font: inherit; cursor: pointer; }
+.kz-focal-clear:disabled { opacity: 0.5; cursor: default; }
 /* Said to a screen reader alone. */
-.konzilo-focal-told { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kz-focal-told { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

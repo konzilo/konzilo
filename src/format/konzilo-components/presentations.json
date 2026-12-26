@@ -1,0 +1,17 @@
+{
+  "cards": { "label": { "en": "Cards", "sv": "Kort" } },
+  "featured": { "label": { "en": "Featured", "sv": "Utvalda" } },
+  "filtered": {
+    "label": { "en": "Filtered", "sv": "Filtrerad" },
+    "options": {
+      "filters": { "label": { "en": "Filters", "sv": "Filter" }, "type": "string", "control": "text" }
+    }
+  },
+  "rows": {
+    "label": { "en": "Rows", "sv": "Rader" },
+    "options": {
+      "pictures": { "label": { "en": "Pictures", "sv": "Bilder" }, "type": "boolean", "control": "toggle" },
+      "group": { "label": { "en": "Group", "sv": "Gruppering" }, "type": "string", "control": "select", "options": ["year"] }
+    }
+  }
+}

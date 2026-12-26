@@ -54,15 +54,15 @@ const shown = {
     list: /<ul>.*<ol>/s,
     quote: /<blockquote>.*<cite>Someone, <em>somewhere<\/em><\/cite>.*<\/blockquote>/s,
     code: /<pre class="astro-code[^"]*"[^>]*><code>.*npm test.*<\/code><\/pre>/s,
-    table: /<th>Item<\/th>.*<figure class="konzilo-table-figure"><div class="konzilo-table"><table>\s*<caption>What we packed<\/caption>.*<tfoot>.*<\/table><\/div><figcaption>Source: the packing list<\/figcaption><\/figure>/s,
+    table: /<th>Item<\/th>.*<figure class="kz-table-figure"><div class="kz-table"><table>\s*<caption>What we packed<\/caption>.*<tfoot>.*<\/table><\/div><figcaption>Source: the packing list<\/figcaption><\/figure>/s,
     footnotes: /<section[^>]*data-footnotes[^>]*>.*A footnote's text\./s,
-    embed: /<figure class="konzilo-embed" data-embed="youtube"/,
+    embed: /<figure class="kz-embed" data-embed="youtube"/,
     image: /<figure><img[^>]*src="\/_astro\/quay-3f9a1c2b7d\.[^"]*\.webp"[^>]*><figcaption>/,
-    gallery: /<figure class="konzilo-gallery"><figure>.*<figcaption>A farm in summer<\/figcaption><\/figure>/s,
+    gallery: /<figure class="kz-gallery"><figure>.*<figcaption>A farm in summer<\/figcaption><\/figure>/s,
     'post-list': /<ul class="post-list">.*<a href="\/harbour-lights\/">Harbour lights &amp; lanterns<\/a>/s,
-    form: /<form class="konzilo-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact"/,
+    form: /<form class="kz-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact"/,
     'inline-math': /a formula, <math><semantics>.*<annotation encoding="application\/x-tex">\\pi r\^2<\/annotation><\/semantics><\/math>/s,
-    'block-math': /<div class="konzilo-math"><math display="block"[^>]*><semantics>.*<annotation encoding="application\/x-tex">a\^2 \+ b\^2 = c\^2<\/annotation><\/semantics><\/math><\/div>/s,
+    'block-math': /<div class="kz-math"><math display="block"[^>]*><semantics>.*<annotation encoding="application\/x-tex">a\^2 \+ b\^2 = c\^2<\/annotation><\/semantics><\/math><\/div>/s,
     // The right to object, which draws nothing on a site that counts no visits without storage,
     // as the document's does not: the form's end and the footnotes with nothing between.
     'consent-objection': /<\/form>\s*<section[^>]*data-footnotes/,
@@ -139,11 +139,11 @@ describe('the content format document\'s files, as a site built from the site te
     cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
     writeFileSync(join(repository, 'site-description.json'), JSON.stringify(marked.site));
     const modules = join(repository, 'node_modules');
-    mkdirSync(join(modules, '@kntnt'), { recursive: true });
+    mkdirSync(join(modules, '@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
-      if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+      if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
     }
-    symlinkSync(core, join(modules, '@kntnt/konzilo'));
+    symlinkSync(core, join(modules, '@konzilo/core'));
 
     const content = join(repository, 'content');
     const files = marked.checked.filter((example) => example.attributes.file && !example.attributes.site).map(exampleFile);

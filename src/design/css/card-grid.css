@@ -1,0 +1,26 @@
+@layer kz-components {
+  /* The columns a caller sets. A series in a body, .kz-cards, takes its columns from its number of cards instead
+     (cards.css). */
+  .kz-card-grid {
+    --kz-card-grid-minimum: 15rem;
+    --kz-card-grid-columns: 3;
+    display: grid;
+    gap: var(--kz-space-column-gap);
+    /* A share a hair under its fraction, which 1fr gives back, so a browser's rounding never pushes the last column to a row of its own. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--kz-card-grid-minimum), calc((100% - (var(--kz-card-grid-columns) - 1) * var(--kz-space-column-gap)) * 0.99 / var(--kz-card-grid-columns)))), 1fr));
+    align-items: stretch;
+  }
+  .kz-card-grid[data-konzilo-columns="1"] { --kz-card-grid-columns: 1; }
+  .kz-card-grid[data-konzilo-columns="2"] { --kz-card-grid-columns: 2; }
+  /* Four columns, or two, or one: never three and one, as Key Figures. The terms times 999 are the switches. */
+  .kz-card-grid[data-konzilo-columns="4"] {
+    --kz-card-grid-columns: 4;
+    --kz-card-grid-four: calc(4 * var(--kz-card-grid-minimum) + 3 * var(--kz-space-column-gap));
+    --kz-card-grid-two: calc(2 * var(--kz-card-grid-minimum) + var(--kz-space-column-gap));
+    grid-template-columns: repeat(auto-fit, minmax(max(
+      (100% - 3 * var(--kz-space-column-gap)) * 0.99 / 4,
+      min((100% - var(--kz-space-column-gap)) * 0.99 / 2, (var(--kz-card-grid-four) - 100%) * 999),
+      min(100%, (var(--kz-card-grid-two) - 100%) * 999)
+    ), 1fr));
+  }
+}

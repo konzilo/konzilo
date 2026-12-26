@@ -1,5 +1,5 @@
 // Tables in body text: each table, a simple (pipe) table and a structured one alike, with
-// its caption if it has one, stands in a `div` of Konzilo's own class, `konzilo-table`,
+// its caption if it has one, stands in a `div` of Konzilo's own class, `kz-table`,
 // with nothing else in it. A design sizes and scrolls that box, and the table inside it
 // keeps its own layout: no engine lets a caption widen a table, percentage widths give
 // every column the same share, and a table that is itself made to scroll loses its table
@@ -8,7 +8,7 @@
 //
 // A table with a note, a line under it such as the source of its figures, stands in the
 // `figure` the content file holds round it and its note, its `figcaption`; that figure takes
-// the core's class `konzilo-table-figure`, and holds the box and the note, the note after the
+// the core's class `kz-table-figure`, and holds the box and the note, the note after the
 // box, so that a wide table scrolls in its box without it.
 //
 // The box is the block, or the figure where the table has a note: in the live preview the
@@ -52,7 +52,7 @@ export const tables = {
       visit(node, ctx) {
         const held = node.children.filter((child) => child.type !== 'text' || child.value.trim() !== '');
         if (held.length !== 2 || !isElement(held[0], 'table') || !isElement(held[1], 'figcaption') || node.properties.className !== undefined) return;
-        ctx.setProperty(node, 'className', ['konzilo-table-figure']);
+        ctx.setProperty(node, 'className', ['kz-table-figure']);
         node.children.forEach((child, index) => {
           if (!held.includes(child)) ctx.removeChildAt(node, index);
         });
@@ -61,7 +61,7 @@ export const tables = {
     {
       filter: ['table'],
       visit(node, ctx) {
-        ctx.wrapNode(node, { type: 'element', tagName: 'div', properties: { className: ['konzilo-table'] }, children: [] });
+        ctx.wrapNode(node, { type: 'element', tagName: 'div', properties: { className: ['kz-table'] }, children: [] });
       },
     },
     {

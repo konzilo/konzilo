@@ -4,7 +4,7 @@
 
 ## Decision
 
-- **One shell.** All that is shown over a page stands in a `<dialog>` of the class `konzilo-modal`, opened as a modal, with a button to close it. What differs between uses is what it holds and a few custom properties: the overlay's colour, for one.
+- **One shell.** All that is shown over a page stands in a `<dialog>` of the class `kz-modal`, opened as a modal, with a button to close it. What differs between uses is what it holds and a few custom properties: the overlay's colour, for one.
 - **Lightbox is its first use.** Every image in a post's body opens in one, with nothing for an editor to choose and nothing in the content format. A gallery steps through its images; a single image is a gallery of one, with no arrows to step with.
 - **The markup is written when a page is built, by `Body.astro`,** not into the body's HTML, which holds plain elements (ADR 0030), and which a feed reads. A Markdown alternate reads the page, and leaves a dialog out, as it does a template. Only what is added is new: every other byte of a body stays as it was.
 - **A gallery's own caption stays on the page,** and each image's own caption goes with it into the dialog, since the picture is to have the room.

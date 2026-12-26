@@ -136,7 +136,7 @@ describe('Astro', () => {
       'content/documents/arsredovisning.json': `${JSON.stringify(facts)}\n`,
     }, {}, { ...site, language: 'sv_SE' });
     assert.equal(built.status, 0, built.output);
-    assert.equal(built.article('hello-world').trim(), '<p>Läs <a href="/documents/arsredovisning.pdf">årsredovisningen</a> <span class="kn-content-file">PDF, 2,4\u00a0MB</span> och <a href="/om-oss/">en sida</a>.</p>');
+    assert.equal(built.article('hello-world').trim(), '<p>Läs <a href="/documents/arsredovisning.pdf">årsredovisningen</a> <span class="kz-content-file">PDF, 2,4\u00a0MB</span> och <a href="/om-oss/">en sida</a>.</p>');
   });
 
   // A template may place Body with no slot, or with a post whose body is empty.
@@ -257,7 +257,7 @@ describe("a site's own components", () => {
     assert.equal(built.article('hello-world').replaceAll('\n', ''), [
       '<p class="site-kicker">element text element</p>',
       '<section class="site-panel" data-tone="plain" data-headings="0">',
-      '<p>Läs <a href="/documents/arsredovisning.pdf">årsredovisningen</a> <span class="kn-content-file">PDF, 2,4 MB</span>.</p>',
+      '<p>Läs <a href="/documents/arsredovisning.pdf">årsredovisningen</a> <span class="kz-content-file">PDF, 2,4 MB</span>.</p>',
       '</section>',
     ].join(''));
   });
@@ -290,15 +290,15 @@ describe("a site's own components", () => {
     assert.equal(published.status, 0, published.output);
     assert.equal(previewed.status, 0, previewed.output);
     assert.equal(published.article('hello-world').replaceAll('\n', ''), [
-      '<div class="konzilo-table"><table><thead><tr><th data-align="start">A</th><th data-align="center">B</th><th data-align="end">C</th><th>D</th></tr></thead><tbody><tr><td data-align="start">1</td><td data-align="center">2</td><td data-align="end">3</td><td>4</td></tr></tbody></table></div>',
+      '<div class="kz-table"><table><thead><tr><th data-align="start">A</th><th data-align="center">B</th><th data-align="end">C</th><th>D</th></tr></thead><tbody><tr><td data-align="start">1</td><td data-align="center">2</td><td data-align="end">3</td><td>4</td></tr></tbody></table></div>',
       '<section class="site-panel" data-tone="plain" data-headings="0">',
-      '<div class="konzilo-table"><table><caption>Packed</caption><thead><tr><th data-align="start">Item</th><th data-align="center">Size</th><th data-align="end">Price</th></tr></thead><tbody><tr><td data-align="start">Tent</td><td data-align="center">M</td><td data-align="end">120</td></tr></tbody></table></div>',
+      '<div class="kz-table"><table><caption>Packed</caption><thead><tr><th data-align="start">Item</th><th data-align="center">Size</th><th data-align="end">Price</th></tr></thead><tbody><tr><td data-align="start">Tent</td><td data-align="center">M</td><td data-align="end">120</td></tr></tbody></table></div>',
       '</section>',
     ].join(''));
     assert.equal(previewed.article('hello-world').replaceAll('\n', ''), [
-      '<div class="konzilo-table" data-konzilo-block="0"><table><thead><tr><th data-align="start">A</th><th data-align="center">B</th><th data-align="end">C</th><th>D</th></tr></thead><tbody><tr><td data-align="start">1</td><td data-align="center">2</td><td data-align="end">3</td><td>4</td></tr></tbody></table></div>',
+      '<div class="kz-table" data-konzilo-block="0"><table><thead><tr><th data-align="start">A</th><th data-align="center">B</th><th data-align="end">C</th><th>D</th></tr></thead><tbody><tr><td data-align="start">1</td><td data-align="center">2</td><td data-align="end">3</td><td>4</td></tr></tbody></table></div>',
       '<section data-konzilo-block="1" class="site-panel" data-tone="plain" data-headings="0">',
-      '<div class="konzilo-table" data-konzilo-block="1.0"><table><caption>Packed</caption><thead><tr><th data-align="start">Item</th><th data-align="center">Size</th><th data-align="end">Price</th></tr></thead><tbody><tr><td data-align="start">Tent</td><td data-align="center">M</td><td data-align="end">120</td></tr></tbody></table></div>',
+      '<div class="kz-table" data-konzilo-block="1.0"><table><caption>Packed</caption><thead><tr><th data-align="start">Item</th><th data-align="center">Size</th><th data-align="end">Price</th></tr></thead><tbody><tr><td data-align="start">Tent</td><td data-align="center">M</td><td data-align="end">120</td></tr></tbody></table></div>',
       '</section>',
     ].join(''));
   });
@@ -380,8 +380,8 @@ describe("a site's own components in the live preview", () => {
       'Only words',
       '<p data-konzilo-block="1.5.0">Bare</p>',
       '</div></section>',
-      '<div class="konzilo-preview-part" data-konzilo-block="2">Only words</div>',
-      '<div class="konzilo-preview-part" data-konzilo-block="3"><p data-konzilo-block="3.0">Bare too</p></div>',
+      '<div class="kz-preview-part" data-konzilo-block="2">Only words</div>',
+      '<div class="kz-preview-part" data-konzilo-block="3"><p data-konzilo-block="3.0">Bare too</p></div>',
     ].join(''));
   });
 

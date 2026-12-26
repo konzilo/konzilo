@@ -199,14 +199,14 @@ export function registerParts(CMS, config, { timeZone } = {}) {
       if (shown && !composing.current && shown.value !== (value ?? '')) shown.value = value ?? '';
     }, [value, open]);
     if (add && !value && !open) {
-      return h('button', { type: 'button', id: forID, className: 'konzilo-part-add', onClick: () => setOpen(true) }, `+ ${add}`);
+      return h('button', { type: 'button', id: forID, className: 'kz-part-add', onClick: () => setOpen(true) }, `+ ${add}`);
     }
     const placeholder = (fallback && RULES[fallback] ? RULES[fallback](dataOf(entry), { name, separator, menuLabel, template, terms, live }) : '') || (plain(field.get('placeholder')) ?? '');
     return h(multiline ? 'textarea' : 'input', {
       ref: input,
       id: forID,
       'aria-label': plain(field.get('label')),
-      className: multiline ? 'konzilo-part-input konzilo-part-lines' : 'konzilo-part-input',
+      className: multiline ? 'kz-part-input kz-part-lines' : 'kz-part-input',
       defaultValue: value ?? '',
       placeholder,
       rows: multiline ? 3 : undefined,
@@ -267,11 +267,11 @@ export function registerParts(CMS, config, { timeZone } = {}) {
       setEditing(false);
       if (made && made !== value) onChange(made);
     };
-    return h('div', { ref: host, className: 'konzilo-part-slug' },
+    return h('div', { ref: host, className: 'kz-part-slug' },
       h('input', {
         id: forID,
         'aria-label': plain(field.get('label')),
-        className: 'konzilo-part-input',
+        className: 'kz-part-input',
         type: 'text',
         value: editing ? draft : value ?? '',
         readOnly: !editing,
@@ -283,8 +283,8 @@ export function registerParts(CMS, config, { timeZone } = {}) {
           }
         },
       }),
-      h('button', { type: 'button', className: 'konzilo-part-button', onClick: press }, say(editing ? 'parts.slugSave' : 'parts.slugChange')),
-      page ? newTabLink(page, say('parts.slugShow'), say('parts.newTab'), { className: 'konzilo-part-button' }) : null);
+      h('button', { type: 'button', className: 'kz-part-button', onClick: press }, say(editing ? 'parts.slugSave' : 'parts.slugChange')),
+      page ? newTabLink(page, say('parts.slugShow'), say('parts.newTab'), { className: 'kz-part-button' }) : null);
   });
 
   // The structured data type, among those the post's type offers, each named as the Admin's setting
@@ -309,7 +309,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
     }, [type]);
     // A stored choice the type does not offer shows as the type's own, which the build takes.
     const shown = value && value !== preset && options.includes(value) ? value : '';
-    return h('select', { id: forID, className: 'konzilo-part-input konzilo-part-select', value: shown, onChange: (event) => onChange(event.target.value) },
+    return h('select', { id: forID, className: 'kz-part-input kz-part-select', value: shown, onChange: (event) => onChange(event.target.value) },
       options.map((one) => (one === preset
         ? h('option', { key: one, value: '' }, say('parts.schemaPreset', { type: say(structuredDataTypeText(one)), plural: typeLabel }))
         : h('option', { key: one, value: one }, say(structuredDataTypeText(one))))));

@@ -1,0 +1,146 @@
+@layer kz-components {
+  .kz-hero { display: flex; align-items: center; }
+  .kz-hero[data-konzilo-place="top"] { align-items: flex-start; }
+  .kz-hero[data-konzilo-place="bottom"] { align-items: flex-end; }
+  /* A share of what the header leaves of the window. A hero under a transparent header has all of it. Tall content grows past it. */
+  .kz-page:has(> .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"]) { --kz-hero-screen: 100svh; }
+  .kz-hero[data-konzilo-height] { min-block-size: var(--kz-hero-height); }
+  .kz-hero[data-konzilo-height="third"] { --kz-hero-height: calc(var(--kz-hero-screen, calc(100svh - var(--kz-header-height))) / 3); }
+  .kz-hero[data-konzilo-height="half"] { --kz-hero-height: calc(var(--kz-hero-screen, calc(100svh - var(--kz-header-height))) / 2); }
+  .kz-hero[data-konzilo-height="two-thirds"] { --kz-hero-height: calc(var(--kz-hero-screen, calc(100svh - var(--kz-header-height))) * 2 / 3); }
+  .kz-hero[data-konzilo-height="full"] { --kz-hero-height: var(--kz-hero-screen, calc(100svh - var(--kz-header-height))); }
+  /* The space above and below a hero's text is even at every height, so it keeps its end padding even where the next band of its kind would join it. */
+  .kz-band.kz-hero.kz-hero.kz-hero.kz-hero { padding-block-end: var(--kz-space-band); }
+  /* The column gap parts the heading group from what follows it, and what stands before the group brings its own. */
+  .kz-hero-text { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+  .kz-hero-text > .kz-heading-group ~ * { margin-block-start: var(--kz-space-column-gap); }
+  .kz-hero-text :is(.kz-heading-group-heading, .kz-heading-group-subheadline, .kz-heading-group-deck) { max-inline-size: var(--kz-layout-narrow); }
+  .kz-hero .kz-heading-group-heading[data-konzilo-type="display"] { max-inline-size: 14em; }
+  /* A picture before the text is a logo, first after the trail and above the heading group, at its own proportions. */
+  /* Its height is the recipe's and its width follows, so an SVG with only a viewBox, which has no size of its own, is drawn too. */
+  /* At most 4rem high and never past its own size, so a small raster logo is not blown up; an SVG, which may have no
+     size of its own, is drawn 4rem high. */
+  .kz-hero-logo { display: block; justify-self: start; inline-size: auto; block-size: auto; max-block-size: 4rem; max-inline-size: min(100%, 16rem); object-fit: contain; object-position: left center; margin-block-end: var(--kz-space-column-gap); }
+  .kz-hero-logo:is([src$=".svg" i], [src*=".svg?" i], [src*=".svg#" i], [src^="data:image/svg" i]) { block-size: 4rem; }
+  .kz-hero-logo:dir(rtl) { object-position: right center; }
+  /* The box round it, a logo the design may draw in one colour (logos.css), is as wide as the picture and takes its place
+     and its space, so that the fill lies on the picture, at the picture's start. */
+  .kz-hero-text > .kz-logo { --kz-one-color-position: left center; display: block; justify-self: start; inline-size: fit-content; max-inline-size: min(100%, 16rem); margin-block-end: var(--kz-space-column-gap); }
+  .kz-hero-text > .kz-logo:dir(rtl) { --kz-one-color-position: right center; }
+  .kz-logo > .kz-hero-logo { margin-block-end: 0; }
+
+  /* With no picture beside it, the text block is as wide as its words and moves across the content width. Its own lines stay start-aligned. */
+  .kz-hero:not([data-konzilo-picture]) .kz-hero-text { inline-size: fit-content; max-inline-size: 100%; }
+  .kz-hero:not([data-konzilo-picture])[data-konzilo-align="center"] .kz-hero-text { margin-inline: auto; }
+  .kz-hero:not([data-konzilo-picture])[data-konzilo-align="end"] .kz-hero-text { margin-inline-start: auto; }
+
+  /* A picture beside the text. The hero's content runs from window edge to window edge, on lines that the two halves
+     of the content width share, so a picture inside the content width and one out to the window differ only in where they end. */
+  .kz-hero[data-konzilo-picture] { align-items: stretch; }
+  .kz-hero[data-konzilo-picture] > .kz-hero-content {
+    --kz-hero-half: calc(var(--kz-layout-content-area) / 2);
+    --kz-hero-gap: calc(var(--kz-space-column-gap) / 2);
+    display: grid;
+    inline-size: 100%;
+    grid-template-columns: [window-start] 1fr [rail-start] var(--kz-hero-half) [middle] var(--kz-hero-half) [rail-end] 1fr [window-end];
+    grid-template-rows: 1fr;
+    align-items: center;
+  }
+  .kz-hero[data-konzilo-picture][data-konzilo-place="top"] > .kz-hero-content { align-items: start; }
+  .kz-hero[data-konzilo-picture][data-konzilo-place="bottom"] > .kz-hero-content { align-items: end; }
+  .kz-hero-media { position: relative; align-self: stretch; min-inline-size: 0; overflow: clip; border-radius: var(--kz-radius-card); }
+  .kz-hero-media img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+  .kz-hero[data-konzilo-picture^="end"] .kz-hero-text { grid-area: 1 / rail-start / auto / middle; margin-inline-end: var(--kz-hero-gap); }
+  .kz-hero[data-konzilo-picture^="start"] .kz-hero-text { grid-area: 1 / middle / auto / rail-end; margin-inline-start: var(--kz-hero-gap); }
+  .kz-hero[data-konzilo-picture^="end"] .kz-hero-media { grid-area: 1 / middle / auto / rail-end; margin-inline-start: var(--kz-hero-gap); }
+  .kz-hero[data-konzilo-picture^="start"] .kz-hero-media { grid-area: 1 / rail-start / auto / middle; margin-inline-end: var(--kz-hero-gap); }
+  /* Bleeding: out to the window on its side and past the hero's padding, whatever the page's rhythm has made that, and clipped at the hero's edges. */
+  .kz-hero[data-konzilo-picture$="-bleed"] { overflow: clip; }
+  .kz-hero[data-konzilo-picture$="-bleed"] .kz-hero-media {
+    margin-block: calc(-1 * (var(--kz-space-band) + var(--kz-header-height))) calc(-1 * var(--kz-space-band));
+    border-radius: 0;
+  }
+  .kz-hero[data-konzilo-picture="end-bleed"] .kz-hero-media { grid-column-end: window-end; }
+  .kz-hero[data-konzilo-picture="start-bleed"] .kz-hero-media { grid-column-start: window-start; }
+  /* A transparent header's words lie on a bleeding picture too, so they get the hero's own colour to stand on. */
+  .kz-page:has(> .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"]) > .kz-page-main > .kz-hero:first-child[data-konzilo-picture$="-bleed"] .kz-hero-media::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: calc(var(--kz-header-height) + 6rem);
+    background: linear-gradient(to bottom, var(--kz-background) var(--kz-header-height), transparent);
+  }
+  /* On a phone the picture stands above the text, and a chosen picture never vanishes: its row holds at least a 16:9 share of its
+     width and the gap below it, and the hero grows past its chosen height when text and picture together need more. Past that it
+     takes what the text leaves. It lies out of the flow in that row, and a bleeding one also has the padding above, so its row needs that
+     much less. The content width is written out with the window's width, since a percentage says nothing in a row of no set height. */
+  @media (width <= 40rem) {
+    .kz-hero[data-konzilo-picture] > .kz-hero-content { position: relative; grid-template-rows: minmax(calc(min(100vw - 2 * var(--kz-layout-side-margin), var(--kz-layout-wide)) * 9 / 16 + var(--kz-space-column-gap)), 1fr) auto; }
+    .kz-hero[data-konzilo-picture$="-bleed"] > .kz-hero-content { grid-template-rows: minmax(calc(100vw * 9 / 16 - var(--kz-space-band) + var(--kz-space-column-gap)), 1fr) auto; }
+    .kz-hero[data-konzilo-picture] .kz-hero-text { grid-area: 2 / rail-start / auto / rail-end; margin-inline: 0; }
+    .kz-hero[data-konzilo-picture] .kz-hero-media { position: absolute; inset: 0 0 var(--kz-space-column-gap); grid-area: 1 / rail-start / 2 / rail-end; margin-inline: 0; }
+    .kz-hero[data-konzilo-picture$="-bleed"] .kz-hero-media { grid-column: window-start / window-end; margin-block-end: 0; }
+  }
+
+  /* Text at the top or the bottom of a picture behind it: the overlay stands on the text itself, so it has its full,
+     tested strength all the way through the text, however long it runs, and fades away beyond it, where the picture is clear.
+     It is one layer in the overlay's colour, and its masks say where it shows. Masks add up to at most the whole layer,
+     so nothing laid on the fade can darken the picture past the tested strength. */
+  .kz-hero:is([data-konzilo-place="top"], [data-konzilo-place="bottom"])[data-konzilo-surface^="picture-"] {
+    /* The fade's reach follows the window's height, so it softens the picture rather than drawing an edge across a
+       tall window, as the 16rem cap of 24svh did at 2560 × 1300; 48svh darkened too much of the picture at 1512 ×
+       900, so 36svh, about 20rem there, and 8rem to 32rem around it. The window is a property of its own, since a
+       sample in the presentation stands for a screen its frame is not as tall as. */
+    --kz-hero-window: 100svh;
+    --kz-scrim-fade-length: clamp(8rem, calc(var(--kz-hero-window) * 0.36), 32rem);
+    anchor-scope: --kz-hero-heading;
+    background-image: none;
+    isolation: isolate;
+    overflow: clip;
+  }
+  /* The band's even scrim gives way to this one (band.css). */
+  .kz-hero:is([data-konzilo-place="top"], [data-konzilo-place="bottom"])[data-konzilo-surface^="picture-"]::after { content: none; }
+  .kz-hero:is([data-konzilo-place="top"], [data-konzilo-place="bottom"])[data-konzilo-surface^="picture-"] > .kz-hero-content { position: relative; }
+  .kz-hero:is([data-konzilo-place="top"], [data-konzilo-place="bottom"])[data-konzilo-surface^="picture-"] > .kz-hero-content::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-inline: calc((100% - 100vw) / 2);
+    background: var(--kz-scrim);
+    mask-image: var(--kz-scrim-fade);
+  }
+  /* With the text at the bottom the overlay is whole from the top of the main heading down, and the trail and the
+     eyebrow above it stand in the fade, where their contrast over a bright picture is not checked: the heading is
+     where the checks hold. The heading is the group's, a paragraph in its look where the H1 stands under the hero. A
+     hero without a heading, and a browser without anchor positioning, have it whole from the text's first line. */
+  .kz-hero[data-konzilo-place="bottom"][data-konzilo-surface^="picture-"] > .kz-hero-content > .kz-hero-text > .kz-heading-group > .kz-heading-group-heading { anchor-name: --kz-hero-heading; }
+  .kz-hero[data-konzilo-place="bottom"][data-konzilo-surface^="picture-"] > .kz-hero-content::before {
+    inset-block: calc(-1 * var(--kz-scrim-fade-length)) calc(-1 * var(--kz-space-band));
+    inset-block-start: calc(anchor(--kz-hero-heading start, 0rem) - var(--kz-scrim-fade-length));
+  }
+  /* The mirror: full strength from the hero's top, past any header over it, down to the text's last line. */
+  .kz-hero[data-konzilo-place="top"][data-konzilo-surface^="picture-"] { --kz-scrim-fade-direction: to top; }
+  .kz-hero[data-konzilo-place="top"][data-konzilo-surface^="picture-"] > .kz-hero-content::before {
+    inset-block: calc(-1 * (var(--kz-space-band) + var(--kz-header-height))) calc(-1 * var(--kz-scrim-fade-length));
+  }
+  /* A transparent header's words lie on the picture too, so they keep the overlay's strength. With the text at the top
+     they already stand on the full overlay. With it at the bottom the header gets a mask of its own, and each mask stands
+     on an edge of the layer that it knows. The header's stands on the top, the hero's: its chosen height above its bottom,
+     or with more text, the header and the band's space above the text. The fade's stands on the bottom, which lies a set
+     length below the heading's top, past the hero's bottom, where the hero clips it: 100rem is more than any hero's text
+     below its heading, and the layer never ends above the hero's bottom. */
+  .kz-page:has(> .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"]) > .kz-page-main > .kz-hero:first-child[data-konzilo-place="bottom"][data-konzilo-surface^="picture-"] > .kz-hero-content::before {
+    --kz-scrim-below: 100rem;
+    inset-block: min(calc(100% + var(--kz-space-band) - var(--kz-hero-height, 0rem)), calc(-1 * (var(--kz-header-height) + var(--kz-space-band)))) min(calc(100% - var(--kz-scrim-below)), calc(-1 * var(--kz-space-band)));
+    inset-block-end: min(calc(anchor(--kz-hero-heading start, 100%) - var(--kz-scrim-below)), calc(-1 * var(--kz-space-band)));
+    mask-image: var(--kz-scrim-fade), var(--kz-scrim-header);
+    mask-position: bottom, top;
+    mask-repeat: no-repeat;
+    mask-size: 100% calc(var(--kz-scrim-below) + var(--kz-scrim-fade-length)), 100% 100%;
+  }
+  /* In print every hero is as tall as what it holds, its text and any picture, since a share of the screen means nothing
+     on paper: a picture behind the text stands above it (band.css), and one beside it takes the text's height. */
+  @media print {
+    .kz-hero[data-konzilo-height] { min-block-size: 0; }
+  }
+}

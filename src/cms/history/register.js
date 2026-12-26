@@ -35,9 +35,9 @@ import { draftIn, fileIn, ONE_LANGUAGE, paneLanguage } from './language.js';
 import { choiceWords, latestWords, whenOf, whenWords, whoWords, withMoment } from './words.js';
 import './history.css';
 
-const button = (words, parent, act, label) => madeButton('konzilo-history-button', words, parent, act, label);
+const button = (words, parent, act, label) => madeButton('kz-history-button', words, parent, act, label);
 // Words a screen reader reads and the page does not show.
-const unseen = (words, parent) => made('span', 'konzilo-history-unseen', parent, `${words} `);
+const unseen = (words, parent) => made('span', 'kz-history-unseen', parent, `${words} `);
 
 // A moment as the refusals name one, in the reader's own form and time zone.
 const MOMENT = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' };
@@ -106,23 +106,23 @@ export function registerHistory(CMS, config) {
     for (const { change, text } of parts) {
       if (change === 'alike') parent.append(text);
       else {
-        const mark = made(change === 'removed' ? 'del' : 'ins', `konzilo-history-${change}`, parent);
+        const mark = made(change === 'removed' ? 'del' : 'ins', `kz-history-${change}`, parent);
         unseen(say(change === 'removed' ? 'history.removedWords' : 'history.addedWords'), mark);
         mark.append(text);
       }
     }
   };
   const beforeAndAfter = (parent, show) => {
-    const pair = made('div', 'konzilo-history-pair', parent);
+    const pair = made('div', 'kz-history-pair', parent);
     for (const [side, name] of [['before', 'history.before'], ['after', 'history.after']]) {
-      const one = made('div', `konzilo-history-${side}`, pair);
-      made('p', 'konzilo-history-side', one, say(name));
+      const one = made('div', `kz-history-${side}`, pair);
+      made('p', 'kz-history-side', one, say(name));
       show(side, one);
     }
   };
   const picture = (value, parent) => {
     const address = typeof value === 'string' ? value : value?.src;
-    const figure = made('figure', 'konzilo-history-picture', parent);
+    const figure = made('figure', 'kz-history-picture', parent);
     if (isEmpty(address)) {
       made('figcaption', '', figure, say('history.empty'));
       return;
@@ -142,39 +142,39 @@ export function registerHistory(CMS, config) {
   const drawBody = async (row, parent) => {
     const reader = await loadReader();
     if (reader === null) {
-      marked(wordsBetween(row.before ?? '', row.after ?? ''), made('p', 'konzilo-history-words', parent));
+      marked(wordsBetween(row.before ?? '', row.after ?? ''), made('p', 'kz-history-words', parent));
       return;
     }
     const blocks = bodiesBetween(row.before ?? '', row.after ?? '', reader);
     const alike = blocks.filter(({ change }) => change === 'alike').length;
-    if (alike > 0) made('p', 'konzilo-history-alike-count', parent, say('history.alikeBlocks', { count: alike }));
+    if (alike > 0) made('p', 'kz-history-alike-count', parent, say('history.alikeBlocks', { count: alike }));
     for (const block of blocks) {
       if (block.change === 'alike') continue;
-      const shown = made('div', 'konzilo-history-block', parent);
+      const shown = made('div', 'kz-history-block', parent);
       shown.dataset.change = block.change;
-      if (block.change === 'words') marked(block.parts, made('p', 'konzilo-history-words', shown));
+      if (block.change === 'words') marked(block.parts, made('p', 'kz-history-words', shown));
       else if (block.change === 'form') {
-        made('p', 'konzilo-history-note', shown, say('history.changedInForm'));
-        beforeAndAfter(shown, (side, one) => made('pre', 'konzilo-history-source', one, block[side]));
+        made('p', 'kz-history-note', shown, say('history.changedInForm'));
+        beforeAndAfter(shown, (side, one) => made('pre', 'kz-history-source', one, block[side]));
       } else {
-        const source = made('pre', 'konzilo-history-source', shown);
+        const source = made('pre', 'kz-history-source', shown);
         marked([{ change: block.change, text: block.change === 'removed' ? block.before : block.after }], source);
       }
     }
   };
 
   const drawRow = (row, parent) => {
-    const section = made('section', 'konzilo-history-field', parent);
+    const section = made('section', 'kz-history-field', parent);
     section.dataset.change = row.change;
     section.dataset.kind = row.kind;
     made('h3', '', section, row.labels.join(' › '));
     if (row.change === 'alike') {
-      made('p', 'konzilo-history-value', section, row.kind === 'body' ? '' : describe(row.field, row.after));
+      made('p', 'kz-history-value', section, row.kind === 'body' ? '' : describe(row.field, row.after));
       return section;
     }
     switch (row.kind) {
       case 'text':
-        marked(row.parts, made('p', 'konzilo-history-words', section));
+        marked(row.parts, made('p', 'kz-history-words', section));
         break;
       case 'body':
         void drawBody(row, section);
@@ -183,7 +183,7 @@ export function registerHistory(CMS, config) {
         beforeAndAfter(section, (side, one) => picture(row[side], one));
         break;
       case 'list': {
-        const list = made('ul', 'konzilo-history-items', section);
+        const list = made('ul', 'kz-history-items', section);
         for (const { change, item } of row.items) {
           const shown = made('li', '', list);
           shown.dataset.change = change;
@@ -194,11 +194,11 @@ export function registerHistory(CMS, config) {
         break;
       }
       case 'vanished':
-        made('p', 'konzilo-history-note', section, say('history.vanished'));
-        beforeAndAfter(section, (side, one) => made('p', 'konzilo-history-value', one, describe(null, row[side])));
+        made('p', 'kz-history-note', section, say('history.vanished'));
+        beforeAndAfter(section, (side, one) => made('p', 'kz-history-value', one, describe(null, row[side])));
         break;
       default:
-        beforeAndAfter(section, (side, one) => made('p', 'konzilo-history-value', one, describe(row.field, row[side])));
+        beforeAndAfter(section, (side, one) => made('p', 'kz-history-value', one, describe(row.field, row[side])));
     }
     return section;
   };
@@ -210,25 +210,25 @@ export function registerHistory(CMS, config) {
   const drawValues = ({ fields, values }, parent) => {
     for (const row of compareForms({ fields, before: values, after: values })) {
       if ([PUBLISHING_WIDGET, PUBLISHED_WITH_WIDGET, COMING_VERSIONS_WIDGET].includes(row.field?.widget)) continue;
-      const section = made('section', 'konzilo-history-field', parent);
+      const section = made('section', 'kz-history-field', parent);
       section.dataset.kind = row.kind;
       made('h3', '', section, row.labels.join(' › '));
-      if (row.kind === 'body') made(isEmpty(row.after) ? 'p' : 'pre', isEmpty(row.after) ? 'konzilo-history-value' : 'konzilo-history-source', section, isEmpty(row.after) ? say('history.empty') : row.after);
+      if (row.kind === 'body') made(isEmpty(row.after) ? 'p' : 'pre', isEmpty(row.after) ? 'kz-history-value' : 'kz-history-source', section, isEmpty(row.after) ? say('history.empty') : row.after);
       else if (row.kind === 'image') picture(row.after, section);
       else if (row.kind === 'vanished') {
-        made('p', 'konzilo-history-note', section, say('history.vanished'));
-        made('p', 'konzilo-history-value', section, describe(null, row.after));
-      } else made('p', 'konzilo-history-value', section, describe(row.field?.field ?? row.field, row.after));
+        made('p', 'kz-history-note', section, say('history.vanished'));
+        made('p', 'kz-history-value', section, describe(null, row.after));
+      } else made('p', 'kz-history-value', section, describe(row.field?.field ?? row.field, row.after));
     }
   };
 
   // The dialog over the page that compares two choices: [{ id, label, values, restore }], each a
   // revision, the form now, the changes a restore replaced, or the latest save; `restore`, where
   // the choice may be restored, does it.
-  const dialog = made('dialog', 'konzilo-history-dialog');
+  const dialog = made('dialog', 'kz-history-dialog');
   dialog.setAttribute('aria-labelledby', 'konzilo-history-heading');
   made('h2', '', dialog, '').id = 'konzilo-history-heading';
-  const picks = made('div', 'konzilo-history-picks', dialog);
+  const picks = made('div', 'kz-history-picks', dialog);
   const pick = (name) => {
     const label = made('label', '', picks);
     made('span', '', label, say(name));
@@ -236,8 +236,8 @@ export function registerHistory(CMS, config) {
   };
   const fromPick = pick('history.from');
   const toPick = pick('history.to');
-  const comparison = made('div', 'konzilo-history-comparison', dialog);
-  const actions = made('div', 'konzilo-history-actions', dialog);
+  const comparison = made('div', 'kz-history-comparison', dialog);
+  const actions = made('div', 'kz-history-actions', dialog);
   let shownChoices = [];
   let shownForm = null;
   const closeDialog = () => {
@@ -251,10 +251,10 @@ export function registerHistory(CMS, config) {
     const rows = compareForms({ fields: shownForm.fields, before: before.values, after: after.values });
     const changed = rows.filter(({ change }) => change !== 'alike');
     const alike = rows.filter(({ change }) => change === 'alike');
-    if (changed.length === 0) made('p', 'konzilo-history-note', comparison, say('history.alike'));
+    if (changed.length === 0) made('p', 'kz-history-note', comparison, say('history.alike'));
     for (const row of changed) drawRow(row, comparison);
     if (alike.length > 0) {
-      const folded = made('details', 'konzilo-history-folded', comparison);
+      const folded = made('details', 'kz-history-folded', comparison);
       made('summary', '', folded, say('history.alikeFields', { count: alike.length }));
       for (const row of alike) drawRow(row, folded);
     }
@@ -294,12 +294,12 @@ export function registerHistory(CMS, config) {
   };
 
   // The question before a restore replaces unsaved changes.
-  const question = made('dialog', 'konzilo-history-dialog konzilo-history-question');
+  const question = made('dialog', 'kz-history-dialog kz-history-question');
   question.setAttribute('aria-labelledby', 'konzilo-history-question-heading');
   question.setAttribute('aria-describedby', 'konzilo-history-question-words');
   made('h2', '', question).id = 'konzilo-history-question-heading';
   made('p', '', question).id = 'konzilo-history-question-words';
-  const questionActions = made('div', 'konzilo-history-actions', question);
+  const questionActions = made('div', 'kz-history-actions', question);
   const askToReplace = () => new Promise((answer) => {
     question.querySelector('h2').textContent = say('history.replaceTitle');
     question.querySelector('p').textContent = say('history.replaceWords');
@@ -369,13 +369,13 @@ export function registerHistory(CMS, config) {
 
   // The panel of a form's revisions.
   globalThis.konziloHistory = (entryDraft) => {
-    const panel = made('div', 'konzilo-history');
+    const panel = made('div', 'kz-history');
     // On a site in several languages, the language whose revisions the panel lists.
-    const language = made('p', 'konzilo-history-language', panel);
+    const language = made('p', 'kz-history-language', panel);
     language.hidden = true;
-    const status = made('p', 'konzilo-history-state', panel);
+    const status = made('p', 'kz-history-state', panel);
     status.setAttribute('role', 'status');
-    const told = made('p', 'konzilo-history-told', panel);
+    const told = made('p', 'kz-history-told', panel);
     told.setAttribute('role', 'status');
     const body = made('div', '', panel);
     let followed = null;
@@ -394,9 +394,9 @@ export function registerHistory(CMS, config) {
       if (state === 'failed') button(say('history.retry'), body, () => load(true));
       if (!form || state !== 'shown') return;
       const kept = replaced.get(form.key) ?? [];
-      if (revisions.length === 0 && kept.length === 0) made('p', 'konzilo-history-state', body, say('history.none'));
-      if (!mayRestore()) made('p', 'konzilo-history-note', body, say('history.readOnly'));
-      const list = made('ol', 'konzilo-history-list', body);
+      if (revisions.length === 0 && kept.length === 0) made('p', 'kz-history-state', body, say('history.none'));
+      if (!mayRestore()) made('p', 'kz-history-note', body, say('history.readOnly'));
+      const list = made('ol', 'kz-history-list', body);
       list.setAttribute('aria-label', say('history.list'));
       const choices = choicesOf(form, revisions);
       const compare = (id) => openComparison({ form, choices: choicesOf(form, revisions), from: id, to: 'form' });
@@ -405,26 +405,26 @@ export function registerHistory(CMS, config) {
       const before = (revision) => revisions.slice(revisions.indexOf(revision) + 1).find(({ values }) => values) ?? null;
       const compareBefore = (revision) => openComparison({ form, choices: choicesOf(form, revisions), from: before(revision).commit, to: revision.commit });
       kept.forEach(({ at }, index) => {
-        const item = made('li', 'konzilo-history-revision konzilo-history-replaced', list);
-        made('p', 'konzilo-history-when', item, withMoment('history.replaced', at));
-        const ways = made('div', 'konzilo-history-ways', item);
+        const item = made('li', 'kz-history-revision kz-history-replaced', list);
+        made('p', 'kz-history-when', item, withMoment('history.replaced', at));
+        const ways = made('div', 'kz-history-ways', item);
         button(say('history.compare'), ways, () => compare(`replaced-${index}`), withMoment('history.compareReplaced', at));
         const choice = choices.find(({ id }) => id === `replaced-${index}`);
         if (mayRestore()) button(say('history.restore'), ways, () => choice.restore(), choice.restoreWords);
       });
       for (const revision of revisions) {
-        const item = made('li', 'konzilo-history-revision', list);
+        const item = made('li', 'kz-history-revision', list);
         item.dataset.commit = revision.commit;
-        const when = made('p', 'konzilo-history-when', item);
+        const when = made('p', 'kz-history-when', item);
         const time = made('time', '', when, whenWords(revision));
         time.dateTime = whenOf(revision);
-        made('p', 'konzilo-history-who', item, whoWords(revision));
-        if (revision.status) made('p', 'konzilo-history-status', item, say('history.status', { status: revision.status }));
+        made('p', 'kz-history-who', item, whoWords(revision));
+        if (revision.status) made('p', 'kz-history-status', item, say('history.status', { status: revision.status }));
         if (!revision.values) {
-          made('p', 'konzilo-history-note', item, revision.unreadable ? say('history.unreadable') : say('history.removedFile'));
+          made('p', 'kz-history-note', item, revision.unreadable ? say('history.unreadable') : say('history.removedFile'));
           continue;
         }
-        const ways = made('div', 'konzilo-history-ways', item);
+        const ways = made('div', 'kz-history-ways', item);
         if (revision.wentOut && before(revision)) button(say('history.compare'), ways, () => compareBefore(revision), withMoment('history.compareWentOut', revision.wentOut.at));
         else button(say('history.compare'), ways, () => compare(revision.commit), withMoment('history.compareOne', revision.moment));
         if (mayRestore()) {
@@ -505,8 +505,8 @@ export function registerHistory(CMS, config) {
 
   // The refusal of a save older than the latest offers to compare the latest save with the form.
   globalThis.konziloCompareButton = (compare) => {
-    const element = madeButton('konzilo-history-button konzilo-history-latest', say('history.compareLatest'), null, () => compare());
-    const line = made('span', 'konzilo-history-refusal');
+    const element = madeButton('kz-history-button kz-history-latest', say('history.compareLatest'), null, () => compare());
+    const line = made('span', 'kz-history-refusal');
     line.append(element);
     return line;
   };

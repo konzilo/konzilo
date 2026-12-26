@@ -133,9 +133,9 @@ export function consentClient({ name = 'konzilo-consent', months = 12, domain = 
     // A page with a broken registry allows nothing beyond the necessary.
   }
   const categoryOf = new Map(Object.entries(registry.categories).flatMap(([category, services]) => services.map((service) => [service, category])));
-  const banner = root?.querySelector('.konzilo-consent-banner') ?? null;
-  const notice = root?.querySelector('.konzilo-consent-notice') ?? null;
-  const dialog = root?.querySelector('dialog.konzilo-consent-dialog') ?? root?.querySelector('dialog') ?? null;
+  const banner = root?.querySelector('.kz-consent-banner') ?? null;
+  const notice = root?.querySelector('.kz-consent-notice') ?? null;
+  const dialog = root?.querySelector('dialog.kz-consent-dialog') ?? root?.querySelector('dialog') ?? null;
   // Whether the registry offers the right to object, and the confirmation
   // of an objection where it does.
   const offered = registry.objection === true;
@@ -703,9 +703,9 @@ export function matomoTracker(config) {
 export function cookieDeclaration() {
   const root = document.querySelector('[data-konzilo-declaration]');
   const consent = window.konziloConsent;
-  const choice = root?.querySelector('.konzilo-declaration-choice');
+  const choice = root?.querySelector('.kz-declaration-choice');
   if (!consent || !choice) return;
-  const none = root.querySelector('.konzilo-declaration-none');
+  const none = root.querySelector('.kz-declaration-none');
   // The declaration's own locale, which its other dates are in, else the
   // page's language.
   const locale = root.dataset.konziloDeclarationLocale || document.documentElement.lang || undefined;
@@ -726,14 +726,14 @@ export function cookieDeclaration() {
       item.hidden = current.services[item.dataset.konziloDeclarationService] !== true || current.categories[item.dataset.konziloDeclarationIn] === true;
     }
   };
-  root.querySelector('.konzilo-declaration-no-script').hidden = true;
+  root.querySelector('.kz-declaration-no-script').hidden = true;
   show();
   document.addEventListener('konzilo:consent', show);
 }
 
 // The embeds' panels' script, after the consent client's, whose signal,
 // window.konziloConsent, it reads. A panel is the markup of ADR 0024,
-// `<figure class="konzilo-embed" data-embed="<service>">` with the
+// `<figure class="kz-embed" data-embed="<service>">` with the
 // service's player in a <template>. A panel of a service the visitor allows
 // loads its player in its place at once, and one the visitor comes to allow
 // the moment the signal says so, without a reload, keeping the panel's link
@@ -748,7 +748,7 @@ export function embedPanels() {
   const consent = window.konziloConsent;
   const asks = new Map([...document.querySelectorAll('[data-konzilo-consent] > template[data-konzilo-consent-placeholder]')]
     .map((template) => [template.dataset.konziloConsentPlaceholder, template]));
-  const waiting = () => [...document.querySelectorAll('figure.konzilo-embed[data-embed]')].filter((panel) => panel.querySelector(':scope > template'));
+  const waiting = () => [...document.querySelectorAll('figure.kz-embed[data-embed]')].filter((panel) => panel.querySelector(':scope > template'));
 
   // The player in the panel's place, and after it the panel's link, its address, kept for
   // paper alone: the core's print rule hides it on screen (ADR 0085).
@@ -757,15 +757,15 @@ export function embedPanels() {
     if (!player) return;
     const address = panel.querySelector(':scope > a[href]');
     if (address) {
-      address.className = 'konzilo-embed-printed-address';
+      address.className = 'kz-embed-printed-address';
       address.setAttribute('data-konzilo-print', '');
     }
     panel.replaceChildren(player.cloneNode(true), ...(address ? [address] : []));
   };
   const ask = (panel) => {
-    panel.querySelector(':scope > .konzilo-embed-no-script')?.remove();
+    panel.querySelector(':scope > .kz-embed-no-script')?.remove();
     const placeholder = asks.get(panel.dataset.embed);
-    if (placeholder && !panel.querySelector(':scope > .konzilo-embed-allow')) panel.prepend(placeholder.content.cloneNode(true));
+    if (placeholder && !panel.querySelector(':scope > .kz-embed-allow')) panel.prepend(placeholder.content.cloneNode(true));
   };
   const show = () => {
     for (const panel of waiting()) {
@@ -775,7 +775,7 @@ export function embedPanels() {
   };
 
   document.addEventListener('click', (event) => {
-    const allow = event.target.closest?.('figure.konzilo-embed > .konzilo-embed-allow');
+    const allow = event.target.closest?.('figure.kz-embed > .kz-embed-allow');
     if (!allow) return;
     const panel = allow.parentElement;
     consent?.allow(panel.dataset.embed);
@@ -791,7 +791,7 @@ export function datawrapperHeights() {
   window.addEventListener('message', (event) => {
     const heights = event.origin === 'https://datawrapper.dwcdn.net' ? event.data?.['datawrapper-height'] : undefined;
     if (!heights || typeof heights !== 'object') return;
-    for (const player of document.querySelectorAll('figure.konzilo-embed > iframe')) {
+    for (const player of document.querySelectorAll('figure.kz-embed > iframe')) {
       if (player.contentWindow !== event.source) continue;
       for (const height of Object.values(heights)) if (Number(height) > 0) player.style.height = `${Number(height)}px`;
     }

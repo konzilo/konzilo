@@ -140,7 +140,7 @@ export function registerPublishingSets(CMS, config) {
     // A saved post whose form shows it published has most often gone out, and is then offered
     // nothing. A coming version's form that says published has not: once one has gone out, its
     // form is its post's, and locked.
-    if (reading && id && !isComingFolder(entry?.get('collection')) && shownStatus.status === 'published') return h('div', { className: 'konzilo-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
+    if (reading && id && !isComingFolder(entry?.get('collection')) && shownStatus.status === 'published') return h('div', { className: 'kz-published-with', ...busyWhile(true) }, readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.free') }));
     if (posts.get(id)?.wentOut) return h('p', { style: QUIET, 'data-free': '' }, say('publishedWith.free'));
     const changes = changesIn(value);
     const members = membersShown({ others, ...changes, posts });
@@ -159,18 +159,18 @@ export function registerPublishingSets(CMS, config) {
       change({ added: others.includes(chosen) ? changes.added : [...new Set([...changes.added, chosen])], removed: changes.removed.filter((other) => other !== chosen) });
       setChosen('');
     };
-    return h('div', { className: 'konzilo-published-with', ...busyWhile(reading) },
+    return h('div', { className: 'kz-published-with', ...busyWhile(reading) },
       reading ? readingLine(say('publishedWith.reading'), { style: QUIET, room: say('publishedWith.none') }) : members.length === 0
         ? h('p', { style: QUIET }, say('publishedWith.none'))
         : h('ul', { style: LIST, 'aria-labelledby': `${forID}-label` }, members.map((one) => h('li', { key: one, style: ROW },
           h('a', { href: `#/collections/${encodeURIComponent(posts.get(one)?.collection ?? '')}/entries/${encodeURIComponent(one)}` }, titleOf(one)),
-          offers ? h('button', { type: 'button', className: 'konzilo-part-button', 'aria-label': takeOutWords(memberNamed(posts, one)), disabled: lockAsked, onClick: () => take(one) }, say('publishedWith.takeOut')) : null))),
+          offers ? h('button', { type: 'button', className: 'kz-part-button', 'aria-label': takeOutWords(memberNamed(posts, one)), disabled: lockAsked, onClick: () => take(one) }, say('publishedWith.takeOut')) : null))),
       !offers ? null : h('div', { style: ROW },
         h('label', { htmlFor: `${forID}-pick` }, say('publishedWith.pick')),
-        h('select', { id: `${forID}-pick`, className: 'konzilo-part-input konzilo-part-select', value: chosen, disabled: reading || lockAsked, onChange: (event) => setChosen(event.target.value) },
+        h('select', { id: `${forID}-pick`, className: 'kz-part-input kz-part-select', value: chosen, disabled: reading || lockAsked, onChange: (event) => setChosen(event.target.value) },
           h('option', { value: '' }, say('publishedWith.choose')),
           offered.map((one) => h('option', { key: one.id, value: one.id }, types[one.type] ? say('publishedWith.option', { title: one.title, type: types[one.type] }) : one.title))),
-        h('button', { type: 'button', className: 'konzilo-part-add', disabled: !chosen || lockAsked, onClick: add }, say('publishedWith.add'))),
+        h('button', { type: 'button', className: 'kz-part-add', disabled: !chosen || lockAsked, onClick: add }, say('publishedWith.add'))),
       adminsSet ? h('p', { style: QUIET, 'data-admin-only': '' }, say('publishedWith.adminOnly')) : null,
       h('p', { style: QUIET }, say('publishedWith.about')));
   });

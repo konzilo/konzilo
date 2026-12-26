@@ -12,18 +12,23 @@ import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
 import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
-import { packagesRefusal } from '../site-packages.js';
+import { packagesRefusal, siteRefusal } from '../site-packages.js';
 import { composeTooOld, hasOverlay, letContainersRead, passwordElsewhere } from './person-overlay.js';
 import { thisPerson, userOn } from './person.js';
 
 // What a site's local copy will not do, said in plain words.
 export class LocalCopyRefusal extends Refusal {}
 
+// The commands that run the site's own code, which imports the core by its package's name; one that
+// does not, such as `down`, goes on while a developer changes the imports.
+const RUNS_CODE = ['up', 'dev', 'build', 'run'];
+
 // The site at `site`, checked before anything runs on it: a site's folder, holding its
-// package.json and `.env`, that lists neither the core nor Astro. `command` names what was run.
+// package.json and `.env`, that lists neither the core nor Astro and, where its code is run, imports
+// the core by its package's name. `command` names what was run.
 export function checkedSite(site, command) {
   if (!existsSync(join(site, 'package.json')) || !existsSync(join(site, '.env'))) throw new LocalCopyRefusal(`${site} holds no site: run konzilo ${command} in a site's folder, which holds its package.json and .env`);
-  const refused = packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
+  const refused = RUNS_CODE.includes(command) ? siteRefusal(site) : packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
   if (refused) throw new LocalCopyRefusal(refused);
   return site;
 }

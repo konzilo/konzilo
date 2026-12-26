@@ -38,15 +38,15 @@ let boxes = 0;
 // set(width), check(), first }, `first` its first radio button, which a form's label names. `read()` gives { width }, null where it fills the column, or { wrong }
 // where *At most* is chosen without a width it can take. `changed` is told each change an editor
 // makes. `label`: whether the choice shows its name, which a form that names it does not.
-export function displayWidthBox(parent, { changed = () => {}, label = true, className = 'konzilo-dialog-check' } = {}) {
+export function displayWidthBox(parent, { changed = () => {}, label = true, className = 'kz-dialog-check' } = {}) {
   const n = (boxes += 1);
-  const row = made('fieldset', `${className} konzilo-display-width`, parent);
-  const legend = made('legend', label ? '' : 'konzilo-hidden', row);
+  const row = made('fieldset', `${className} kz-display-width`, parent);
+  const legend = made('legend', label ? '' : 'kz-hidden', row);
   legend.textContent = say('body.displayWidth');
   // A choice, its radio button and its words, as the catalogue's text gives them, with any
   // control it places among them where the language places it (ADR 0066).
   const choice = (parts) => {
-    const line = made('label', 'konzilo-display-width-choice', row);
+    const line = made('label', 'kz-display-width-choice', row);
     const input = made('input', '', line);
     input.type = 'radio';
     input.name = `konzilo-display-width-${n}`;
@@ -56,7 +56,7 @@ export function displayWidthBox(parent, { changed = () => {}, label = true, clas
     }
     return { line, input };
   };
-  const pixels = made('input', 'konzilo-display-width-pixels');
+  const pixels = made('input', 'kz-display-width-pixels');
   pixels.type = 'number';
   pixels.inputMode = 'numeric';
   pixels.min = '1';
@@ -65,10 +65,10 @@ export function displayWidthBox(parent, { changed = () => {}, label = true, clas
   pixels.setAttribute('aria-label', say('body.displayWidthPixels'));
   const filling = choice([say('body.displayWidthFill')]);
   const most = choice(sayParts('body.displayWidthMost', { pixels }));
-  const hint = made('p', 'konzilo-dialog-hint', row);
+  const hint = made('p', 'kz-dialog-hint', row);
   hint.id = `konzilo-display-width-hint-${n}`;
   hint.textContent = say('body.displayWidthHint');
-  const note = made('p', 'konzilo-dialog-note', row);
+  const note = made('p', 'kz-dialog-note', row);
   note.id = `konzilo-display-width-note-${n}`;
   note.setAttribute('role', 'alert');
   for (const input of [filling.input, most.input, pixels]) input.setAttribute('aria-describedby', hint.id);

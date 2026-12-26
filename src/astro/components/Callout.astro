@@ -1,0 +1,17 @@
+---
+// A note set apart from the text: `variant`, `info`, `success`, `warning` or `error`, which chooses its colour and its icon,
+// whose name says the same to a screen reader, in the page's language; `title` with its `level`, 3 by default; and
+// `style`, `filled` or `outlined`.
+import BodyText from './BodyText.astro';
+import Icon from './Icon.astro';
+import { contextIfAny } from '../../design/render/context.js';
+import { componentWords } from '../../design/words.js';
+const { variant = 'info', title, level = 3, style = 'filled', role, class: className, ...attributes } = Astro.props;
+const Heading = `h${level}`;
+const icons = { info: 'info', success: 'circle-check', warning: 'triangle-alert', error: 'circle-x' };
+const words = contextIfAny(Astro)?.words ?? componentWords();
+---
+<div {...attributes} class:list={['kz-callout', className]} data-konzilo-variant={variant} data-konzilo-style={style} data-konzilo-surface={style === 'filled' ? `status-${variant}` : undefined} role={role}>
+  <div class="kz-callout-heading"><Icon class="kz-callout-icon" name={icons[variant]} label={words[variant]} />{title && <Heading class="kz-callout-title" data-konzilo-type="heading-6">{title}</Heading>}</div>
+  <BodyText class="kz-callout-content"><slot /></BodyText>
+</div>

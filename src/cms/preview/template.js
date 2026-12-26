@@ -42,11 +42,11 @@ const QUIET = { ...BAR, background: '#f0f0f0', color: '#1c1c1c' };
 const PASSING = { position: 'absolute', left: 12, bottom: 12, maxWidth: 'calc(100% - 24px)', boxSizing: 'border-box', margin: 0, padding: '8px 12px', borderRadius: 6, background: 'rgba(28, 28, 28, 0.92)', color: '#fff', font: '13px/1.4 system-ui, sans-serif', overflowWrap: 'anywhere', pointerEvents: 'none', boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)' };
 // A wait of more than a moment shows that something is under way beside its words: a ring that
 // turns, or, for someone who has asked for less motion, one that fades in and out in place.
-const BUSY_CLASS = 'konzilo-preview-busy';
-const SPINNER = { display: 'inline-block', boxSizing: 'border-box', width: '1em', height: '1em', marginInlineEnd: 8, verticalAlign: '-0.125em', border: '2px solid currentColor', borderInlineEndColor: 'transparent', borderRadius: '50%', animation: 'konzilo-preview-turn 0.9s linear infinite' };
-const BUSY_STYLE = `@keyframes konzilo-preview-turn { to { transform: rotate(1turn); } }
-@keyframes konzilo-preview-fade { 50% { opacity: 0.3; } }
-@media (prefers-reduced-motion: reduce) { .${BUSY_CLASS} { animation: konzilo-preview-fade 2s ease-in-out infinite !important; } }`;
+const BUSY_CLASS = 'kz-preview-busy';
+const SPINNER = { display: 'inline-block', boxSizing: 'border-box', width: '1em', height: '1em', marginInlineEnd: 8, verticalAlign: '-0.125em', border: '2px solid currentColor', borderInlineEndColor: 'transparent', borderRadius: '50%', animation: 'kz-preview-turn 0.9s linear infinite' };
+const BUSY_STYLE = `@keyframes kz-preview-turn { to { transform: rotate(1turn); } }
+@keyframes kz-preview-fade { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .${BUSY_CLASS} { animation: kz-preview-fade 2s ease-in-out infinite !important; } }`;
 const STOPPED_WORDS = { link: 'preview.stoppedLink', window: 'preview.stoppedWindow', form: 'preview.stoppedForm', script: 'preview.stoppedScript', history: 'preview.stoppedHistory' };
 
 const freshId = () => globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12);
@@ -233,7 +233,7 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
       if (away) previewWindow.show({ origin, address: state.address === null ? null : atMoment(state.address, state.moment), notes, passing, sandbox: SANDBOX, frameTitle: say('preview.title'), title: say('preview.windowTitle', { title: plainData?.title ?? '' }) });
     });
     React.useEffect(() => {
-      globalThis.document.documentElement.classList.toggle('konzilo-preview-away', away);
+      globalThis.document.documentElement.classList.toggle('kz-preview-away', away);
     }, [away]);
     // The page for the editor's link to the live preview, at the moment the post goes out, where a
     // tab says why it is refused, or why there is none.
@@ -241,7 +241,7 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
       if (state.phase === 'shown') pageShown.set({ form: formOf(globalThis.location.hash), address: state.address, moment: state.due, refusals: state.refusals });
     }, [state.phase, state.address, state.due, state.refusals]);
     React.useEffect(() => () => {
-      globalThis.document.documentElement.classList.remove('konzilo-preview-away');
+      globalThis.document.documentElement.classList.remove('kz-preview-away');
       previewWindow.idle();
     }, []);
 

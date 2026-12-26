@@ -25,7 +25,7 @@ import { onReadOnly, readOnlyNow, setReadOnly } from './read-only.js';
 import { conflictWords, heldWords, lineWords, markWords, shutTitle } from './words.js';
 import './lock.css';
 
-const button = (words, parent, act) => madeButton('konzilo-lock-button', words, parent, act);
+const button = (words, parent, act) => madeButton('kz-lock-button', words, parent, act);
 
 // The address of a form in the editor, by the form as the lock names it, `<collection>/<entry>`.
 const formAddress = (form) => {
@@ -49,11 +49,11 @@ export function registerLock(CMS) {
 
   // The question where another tab holds the form, and the notice of a takeover: one dialog over
   // the page, which says what it is about, and what each way on does.
-  const dialog = made('dialog', 'konzilo-lock-dialog');
+  const dialog = made('dialog', 'kz-lock-dialog');
   const heading = made('h2', '', dialog);
   const told = made('p', '', dialog);
   const more = made('p', '', dialog);
-  const actions = made('div', 'konzilo-lock-actions', dialog);
+  const actions = made('div', 'kz-lock-actions', dialog);
   heading.id = 'konzilo-lock-heading';
   told.id = 'konzilo-lock-told';
   dialog.setAttribute('aria-labelledby', heading.id);
@@ -90,8 +90,8 @@ export function registerLock(CMS) {
   const drawLine = (line) => {
     const state = keeper.state();
     line.replaceChildren();
-    made('span', 'konzilo-lock-words', line, lineWords(state));
-    const ways = made('span', 'konzilo-lock-ways', line);
+    made('span', 'kz-lock-words', line, lineWords(state));
+    const ways = made('span', 'kz-lock-ways', line);
     if (state.mode === 'reading') button(state.holder ? say('lock.takeOver') : say('lock.edit'), ways, () => keeper.takeOver());
     const draft = line.konziloEntryDraft ?? entryDraft;
     if (state.mode === 'takenOver') button(say('lock.takeOver'), ways, () => takeBack(draft));
@@ -103,7 +103,7 @@ export function registerLock(CMS) {
     }
     // A coming version that has gone out leads on to its post's form, where it is changed from
     // then on (ADR 0098): a link, since it leads to another form and does nothing here.
-    if (state.mode === 'wentOut') made('a', 'konzilo-lock-link', ways, say('lock.openPost')).href = formAddress(state.post);
+    if (state.mode === 'wentOut') made('a', 'kz-lock-link', ways, say('lock.openPost')).href = formAddress(state.post);
     else if (state.mode !== 'staleBackup') button(say('lock.back'), ways, backToList);
   };
   // Taking back a form taken over: its unsaved changes are set aside as a draft backup, and the form
@@ -117,7 +117,7 @@ export function registerLock(CMS) {
   };
   globalThis.konziloLine = (draft) => {
     entryDraft = draft;
-    const line = made('span', 'konzilo-lock-line');
+    const line = made('span', 'kz-lock-line');
     line.konziloEntryDraft = draft;
     lines.add(line);
     drawLine(line);

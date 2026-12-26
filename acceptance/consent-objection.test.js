@@ -71,8 +71,8 @@ describe('the right to object in a body, as a visitor meets it', () => {
         await page.goto(`${origin}${POST}`);
 
         // The right to object in the body, between its paragraphs, and not the dialog's.
-        const objection = page.locator('main > .konzilo-consent-controls > [data-konzilo-consent-objection]');
-        const explanation = objection.locator('.konzilo-consent-objection-text');
+        const objection = page.locator('main > .kz-consent-controls > [data-konzilo-consent-objection]');
+        const explanation = objection.locator('.kz-consent-objection-text');
         const object = explanation.locator('a[data-konzilo-consent-action="objection"]');
         const objected = objection.locator('[data-konzilo-consent-objected]');
         const resume = objected.locator('a[data-konzilo-consent-action="resume"]');
@@ -80,7 +80,7 @@ describe('the right to object in a body, as a visitor meets it', () => {
 
         await objection.waitFor({ state: 'visible' });
         const body = await page.locator('main').evaluate((main) => [...main.children].map((child) => [child.tagName, child.className, child.textContent.trim()]));
-        assert.deepEqual(body.map(([tag, className]) => [tag, className]), [['P', ''], ['DIV', 'konzilo-consent-controls'], ['P', '']]);
+        assert.deepEqual(body.map(([tag, className]) => [tag, className]), [['P', ''], ['DIV', 'kz-consent-controls'], ['P', '']]);
         assert.deepEqual([body[0][2], body[2][2]], [BEFORE, AFTER]);
         assert.match(await explanation.innerText(), /you have the right to object\.$/);
         assert.equal(await objected.isVisible(), false);
@@ -100,7 +100,7 @@ describe('the right to object in a body, as a visitor meets it', () => {
         await objected.waitFor({ state: 'hidden' });
         assert.equal(await object.getAttribute('href'), '#konzilo-consent-objection', 'a link again');
 
-        await page.locator('.konzilo-consent-banner button[data-konzilo-consent-action="accept"]').click();
+        await page.locator('.kz-consent-banner button[data-konzilo-consent-action="accept"]').click();
         await objection.waitFor({ state: 'hidden' });
         await page.reload();
         await page.waitForFunction(() => window.konziloConsent?.choice()?.categories?.statistics === true);

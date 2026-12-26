@@ -3,7 +3,7 @@
    toolbar, where the row is centred, so that a height of 100% would come to nothing; and 4px on
    either side, the space Sveltia leaves between the buttons of a group, since the row sets no space
    of its own between the groups and the line. */
-.sui.toolbar .sui.divider.konzilo-page-line[aria-orientation] {
+.sui.toolbar .sui.divider.kz-page-line[aria-orientation] {
   align-self: stretch;
   height: auto;
   margin: 4px;

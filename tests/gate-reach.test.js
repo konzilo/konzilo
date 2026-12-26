@@ -114,10 +114,10 @@ test("what no measure reaches is apart, and the core's version alone is reached 
 });
 
 test("a change to the manifests is the version's alone where nothing else in them differs", () => {
-  const manifest = (version, extra = {}) => JSON.stringify({ name: '@kntnt/konzilo', version, dependencies: { vite: '8.4.4' }, ...extra }, null, 2);
+  const manifest = (version, extra = {}) => JSON.stringify({ name: '@konzilo/core', version, dependencies: { vite: '8.4.4' }, ...extra }, null, 2);
   assert.equal(versionOnly(manifest('0.41.0'), manifest('0.42.0'), 'package.json'), true);
   assert.equal(versionOnly(manifest('0.41.0'), manifest('0.42.0', { scripts: { test: 'x' } }), 'package.json'), false);
-  const lock = (version, vite) => JSON.stringify({ name: '@kntnt/konzilo', version, lockfileVersion: 3, packages: { '': { name: '@kntnt/konzilo', version }, 'node_modules/vite': { version: vite } } });
+  const lock = (version, vite) => JSON.stringify({ name: '@konzilo/core', version, lockfileVersion: 3, packages: { '': { name: '@konzilo/core', version }, 'node_modules/vite': { version: vite } } });
   assert.equal(versionOnly(lock('0.41.0', '8.4.4'), lock('0.42.0', '8.4.4'), 'package-lock.json'), true);
   assert.equal(versionOnly(lock('0.41.0', '8.4.4'), lock('0.42.0', '8.4.5'), 'package-lock.json'), false);
   assert.equal(versionOnly('{', '{}', 'package.json'), false);

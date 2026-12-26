@@ -1,0 +1,13 @@
+@layer kz-components {
+  .kz-sidenote {
+    margin-block: var(--kz-space-component-gap);
+    margin-inline: 0;
+    padding-inline-start: var(--kz-space-component-gap);
+    border-inline-start: 1px solid var(--kz-border-strong);
+    color: var(--kz-text-muted);
+    overflow-wrap: anywhere;
+  }
+  .kz-sidenote :is(h1, h2, h3, h4, h5, h6) { margin-block: 0 0.35em; color: var(--kz-text); }
+  .kz-sidenote > :first-child { margin-block-start: 0; }
+  .kz-sidenote > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
+}

@@ -44,8 +44,8 @@ export const keptBlock = $nodeSchema('konzilo_kept', () => ({
   ],
   toDOM: ({ attrs: { value, kind } }) => [
     'div',
-    { class: 'konzilo-kept', 'data-konzilo-kept': '', 'data-kind': kind, 'data-value': value, contenteditable: 'false' },
-    ['div', { class: 'konzilo-kept-label' }, say(LABEL_OF[kind] ?? LABEL_OF.other)],
+    { class: 'kz-kept', 'data-konzilo-kept': '', 'data-kind': kind, 'data-value': value, contenteditable: 'false' },
+    ['div', { class: 'kz-kept-label' }, say(LABEL_OF[kind] ?? LABEL_OF.other)],
     ['pre', value],
   ],
   parseMarkdown: {
@@ -383,7 +383,7 @@ export const galleriesHoldTwo = $prose(() => new Plugin({
 const PEN_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14.06 9.02L14.98 9.94L5.92 19H5V18.08L14.06 9.02ZM17.66 3C17.41 3 17.15 3.1 16.96 3.29L15.13 5.12L18.88 8.87L20.71 7.04C21.1 6.65 21.1 6.02 20.71 5.63L18.37 3.29C18.17 3.09 17.92 3 17.66 3ZM14.06 6.19L3 17.25V21H6.75L17.81 9.94L14.06 6.19Z"/></svg>';
 
 export const penOn = (parent, words, run) => {
-  const pen = made('button', 'konzilo-image-edit', parent);
+  const pen = made('button', 'kz-image-edit', parent);
   pen.type = 'button';
   pen.title = words;
   pen.setAttribute('aria-label', words);
@@ -399,15 +399,15 @@ export const penOn = (parent, words, run) => {
 // does not, or when it says nothing.
 function imageControls(initial, view, getPos, picture, frames) {
   let node = initial;
-  const dom = made('figure', 'konzilo-image');
+  const dom = made('figure', 'kz-image');
   dom.dataset.src = node.attrs.src;
-  const shown = made('div', 'konzilo-image-picture', dom);
+  const shown = made('div', 'kz-image-picture', dom);
   shown.contentEditable = 'false';
   const img = made('img', '', shown);
   img.alt = '';
   img.draggable = false;
-  const words = made('span', 'konzilo-image-words', shown);
-  const caption = made('figcaption', 'konzilo-image-caption', dom);
+  const words = made('span', 'kz-image-words', shown);
+  const caption = made('figcaption', 'kz-image-caption', dom);
   caption.dataset.placeholder = say('body.imageCaptionHint');
 
   const showWords = () => {
@@ -467,8 +467,8 @@ export const imageView = (picture, frames = []) => $view(imageNode.node, () => (
 // below them, and one pen, to all else there is to do with it.
 function galleryControls(initial, view, getPos, images, frames) {
   let node = initial;
-  const dom = made('figure', 'konzilo-gallery-field');
-  const contentDOM = made('div', 'konzilo-gallery-images', dom);
+  const dom = made('figure', 'kz-gallery-field');
+  const contentDOM = made('div', 'kz-gallery-images', dom);
   const pen = penOn(dom, say('body.galleryEdit'), async () => {
     const held = [];
     node.forEach((child) => {
@@ -489,7 +489,7 @@ function galleryControls(initial, view, getPos, images, frames) {
     view.focus();
   });
   pen.contentEditable = 'false';
-  pen.classList.add('konzilo-gallery-edit');
+  pen.classList.add('kz-gallery-edit');
 
   return {
     dom,
@@ -508,10 +508,10 @@ function galleryControls(initial, view, getPos, images, frames) {
 // asked of the service, in the field as on a page before a visitor consents.
 function embedControls(initial, view, getPos) {
   let node = initial;
-  const dom = made('div', 'konzilo-embed-field');
+  const dom = made('div', 'kz-embed-field');
   dom.contentEditable = 'false';
-  const name = made('strong', 'konzilo-embed-service', dom);
-  const where = made('span', 'konzilo-embed-address', dom);
+  const name = made('strong', 'kz-embed-service', dom);
+  const where = made('span', 'kz-embed-address', dom);
   const show = () => {
     name.textContent = embedOf(node.attrs.address, rules).name ?? '';
     where.textContent = node.attrs.address;
@@ -541,7 +541,7 @@ export const galleryView = (images, frames = []) => $view(galleryNode.node, () =
 
 export const galleryCaptionView = $view(galleryCaption.node, () => (initial) => {
   let node = initial;
-  const dom = made('figcaption', 'konzilo-gallery-caption');
+  const dom = made('figcaption', 'kz-gallery-caption');
   dom.dataset.placeholder = say('body.galleryCaptionHint');
   const showEmpty = () => dom.classList.toggle('is-empty', node.content.size === 0);
   showEmpty();
@@ -617,11 +617,11 @@ const tableLineView = (schema, { tag, attribute, className, hint }) => $view(sch
 });
 
 // A table's caption, its title, directly above its table, a paragraph in the field.
-const CAPTION_LINE = { name: TABLE_CAPTION, tag: 'p', attribute: TABLE_CAPTION_ATTRIBUTE, tree: 'tableCaption', className: 'konzilo-table-caption', hint: 'body.tableCaptionHint' };
+const CAPTION_LINE = { name: TABLE_CAPTION, tag: 'p', attribute: TABLE_CAPTION_ATTRIBUTE, tree: 'tableCaption', className: 'kz-table-caption', hint: 'body.tableCaptionHint' };
 // A table's note, such as the source of its figures, directly under its table. The field draws it
 // as a figcaption, outside any figure, so that the site's rules for every figcaption reach it, as
 // they reach it on the page, and the writer writes it in the figure that holds it and its table.
-const NOTE_LINE = { name: TABLE_NOTE, tag: 'figcaption', attribute: TABLE_NOTE_ATTRIBUTE, tree: 'tableNote', className: 'konzilo-table-note', hint: 'body.tableNoteHint' };
+const NOTE_LINE = { name: TABLE_NOTE, tag: 'figcaption', attribute: TABLE_NOTE_ATTRIBUTE, tree: 'tableNote', className: 'kz-table-note', hint: 'body.tableNoteHint' };
 
 export const tableCaption = tableLineSchema(CAPTION_LINE);
 export const tableCaptionView = tableLineView(tableCaption, CAPTION_LINE);
@@ -708,7 +708,7 @@ function tableAt({ selection: { $from } }) {
 
 // A table's control that adds a line of its own, `command`, named `label`, at `pos`.
 const lineControl = (ctx, pos, { name, label, command, side }) => Decoration.widget(pos, (view) => {
-  const holder = made('div', `konzilo-table-${name}-add`);
+  const holder = made('div', `kz-table-${name}-add`);
   holder.contentEditable = 'false';
   const button = made('button', '', holder);
   button.type = 'button';
@@ -1045,11 +1045,11 @@ export const fieldKeys = $prose((ctx) => keymap({
 
 function anchorControl(view, getPos, anchor) {
   const holder = document.createElement('span');
-  holder.className = 'konzilo-anchor';
+  holder.className = 'kz-anchor';
   holder.contentEditable = 'false';
   const badge = document.createElement('button');
   badge.type = 'button';
-  badge.className = anchor ? 'konzilo-anchor-badge has-anchor' : 'konzilo-anchor-badge';
+  badge.className = anchor ? 'kz-anchor-badge has-anchor' : 'kz-anchor-badge';
   badge.textContent = anchor ? `#${anchor}` : '#';
   badge.title = say('body.anchorAdd');
   badge.setAttribute('aria-label', say('body.anchorAdd'));
@@ -1057,7 +1057,7 @@ function anchorControl(view, getPos, anchor) {
   badge.addEventListener('mousedown', (event) => event.preventDefault());
   badge.addEventListener('click', () => {
     const input = document.createElement('input');
-    input.className = 'konzilo-anchor-input';
+    input.className = 'kz-anchor-input';
     input.value = anchor;
     input.placeholder = say('body.anchorHint');
     input.setAttribute('aria-label', say('body.anchorHint'));
@@ -1107,7 +1107,7 @@ function marksOf(doc, withAnchors) {
       }));
     }
     if (node.isText && node.text.includes(NON_BREAKING)) {
-      for (const { index } of node.text.matchAll(/ /g)) found.push(Decoration.inline(pos + index, pos + index + 1, { class: 'konzilo-nbsp' }));
+      for (const { index } of node.text.matchAll(/ /g)) found.push(Decoration.inline(pos + index, pos + index + 1, { class: 'kz-nbsp' }));
     }
     return !node.isText;
   });

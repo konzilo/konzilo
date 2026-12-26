@@ -1,0 +1,9 @@
+---
+// A note beside the text: place it right after the element it belongs to. `heading` with its `level`, 3 by default.
+const { heading, level = 3, class: className, ...attributes } = Astro.props;
+const Heading = `h${level}`;
+---
+<aside {...attributes} class:list={['kz-sidenote', className]} data-konzilo-type="small">
+  {heading && <Heading data-konzilo-type="heading-6">{heading}</Heading>}
+  <slot />
+</aside>

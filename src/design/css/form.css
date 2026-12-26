@@ -1,0 +1,14 @@
+@layer kz-components {
+  .kz-field { --kz-field-max: 100%; display: grid; align-content: start; gap: 0.4em; min-inline-size: 0; inline-size: 100%; max-inline-size: var(--kz-field-max); border: 0; margin: 0; padding: 0; }
+  .kz-field-label { color: var(--kz-text); }
+  .kz-field-control { display: block; inline-size: 100%; min-inline-size: 0; min-block-size: 2.75rem; padding: 0.6em 0.75em; border: 1px solid var(--kz-border-strong); border-radius: var(--kz-radius-control); background: var(--kz-background); color: var(--kz-text); font: inherit; }
+  textarea.kz-field-control { resize: block; }
+  /* The browser draws this part itself, and it stays light on every Surface. Only the part: colour-scheme on a whole field
+     would turn its background, text and border, which are light-dark() roles, to the light ones. */
+  .kz-field-control[type="number"]::-webkit-inner-spin-button { color-scheme: light; }
+  /* The browser's own dimming gives way to the colours above, so a disabled field says it in checked roles of the Surface. */
+  .kz-field-control:disabled { background: var(--kz-background-alt); border-color: var(--kz-border); color: var(--kz-text-muted); cursor: default; }
+  /* The browser checks a field's constraints on submit and gives its own message; a field the visitor has left wrong is
+     drawn in the error colour once they have, and one the site found wrong carries aria-invalid. */
+  .kz-field :is([aria-invalid="true"], .kz-field-control:user-invalid) { border-color: var(--kz-error); }
+}

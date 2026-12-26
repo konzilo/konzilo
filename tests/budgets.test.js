@@ -39,15 +39,15 @@ test('names each measure\'s unit in its key, as compose/budgets.json holds it', 
 // downloads, in megabytes of a million bytes, as a registry shows it.
 test('names each image over its size budget, and each with none, for the platform the budgets are set for, and reports each beside its budget', () => {
   const images = { platform: 'linux/amd64', megabytes: { 'konzilo-web': 50, 'konzilo-builder': 300 } };
-  const sizes = { 'konzilo-web': 49_960_000, 'konzilo-builder': 300_060_000, 'konzilo-new': 12_345_678 };
+  const sizes = { 'konzilo-web': 49_960_000, 'konzilo-builder': 300_060_000, 'kz-new': 12_345_678 };
   assert.deepEqual(brokenImageBudgets(sizes, images), [
     'konzilo-builder is 300.1 MB for linux/amd64, over its budget of 300 MB',
-    'konzilo-new is 12.3 MB for linux/amd64, and has no budget in compose/budgets.json',
+    'kz-new is 12.3 MB for linux/amd64, and has no budget in compose/budgets.json',
   ]);
   assert.deepEqual(imageReport(sizes, images), [
     'konzilo-web is 50 MB for linux/amd64, within its budget of 50 MB',
     'konzilo-builder is 300.1 MB for linux/amd64, over its budget of 300 MB',
-    'konzilo-new is 12.3 MB for linux/amd64, and has no budget in compose/budgets.json',
+    'kz-new is 12.3 MB for linux/amd64, and has no budget in compose/budgets.json',
   ]);
   assert.deepEqual(brokenImageBudgets({ 'konzilo-web': 50_049_999, 'konzilo-builder': 123_456_789 }, images), []);
   assert.deepEqual(imageReport({ 'konzilo-builder': 1_234_567_890 }, { ...images, megabytes: { 'konzilo-builder': 1300 } }), ['konzilo-builder is 1,234.6 MB for linux/amd64, within its budget of 1,300 MB']);

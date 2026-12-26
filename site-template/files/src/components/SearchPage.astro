@@ -10,8 +10,8 @@
 // In Compose it searches the copy's own Typesense through the web server; under
 // `npm run dev`, the Typesense KONZILO_TYPESENSE names, if any; online, the
 // shared server's.
-import Search from '@kntnt/konzilo/astro/Search.astro';
-import { pageTexts } from '@kntnt/konzilo/astro/languages';
+import Search from '@konzilo/core/astro/Search.astro';
+import { pageTexts } from '@konzilo/core/astro/languages';
 import Site from '../layouts/Site.astro';
 
 const { title } = pageTexts(Astro.url).search;

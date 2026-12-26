@@ -62,7 +62,7 @@ export async function read({ settings, fetch }) {
 
 // A page of the site's own that shows the dataset's rows and when the source last succeeded.
 const PRICES_PAGE = `---
-import { dataset, lastSuccess } from '@kntnt/konzilo/astro';
+import { dataset, lastSuccess } from '@konzilo/core/astro';
 const prices = await dataset('share-price', Astro.url);
 const at = lastSuccess('distributor');
 ---

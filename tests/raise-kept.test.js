@@ -110,6 +110,13 @@ describe('what a raise keeps', () => {
     assert.deepEqual(after((now) => { delete now.files['package.json']; now.manifest = null; }, { names: '0.44' }), ['the site\'s file package.json is gone']);
   });
 
+  test('takes for no loss what the site\'s developer wrote in its files for the release, and nothing else done to them', () => {
+    const written = { 'src/layouts/Site.astro': 'dd' };
+    assert.deepEqual(after((now) => { now.files['src/layouts/Site.astro'] = 'dd'; }, { written }), []);
+    assert.deepEqual(after((now) => { now.files['src/layouts/Site.astro'] = 'ee'; }, { written }), ['the site\'s file src/layouts/Site.astro changed']);
+    assert.deepEqual(after(() => {}, { written }), ['the site\'s file src/layouts/Site.astro changed']);
+  });
+
   test('takes for no loss what the release\'s own steps make of a file of the source, and nothing else done to it', () => {
     const brought = { 'settings.json': '3d' };
     assert.deepEqual(after((now) => { now.source['settings.json'] = '3d'; }, { brought }), []);

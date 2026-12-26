@@ -1,5 +1,5 @@
 // A link in body text to a document (ADR 0035): the page draws the document's type and size after
-// it, from its facts file, `<span class="kn-content-file">PDF, 2.4 MB</span>`, the size in the
+// it, from its facts file, `<span class="kz-content-file">PDF, 2.4 MB</span>`, the size in the
 // page's language's decimal mark, so that a visitor knows what the link opens before opening it.
 
 import assert from 'node:assert/strict';
@@ -58,29 +58,29 @@ describe('a link to a document in a body', () => {
   const drawn = (html, locale = 'en_GB', base = '/') => withDocumentLabels(html, { locale, facts, base });
 
   test('is followed by the document\'s type and size', () => {
-    assert.equal(drawn('<p>Read <a href="/documents/annual-report.pdf">the report</a>.</p>'), `<p>Read <a href="/documents/annual-report.pdf">the report</a> <span class="kn-content-file">PDF, 2.4${NBSP}MB</span>.</p>`);
+    assert.equal(drawn('<p>Read <a href="/documents/annual-report.pdf">the report</a>.</p>'), `<p>Read <a href="/documents/annual-report.pdf">the report</a> <span class="kz-content-file">PDF, 2.4${NBSP}MB</span>.</p>`);
   });
 
   test('to an image document is followed by its type, as a file\'s is, and only at its own type', () => {
     const images = { photo: { ...FACTS['annual-report'], type: 'jpeg', pages: null }, chart: { ...FACTS['annual-report'], type: 'webp', pages: null } };
     const labelled = (html) => withDocumentLabels(html, { locale: 'en_GB', facts: (slug) => images[slug] ?? null, base: '/' });
-    assert.match(labelled('<p><a href="/documents/photo.jpeg">the photograph</a></p>'), new RegExp(`</a> <span class="kn-content-file">JPEG, 2.4${NBSP}MB</span>`));
-    assert.match(labelled('<p><a href="/documents/chart.webp">the chart</a></p>'), /<span class="kn-content-file">WebP, /);
+    assert.match(labelled('<p><a href="/documents/photo.jpeg">the photograph</a></p>'), new RegExp(`</a> <span class="kz-content-file">JPEG, 2.4${NBSP}MB</span>`));
+    assert.match(labelled('<p><a href="/documents/chart.webp">the chart</a></p>'), /<span class="kz-content-file">WebP, /);
     assert.equal(labelled('<p><a href="/documents/photo.png">another type</a></p>'), '<p><a href="/documents/photo.png">another type</a></p>');
   });
 
   test('takes the page\'s language\'s decimal mark', () => {
-    assert.match(drawn('<p><a href="/documents/annual-report.pdf">Årsredovisningen</a></p>', 'sv_SE'), new RegExp(`<span class="kn-content-file">PDF, 2,4${NBSP}MB</span>`));
+    assert.match(drawn('<p><a href="/documents/annual-report.pdf">Årsredovisningen</a></p>', 'sv_SE'), new RegExp(`<span class="kz-content-file">PDF, 2,4${NBSP}MB</span>`));
   });
 
   test('is one whatever the link holds, and each link to it gets its own', () => {
     const html = '<p><a href="/documents/annual-report.pdf" rel="nofollow">the <strong>report</strong></a> and <a href="/documents/annual-report.pdf">again</a></p>';
-    assert.equal(drawn(html).match(/kn-content-file/g).length, 2);
-    assert.match(drawn(html), /<\/strong><\/a> <span class="kn-content-file">/);
+    assert.equal(drawn(html).match(/kz-content-file/g).length, 2);
+    assert.match(drawn(html), /<\/strong><\/a> <span class="kz-content-file">/);
   });
 
   test('is found below the site\'s base, as a share link\'s build has it', () => {
-    assert.match(drawn('<p><a href="/share/abc/documents/annual-report.pdf">it</a></p>', 'en_GB', '/share/abc/'), /kn-content-file/);
+    assert.match(drawn('<p><a href="/share/abc/documents/annual-report.pdf">it</a></p>', 'en_GB', '/share/abc/'), /kz-content-file/);
   });
 
   test('leaves every other link, and one to a document with no facts, as it was', () => {
@@ -108,7 +108,7 @@ describe('a link to a document in a component\'s tree', () => {
     const tree = bodyTree('<a href="/documents/annual-report.pdf">Loose</a><p><a href="/documents/annual-report.pdf">Within</a></p>');
     const labelled = treeWithDocumentLabels(tree, options, { top: false });
     assert.equal(labelled.children.length, tree.children.length);
-    assert.equal(treeHtml(labelled), `<a href="/documents/annual-report.pdf">Loose</a><p><a href="/documents/annual-report.pdf">Within</a> <span class="kn-content-file">PDF, 2.4${NBSP}MB</span></p>`);
+    assert.equal(treeHtml(labelled), `<a href="/documents/annual-report.pdf">Loose</a><p><a href="/documents/annual-report.pdf">Within</a> <span class="kz-content-file">PDF, 2.4${NBSP}MB</span></p>`);
   });
 
   test('leaves a tree with no link to a document, and none at all, as it was', () => {

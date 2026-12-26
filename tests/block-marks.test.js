@@ -29,7 +29,7 @@ test("marks a table's box, which is the block, simple or structured, at the top 
   const structured = '<table>\n<caption>Packed</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>';
   const html = marked(`${pipe}\n\n:::section\n\n${structured}\n\n${pipe}\n\n:::\n\n${structured}`);
   assert.deepEqual(marks(html), ['div 0', 'div 1', 'div 1.0', 'div 1.1', 'div 2']);
-  assert.equal((html.match(/<div (?=[^>]*\bclass="konzilo-table")(?=[^>]*\bdata-konzilo-block=)[^>]*><table>/g) ?? []).length, 4, html);
+  assert.equal((html.match(/<div (?=[^>]*\bclass="kz-table")(?=[^>]*\bdata-konzilo-block=)[^>]*><table>/g) ?? []).length, 4, html);
   assert.doesNotMatch(html, /<table [^>]*data-konzilo-block/);
 });
 
@@ -37,7 +37,7 @@ test("marks the figure of a table with a note, which is then the block, at the t
   const noted = '<figure>\n<table>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n</table>\n<figcaption>Source: us</figcaption>\n</figure>';
   const html = marked(`${noted}\n\n:::section\n\n${noted}\n\n:::\n\nAfter`);
   assert.deepEqual(marks(html), ['figure 0', 'div 1', 'figure 1.0', 'p 2']);
-  assert.equal((html.match(/<figure (?=[^>]*\bclass="konzilo-table-figure")(?=[^>]*\bdata-konzilo-block=)[^>]*><div class="konzilo-table"><table>/g) ?? []).length, 2, html);
+  assert.equal((html.match(/<figure (?=[^>]*\bclass="kz-table-figure")(?=[^>]*\bdata-konzilo-block=)[^>]*><div class="kz-table"><table>/g) ?? []).length, 2, html);
 });
 
 test("a directive's mark is no attribute of its own, nor an option of a post list's presentation", async () => {

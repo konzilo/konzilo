@@ -44,9 +44,10 @@ import { backedUp, backupOf } from '../raise/lib/backed-up.js';
 import { broughtForward } from '../raise/lib/brought.js';
 import { commandIn } from '../raise/lib/command.js';
 import { fetchBy } from '../raise/lib/fetch-by.js';
-import { DATASET_FILES, fill, linkTo, publishes } from '../raise/lib/filled.js';
+import { datasetFiles, fill, linkTo, publishes } from '../raise/lib/filled.js';
 import { countOf, heldBy, UNREAD } from '../raise/lib/held.js';
 import { lostIn, notWhole, servicesOff } from '../raise/lib/kept.js';
+import { nameMajor, writeImports } from '../raise/lib/made-for.js';
 import { comeIn, signIn } from '../raise/lib/person.js';
 import { pathOf } from '../raise/lib/plan.js';
 import { handedBefore, releasesOf, takenBefore } from '../raise/lib/releases.js';
@@ -98,8 +99,9 @@ describe('sites on servers of their own, raised from the release before', { skip
   let repository;
   // Each site by its design: { making, names, address, tunnels, remote, site }, what it has in the
   // lab, its hosts' names, its own release address, the ways to and from its server, the server and
-  // the site as raise/lib/filled.js takes one; `path`, the path it takes; and { known, ran, held, brought }, what it is read by, what
-  // it ran and held before the raise, and what the new release's own steps are to change of its source.
+  // the site as raise/lib/filled.js takes one; `path`, the path it takes; and { known, ran, held,
+  // brought, written }, what it is read by, what it ran and held before the raise, what the new
+  // release's own steps are to change of its source, and what its developer writes in its own files.
   const sites = {};
   const lookups = lookupsOf({ file: 'raise', zoneName: () => lab.names.zone, note: (mark, line) => {
     run?.mark(mark);
@@ -226,9 +228,9 @@ describe('sites on servers of their own, raised from the release before', { skip
     return settled('every service', async () => servicesOff({ running: await running(one), before: one.ran, wanted, services }), { within: 120_000, say });
   };
   const everything = async (one) => ({ ...await heldBy(one.site, one.known), backup: await backupOf(composeIn(one)), ...await filesOf(one) });
-  // What the site `one` has lost of what it held, `names` the major its files were to name, and
-  // `brought` what the release's own steps were to change.
-  const lost = (one, { names = null, brought = {} } = {}) => settled(`what ${one.names.site} held`, async () => lostIn(one.held, await everything(one), { names, brought }), { say });
+  // What the site `one` has lost of what it held, `more` as lostIn() takes it: the major its files were
+  // to name, what the release's own steps were to change, and what its developer wrote.
+  const lost = (one, more = {}) => settled(`what ${one.names.site} held`, async () => lostIn(one.held, await everything(one), more), { say });
   // Publishes `version` at the site's own release address.
   const publish = (one, version) => one.address.publish(`v${version}`);
   // The option that names the key of the release raised to, where the server holds another.
@@ -256,7 +258,7 @@ describe('sites on servers of their own, raised from the release before', { skip
       assert.equal(taken.status, 0, taken.stderr);
       repository = await siteRepository({ core: dirname(dirname(commandOf(store, raise.from))), name: SITE, version: raise.from });
       repository.commit('Declare a dataset, with a page that shows it', (files) => {
-        for (const [path, change] of Object.entries(DATASET_FILES)) writeFileSync(join(files, path), change(existsSync(join(files, path)) ? readFileSync(join(files, path), 'utf8') : null));
+        for (const [path, change] of Object.entries(datasetFiles(releases.before.name))) writeFileSync(join(files, path), change(existsSync(join(files, path)) ? readFileSync(join(files, path), 'utf8') : null));
       });
     } finally {
       await address.close();
@@ -306,7 +308,10 @@ describe('sites on servers of their own, raised from the release before', { skip
       test('takes the release by the path the release before knows, and runs each service it starts, on the image it names', { key: 'raised' }, async () => {
         const one = sites[design];
         const { way, names } = one.path;
-        if (way === 'files') repository.nameMajor(names);
+        if (way === 'files') repository.commit(`Make the site for Konzilo ${names}`, (files) => {
+          nameMajor(files, names);
+          one.written = writeImports(files);
+        });
         if (way === 'timer') {
           if (withKey()) await quiet(one, `cp ${PLACES.shared}/to.pub /etc/konzilo/image-signing-key.pub`);
           // A window of two hours around the hour it is, in the server's time, for a minor.
@@ -332,7 +337,7 @@ describe('sites on servers of their own, raised from the release before', { skip
 
       test('holds what it held: its people, its source, its posts, its visitors\' records, its backup and its own files', { key: 'kept' }, async () => {
         const one = sites[design];
-        assert.deepEqual(await lost(one, { names: one.path.names, brought: one.brought }), []);
+        assert.deepEqual(await lost(one, { names: one.path.names, brought: one.brought, written: one.written }), []);
       });
 
       test('publishes a save', { key: 'saves' }, async () => {

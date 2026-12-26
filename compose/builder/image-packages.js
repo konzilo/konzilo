@@ -11,7 +11,9 @@
 // from the site's folder up. It replaces only what is the image's to hold there, and npm never meets
 // the links, since it installs in a folder without them (prepare-site.sh).
 //
-//   node image-packages.js check <the site's folder>   refuses a site that lists either, exiting 1
+//   node image-packages.js check <the site's folder>   refuses a site that lists either, or whose own
+//                                                      files import the core by its package's former
+//                                                      name, exiting 1
 //   node image-packages.js link <the work copy>
 
 import { lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
@@ -19,9 +21,9 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { packagesRefusal } from '../../src/site-packages.js';
+import { FORMER, PACKAGE as CORE } from '../../src/launcher/release-package.js';
+import { siteRefusal } from '../../src/site-packages.js';
 
-const CORE = '@kntnt/konzilo';
 const ASTRO = 'astro';
 
 // The core's folder in the image, which holds this file in compose/builder/.
@@ -62,9 +64,11 @@ const linksOf = (site, packages) => packages.flatMap(({ name, folder, bins }) =>
 
 // Links each of `packages` into `site`, the work copy, in place of whatever is there, and the work
 // folder's node_modules to the core's: one link the image's, as an earlier start made it, stays as
-// it is.
+// it is. The link an earlier release's image made by the core's former name goes, so that the name
+// leads nowhere in a site's code, whether its copy is new or not.
 export function linkImagePackages(site, packages = imagePackages()) {
   const [core] = packages;
+  rmSync(join(site, 'node_modules', FORMER), { recursive: true, force: true });
   for (const { path, target } of [...linksOf(site, packages), { path: join(dirname(site), 'node_modules'), target: join(core.folder, 'node_modules') }]) {
     if (kindOf(path) === 'link' && readlinkSync(path) === target) continue;
     rmSync(path, { recursive: true, force: true });
@@ -79,7 +83,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (!folder) throw new Error('usage: image-packages.js check|link <a folder>');
     const site = resolve(folder);
     if (command === 'check') {
-      const refused = packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
+      const refused = siteRefusal(site);
       if (refused) throw new Error(refused);
     } else if (command === 'link') linkImagePackages(site);
     else throw new Error(`no command ${command}: check or link`);

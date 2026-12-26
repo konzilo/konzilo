@@ -281,7 +281,7 @@ function blocks(nodes, base) {
       if (text !== '') out.push(text);
     } else if (tagName === 'hr') {
       out.push('---');
-    } else if (tagName === 'figure' && classesOf(node).includes('konzilo-embed')) {
+    } else if (tagName === 'figure' && classesOf(node).includes('kz-embed')) {
       const link = embedLink(node, base);
       if (link) out.push(link);
     } else {

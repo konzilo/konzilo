@@ -1,7 +1,7 @@
 /* A form locked to the tab that has it open (ADR 0073): the question and the notice over the page,
    the line above a read-only form, and the mark of an entry another tab holds in the list. */
 
-.konzilo-lock-dialog {
+.kz-lock-dialog {
   box-sizing: border-box;
   width: min(520px, calc(100vw - 32px));
   padding: 16px 20px;
@@ -12,21 +12,21 @@
   font: 14px/1.5 system-ui, sans-serif;
 }
 
-.konzilo-lock-dialog::backdrop {
+.kz-lock-dialog::backdrop {
   background: rgba(0, 0, 0, 0.4);
 }
 
-.konzilo-lock-dialog h2 {
+.kz-lock-dialog h2 {
   margin: 0 0 8px;
   font-size: 16px;
   font-weight: 600;
 }
 
-.konzilo-lock-dialog p {
+.kz-lock-dialog p {
   margin: 0 0 8px;
 }
 
-.konzilo-lock-actions {
+.kz-lock-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -34,7 +34,7 @@
   margin-top: 16px;
 }
 
-.konzilo-lock-button {
+.kz-lock-button {
   padding: 5px 10px;
   border: 1px solid #a8a8a8;
   border-radius: 4px;
@@ -44,12 +44,12 @@
   cursor: pointer;
 }
 
-.konzilo-lock-button:focus-visible {
+.kz-lock-button:focus-visible {
   outline: 2px solid #1a73e8;
   outline-offset: 1px;
 }
 
-.konzilo-lock-line {
+.kz-lock-line {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -57,21 +57,21 @@
   gap: 6px 12px;
 }
 
-.konzilo-lock-ways {
+.kz-lock-ways {
   display: inline-flex;
   gap: 8px;
 }
 
-.konzilo-lock-line .konzilo-lock-button {
+.kz-lock-line .kz-lock-button {
   padding: 2px 8px;
   background: transparent;
 }
 
-.konzilo-lock-link {
+.kz-lock-link {
   color: inherit;
 }
 
-.konzilo-lock-link:focus-visible {
+.kz-lock-link:focus-visible {
   outline: 2px solid #1a73e8;
   outline-offset: 1px;
 }

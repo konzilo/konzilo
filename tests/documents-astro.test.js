@@ -60,7 +60,7 @@ const files = {
   ].join('\n'),
   'src/pages/[slug].astro': [
     '---',
-    "import Body from '@kntnt/konzilo/astro/Body.astro';",
+    "import Body from '@konzilo/core/astro/Body.astro';",
     "import { getCollection, render } from 'astro:content';",
     'export async function getStaticPaths() {',
     "  return (await getCollection('listings')).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));",
@@ -75,7 +75,7 @@ const files = {
   // that is no document at all, and draws the file's cover.
   'src/pages/reports/[slug].astro': [
     '---',
-    "import { documentOf } from '@kntnt/konzilo/astro/documents';",
+    "import { documentOf } from '@konzilo/core/astro/documents';",
     "import { Image } from 'astro:assets';",
     "import { getCollection } from 'astro:content';",
     'export async function getStaticPaths() {',
@@ -97,7 +97,7 @@ const files = {
   // The usage example of src/astro/documents.js's header, as a template has it.
   'src/pages/example/[slug].astro': [
     '---',
-    "import { documentOf, documentsOf, documentSizeText } from '@kntnt/konzilo/astro/documents';",
+    "import { documentOf, documentsOf, documentSizeText } from '@konzilo/core/astro/documents';",
     "import { Image } from 'astro:assets';",
     "import { getCollection } from 'astro:content';",
     'export async function getStaticPaths() {',
@@ -130,11 +130,11 @@ describe('a document, as a site\'s templates are given it', () => {
 
   before(async () => {
     repository = mkdtempSync(join(tmpdir(), 'konzilo-documents-'));
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
-      if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+      if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     for (const [path, contents] of Object.entries(files)) {
       mkdirSync(dirname(join(repository, path)), { recursive: true });
       writeFileSync(join(repository, path), contents);

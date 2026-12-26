@@ -48,18 +48,18 @@ afterEach(() => useInterfaceLanguage('en'));
 describe('a refusal told in full', () => {
   test('says its short name, what is wrong, and what to do under those words', () => {
     const element = told(VALUE);
-    assert.equal(element.className, 'konzilo-refusal');
-    assert.equal(textOf(element, '.konzilo-refusal-short'), 'The setting ‘surface’ cannot be ‘loud’');
-    assert.equal(textOf(element, '.konzilo-refusal-what'), 'The site cannot publish the setting ‘surface’ with the value ‘loud’.');
-    assert.equal(textOf(element, '.konzilo-refusal-how'), 'What to do: Choose another value for the setting.');
-    assert.equal(textOf(element, '.konzilo-refusal-how > b'), 'What to do:');
-    assert.deepEqual([...element.children].map((part) => part.className), ['konzilo-refusal-short', 'konzilo-refusal-what', 'konzilo-refusal-how', 'konzilo-refusal-acts']);
+    assert.equal(element.className, 'kz-refusal');
+    assert.equal(textOf(element, '.kz-refusal-short'), 'The setting ‘surface’ cannot be ‘loud’');
+    assert.equal(textOf(element, '.kz-refusal-what'), 'The site cannot publish the setting ‘surface’ with the value ‘loud’.');
+    assert.equal(textOf(element, '.kz-refusal-how'), 'What to do: Choose another value for the setting.');
+    assert.equal(textOf(element, '.kz-refusal-how > b'), 'What to do:');
+    assert.deepEqual([...element.children].map((part) => part.className), ['kz-refusal-short', 'kz-refusal-what', 'kz-refusal-how', 'kz-refusal-acts']);
   });
 
   test('has one button for each of its acts, worded by what it does, which does that act when pressed', () => {
     const pressed = [];
     const element = told(VALUE, { press: (act, refusal) => pressed.push([act, refusal.name]) });
-    const buttons = [...element.querySelectorAll('.konzilo-refusal-acts > button')];
+    const buttons = [...element.querySelectorAll('.kz-refusal-acts > button')];
     assert.deepEqual(buttons.map((button) => [button.type, button.textContent]), [['button', 'Change Surface to page'], ['button', 'Change Surface to Raised'], ['button', 'Remove the setting Surface']]);
     buttons[1].click();
     assert.deepEqual(pressed, [[VALUE.acts[1], 'refusal.directive-value']]);
@@ -68,8 +68,8 @@ describe('a refusal told in full', () => {
   test('has no button for an act that would change nothing, and no place for buttons where it has none', () => {
     const element = told({ ...VALUE, acts: [{ act: 'set', path: '1', attribute: 'surface', value: 'loud' }, { act: 'unset', path: '1', attribute: 'tone' }, { act: 'unset', path: '1', attribute: 'surface' }] });
     assert.deepEqual([...element.querySelectorAll('button')].map((button) => button.textContent), ['Remove the setting Surface']);
-    assert.equal(told({ ...VALUE, acts: [{ act: 'unset', path: '1', attribute: 'tone' }] }).querySelector('.konzilo-refusal-acts'), null);
-    assert.equal(told({ ...VALUE, acts: undefined }).querySelector('.konzilo-refusal-acts'), null);
+    assert.equal(told({ ...VALUE, acts: [{ act: 'unset', path: '1', attribute: 'tone' }] }).querySelector('.kz-refusal-acts'), null);
+    assert.equal(told({ ...VALUE, acts: undefined }).querySelector('.kz-refusal-acts'), null);
   });
 
   test('has a button only for an act it is handed, which is done as it is handed', () => {
@@ -82,7 +82,7 @@ describe('a refusal told in full', () => {
     assert.deepEqual(buttons.map((button) => button.textContent), ['Change Surface to Raised', 'Remove the setting Surface']);
     buttons[0].click();
     assert.deepEqual(pressed, [second[1]]);
-    assert.equal(told(VALUE, { tree, acts: [null, null, null] }).querySelector('.konzilo-refusal-acts'), null);
+    assert.equal(told(VALUE, { tree, acts: [null, null, null] }).querySelector('.kz-refusal-acts'), null);
   });
 
   test('has buttons that do nothing, and say so with their place among what takes the focus, while the field waits', () => {
@@ -105,8 +105,8 @@ describe('a refusal told in full', () => {
   test('is told in the interface language, a site\'s reason by name from the texts it carries', () => {
     useInterfaceLanguage('sv');
     const element = told(VALUE);
-    assert.equal(textOf(element, '.konzilo-refusal-short'), 'Inställningen ”surface” kan inte vara ”loud”');
-    assert.equal(textOf(element, '.konzilo-refusal-how'), 'Gör så här: Välj ett annat värde för inställningen.');
+    assert.equal(textOf(element, '.kz-refusal-short'), 'Inställningen ”surface” kan inte vara ”loud”');
+    assert.equal(textOf(element, '.kz-refusal-how'), 'Gör så här: Välj ett annat värde för inställningen.');
     assert.deepEqual([...element.querySelectorAll('button')].map((button) => button.textContent), ['Ändra Surface till page', 'Ändra Surface till Raised', 'Ta bort inställningen Surface']);
     const named = told({
       locale: null,
@@ -118,15 +118,15 @@ describe('a refusal told in full', () => {
       texts: { short: { en: 'Nothing in the section', sv: 'Inget i sektionen' }, what: { en: 'The section holds {blocks} blocks.', sv: 'Sektionen har {blocks} block.' }, how: { en: 'Add a heading.' } },
       reason: 'The section holds 2 blocks. Add a heading.',
     });
-    assert.equal(textOf(named, '.konzilo-refusal-short'), 'Inget i sektionen');
-    assert.equal(textOf(named, '.konzilo-refusal-what'), 'Sektionen har 2 block.');
-    assert.equal(textOf(named, '.konzilo-refusal-how'), 'Gör så här: Add a heading.', 'the source language\'s where the language has none');
+    assert.equal(textOf(named, '.kz-refusal-short'), 'Inget i sektionen');
+    assert.equal(textOf(named, '.kz-refusal-what'), 'Sektionen har 2 block.');
+    assert.equal(textOf(named, '.kz-refusal-how'), 'Gör så här: Add a heading.', 'the source language\'s where the language has none');
   });
 
   test('tells a reason a site gives as a text as it is written, whatever the language, with no short name, nothing to do and no button', () => {
     useInterfaceLanguage('sv');
     const element = told({ locale: null, field: null, block: { path: '1', name: 'section' }, line: 1, reason: 'A section needs a heading of its own.' });
-    assert.deepEqual([...element.children].map((part) => [part.className, part.textContent]), [['konzilo-refusal-what', 'A section needs a heading of its own.']]);
+    assert.deepEqual([...element.children].map((part) => [part.className, part.textContent]), [['kz-refusal-what', 'A section needs a heading of its own.']]);
   });
 });
 
@@ -162,7 +162,7 @@ describe('the mark on a block\'s row', () => {
 
   test('says the refusal\'s short name where it stands for one, beside a sign that is no text', () => {
     const mark = rowMark([VALUE], { document: page() });
-    assert.equal(mark.className, 'konzilo-tree-mark');
+    assert.equal(mark.className, 'kz-tree-mark');
     assert.equal(mark.dataset.count, '1');
     assert.equal(mark.textContent, 'The setting ‘surface’ cannot be ‘loud’');
     assert.equal(mark.firstElementChild.getAttribute('aria-hidden'), 'true');
@@ -199,9 +199,9 @@ describe('what is told under the Markdown\'s text', () => {
   test('tells each refusal of the block the caret is in, in full with its buttons, under the line the block opens on and its label', () => {
     const pressed = [];
     const holder = under({ told: { block: SECTION, refusals: [VALUE, { ...site, block: { path: '1', name: 'section' } }] }, stands: [], press: (act, refusal, block) => pressed.push([act, refusal.name, block.key]) });
-    assert.deepEqual([...holder.children].map((part) => part.className), ['konzilo-tree-told-where', 'konzilo-tree-refusals']);
-    assert.equal(textOf(holder, '.konzilo-tree-told-where'), 'Line 1, section');
-    const told = [...holder.querySelectorAll('.konzilo-tree-refusals > .konzilo-refusal')];
+    assert.deepEqual([...holder.children].map((part) => part.className), ['kz-tree-told-where', 'kz-tree-refusals']);
+    assert.equal(textOf(holder, '.kz-tree-told-where'), 'Line 1, section');
+    const told = [...holder.querySelectorAll('.kz-tree-refusals > .kz-refusal')];
     assert.deepEqual(told.map((one) => one.firstElementChild.textContent), ['The setting ‘surface’ cannot be ‘loud’', 'A section of this site takes no such words.']);
     assert.deepEqual([...told[0].querySelectorAll('button')].map((button) => button.textContent), ['Change Surface to page', 'Change Surface to Raised', 'Remove the setting Surface']);
     told[0].querySelectorAll('button')[2].click();
@@ -209,15 +209,15 @@ describe('what is told under the Markdown\'s text', () => {
   });
 
   test('names a block it has no label for by its line alone', () => {
-    assert.equal(textOf(under({ told: { block: WORDS, refusals: [site] }, stands: [] }), '.konzilo-tree-told-where'), 'Line 5');
+    assert.equal(textOf(under({ told: { block: WORDS, refusals: [site] }, stands: [] }), '.kz-tree-told-where'), 'Line 5');
   });
 
   test('says that the caret\'s line has no refusal where it is in no refused block, and leads to each block that has one', () => {
     const led = [];
     const holder = under({ told: null, stands: [{ block: SECTION, refusals: [VALUE] }, { block: WORDS, refusals: [site] }], lead: (block) => led.push(block.key) });
-    assert.deepEqual([...holder.children].map((part) => [part.tagName, part.className, part.getAttribute('role')]), [['P', 'konzilo-tree-told-none', null], ['UL', 'konzilo-tree-told-leads', 'list']]);
-    assert.equal(textOf(holder, '.konzilo-tree-told-none'), 'The line you are on has no problem. Problems on the page:');
-    const leads = [...holder.querySelectorAll('.konzilo-tree-told-leads > li > button')];
+    assert.deepEqual([...holder.children].map((part) => [part.tagName, part.className, part.getAttribute('role')]), [['P', 'kz-tree-told-none', null], ['UL', 'kz-tree-told-leads', 'list']]);
+    assert.equal(textOf(holder, '.kz-tree-told-none'), 'The line you are on has no problem. Problems on the page:');
+    const leads = [...holder.querySelectorAll('.kz-tree-told-leads > li > button')];
     assert.deepEqual(leads.map((button) => [button.type, button.textContent]), [['button', 'line 1 (section)'], ['button', 'line 5']]);
     leads[1].click();
     assert.deepEqual(led, ['0.1']);
@@ -246,14 +246,14 @@ describe('what is told under the Markdown\'s text', () => {
 
   test('hands each refusal the acts that have a button, and tells its buttons to wait', () => {
     const holder = under({ told: { block: SECTION, refusals: [VALUE] }, stands: [], acts: new Map([[VALUE, [null, VALUE.acts[1], null]]]), waits: () => true });
-    assert.deepEqual([...holder.querySelectorAll('.konzilo-refusal-acts button')].map((button) => [button.textContent, button.getAttribute('aria-disabled')]), [['Change Surface to Raised', 'true']]);
+    assert.deepEqual([...holder.querySelectorAll('.kz-refusal-acts button')].map((button) => [button.textContent, button.getAttribute('aria-disabled')]), [['Change Surface to Raised', 'true']]);
   });
 
   test('is in the interface language', () => {
     useInterfaceLanguage('sv');
-    assert.equal(textOf(under({ told: { block: SECTION, refusals: [VALUE] }, stands: [] }), '.konzilo-tree-told-where'), 'Rad 1, section');
+    assert.equal(textOf(under({ told: { block: SECTION, refusals: [VALUE] }, stands: [] }), '.kz-tree-told-where'), 'Rad 1, section');
     const holder = under({ told: null, stands: [{ block: SECTION, refusals: [VALUE] }, { block: WORDS, refusals: [site] }] });
-    assert.equal(textOf(holder, '.konzilo-tree-told-none'), 'Raden du står på har inget problem. Problem på sidan:');
+    assert.equal(textOf(holder, '.kz-tree-told-none'), 'Raden du står på har inget problem. Problem på sidan:');
     assert.deepEqual([...holder.querySelectorAll('button')].map((button) => button.textContent), ['rad 1 (section)', 'rad 5']);
   });
 });
@@ -268,7 +268,7 @@ describe('an act\'s button known again once its refusal is told again', () => {
     gone.hidden = true;
     within.append(first, refusalTold(refusal, { tree: TREE, document }), gone, last);
     document.body.append(within);
-    return { within, first, last, buttons: [...within.querySelectorAll('.konzilo-refusal-acts button')] };
+    return { within, first, last, buttons: [...within.querySelectorAll('.kz-refusal-acts button')] };
   };
 
   test('is the button of the same act of the same refusal, whatever stands before it', () => {
