@@ -155,7 +155,7 @@ function stretches(drawing) {
 
 // A length a `sizes` holds: rem, vw, vh, or several in calc(), the ones added first. `slope` is the
 // share of the window's width, `vh` hundredths of its height and `intercept` rem.
-function lengthOf({ slope, intercept, vh = 0 }) {
+function lengthText({ slope, intercept, vh = 0 }) {
   const terms = [[slope * 100, 'vw'], [vh, 'vh'], [intercept, 'rem']].filter(([value]) => written(Math.abs(value)) !== '0');
   if (terms.length === 0) return '0rem';
   if (terms.length === 1) return `${written(terms[0][0])}${terms[0][1]}`;
@@ -177,11 +177,11 @@ function covers({ from, slope, intercept, tall }) {
 // A stretch's width as a `sizes` says it: its box's, or, where the picture may be drawn wider by its
 // box's height, the greater of the two, max(box, min(cap, height)).
 function sizeOf(stretch) {
-  const box = lengthOf(stretch);
+  const box = lengthText(stretch);
   if (!covers(stretch)) return box;
   const { vh, base, cap } = stretch.tall;
-  const height = lengthOf({ ...base, vh });
-  return `max(${box}, ${isNone(stretchAt(cap, stretch.from)) ? height : `min(${lengthOf(cap)}, ${height})`})`;
+  const height = lengthText({ ...base, vh });
+  return `max(${box}, ${isNone(stretchAt(cap, stretch.from)) ? height : `min(${lengthText(cap)}, ${height})`})`;
 }
 
 // Chromium and WebKit tell a media query's length apart from a window's to about a 64th of a pixel,

@@ -297,7 +297,7 @@ export function measured(values, name) {
 
 // ---------- Measures put together ----------
 
-export const measure = (at, bends = []) => ({ at, bends: [...new Set(bends)].filter(Number.isFinite).sort((one, other) => one - other) });
+const measure = (at, bends = []) => ({ at, bends: [...new Set(bends)].filter(Number.isFinite).sort((one, other) => one - other) });
 export const fixed = (length) => measure(() => length);
 // The window's own width.
 export const WINDOW = measure((window) => window);
