@@ -65,7 +65,7 @@ const CONFIG = {
     seed: { image, environment: { KONZILO_SITE: 'acme' } },
     web: { image, restart: 'unless-stopped', healthcheck: {} },
   },
-  volumes: { 'backup-control': {}, 'site-work': {}, 'trial-work': {}, state: {}, 'forgejo-data': {}, 'service-data': {}, 'site-public': {}, 'caddy-data': {} },
+  volumes: { 'backup-control': {}, 'build-control': {}, 'site-work': {}, 'trial-work': {}, state: {}, 'forgejo-data': {}, 'service-data': {}, 'site-public': {}, 'caddy-data': {} },
   secrets: { 'instance-password': { file: join(at, 'password') } },
 };
 
@@ -150,7 +150,12 @@ if (compose) {
   else if (what === 'create') mkdirSync(join(volumes, name));
   else rmSync(join(volumes, name), { recursive: true });
 } else if ((command === 'ps' && has('--filter')) || command === 'network' || command === 'image') process.stdout.write('');
-else if (command === 'run' && trialOf >= 0) {
+else if (command === 'run' && trialOf >= 0 && args[trialOf + 1] === 'turn') {
+  // The update's turn at the builds, which nothing holds, for as long as the command that asked for it
+  // runs.
+  process.stdout.write(`${JSON.stringify({ taken: true })}\n`);
+  for await (const _ of process.stdin);
+} else if (command === 'run' && trialOf >= 0) {
   // The hold of the saves, for as long as the command that asked for it runs, unbroken each time it
   // asks.
   process.stdout.write('held\n');
