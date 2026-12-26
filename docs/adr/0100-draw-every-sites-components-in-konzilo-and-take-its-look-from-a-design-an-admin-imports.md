@@ -17,7 +17,8 @@
 
 Thomas left the division into two repositories to the agent, who chose to keep them apart with Konzilo Design depending on Konzilo; he let it stand. Technical choices he may veto:
 - what an import takes from a design file;
-- that the design file names the Konzilo release it is made for, and Konzilo refuses one made for a newer release or another major.
+- that the design file names the Konzilo release it is made for, and Konzilo refuses one made for a newer release or another major;
+- that Konzilo writes each value unchanged and works out only what it writes itself where CSS takes no custom property, an image's `sizes` and widths and the one window from which a reading area has two columns, for which it reads the few lengths these stand on as a browser does, and takes the default design's, with a warning in the build's log, for one it cannot read (2026-12-26, #369).
 
 ## Decision
 
