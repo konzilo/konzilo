@@ -136,6 +136,7 @@ describe('a post made from a source that anyone else changed', () => {
     const waits = gone({ ...nobody, unconfirmed: 'c1' }, yes);
     assert.deepEqual([waits.unconfirmed.length, waits.keep], [1, ['releases/year-end-report.md']], 'one still waited for goes with the rest of its run');
     assert.equal(gone(by('ebba'), { granted: { posts: ['f00d00000002'], rows: {} } }).refusals.length, 1, 'a yes to another post says nothing of this one');
+    assert.equal(gone(by('ebba'), { granted: { posts: [], dated: ['f00d00000001'], rows: {} } }).refusals.length, 1, 'nor does one to dating it ahead');
   });
 
   test('is refused where an Editor made a post that says it is a source\'s', () => {

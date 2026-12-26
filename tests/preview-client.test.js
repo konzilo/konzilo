@@ -76,7 +76,7 @@ describe('the pane\'s client', () => {
     assert.equal(calls[1].url, `${ORIGIN}/_konzilo/preview/draft`);
     assert.equal(calls[1].init.credentials, 'include');
     assert.equal(calls[1].init.headers.authorization, undefined, 'a draft carries no token');
-    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [], marked: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
+    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [], marked: [], leads: null, stopped: null, moment: null, due: null, longWait: false, drawn: false });
   });
 
   // The pane shows the moment the post being edited goes out, and asks at it where a link leads
@@ -90,6 +90,19 @@ describe('the pane\'s client', () => {
     const where = calls.find(({ url }) => url.includes('/where'));
     assert.equal(new URL(where.url).searchParams.get('moment'), '2099-01-01T00:00:00Z');
     assert.equal(new URL(where.url).searchParams.get('to'), '/a/');
+  });
+
+  // A refused draft's last good page stays at its own moment, while the post, as its form has it,
+  // goes out at another, where a tab says why it is refused.
+  test('keeps the moment the post goes out at beside its page\'s, the same but where the gate says otherwise', async () => {
+    const page = { address: '/a/', refusals: [], moment: '2099-01-01T00:00:00Z' };
+    answers.draft = [json(200, page), json(200, { ...page, due: '2099-06-01T00:00:00Z' }), json(200, { ...page, due: null })];
+    const one = client();
+    for (const [title, due] of [['A', page.moment], ['B', '2099-06-01T00:00:00Z'], ['C', null]]) {
+      one.update(draft(title));
+      await run();
+      assert.deepEqual([states.at(-1).moment, states.at(-1).due], [page.moment, due]);
+    }
   });
 
   test('names a moment in the address of a page shown at it, and none for now', () => {
@@ -272,7 +285,7 @@ describe('the pane\'s client', () => {
     answers.draft = [json(200, { address: null, refusals: [{ field: 'title', reason: 'a title' }] })];
     one.update(draft(''));
     await run();
-    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [{ field: 'title', reason: 'a title' }], marked: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
+    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [{ field: 'title', reason: 'a title' }], marked: [], leads: null, stopped: null, moment: null, due: null, longWait: false, drawn: false });
   });
 
   // A draft refused for blocks of its body alone is drawn with those blocks marked (ADR 0032).

@@ -24,7 +24,7 @@ import { sharp } from '../tests/lib/images.js';
 import { readCsv } from '../tests/lib/csv.js';
 import { DEMO_SET, OWN_DEMO, writeDemoSet, writeOwnDemoContent } from '../tests/lib/demo-content.js';
 import { namedImages, NOW, sourcePost } from '../tests/lib/intake.js';
-import { bytesOf, ENGINES, MAC_KEYS } from './lib/editor.js';
+import { bytesOf, ENGINES, errorsMet, MAC_KEYS, reported } from './lib/editor.js';
 import { mailsTo } from './lib/mailbox.js';
 import { buildImages, freshCode, machineNeeded, makeSite, openEditor, seeded, signIn } from './lib/site.js';
 import { waits } from './lib/waits.js';
@@ -982,6 +982,7 @@ describe('a site in Compose', () => {
         await refused.getByRole('button', { name: 'OK' }).click();
         assert.equal(await width.getByRole('alert').textContent(), 'Give a whole number of pixels from 1 to 16383.');
         assert.match(await page.evaluate(() => window.location.hash), /\/new$/, 'nothing is saved');
+        const refusal = errorsMet(session.seen);
         await pixels.fill('650');
         // The focal point, in a field of its own over the file chosen, with the frames of the site's
         // aspect ratios, placed by the keyboard.
@@ -1021,8 +1022,11 @@ describe('a site in Compose', () => {
         for (const deadline = Date.now() + waits(30_000); (await libraryEntries()).some(({ alt }) => alt === 'Made in the form') && Date.now() < deadline;) await page.waitForTimeout(500);
         assert.equal((await libraryEntries()).some(({ alt }) => alt === 'Made in the form'), false, 'the entry went');
         assert.equal((await picture(entry.src.slice('/media/'.length))).status, 404, 'and its original with it, which no other entry names');
-        assert.deepEqual(session.seen.refused, []);
-        assert.deepEqual(session.seen.outside, []);
+        // The field looks for each file it makes in the source before it adds it, where it is not yet,
+        // the lossy and the lossless; and the refusal is logged.
+        const absent = (name) => `404 ${site.origin.git}/api/v1${repository()}/contents/media/${name}?ref=main`;
+        assert.deepEqual(refusal, [absent(lossy), absent(entry.src.slice('/media/'.length)), 'Error: The display width’s ‘At most’ needs a whole number of pixels from 1 to 16383. Give one, or choose ‘Fill the column’.']);
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }
@@ -1077,7 +1081,7 @@ describe('a site in Compose', () => {
         await session.page.evaluate(() => localStorage.setItem('sveltia-cms.prefs', JSON.stringify({ locale: 'sv' })));
         await session.page.reload();
         await session.page.getByRole('button', { name: /Logga in med/ }).waitFor();
-        assert.deepEqual(session.seen.outside, []);
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }
@@ -1105,6 +1109,7 @@ describe('a site in Compose', () => {
         await dialog.getByText('The page has 1 problem, so the site cannot publish it, and nothing has been saved').waitFor();
         await dialog.getByText('level 1', { exact: false }).waitFor();
         assert.equal(await dialog.getByText('Please try again later').count(), 0);
+        assert.deepEqual(errorsMet(session.seen), ['Error: Block 1: the site cannot publish a heading at level 1: the post’s title is its level 1; use a level from 2 to 6'], 'the refusal is logged');
         assert.equal((await lastCommit(path)).sha, before.sha, 'no commit');
         await dialog.getByRole('button', { name: 'OK' }).click();
         assert.equal(await source.inputValue(), `# A title in the body\n\n${was}`, 'the editor\'s text is all there');
@@ -1114,8 +1119,7 @@ describe('a site in Compose', () => {
         const text = await waitForFile(page, path, (held) => held.includes('## A heading in the body'));
         assert.match(text, /^## A heading in the body$/m);
         assert.notEqual((await lastCommit(path)).sha, before.sha);
-        assert.deepEqual(session.seen.outside, []);
-        assert.deepEqual(session.seen.refused, []);
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }
@@ -2165,8 +2169,7 @@ describe('a site in Compose', () => {
         await row.getByText('Live on the site.').waitFor({ timeout: 30_000 });
         assert.equal(await row.getByRole('link', { name: 'keeps-its-page' }).getAttribute('href'), '#/collections/articles/entries/cccccccccccc');
         await page.getByRole('row', { name: /A new post/ }).getByText('A draft, which is not on the site.').waitFor();
-        assert.deepEqual(session.seen.refused, []);
-        assert.deepEqual(session.seen.outside, []);
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }
@@ -2528,8 +2531,9 @@ describe('a site whose demo content holds a publishing set, in Compose', { skip:
       await page.getByRole('radio', { name: 'Publishing' }).click();
       await page.getByRole('row', { name: new RegExp(DEMO_SET.release.title) }).getByText(new RegExp(`^Held back: goes live .+ with its publishing set, when .${DEMO_SET.report.title}. is due\\.$`)).waitFor({ timeout: 30_000 });
       await page.getByRole('row', { name: new RegExp(DEMO_SET.report.title) }).getByText(/^Scheduled: goes live .+\.$/).waitFor();
-      assert.deepEqual(session.seen.refused, []);
-      assert.deepEqual(session.seen.outside, []);
+      // The forms look for the menu, of which this site's own demo content holds none.
+      assert.deepEqual([...new Set(errorsMet(session.seen))], [`404 ${site.origin.git}/api/v1/repos/${site.name}/source/contents/menus/main.json?ref=main`]);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();
     }

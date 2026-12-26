@@ -93,10 +93,10 @@ export function countShown(names, count, values = {}) {
 }
 
 // The posts a held run would take off the site, { titles, dated }, one text of each: those withdrawn,
-// and then those dated ahead, each with when it would be back.
+// and then those dated ahead, each with when it would be back, or that it stays, being a legal page.
 export const heldPostsShown = ({ titles = [], dated = [] }) => [
   ...titles.map((title) => say('sources.heldWithdrawnPost', { title })),
-  ...dated.map(({ title, date }) => say('sources.heldDatedPost', { title, moment: momentShown(date) })),
+  ...dated.map(({ title, date, legal }) => say(legal ? 'sources.heldDatedLegalPost' : 'sources.heldDatedPost', { title, moment: momentShown(date) })),
 ];
 
 // What a held run's count holds that went before that run in a change not published yet, as while

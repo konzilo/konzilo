@@ -20,7 +20,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test as nodeTest } from 'node:test';
@@ -30,6 +30,7 @@ import { mailsTo } from '../acceptance/lib/mailbox.js';
 import { standInMail } from '../acceptance/lib/own-server.js';
 import { freePort } from '../acceptance/lib/site.js';
 import { givenRun } from '../scripts/gate-report.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { releaseAddress } from '../tests/lib/launcher-releases.js';
 import { handedReleases, inputOf, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
@@ -38,7 +39,7 @@ import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, install, PLACES, reached } from './lib/prepare.js';
-import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
+import { certificateCount, certificateJournal, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, removedOnce, until, wait } from './lib/run.js';
@@ -68,7 +69,7 @@ const UPDATE = 40 * MINUTE;
 const site = PLACES.site;
 
 describe('the update timer on a server of its own', { skip: outside(focus, 'timer') }, () => {
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-timer-test-'));
+  const work = runFolder('timer-test');
   const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-timer-test-${process.pid}.log`);
   const say = (line) => {
     appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);
@@ -155,6 +156,8 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     address.publish(`v${version}`);
   };
 
+  // Each certificate the web server obtained, from the server's journal.
+  const certificates = certificateCount({ file: 'timer', server: () => lab.label, read: () => remote.run(certificateJournal(SITE), { quiet: true }), note: (mark) => run?.mark(mark) });
   const removeAll = removedOnce(async () => {
     tunnel?.close();
     tunnelBack?.close();
@@ -165,7 +168,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
       releases?.remove();
     }
     rmSync(work, { recursive: true, force: true });
-  });
+  }, { first: () => certificates.look() });
 
   before(async () => {
     lab = labFrom(process.env, 'timer');
@@ -244,9 +247,8 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
           await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
         });
         await cleanup('certificates counted', async () => {
-          const found = certificatesIn(await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
-          run?.mark({ mark: 'certificates', file: 'timer', server: lab.label, found });
-          say(`certificates: ${certificatesLine(found)}`);
+          await certificates.look();
+          say(`certificates: ${certificatesLine(certificates.found())}`);
         });
       }
     } finally {

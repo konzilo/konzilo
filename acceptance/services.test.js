@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { cmsConfig } from '../src/cms/config.js';
 import { declaredServices } from '../src/format/declared-services.js';
 import { siteDescription } from '../src/site-description.js';
+import { reported } from './lib/editor.js';
 import { openFieldPage } from './lib/field-page.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
 
@@ -186,7 +187,7 @@ describe('a service an Admin declares, on a site in Compose', () => {
       const dialog = page.locator('dialog.konzilo-consent-dialog');
       await dialog.waitFor({ state: 'visible' });
       assert.equal(await dialog.locator('#konzilo-consent-service-ad-pixel').textContent(), 'Ad Pixel');
-      assert.deepEqual(session.seen.refused, []);
+      assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();
     }

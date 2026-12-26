@@ -15,7 +15,7 @@ import { test } from 'node:test';
 
 import { restoreRequest, UsageError } from '../src/archive/command.js';
 import { ImportBroke, ImportRefusal, OtherMajor } from '../src/archive/import.js';
-import { restoreSaid, RestoreRefusal, restoreSite, snapshotChosen } from '../src/archive/restore.js';
+import { restoreSaid, RestoreRefusal, restoreSite, snapshotChosen, snapshotsOf } from '../src/archive/restore.js';
 
 test('restores the newest snapshot of the first destination unless told otherwise', () => {
   assert.deepEqual(restoreRequest([]), { list: false, destination: 1, replace: false, snapshot: undefined });
@@ -67,11 +67,12 @@ const purge = (id, done, passage) => ({ id, at: done, done, by: { login: 'anna',
 const SNAPSHOT = { id: 'a1b2c3d4e5f6', short: 'a1b2c3d4', time: '2026-12-17T03:00:01.734Z' };
 
 // The project's Docker, each call noted in `calls`: the backup's program answering `answers` by
-// its command, or failing, saying `fails`, each read as the call is made, the services `running`
+// its command, saying `says` meanwhile, or failing, saying `fails`, each read as the call is made, the
+// services `running`
 // as `compose ps` lists them, and the purge's `again` by `again(record)`. `beforeEach(call)`: what
 // happens beside the restore before each call of the backup's program or Compose is answered.
 // Where `ended`, each program has ended before it is written to.
-function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], again = () => ({ made: [], found: [] }), beforeEach = () => {}, ended = false }) {
+function dockerOf({ held = [], answers = {}, says = {}, fails = {}, running = ['purge'], again = () => ({ made: [], found: [] }), beforeEach = () => {}, ended = false }) {
   const calls = [];
   const program = (service) => (args) => {
     beforeEach({ service, args });
@@ -80,6 +81,7 @@ function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], ag
     const child = new EventEmitter();
     child.stdin = ended ? endedInput() : new PassThrough();
     child.stderr = new PassThrough();
+    child.stderr.write(says[args[0]] ?? '');
     const input = ended ? Promise.resolve('') : text(child.stdin);
     calls.push({ service, args, input });
     child.stdout = Readable.from((async function* written() {
@@ -258,6 +260,17 @@ test('takes what it read a destination by away where a signal stops it, the unlo
   // It goes on past the exit here, which ends a process, and finds the folder of the archive gone.
   await assert.rejects(restoreSite({ folder: '/srv/acme', docker: { ...docker, aside: (name) => ({ ...docker.aside(name), remove: () => (removed += 1) }) }, signals, exit: (status) => ended.push([status, removed]), importArchive: imported }), { code: 'ENOENT' });
   assert.deepEqual(ended, [[130, 1]]);
+});
+
+test('says what the backup\'s program waits for, such as a destination another program has locked, as it waits, and nothing else that it says', async () => {
+  const waiting = 'waiting for the lock another program holds on KONZILO_BACKUP_1, /destination/restic, to go, for 30 minutes at the most';
+  const says = { snapshots: `konzilo-backup: ${waiting}\nkonzilo-backup: read the list\n`, dump: `konzilo-backup: ${waiting}\n` };
+  const said = [];
+  await restoreSite({ folder: '/srv/acme', docker: dockerOf({ answers: answering({ purges: [] }), says }), importArchive: imported, log: (line) => said.push(line) });
+  assert.deepEqual([said[0], said[1].startsWith('reading the snapshot'), said[2], said.length], [waiting, true, waiting, 3]);
+  const listing = [];
+  await snapshotsOf({ folder: '/srv/acme', docker: dockerOf({ answers: answering({ purges: [] }), says }), log: (line) => listing.push(line) });
+  assert.deepEqual(listing, [waiting]);
 });
 
 test('starts the purge\'s program again where the import refuses before it changes anything', async () => {

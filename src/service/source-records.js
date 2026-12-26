@@ -47,7 +47,8 @@ const blank = (name) => ({ name, runAt: null, successAt: null, changeAt: null, f
 //   null, `state` the last success's, null before one, `settings` by name, `held` the run held back,
 //   { at, answer, posts: { count, total, titles, dated, earlier }, datasets: [ { name, label, count,
 //   total, earlier } ] }, `answer` the run's checked answer, `titles` those of the posts gone that the
-//   source has withdrawn, `dated` those it has dated ahead, each { title, date }, and `earlier` how
+//   source has withdrawn, `dated` those it has dated ahead, each { title, date }, with
+//   `legal` where it is a legal page, and `earlier` how
 //   many of those gone went before the run, the two left out where there is none, or null, and `off`
 //   whether an Admin turned it off.
 // - `all()`: every source a record is kept of, by name.

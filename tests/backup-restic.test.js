@@ -33,13 +33,16 @@ const made = fs.existsSync(path.join(repository, 'config'));
 const [command, ...rest] = args.filter((one, at) => !one.startsWith('-') && !['-o', '--retry-lock', '--tag', '--host', '--time', '--stdin-filename'].includes(args[at - 1]));
 // The lock a restic that was killed left, a file that says whether it has stood for so long that it
 // counts as left behind: \`unlock\` takes that away alone, and a call that waits for it in vain, as
-// for half an hour, ends with 11.
+// for half an hour, ends with 11, as one that waits for none does at once. One another run holds,
+// \`held\`, goes while a call waits for it.
 const lock = path.join(repository, 'lock');
 if (command === 'unlock') {
   if (fs.existsSync(lock) && fs.readFileSync(lock, 'utf8') === 'old') fs.rmSync(lock);
   process.exit(made ? 0 : 10);
 }
-if (fs.existsSync(lock)) { fs.writeFileSync(lock, 'old'); process.stderr.write('repo already locked, waiting up to 30m0s for the lock\\nunable to create lock in backend: repository is already locked by PID 7 on b1ed\\n'); process.exit(11); }
+const waits = args.includes('--retry-lock');
+if (waits && fs.existsSync(lock) && fs.readFileSync(lock, 'utf8') === 'held') fs.rmSync(lock);
+if (fs.existsSync(lock)) { if (waits) fs.writeFileSync(lock, 'old'); process.stderr.write('repo already locked, waiting up to 30m0s for the lock\\nunable to create lock in backend: repository is already locked by PID 7 on b1ed\\n'); process.exit(11); }
 // One whose send never ends, which a signal ends as it ends restic.
 if (repository.endsWith('endless') && command === 'backup') {
   process.on('SIGTERM', () => { fs.writeFileSync(path.join(repository, 'ended'), ''); process.exit(130); });
@@ -102,8 +105,8 @@ if (command === 'backup') {
 }
 `);
 chmodSync(RESTIC, 0o755);
-// Each call, its arguments without the wait for another's lock on the repository, which every
-// call is given (below).
+// Each call, its arguments without the wait for another's lock on the repository, which a call is
+// given once it has met one (below).
 const RETRY_LOCK = ['--retry-lock', '30m'];
 const asked = () => readFileSync(join(folder, 'calls.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
 const calls = () => asked().map(({ args, ...call }) => ({ ...call, args: args.filter((one, at) => !(one === RETRY_LOCK[0] && args[at + 1] === RETRY_LOCK[1]) && !(one === RETRY_LOCK[1] && args[at - 1] === RETRY_LOCK[0])) }));
@@ -149,10 +152,20 @@ test('makes the repository at the first backup, hands it the archive by its stan
   assert.ok(!Object.keys(environment).some((name) => name.startsWith('KONZILO_')));
 });
 
-test('waits for another\'s lock on the repository, as the backup at its time and one asked for now may hold one at once', async () => {
-  const restic = resticOf({ repository: join(folder, 'locked'), key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+test('waits for another\'s lock on the repository, as the backup at its time and one asked for now may hold one at once, and says so before it does', async () => {
+  const repository = join(folder, 'locked');
+  const said = [];
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC, onWait: (wait) => said.push({ ...wait, after: asked().length }) });
   await restic.ready();
-  for (const { args } of asked().slice(-2)) assert.deepEqual(args.slice(0, 2), RETRY_LOCK, args.join(' '));
+  await restic.forget({ daily: 7 });
+  assert.deepEqual(said, [], 'nothing where none holds one');
+  writeFileSync(join(repository, 'lock'), 'held');
+  const before = asked().length;
+  await restic.forget({ daily: 7 });
+  const [first, waiting, ...more] = asked().slice(before).map(({ args }) => args);
+  assert.ok(!first.includes('--retry-lock'), 'met at once');
+  assert.deepEqual([waiting.slice(0, 2), waiting.includes('forget'), more], [RETRY_LOCK, true, []]);
+  assert.deepEqual(said, [{ atMost: 30 * 60_000, after: before + 1 }]);
 });
 
 test('takes away the lock a restic that was killed left, at once where it is old, and else once a call has waited for it', async () => {
@@ -173,9 +186,9 @@ test('takes away the lock a restic that was killed left, at once where it is old
     await restic.forget({ daily: 7 });
   }), ['unlock', 'forget']);
   lock('new');
-  assert.deepEqual(await since(() => restic.forget({ daily: 7 })), ['forget', 'unlock', 'forget']);
+  assert.deepEqual(await since(() => restic.forget({ daily: 7 })), ['forget', 'forget', 'unlock', 'forget']);
   lock('new');
-  assert.deepEqual(await since(() => restic.send(archive, { time: '2026-12-17T03:00:01Z' })), ['backup', 'unlock', 'backup']);
+  assert.deepEqual(await since(() => restic.send(archive, { time: '2026-12-17T03:00:01Z' })), ['backup', 'backup', 'unlock', 'backup']);
   assert.equal(readFileSync(join(repository, 'acme.konzilo'), 'utf8'), 'the archive', 'handed over whole again');
 });
 

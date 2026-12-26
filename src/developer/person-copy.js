@@ -8,15 +8,16 @@
 // what the other is writing; and where one finds that the other, or the person, was there first, it
 // goes through the site once more.
 
-import { chmodSync, chownSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
+import { copyToSync } from './copy-file.js';
 import { entriesIn, entryAt, executable, holds, siteEntries, wordOf } from './site-standing.js';
 
 // The modes of the copy's folders and files. What is made in a folder has that folder's group, the
 // containers', as the volume's own folder is set to give it (compose/builder/Dockerfile); a file
-// copied is given it, since on Linux Node's copy has the group of the one it copies. The group may
+// copied is given it besides, whatever the volume's folder is set to. The group may
 // write in a folder, though no service can, whose mount is read-only: two people who share one
 // Docker and one site are two owners there, and each brings the copy up to now by that group.
 const FOLDER = 0o2770;
@@ -77,7 +78,7 @@ function putFile(from, { to, path, group, mode, moment, what }) {
   const beside = join(to, newBeside());
   try {
     writing(what, () => {
-      copyFileSync(from, beside);
+      copyToSync(from, beside);
       chownSync(beside, -1, group);
       chmodSync(beside, mode);
       if (moment !== undefined) utimesSync(beside, moment, moment);

@@ -31,9 +31,10 @@
 
 import { createWriteStream } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { pipeline } from 'node:stream/promises';
 
-import { BACKUP_REFUSED } from '../backup/diagnostics.js';
+import { BACKUP_REFUSED, waitsToldTo } from '../backup/diagnostics.js';
 import { purgesRecord, recordWith } from '../backup/purges.js';
 import { momentOf } from '../format/moment.js';
 import { restoreArguments } from './command.js';
@@ -49,8 +50,8 @@ export class RestoreRefusal extends Refusal {}
 
 // Waits for `child`, the backup's program, as compose-project.js starts it, `input` its standard
 // input, and its standard output into `output`, a stream, or gathered; gives what it wrote, or
-// throws a RestoreRefusal with what it refused.
-async function backupSays(child, { output = null, input = '' } = {}) {
+// throws a RestoreRefusal with what it refused. `log`: told what the program waits for meanwhile.
+async function backupSays(child, { output = null, input = '', log = () => {} } = {}) {
   // A program that ended before it read its input has closed it: what it said and its status
   // answer for it below, as for any other of its failures.
   child.stdin.on('error', () => {});
@@ -58,6 +59,7 @@ async function backupSays(child, { output = null, input = '' } = {}) {
   const said = [];
   const out = [];
   child.stderr.on('data', (chunk) => said.push(chunk));
+  createInterface({ input: child.stderr }).on('line', waitsToldTo(log));
   // Why what it wrote could not be kept, as on a full disk, heard at once, since an unheard failure
   // would end this process with the restore's cleanups undone.
   let unwritten = null;
@@ -78,8 +80,9 @@ async function backupSays(child, { output = null, input = '' } = {}) {
   return Buffer.concat(out).toString('utf8');
 }
 
-// The snapshots of destination `destination`, as `reader`, readerOf()'s, reads it.
-const readSnapshots = async (reader, destination) => JSON.parse(await backupSays(reader.backup(['snapshots', String(destination), '--every-site'])));
+// The snapshots of destination `destination`, as `reader`, readerOf()'s, reads it,
+// `log` told what that waits for.
+const readSnapshots = async (reader, destination, log) => JSON.parse(await backupSays(reader.backup(['snapshots', String(destination), '--every-site']), { log }));
 
 // What reads a backup destination by the backup's program, { backup, done }, `backup` as `docker`'s:
 // in the site's project `own` where Docker has any of its volumes, `held`, else in one of this
@@ -115,7 +118,7 @@ export async function snapshotsOf({ folder, destination = 1, docker = dockerOf({
   const own = docker.project();
   const reader = readerOf(docker, own, docker.existing(Object.values(own.volumes)), { log, signals, exit });
   try {
-    return await readSnapshots(reader, destination);
+    return await readSnapshots(reader, destination, log);
   } finally {
     reader.done();
   }
@@ -198,7 +201,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     purgesHeld = null;
   };
   try {
-    const listed = await readSnapshots(reader, destination);
+    const listed = await readSnapshots(reader, destination, log);
     const takesFiles = await mayTakeFiles(folder);
     const { snapshot: chosen, refused } = snapshotChosen(listed.snapshots, snapshot, { site: own.site, fresh: held.length === 0 && takesFiles, holds: held.length > 0, asked: (id) => asked(id) });
     if (refused) throw new RestoreRefusal(`destination ${destination}, ${listed.destination}, ${refused}`);
@@ -229,18 +232,18 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
       log('stopping the purge\'s program, so that no purge is made the restore would not make again');
       there.compose('stop', 'purge');
       // Kept through the import, in the volume they are in, for the backup to send.
-      unsent = purgesRecord(await backupSays(there.collect(['unsent'])));
+      unsent = purgesRecord(await backupSays(there.collect(['unsent']), { log }));
     }
     // A site renamed since the backup has noted its purges under either name.
     let record = { purges: [] };
     for (const name of new Set([site, project.site])) {
-      const noted = purgesRecord(await backupSays(reader.backup(['purges', String(destination)], { site: name })));
+      const noted = purgesRecord(await backupSays(reader.backup(['purges', String(destination)], { site: name }), { log }));
       record = noted.purges.reduce((joined, purge) => recordWith(joined, purge), record);
     }
     record = unsent.purges.reduce((joined, purge) => recordWith(joined, purge), record);
     log(`reading the snapshot ${shortOf(chosen)} of destination ${destination}, ${listed.destination}, taken ${momentOf(chosen.time)}${site === own.site ? '' : `, of the site ${site}`}`);
     const file = join(temporary.folder, 'snapshot.konzilo');
-    await backupSays(reader.backup(['dump', String(destination), chosen.id], { site }), { output: createWriteStream(file, { mode: 0o600 }) });
+    await backupSays(reader.backup(['dump', String(destination), chosen.id], { site }), { output: createWriteStream(file, { mode: 0o600 }), log });
     reader.done();
     let manifest;
     try {

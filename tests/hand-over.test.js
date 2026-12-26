@@ -11,12 +11,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir, userInfo } from 'node:os';
+import { userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { runFolder } from '../scripts/run-folders.js';
 import { writeArchive } from '../src/archive/index.js';
 import { coreVersion } from '../src/archive/version.js';
 import { listedReleases } from '../src/launcher/address.js';
@@ -33,7 +34,7 @@ let folder;
 let key;
 let address;
 before(async () => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-hand-over-')));
+  folder = realpathSync(runFolder('hand-over'));
   key = signingKey();
   const releases = join(folder, 'releases');
   for (const version of ['0.42.1', '0.42.3', '0.43.0']) makeRelease({ folder: releases, version, key });
@@ -246,6 +247,7 @@ async function serverSite({ listed = [failed], named = major } = {}) {
     ' version ': 'version',
     ' ps --services ': 'running',
     ' verify-attestation ': 'attested',
+    ' /konzilo/bin/konzilo-trial.js claim ': 'claimed',
     ' /konzilo/bin/konzilo-backup.js snapshots ': 'snapshots',
     ' /konzilo/bin/konzilo-backup.js purges ': 'purges',
     ' /konzilo/bin/konzilo-backup.js dump ': 'site.konzilo',
@@ -255,6 +257,8 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   writeFileSync(join(bin, 'running'), '');
   writeFileSync(join(bin, 'networks'), 'bridge\nacme_backup\n');
   writeFileSync(join(bin, 'version'), '29.1.0\n');
+  // Nothing holds the site's builds.
+  writeFileSync(join(bin, 'claimed'), `${JSON.stringify({ taken: true })}\n`);
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
   // The project is named after the site, as the folder's .env has it, acme where it has none.

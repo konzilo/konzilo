@@ -5,11 +5,11 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { runFolder } from '../scripts/run-folders.js';
 import { AddressSilence } from '../src/launcher/address.js';
 import { TrialFailure, UpdateFailure, UpdateRefusal } from '../src/update/refusals.js';
 import { SiteHeld } from '../src/update/site-hold.js';
@@ -25,7 +25,7 @@ const refusal = (what, message) => Object.assign(new UpdateRefusal(message), { w
 // came of it: `did`, each thing asked of the site in turn; `told`, each mail the Admins got; and
 // `said`, the journal's lines. `site`'s properties may change between two ticks.
 function given(t, start = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-timer-'));
+  const folder = runFolder('update-timer');
   t.after(() => {
     // Those a test let nothing be written in.
     for (const one of [folder, join(folder, 'run')]) chmodSync(one, 0o700);
@@ -595,6 +595,16 @@ test('tells of too little memory, which may pass by itself, only once it has las
   const { at } = given(t, { ...PATCH, update: refusal('memory', 'the trial needs 1.5 GB of memory, and 0.9 GB is free') });
   assert.deepEqual((await at('08:00', 23)).told, []);
   assert.deepEqual((await at('08:00', 24)).told, ['example.org: Konzilo 1.4.3 cannot be installed yet']);
+});
+
+test('takes an update that something held the site\'s builds from by itself once they are let go, and tells of it only once it has lasted for a day', async (t) => {
+  const { site, at } = given(t, { ...PATCH, update: refusal('builds', 'the export that runs has held the site\'s builds back for 30 minutes, so nothing is updated') });
+  assert.deepEqual((await at('08:00', 23)).told, []);
+  assert.ok((await at('08:05', 23)).did.includes(TOOK), 'tried again');
+  assert.deepEqual((await at('08:00', 24)).told, ['example.org: Konzilo 1.4.3 cannot be installed yet']);
+  site.update = null;
+  const { did } = await at('09:00', 24);
+  assert.ok(did.includes(TOOK), did.join(', '));
 });
 
 test('sends no mail twice where its notes cannot be written to the disk, and keeps them until the server starts again', async (t) => {

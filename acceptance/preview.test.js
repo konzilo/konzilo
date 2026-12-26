@@ -14,10 +14,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import { DRAWN_MESSAGE } from '../src/cms/preview/paths.js';
+import { DRAFT_PATH, DRAWN_MESSAGE } from '../src/cms/preview/paths.js';
 import { idOf } from '../src/demo-source.js';
 import { sharp } from '../tests/lib/images.js';
-import { ENGINES, errorsMet, openNew, reported } from './lib/editor.js';
+import { ENGINES, openNew, reported } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
 import { readOfPage, showing } from './lib/pane-page.js';
 import { freshCode, makeSite, openEditor, seeded, signIn, throughForgejo } from './lib/site.js';
@@ -121,6 +121,33 @@ describe('the live preview', () => {
     else assert.deepEqual(blank.filter(({ brightness }) => brightness < 250), []);
   };
 
+  // What the live preview's frame meets in a session from now on, in the pane and in the window of
+  // its own alike, each with its time: a draft answered, with the moment its page is shown at and how
+  // many refusals it has, a page asked for, by its address, with the status it is answered with, and a page drawn, by its
+  // address and its main headline, as the page itself tells it.
+  const trailIn = async ({ context }) => {
+    const trail = [];
+    const began = Date.now();
+    const keep = (what) => trail.push({ ms: Date.now() - began, ...what });
+    const inPreview = (address) => {
+      const url = new URL(address);
+      return url.origin === site.origin.preview ? `${url.pathname}${url.search}` : null;
+    };
+    context.on('response', (response) => {
+      const address = inPreview(response.url());
+      if (address === null) return;
+      if (address === DRAFT_PATH && response.request().method() === 'POST') response.json().then(({ moment, refusals }) => keep({ draft: moment, refused: refusals.length }), () => {});
+      else if (response.request().isNavigationRequest()) keep({ status: response.status(), address });
+    });
+    await context.exposeBinding('konziloTestDrawn', ({ frame }, { address, headline }) => {
+      if (frame.parentFrame() !== null && inPreview(address) !== null) keep({ drawn: headline, address: inPreview(address) });
+    });
+    await context.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => globalThis.konziloTestDrawn({ address: location.href, headline: document.querySelector('h1')?.textContent.trim() ?? null }));
+    });
+    return trail;
+  };
+
   // The preview's toolbar on a page in a tab of its own: what it says, and the links it holds,
   // each by its name and where it leads (ADR 0032).
   const toolbarOn = async (page) => {
@@ -141,25 +168,43 @@ describe('the live preview', () => {
   const FURTHER = 'The harbours further on';
   const AT = '2099-03-01T08:00:00Z';
   const FURTHER_AT = '2099-06-01T08:00:00Z';
+  const idIn = (file) => file.split('/').at(-1).replace(/\.md$/, '');
+  // What a save as anna's is made with: `save(path, text)`, the source of an article of the demo
+  // content, `golden`, `article()`, that article under another title, address, status and moment, and
+  // `built(saved)`, which waits until the public site has been built from each file, by its status.
+  const sourceOf = async () => {
+    const token = site.state('instance-token');
+    const contents = `${site.origin.git}/api/v1/repos/${site.name}/source/contents`;
+    const headers = { authorization: `token ${token}`, 'content-type': 'application/json' };
+    const save = async (path, text) => {
+      const answer = await fetch(`${contents}/${path}?sudo=anna`, { method: 'POST', headers, body: JSON.stringify({ content: Buffer.from(text).toString('base64'), message: 'A save' }) });
+      assert.equal(answer.status, 201, path);
+    };
+    const golden = Buffer.from((await (await fetch(`${contents}/articles/${idOf('articles', 'golden-harbours-and-the-harbour')}.md`, { headers })).json()).content, 'base64').toString('utf8');
+    const article = (title, slug, status, date) => golden
+      .replace(/^title: .*$/m, `title: ${JSON.stringify(title)}`)
+      .replace(/^headline: .*$/m, `headline: ${JSON.stringify(title)}`)
+      .replace(/^slug: .*$/m, `slug: ${JSON.stringify(slug)}`)
+      .replace(/^status: .*$/m, `status: ${JSON.stringify(status)}`)
+      .replace(/^date: .*\n/m, date ? `date: ${date}\n` : '')
+      // A teaser's headline follows an eyebrow, which would stand before the title.
+      .replace(/^eyebrow: .*\n/m, '');
+    const built = async (saved) => {
+      const deadline = Date.now() + 180_000;
+      for (;;) {
+        const answer = await fetch(`${site.origin.admin}/_konzilo/status`, { headers });
+        const { posts } = answer.status === 200 ? await answer.json() : { posts: [] };
+        if (Object.entries(saved).every(([file, status]) => posts.find((one) => one.file === file)?.status === status)) return;
+        assert.ok(Date.now() < deadline, `the public site was never built from them: ${JSON.stringify(posts.filter(({ file }) => file in saved))}`);
+        await new Promise((go) => setTimeout(go, 1000));
+      }
+    };
+    return { save, golden, article, built };
+  };
   let saving = null;
   const savedAhead = () => {
     saving ??= (async () => {
-      const token = site.state('instance-token');
-      const contents = `${site.origin.git}/api/v1/repos/${site.name}/source/contents`;
-      const headers = { authorization: `token ${token}`, 'content-type': 'application/json' };
-      const save = async (path, text) => {
-        const answer = await fetch(`${contents}/${path}?sudo=anna`, { method: 'POST', headers, body: JSON.stringify({ content: Buffer.from(text).toString('base64'), message: 'A save' }) });
-        assert.equal(answer.status, 201, path);
-      };
-      const golden = Buffer.from((await (await fetch(`${contents}/articles/${idOf('articles', 'golden-harbours-and-the-harbour')}.md`, { headers })).json()).content, 'base64').toString('utf8');
-      const article = (title, slug, status, date) => golden
-        .replace(/^title: .*$/m, `title: ${JSON.stringify(title)}`)
-        .replace(/^headline: .*$/m, `headline: ${JSON.stringify(title)}`)
-        .replace(/^slug: .*$/m, `slug: ${JSON.stringify(slug)}`)
-        .replace(/^status: .*$/m, `status: ${JSON.stringify(status)}`)
-        .replace(/^date: .*\n/m, date ? `date: ${date}\n` : '')
-        // A teaser's headline follows an eyebrow, which would stand before the title.
-        .replace(/^eyebrow: .*\n/m, '');
+      const { save, article, built } = await sourceOf();
       const saved = {
         'articles/a42d0000000a.md': ['draft', article(DRAFT, 'a-draft-of-the-harbours', 'draft', null)],
         'articles/a42d0000000b.md': ['scheduled', article(SCHEDULED, 'the-harbours-to-come', 'scheduled', AT)],
@@ -167,14 +212,7 @@ describe('the live preview', () => {
         'pages/a42d0000000c.md': ['draft', '---\ntitle: "A <b>bold</b> page"\nslug: "a-refused-page"\nstatus: "draft"\n---\n\nWords of a page.\n'],
       };
       for (const [path, [, text]] of Object.entries(saved)) await save(path, text);
-      const deadline = Date.now() + 180_000;
-      for (;;) {
-        const answer = await fetch(`${site.origin.admin}/_konzilo/status`, { headers });
-        const { posts } = answer.status === 200 ? await answer.json() : { posts: [] };
-        if (Object.entries(saved).every(([file, [status]]) => posts.find((one) => one.file === file)?.status === status)) break;
-        assert.ok(Date.now() < deadline, `the public site was never built from them: ${JSON.stringify(posts.filter(({ file }) => file in saved))}`);
-        await new Promise((go) => setTimeout(go, 1000));
-      }
+      await built(Object.fromEntries(Object.entries(saved).map(([file, [status]]) => [file, status])));
     })();
     return saving;
   };
@@ -1132,11 +1170,11 @@ describe('the live preview', () => {
           // The page is drawn again at the new moment, and shows what goes out before it.
           await untilInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), ON_THE_PAGE * 2);
           assert.equal(await showingInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true })), 1);
-          assert.equal(await momentInPane(), '2099-08-01T09:00:00Z');
-          // Until the pane has the new moment, the dev server may have the page drawn again at the
-          // old one, where the post is no longer out.
-          const atOld = `404 ${site.origin.preview}/the-harbours-to-come/?konzilo-moment=${encodeURIComponent(AT)}`;
-          assert.deepEqual(errorsMet(session.seen).filter((one) => one !== atOld), []);
+          // Drawn there before the pane hears of the moment, which then names it.
+          for (const deadline = Date.now() + ON_THE_PAGE; await momentInPane() !== '2099-08-01T09:00:00Z';) {
+            assert.ok(Date.now() < deadline, 'the pane never named the new moment');
+            await new Promise((go) => setTimeout(go, 100));
+          }
           // The link is in the form's toolbar, wherever the preview stands.
           const live = page.getByRole('link', { name: 'Live preview', exact: true });
           assert.equal(await paneOf(page).getByRole('link', { name: 'Live preview', exact: true }).count(), 0, 'not in the pane');
@@ -1157,6 +1195,111 @@ describe('the live preview', () => {
             await viewIn(page, /beside/);
             if (!popup.isClosed()) await popup.waitForEvent('close');
           }
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
+        } finally {
+          await session.browser.close();
+        }
+      });
+    });
+  }
+
+  // Whatever moment an editor gives a post that waits, its frame goes from the page it had to the
+  // page at the new moment, and shows nothing else meanwhile: a scheduled post, in the pane and in
+  // the window of its own, a post its publishing set holds back to the set's moment (ADR 0084), and
+  // a coming version of a published post (ADR 0098). Each of its own, saved as anna saves, so that
+  // what the other tests list stays as they list it.
+  const MOVED = { file: 'articles/a42d00000010.md', title: 'The harbours on the move', at: '2099-04-01T08:00:00Z' };
+  const TOGETHER = { file: 'articles/a42d00000011.md', title: 'The harbours together', at: '2099-03-15T08:00:00Z', shownAt: '2099-05-01T08:00:00Z' };
+  const ALONGSIDE = { file: 'articles/a42d00000012.md', title: 'The harbours alongside', at: '2099-05-01T08:00:00Z' };
+  const VERSION = { file: 'articles-coming/c42d00000010.md', title: 'The harbour, renewed', at: '2099-04-15T08:00:00Z' };
+  let savingToMove = null;
+  const savedToMove = () => {
+    savingToMove ??= (async () => {
+      const { save, golden, article, built } = await sourceOf();
+      await save(MOVED.file, article(MOVED.title, 'the-harbours-on-the-move', 'scheduled', MOVED.at));
+      await save(ALONGSIDE.file, article(ALONGSIDE.title, 'the-harbours-alongside', 'scheduled', ALONGSIDE.at));
+      await save(TOGETHER.file, article(TOGETHER.title, 'the-harbours-together', 'scheduled', TOGETHER.at));
+      await save('publishing-sets.json', `${JSON.stringify({ sets: [{ members: [TOGETHER, ALONGSIDE].map(({ file }) => ({ post: idIn(file) })) }] }, null, 2)}\n`);
+      await save(VERSION.file, golden
+        .replace(/^title: .*$/m, `title: ${JSON.stringify(VERSION.title)}`)
+        .replace(/^headline: .*$/m, `headline: ${JSON.stringify(VERSION.title)}`)
+        .replace(/^status: .*$/m, `status: "scheduled"\nmoment: ${VERSION.at}\nversionOf: ${JSON.stringify(idOf('articles', 'golden-harbours-and-the-harbour'))}`)
+        .replace(/^eyebrow: .*\n/m, ''));
+      await built({ [MOVED.file]: 'scheduled', [ALONGSIDE.file]: 'scheduled', [TOGETHER.file]: 'held-back' });
+    })();
+    return savingToMove;
+  };
+  for (const engine of Object.keys(ENGINES)) {
+    describe(`a post whose moment is moved, in ${engine}`, () => {
+      test('keeps its page until the page at the new moment is drawn, moved later and earlier and its date cleared, in the pane and in the window of its own', { timeout: 600_000 }, async () => {
+        await savedToMove();
+        const session = await openEditor(engine, site, { timeZone: 'UTC' });
+        try {
+          await signIn(session, site);
+          const { page } = session;
+          const trail = await trailIn(session);
+          // The heading of the page in the frame, and the moment its address names, read at once, and
+          // none where another page came as it was read.
+          const shownIn = (view) => readOfPage(view.frame, view.frame.locator('h1'), (all) => all.map((one) => [one.textContent.trim(), new URLSearchParams(one.ownerDocument.location.search).get('konzilo-moment')])).catch((error) => {
+            if (/context was destroyed|frame was detached/i.test(error.message)) return [];
+            throw error;
+          });
+          const untilShown = async (view, title, moment) => {
+            for (const deadline = Date.now() + ON_THE_PAGE * 2; ;) {
+              const shown = await shownIn(view);
+              if (shown.length === 1 && shown[0][0] === title && shown[0][1] === moment) return;
+              assert.ok(Date.now() < deadline, `the page at ${moment} was never shown: ${JSON.stringify(shown)}: ${JSON.stringify(trail)}`);
+              await new Promise((go) => setTimeout(go, 100));
+            }
+          };
+          const opened = async ({ file, title, at, shownAt = at }, view) => {
+            const [collection] = file.split('/');
+            await page.goto(`${site.origin.admin}/#/collections/${collection}/entries/${idIn(file)}`);
+            await untilShown(view, title, shownAt);
+          };
+          // The moment written into the form, and what the frame met until it showed the page there,
+          // kept where any of it was another page than the post's. A date cleared, `to` empty, is
+          // refused, and the page stays where it was.
+          const others = [];
+          const moved = async ({ title }, view, field, to, shownAt = to) => {
+            const from = trail.length;
+            const control = page.locator(`[data-key-path="group-status.${field}"] input[type="datetime-local"]`);
+            await control.scrollIntoViewIfNeeded();
+            await control.fill(to.slice(0, 16));
+            for (const deadline = Date.now() + ON_THE_PAGE; to === '' && !trail.slice(from).some(({ refused }) => refused > 0);) {
+              assert.ok(Date.now() < deadline, `the cleared date was never refused: ${JSON.stringify(trail.slice(from))}`);
+              await new Promise((go) => setTimeout(go, 100));
+            }
+            await untilShown(view, title, shownAt);
+            const met = trail.slice(from);
+            if (met.some(({ status, drawn }) => status >= 400 || (drawn !== undefined && drawn !== title))) others.push({ title, to, met });
+          };
+          const LATER = '2099-08-01T09:00:00Z';
+          const EARLIER = '2099-02-01T09:00:00Z';
+          await opened(MOVED, inPane(page));
+          await moved(MOVED, inPane(page), 'date', LATER);
+          await moved(MOVED, inPane(page), 'date', EARLIER);
+          await moved(MOVED, inPane(page), 'date', '', EARLIER);
+          await moved(MOVED, inPane(page), 'date', LATER);
+          await moved(MOVED, inPane(page), 'date', EARLIER);
+          const [popup] = await Promise.all([page.context().waitForEvent('page'), viewIn(page, /own window/)]);
+          session.watch(popup);
+          try {
+            await untilShown(inWindow(popup), MOVED.title, EARLIER);
+            await moved(MOVED, inWindow(popup), 'date', LATER);
+            await moved(MOVED, inWindow(popup), 'date', EARLIER);
+          } finally {
+            await viewIn(page, /beside/);
+            if (!popup.isClosed()) await popup.waitForEvent('close');
+          }
+          // A set goes out at its last member's moment, whichever member that is.
+          await opened(TOGETHER, inPane(page));
+          await moved(TOGETHER, inPane(page), 'date', LATER);
+          await moved(TOGETHER, inPane(page), 'date', EARLIER, ALONGSIDE.at);
+          await opened(VERSION, inPane(page));
+          await moved(VERSION, inPane(page), 'moment', LATER);
+          await moved(VERSION, inPane(page), 'moment', EARLIER);
+          assert.equal(others.length, 0, JSON.stringify(others, null, 1));
           assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
           await session.browser.close();

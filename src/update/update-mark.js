@@ -3,11 +3,12 @@
 // passed or the version before it is back, with what finishing it or bringing that version back
 // needs. A computer's site has none.
 
-import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { Refusal } from '../archive/refusal.js';
 import { momentOf } from '../format/moment.js';
+import { writeWhole } from '../launcher/files.js';
 import { shellWord } from '../launcher/shell-word.js';
 import { updateMarkOf } from '../launcher/store.js';
 import { restoreChoice } from './choice.js';
@@ -65,31 +66,9 @@ export function unfinishedUpdate(folder) {
   return state;
 }
 
-// Puts what the open file `fd` holds on the disk, and lets it go.
-const settle = (fd) => {
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-};
-
-// Writes `text` as `file`, which only the account reads: beside the one there is, and in its place once
-// the disk has it whole, so that a power cut leaves the one or the other.
-export function writeWhole(file, text) {
-  const fd = openSync(`${file}.new`, 'w', 0o600);
-  try {
-    writeFileSync(fd, text);
-  } finally {
-    settle(fd);
-  }
-  renameSync(`${file}.new`, file);
-  settle(openSync(dirname(file), 'r'));
-}
-
 // Marks an update begun in the site's folder `folder`, `state` what bringing the version before it
-// back needs, in a file written whole.
-export const markUpdate = (folder, state) => writeWhole(updateMarkOf(folder), `${JSON.stringify(state)}\n`);
+// back needs, in a file only the account reads, written whole.
+export const markUpdate = (folder, state) => writeWhole(updateMarkOf(folder), `${JSON.stringify(state)}\n`, { mode: 0o600 });
 
 // Takes the mark away.
 export const forgetUnfinishedUpdate = (folder) => rmSync(updateMarkOf(folder), { force: true });

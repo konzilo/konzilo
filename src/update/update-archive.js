@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path';
 
 import { ARCHIVE_EXTENSION, archiveName } from '../archive/index.js';
-import { writeWhole } from './update-mark.js';
+import { writeWhole } from '../launcher/files.js';
 
 const updatesOf = (folder) => join(dirname(folder), 'updates');
 const noteOf = (folder) => join(updatesOf(folder), 'unfinished');
@@ -22,7 +22,7 @@ export function ownArchive(folder, { site, made }) {
   mkdirSync(updates, { recursive: true, mode: 0o700 });
   chmodSync(updates, 0o700);
   const file = join(updates, archiveName(site, made));
-  if (!existsSync(file)) writeWhole(noteOf(folder), `${basename(file)}\n`);
+  if (!existsSync(file)) writeWhole(noteOf(folder), `${basename(file)}\n`, { mode: 0o600 });
   return file;
 }
 

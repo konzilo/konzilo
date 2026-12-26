@@ -51,8 +51,9 @@ function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', swe
       return spawn(process.execPath, ['-e', script[`${release} ${key}`] ?? script[key] ?? script[service]]);
     },
     start(options) {
-      asked.push({ release, words: ['hold'], options });
-      return spawn(process.execPath, ['-e', script.hold]);
+      const [word, ...rest] = options.command.filter((one) => !one.startsWith('/') && one !== 'node');
+      asked.push({ release, words: [word, ...rest], options });
+      return spawn(process.execPath, ['-e', script[word]]);
     },
     sweep: (what) => {
       swept.push(what.volumes.join(' '));
@@ -80,6 +81,14 @@ test('builds with the site\'s files at the commit to be taken, in a folder of th
   assert.deepEqual(swept, ['trial-work trial-data']);
   // The rules are read by the new version's web server, from the trial's own volume.
   assert.deepEqual([asked[1].release, asked[1].words[0], asked[1].options.volumes], ['next', 'web', ['site_trial-work:/srv/trial:ro']]);
+});
+
+test('says what the trial waits for before it takes its copy', async () => {
+  const words = 'waiting for the export that runs to end, for 30 minutes at the most';
+  const { trial } = trialWith({ 'trial build': `${line({ waits: words })}${built()}`, web: '' });
+  const said = [];
+  await trial.build('next', { to: null, log: (one) => said.push(one) });
+  assert.deepEqual(said, [words]);
 });
 
 // The live builder takes the site's folder as it stands, what the repository does not hold among it,
@@ -383,6 +392,63 @@ test('holds the saves until it is told to end, asking whether they were held all
   await silent.end();
   const { trial: broken } = trialWith({ hold: 'console.error("no space left on device"); process.exit(1)' });
   await assert.rejects(broken.holdSaves(), (error) => error instanceof UpdateRefusal && error.what === 'room' && error.message === 'what people save could not be held while the site\'s data moves, so nothing is updated: no space left on device', 'a full disk by its own name');
+});
+
+test('says what it waits for before it holds the saves, and is stopped by a signal as it waits', async () => {
+  const waits = 'console.log("waits for the build that runs");';
+  const said = [];
+  const hold = await trialWith({ hold: `process.stdin.on("end", () => process.exit(0)); process.stdin.resume(); ${waits} console.log("held");` }).trial.holdSaves({ within: 100, log: (words) => said.push(words) });
+  assert.deepEqual(said, ['waits for the build that runs']);
+  await hold.end();
+  const { trial } = trialWith({ hold: `${waits} setTimeout(() => process.kill(process.ppid, 'SIGTERM'), 50); setInterval(() => {}, 1000);` });
+  await assert.rejects(trial.holdSaves({ log: () => {} }), (error) => error instanceof UpdateRefusal && error.message === 'the update was stopped by SIGTERM, so nothing is updated');
+});
+
+test('claims the builds, saying what it waits for until nothing holds them, until it is told to end', async () => {
+  const { trial, asked } = trialWith({ claim: `${line({ waits: 'waiting for the purge that runs to end, for 30 minutes at the most' })}${line({ taken: true })}process.stdin.on("end", () => process.exit(0)); process.stdin.resume();` });
+  const said = [];
+  const listeners = process.listenerCount('SIGTERM');
+  const claim = await trial.claim((words) => said.push(words));
+  assert.deepEqual(said, ['waiting for the purge that runs to end, for 30 minutes at the most']);
+  assert.deepEqual([asked[0].release, asked[0].options.name, asked[0].options.volumes], ['now', 'site-update-claim', { 'site_build-control': '/live/control' }]);
+  assert.equal(process.listenerCount('SIGTERM'), listeners);
+  await claim.end();
+  await claim.end();
+});
+
+test('refuses the update for now where the builds are held for as long as it waits, where they cannot be claimed, and where a signal stops it as it waits', async () => {
+  const refused = async (script, matching, what) => {
+    await assert.rejects(trialWith({ claim: script }).trial.claim(() => {}), (error) => {
+      assert.ok(error instanceof UpdateRefusal, error.stack);
+      assert.match(error.message, matching);
+      assert.equal(error.what, what);
+      return true;
+    });
+  };
+  await refused(line({ refused: 'the purge that runs has held the site\'s builds back for 30 minutes' }), /^the purge that runs has held the site's builds back for 30 minutes, .*so nothing is updated$/, 'builds');
+  await refused('console.error("docker: Error response from daemon: no such image"); process.exit(125)', /no such image, so nothing is updated$/, 'trial');
+  await refused('console.error("konzilo-trial: Error: ENOSPC: no space left on device, open"); process.exit(1)', /disk filled/, 'room');
+  const listeners = process.listenerCount('SIGTERM');
+  await refused(`${line({ waits: 'waiting' })}setTimeout(() => process.kill(process.ppid, 'SIGTERM'), 50); setInterval(() => {}, 1000);`, /^the update was stopped by SIGTERM, so nothing is updated$/, null);
+  assert.equal(process.listenerCount('SIGTERM'), listeners);
+});
+
+test('claims the builds for an update that was stopped, and goes on where they are still held once it has waited for as long as it is told, or where they cannot be claimed', async () => {
+  const claimed = async (script) => {
+    const { trial, asked } = trialWith({ claim: script });
+    const said = [];
+    const claim = await trial.claim((words) => said.push(words), { atMost: 0 });
+    await claim.end();
+    return { said, words: asked[0].words };
+  };
+  assert.deepEqual(await claimed(`${line({ taken: true, despite: 'the purge that runs still holds the site\'s builds back' })}process.stdin.on("end", () => process.exit(0)); process.stdin.resume();`), {
+    said: ['the purge that runs still holds the site\'s builds back, which the site\'s first build waits for'],
+    words: ['claim', '0'],
+  });
+  const { said } = await claimed('console.error("docker: Error response from daemon: no such image"); process.exit(125)');
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^the site's builds could not be claimed, so a purge may begin before the site's first build: .*no such image/);
+  await assert.rejects(trialWith({ claim: `${line({ waits: 'waiting' })}setTimeout(() => process.kill(process.ppid, 'SIGTERM'), 50); setInterval(() => {}, 1000);` }).trial.claim(() => {}, { atMost: 1000 }), /^UpdateRefusal: the update was stopped by SIGTERM|stopped by SIGTERM/);
 });
 
 test('adds up the seconds of each step', async () => {

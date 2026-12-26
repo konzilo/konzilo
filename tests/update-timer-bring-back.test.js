@@ -61,7 +61,7 @@ function given(t, { moves = false } = {}) {
     trial: { clear() {}, whole: async (work) => work(), room: async () => null, moves: async () => (moves ? ['forgejo'] : []), build: async (core, { onCopied }) => {
       await onCopied();
       return { worse: [], made: null, proven: null, times: {} };
-    }, handOver: async () => {}, lost: async () => [], holdSaves: async () => ({ broken: async () => false, end: async () => {} }) },
+    }, handOver: async () => {}, lost: async () => [], claim: async () => ({ end: async () => {} }), holdSaves: async () => ({ broken: async () => false, end: async () => {} }) },
     backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {}, keepNoLonger() {}, removeLeftArchive() {},
     startBuilder: () => {
       steps.push('builder');
@@ -83,7 +83,7 @@ function given(t, { moves = false } = {}) {
       if (site.full) throw new Error('restic: no space left on device');
       return {};
     }),
-    down: () => site.down ?? [], failing: () => [], notUp: async (core) => (site.up === core ? site.lacks : ['editors has not started']).map((one) => (one.said ? one : { service: one.split(' ')[0], said: one, again: false })), runs: () => site.up !== null,
+    down: () => site.down ?? [], failing: () => [], notUp: async (core) => (site.up === core ? site.lacks : ['editors has not started']).map((one) => (one.said ? one : { service: one.split(' ')[0], said: one, again: false })), runs: () => site.up !== null, purges: () => site.up !== null,
     webStopped: () => [], openedSince: () => null, restoreUnfinished: () => restoreUnfinished(live),
     unfinishedUpdate: () => mark, markUpdate: (state) => { mark = state; }, unmarkUpdate: () => { mark = null; },
   };
