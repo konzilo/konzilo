@@ -78,18 +78,19 @@ export function composeEnvironment(folder, environment = process.env, { person =
 // server's settings read as composeEnvironment() says, for `person`: the project's own commands, and
 // throwaway containers.
 export function dockerOf({ folder, env: given = process.env, person }) {
-  const env = composeEnvironment(folder, given, { person });
+  const environmentOf = (at) => composeEnvironment(at, given, { person });
+  let env = environmentOf(folder);
   // Before anything is done, since an import or a restore takes the site's data away before the
   // first container that reads one of the release's files.
   const copied = Boolean(env.KONZILO_PERSON_USER);
   if (copied) letContainersRead(env);
-  // Docker's arguments, a Compose command's with the site's folder as its project's.
-  const full = (args) => (args[0] === 'compose' ? siteCompose(folder, args.slice(1)) : args);
+  // Docker's arguments, a Compose command's with the site's folder, or `at`, as its project's.
+  const full = (args, at = folder) => (args[0] === 'compose' ? siteCompose(at, args.slice(1)) : args);
   // Its standard streams, with the open file by which this process holds the site, where it does, so
   // that the site is held until Docker has done what it was asked, though this process is killed.
   const stdio = () => ['pipe', 'pipe', 'pipe', ...(heldSite() === null ? [] : [heldSite()])];
-  const sync = (args, { input } = {}) => {
-    const done = spawnSync('docker', full(args), { cwd: folder, env, input, maxBuffer: 1 << 28, stdio: stdio() });
+  const sync = (args, { input, at = folder } = {}) => {
+    const done = spawnSync('docker', full(args, at), { cwd: at, env: at === folder ? env : environmentOf(at), input, maxBuffer: 1 << 28, stdio: stdio() });
     if (done.error?.code === 'ENOENT') throw new ProjectRefusal('Docker is not installed here, or not on the PATH: run the command on the machine whose Docker runs the site');
     if (done.error) throw done.error;
     return done;
@@ -101,13 +102,14 @@ export function dockerOf({ folder, env: given = process.env, person }) {
   };
   // The backup's program with `args` in a container of `service`'s own, which starts nothing it
   // depends on: where the services read a copy of the site's folder, that is brought up to now first
-  // (compose/person.yaml).
-  const programIn = (service, args) => {
+  // (compose/person.yaml). `site`: the name of the site whose backups it is to read, where it is
+  // another than the project's.
+  const programIn = (service, args, { site } = {}) => {
     if (copied) {
       const copying = sync(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', 'person']);
       if (copying.status !== 0) throw failed('copying the site\'s folder for the services', copying);
     }
-    return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: stdio() });
+    return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...(site === undefined ? [] : ['--env', `KONZILO_SITE=${site}`]), service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: stdio() });
   };
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
   // `volumes`, by its name in Docker, at its path, and called `name` where it is given one.
@@ -121,12 +123,24 @@ export function dockerOf({ folder, env: given = process.env, person }) {
   // The arguments that run a service's command in a container of its own.
   const serviceRun = (service, command, { volumes = [], environment = {} }) => ['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...volumes.flatMap((volume) => ['--volume', volume]), ...Object.entries(environment).flatMap(([name, value]) => ['--env', `${name}=${value}`]), service, ...command];
   return {
-    // The project as `docker compose config` resolves it.
-    project() {
-      const done = sync(['compose', 'config', '--format', 'json']);
-      if (done.status !== 0) throw new ProjectRefusal(`this folder's Compose project cannot be read, as docker compose config says: ${String(done.stderr).trim().replace(/\.$/, '')}. Run the command in the site's folder`);
+    // The project as `docker compose config` resolves it, of the site's folder, or of `at`, a copy of
+    // it as it will be once it has taken an archive's files (project-filled.js).
+    project(at = folder) {
+      const done = sync(['compose', 'config', '--format', 'json'], { at });
+      if (done.status !== 0) {
+        const said = `as docker compose config says: ${String(done.stderr).trim().replace(/\.$/, '')}`;
+        throw new ProjectRefusal(at === folder ? `this folder's Compose project cannot be read, ${said}. Run the command in the site's folder` : `the site files that would take the place of this folder's make no Compose project that can be read, ${said}. Nothing is changed`);
+      }
       return projectOf(JSON.parse(done.stdout));
     },
+    // The same Docker, whose Compose has the site go by the name `site`, whatever the folder's files say.
+    named: (site) => dockerOf({ folder, env: { ...given, KONZILO_SITE: site }, person }),
+    // Reads anew which files Compose is given, once the site's folder holds others.
+    filesTaken() {
+      env = environmentOf(folder);
+    },
+    // The folders the containers of the project `name` were made from, each once.
+    foldersOf: (name) => [...new Set(must(['ps', '--all', '--filter', `label=com.docker.compose.project=${name}`, '--format', '{{.Label "com.docker.compose.project.working_dir"}}']).split('\n').filter(Boolean))],
     compose: (...args) => must(['compose', ...args]),
     // The project's command `args`, `input` its standard input.
     composeWith: ({ input }, ...args) => must(['compose', ...args], { input }),
@@ -174,8 +188,9 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     // writes.
     collect: (args) => programIn('collect', args),
     // Starts the backup's program with `args` in a container of the `backup` service's own, with its
-    // secrets and its way out, to reach a destination, as collect() starts it.
-    backup: (args) => programIn('backup', args),
+    // secrets and its way out, to reach a destination, as collect() starts it, for the backups of the
+    // site `site` where it is another than the project's.
+    backup: (args, options) => programIn('backup', args, options),
     // Runs a service's command in a container of its own, which mounts what the service mounts and
     // `volumes`, `input` its standard input, and gives what it wrote.
     runService: (service, command, { input, volumes = [] } = {}) => must(serviceRun(service, command, { volumes }), { input }),

@@ -25,13 +25,11 @@
 //
 // No hook comes from the archive: Forgejo writes its own as it starts.
 
-import { existsSync } from 'node:fs';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-import { holdsOwnTemplates } from '../built-in-templates.js';
 import { SCRUBBED_IMPORT } from '../imported-people.js';
 import { compareMajors, majorOf } from '../launcher/pick.js';
 import { isLocalName } from '../local-names.js';
@@ -42,8 +40,9 @@ import { folderTar } from './files.js';
 import { forgejoVolume, IMPORT_FOLDER } from './forgejo-data.js';
 import { readArchive } from './index.js';
 import { ownFolder } from './own-folder.js';
+import { changedAlone, heldIn, mayTakeFiles, projectFilled } from './project-filled.js';
 import { ArchiveRefusal, Refusal } from './refusal.js';
-import { archiveFiles, bundleHead, holdsCommit, holdsNewSiteAlone, madeByNewSite, takeArchiveFiles, trackedChanges } from './site-repository.js';
+import { archiveFiles, bundleHead, holdsCommit, takeArchiveFiles } from './site-repository.js';
 import { coreVersion } from './version.js';
 
 // What an import will not do, said in plain words.
@@ -184,82 +183,92 @@ const noRelease = async (major) => {
 // the folder is about to take the archive's files, of this release's major, as a server records the
 // release that runs them. Throws an ImportBroke where it broke once it had begun to change the
 // project.
-export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, releaseOf = noRelease, laterOf = null, takingFiles = () => {}, source = 'archive', docker = dockerOf({ folder }), log = () => {} }) {
-  const project = docker.project();
+export async function importSite({ folder, file, unlock, replace = false, keep = [], empty = [], changing = () => {}, releaseOf = noRelease, laterOf = null, takingFiles = () => {}, source = 'archive', docker = dockerOf({ folder }), log = () => {} }) {
+  // The folder's project, as its own files name it.
+  const own = docker.project();
   // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
-  const own = await ownFolder('konzilo-import-');
-  const work = own.folder;
+  const through = await ownFolder('konzilo-import-');
+  const work = through.folder;
   try {
     const unpacked = join(work, 'archive');
     log(`reading ${file}`);
-    // A server's site whose folder holds no one's work yet, whose files an archive's may replace; or
-    // would, but for files changed by hand.
-    const serversOwn = existsSync(join(folder, 'server.env')) && !holdsOwnTemplates(folder);
-    const mayTakeFiles = async () => serversOwn && await holdsNewSiteAlone(folder);
-    const changedAlone = async () => (serversOwn && await madeByNewSite(folder) ? trackedChanges(folder) : []);
-    // The volumes of the project that hold data, refused unless they are to be replaced.
-    const volumes = Object.values(project.volumes);
-    const holding = () => {
-      const existing = docker.existing(volumes);
-      if (existing.length === 0 || replace) return existing;
-      throw new ImportRefusal(`this site's Compose project, ${project.name}, holds data already, in ${existing.join(', ')}. Give --replace to stop it and replace its data with the archive's, or import into a project of its own`);
+    // Refuses `project` where it holds data that is not to be replaced.
+    const mayFill = (project) => {
+      const refused = heldIn(project, { folder, docker, own, replace, empty, source, command: source === 'backup' ? 'restore' : 'import' });
+      if (refused) throw new ImportRefusal(refused);
     };
     let manifest;
     try {
-      manifest = await readArchive(resolve(file), { into: unpacked, core: coreVersion(), forgejo: project.forgejo, unlock });
+      manifest = await readArchive(resolve(file), { into: unpacked, core: coreVersion(), forgejo: own.forgejo, unlock });
     } catch (error) {
       if (!laterOf || !(error instanceof ArchiveRefusal) || error.core === null) throw error;
-      // Asked here, since the release it is handed to is told to replace what is there.
-      holding();
-      throw new LaterRelease(await laterOf({ core: error.core, takesFiles: await mayTakeFiles(), changedAlone: await changedAlone(), runs: docker.compose('ps', '--services', '--status', 'running').trim() !== '' }));
+      mayFill(own);
+      throw new LaterRelease(await laterOf({ core: error.core, takesFiles: await mayTakeFiles(folder), changedAlone: await changedAlone(folder), runs: docker.compose('ps', '--services', '--status', 'running').trim() !== '' }));
     }
     const bundle = join(unpacked, 'site.bundle');
     const site = manifest.holds.includes('site');
     const commit = site ? await bundleHead(bundle, work) : '';
     const bundled = site && await holdsCommit(folder, commit);
-    const takesFiles = site && !bundled && await mayTakeFiles();
+    const takesFiles = site && !bundled && await mayTakeFiles(folder);
     // An archive of an earlier major is handed to a release of it, as its files name it.
     const earlier = compareMajors(majorOf(manifest.core), majorOf(coreVersion())) < 0;
-    const refusal = refusalOf(manifest, project, { source, bundled: bundled || takesFiles, changed: site && !bundled && !takesFiles ? await changedAlone() : [], commit: commit.slice(0, 8), repository: gitOf(folder).remote() !== null, ...(earlier ? { aside: changesAsPatch(folder, { source }) } : {}) });
+    const refusal = refusalOf(manifest, own, { source, bundled: bundled || takesFiles, changed: site && !bundled && !takesFiles ? await changedAlone(folder) : [], commit: commit.slice(0, 8), repository: gitOf(folder).remote() !== null, ...(earlier ? { aside: changesAsPatch(folder, { source }) } : {}) });
     if (refusal) throw new ImportRefusal(refusal);
-    const existing = holding();
-    if (!project.instancePassword) throw new ImportRefusal('this site\'s Compose project names no instance password, instance-password, among its secrets');
-    const instancePassword = await readFile(project.instancePassword, 'utf8').then((text) => text.trim(), () => null);
-    if (!instancePassword) throw new ImportRefusal(`the instance password, ${project.instancePassword}, cannot be read. Put it there, and import again`);
-    const forgejo = join(work, 'forgejo-data');
-    await forgejoVolume(unpacked, forgejo, { site: { from: manifest.site, to: project.site } });
-    await mkdir(join(forgejo, IMPORT_FOLDER), { recursive: true });
-    await writeFile(join(forgejo, IMPORT_FOLDER, 'instance-password'), instancePassword);
+    mayFill(own);
 
+    // The project filled, and the archive's commit where the folder takes its files.
+    let project = own;
     let archived = null;
+    const asTaken = join(work, 'site');
     if (takesFiles) {
       archived = await archiveFiles(folder, bundle);
       const { major } = archived;
       if (major === null) throw new ImportRefusal(`the ${source}'s site files name no major of Konzilo, as engines.konzilo in package.json, so this folder, which follows no repository, cannot take them`);
       if (major !== majorOf(coreVersion())) throw new OtherMajor({ major, version: await releaseOf(major), source });
+      project = await projectFilled({ folder, docker, own, commit: archived.commit, into: asTaken });
+      mayFill(project);
     }
+    if (!project.instancePassword) throw new ImportRefusal('this site\'s Compose project names no instance password, instance-password, among its secrets');
+    const instancePassword = await readFile(project.instancePassword, 'utf8').then((text) => text.trim(), () => null);
+    if (!instancePassword) throw new ImportRefusal(`the instance password, ${project.instancePassword.replace(asTaken, folder)}, cannot be read. Put it there, and import again`);
+    const forgejo = join(work, 'forgejo-data');
+    await forgejoVolume(unpacked, forgejo, { site: { from: manifest.site, to: project.site } });
+    await mkdir(join(forgejo, IMPORT_FOLDER), { recursive: true });
+    await writeFile(join(forgejo, IMPORT_FOLDER, 'instance-password'), instancePassword);
 
-    // Nothing of the project, or of the site's folder, is changed before this point.
+    // Nothing of a project, or of the site's folder, is changed before this point.
     changing();
     let step;
     const doing = (what) => log(step = what);
+    // Stops what the folder's files name now, `of`, and removes its data, but the volumes `left`.
+    const clear = (of, left = new Set()) => {
+      if (left.size === 0) {
+        docker.compose('down', '--volumes', '--remove-orphans');
+      } else {
+        // The containers with what each holds of its own, and then the rest, the kept volumes left.
+        docker.compose('rm', '--stop', '--force', '--volumes');
+        docker.compose('down', '--remove-orphans');
+      }
+      for (const name of docker.existing(Object.values(of.volumes))) if (!left.has(name)) docker.removeVolume(name);
+    };
     try {
       if (archived) {
+        // While the folder still names it: once it holds the archive's files, Compose finds another.
+        if (project.name !== own.name && docker.existing(Object.values(own.volumes)).length > 0) {
+          doing(`stopping ${own.name} and removing its data, since the site goes by the ${source}'s name from here, ${project.name}`);
+          clear(own);
+        }
         takingFiles();
         doing(`taking the site's files from the ${source}, at ${archived.commit.slice(0, 8)}, in place of this folder's, which follows no repository`);
         await takeArchiveFiles(folder, archived.commit);
+        docker.filesTaken();
+        const { name } = docker.project();
+        if (name !== project.name) throw new Error(`the site's folder names the Compose project ${name} with them, where a copy of it named ${project.name}`);
       }
-      if (existing.length > 0) {
-        const kept = new Set(keep.map((name) => project.volumes[name]).filter(Boolean));
-        doing(`stopping ${project.name} and removing its data${kept.size > 0 ? ` but ${[...kept].join(', ')}` : ''}`);
-        if (kept.size === 0) {
-          docker.compose('down', '--volumes', '--remove-orphans');
-        } else {
-          // The containers with what each holds of its own, and then the rest, the kept volumes left.
-          docker.compose('rm', '--stop', '--force', '--volumes');
-          docker.compose('down', '--remove-orphans');
-        }
-        for (const name of docker.existing(volumes)) if (!kept.has(name)) docker.removeVolume(name);
+      if (docker.existing(Object.values(project.volumes)).length > 0) {
+        const left = new Set(keep.map((name) => project.volumes[name]).filter(Boolean));
+        doing(`stopping ${project.name} and removing its data${left.size > 0 ? ` but ${[...left].join(', ')}` : ''}`);
+        clear(project, left);
       }
       // A checkout's Compose file builds it; a release's names the image it pulls.
       if (project.builds) {
@@ -288,6 +297,6 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     }
     return manifest;
   } finally {
-    await own.remove();
+    await through.remove();
   }
 }
