@@ -90,7 +90,7 @@ import { cameThrough, copyFor, leftOutLine, markThrowaway, outsideLines, PARTS, 
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
-import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
+import { certificateCount, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
@@ -185,6 +185,10 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     `preview=$(${COMPOSE} ps -q preview)`,
     'docker logs --since "$(docker inspect --format \'{{.State.StartedAt}}\' "$preview")" "$preview" 2>&1 | grep -c "The preview made its first run over the site" || true',
   ].join('\n'), { quiet: true })).trim()) > 0;
+  // Each certificate the web server obtained, from the server's journal, which keeps a container's
+  // log across its making again, but holds none of them any more after an update with its trial and
+  // 1,000 articles: so it is read as they are obtained, and at the end.
+  const certificates = certificateCount(() => remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }));
   // The memory each of the site's containers holds, as `docker stats` says it, in MiB, but the test's
   // own stand-in SMTP server's: { total, each }.
   const memory = async () => {
@@ -283,6 +287,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     say('waiting for the certificates');
     await setup('certificates', async () => {
       for (const name of Object.values(names)) await until(`a certificate for ${name}`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 600_000, 5000);
+      await certificates.look();
     });
 
     say(`pushing ${wanted.content}, ${articles.length.toLocaleString('en-GB')} articles in all`);
@@ -306,10 +311,9 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       for (const line of unmeasured ? [] : budgetReport(measured, wanted.limits)) say(`${line}${server ? `, with ${wanted.content}, on ${server.type} at ${server.location}` : ''}`);
       if (remote) {
         await cleanup('logs', () => compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {}));
-        // Each certificate the web server obtained, from the server's journal, which keeps a
-        // container's log across its making again.
         await cleanup('certificates counted', async () => {
-          const found = certificatesIn(await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
+          await certificates.look();
+          const found = certificates.found();
           run?.mark({ mark: 'certificates', file: 'budgets', server: lab.label, found });
           say(`certificates: ${certificatesLine(found)}`);
         });

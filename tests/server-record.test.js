@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { certificatesIn, certificatesLine, summaryOf, timedEach, timerOf, verdictOf } from '../server/lib/record.js';
+import { certificateCount, certificatesIn, certificatesLine, summaryOf, timedEach, timerOf, verdictOf } from '../server/lib/record.js';
 
 // A clock that moves `by` ms at each reading.
 const clock = (...by) => {
@@ -137,6 +137,27 @@ test('counts the certificates a site obtained, by name and issuer, from its web 
   ]);
   assert.equal(certificatesLine(certificatesIn(log)), '3 certificates obtained: 2 from Let\'s Encrypt\'s staging CA, 1 from its production CA');
   assert.equal(certificatesLine([]), 'no certificate obtained');
+});
+
+test("counts a server's certificates from its log read more than once, each once, also where the log has let the first go by the last", async () => {
+  const line = (name, ts) => OBTAINED(name).replace('1797509652.34', ts);
+  const first = [line('a.example.org', '1.1'), line('b.example.org', '1.2')];
+  const again = line('a.example.org', '9.9');
+  const logs = [`${first.join('\n')}\n`, `${first[1]}\n${again}\n`, ''];
+  const count = certificateCount(async () => logs.shift());
+  await count.look();
+  assert.deepEqual(count.found().map(({ name }) => name), ['a.example.org', 'b.example.org']);
+  await count.look();
+  await count.look();
+  assert.deepEqual(count.found().map(({ name }) => name), ['a.example.org', 'b.example.org', 'a.example.org'], 'the second of a name is a certificate of its own');
+});
+
+test('keeps what it counted where a later look at the log fails', async () => {
+  const logs = [async () => `${OBTAINED('a.example.org')}\n`, async () => { throw new Error('the server is gone'); }];
+  const count = certificateCount(() => logs.shift()());
+  await count.look();
+  await count.look();
+  assert.equal(count.found().length, 1);
 });
 
 const whole = { focus: null, production: true, articles: 1000, clean: true, version: '0.42.0', commit: 'abcdef1234', passed: true, skipped: 0, measures: 4 };

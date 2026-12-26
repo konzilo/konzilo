@@ -136,6 +136,20 @@ export function certificatesIn(text) {
   return found;
 }
 
+// The certificates of one server, counted from its web server's log as `read` gives it at each
+// look(), each certificate once, by its line, which holds its moment: a server's journal lets its
+// oldest lines go to keep within its bounds, so the last look alone may find none of them. A look
+// that fails finds nothing more. found() gives what the looks found, as certificatesIn() does.
+export function certificateCount(read) {
+  const lines = new Set();
+  return {
+    look: async () => {
+      for (const line of (await read().catch(() => '')).split('\n')) lines.add(line);
+    },
+    found: () => certificatesIn([...lines].join('\n')),
+  };
+}
+
 const CA = (issuer) => (/letsencrypt\.org/.test(issuer ?? '') ? (/staging/.test(issuer) ? 'from Let\'s Encrypt\'s staging CA' : 'from its production CA') : `from ${issuer ?? 'an issuer not named'}`);
 
 // A line of how many certificates `found` holds, by the CA each came from.
