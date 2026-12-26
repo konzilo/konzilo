@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, test } from 'node:test';
-import { imagesFrom, mastersAtOnce, namedOriginals, originalFacts, svgMaster } from '../src/intake/images.js';
+import { imagesFrom, isWholeMaster, mastersAtOnce, namedOriginals, originalFacts, svgMaster } from '../src/intake/images.js';
 import { svgProblem } from '../src/intake/svg.js';
 import { isLosslessWebp } from '../src/format/originals.js';
 import { CATALOGUES } from '../src/catalogues.js';
@@ -115,6 +115,67 @@ describe('a raster original', () => {
     const together = await imagesFrom(originals, new Map(), { atOnce: 3 });
     for (const { path } of originals) assert.ok(together(path).contents.equals(alone(path).contents), path);
     assert.ok(most > 1 && most <= 3, `read ${most} at once`);
+  });
+
+  // The live preview keeps each master as it is made, so that one stopped on the way makes only the
+  // rest at its next start (ADR 0032).
+  test('each master made is told of as it is made, whole, before another original is read, and one already there or refused is not', async () => {
+    const given = Object.fromEntries(await Promise.all(['there', 'first', 'second'].map(async (name, place) => [name, await picture({ width: 310 + place, format: 'png' }).toBuffer()])));
+    const met = [];
+    const original = (path, bytes) => ({ path, contents: () => {
+      met.push(`read ${path}`);
+      return bytes;
+    } });
+    const there = await sharp(given.there).webp().toBuffer();
+    const digits = createHash('sha256').update(given.there).digest('hex').slice(0, 10);
+    const told = [];
+    const images = await imagesFrom([
+      original('media/there.png', given.there),
+      original('media/first.png', given.first),
+      original('media/moving.gif', Buffer.from('GIF89a')),
+      original('media/drawing.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="4" height="4"/></svg>')),
+      original('media/second.png', given.second),
+    ], new Map([[`there-${digits}.webp`, there]]), { made: async (one) => {
+      // Longer than reading the next original takes, were it not waited for.
+      await new Promise((go) => setTimeout(go, 5));
+      told.push(one);
+      met.push(`made ${one.path}`);
+    } });
+    assert.deepEqual(met, ['read media/there.png', 'read media/first.png', 'made media/first.png', 'read media/moving.gif', 'read media/drawing.svg', 'made media/drawing.svg', 'read media/second.png', 'made media/second.png']);
+    for (const { path, ...one } of told) {
+      const { hash, extension, contents } = images(path);
+      assert.deepEqual(one, { hash, extension, contents }, path);
+    }
+  });
+
+  test('a master already there that is not whole is made again and told of, once, and one that is whole is not', async () => {
+    const originals = {
+      'media/raster.png': await picture({ width: 310, format: 'png' }).toBuffer(),
+      'media/drawing.svg': Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><g><rect width="4" height="4"/><path d="M1 1h4"/></g></svg>'),
+      'media/empty.svg': Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="12"/>'),
+    };
+    const given = Object.entries(originals).map(([path, contents]) => ({ path, contents }));
+    const run = async (masters) => {
+      const told = [];
+      const images = await imagesFrom(given, masters, { made: async ({ path }) => told.push(path) });
+      return { told, images };
+    };
+    const first = await run(new Map());
+    const whole = new Map(given.map(({ path }) => {
+      const { hash, extension, contents } = first.images(path);
+      return [path, [`a-${hash.slice(0, 10)}.${extension}`, contents]];
+    }));
+    assert.deepEqual((await run(new Map(whole.values()))).told, []);
+    for (const [path, [name, contents]] of whole) {
+      assert.equal(isWholeMaster(contents), true, path);
+      for (const length of [0, 7, contents.length >> 1, contents.length - 1]) {
+        const cut = contents.subarray(0, length);
+        assert.equal(isWholeMaster(cut), false, `${path}, ${length} bytes`);
+        const { told, images } = await run(new Map([...whole.values(), [name, cut]]));
+        assert.deepEqual(told, [path], `${length} bytes`);
+        assert.ok(images(path).contents.equals(contents), `${path}, ${length} bytes`);
+      }
+    }
   });
 
   // As many as the container has processors, each original, up to 30 MB, with its master and

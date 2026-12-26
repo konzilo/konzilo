@@ -2,7 +2,8 @@
 // 0011): its files hold none of Konzilo but the major; `konzilo up` starts the whole local copy on
 // the built-in templates, where a person signs in and a save is published; `konzilo dev` answers at
 // the site's port and follows the site's folder; `konzilo eject` writes the built-in templates out,
-// and the dev server and the next build take a change to one of them; `konzilo run` runs a script
+// and the dev server and the next build take a change to one of them; `konzilo run` beside it gives back
+// nothing of the demo content, which the dev server goes on showing; `konzilo run` runs a script
 // of the site's own that imports the core, and gives back files that are the person's own, whatever
 // their user ID on Linux; a command that a signal ends takes its container with it, once a script has
 // had its time to end and what it wrote is given back; `konzilo down --volumes` leaves nothing, but
@@ -129,6 +130,10 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
   // A site that has content of its own runs on it alone, and one with none on the demo content
   // (bin/konzilo-demo-content.js): the post written goes again before the copy is made again.
   test('konzilo dev answers at the site\'s port, and follows a post written in the site\'s folder, and removed', async () => {
+    // For the run beside it below, here since a change to package.json makes the dev server start again.
+    const manifest = JSON.parse(readFileSync(file('package.json'), 'utf8'));
+    writeFileSync(file('package.json'), `${JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, count: 'node count.mjs' } }, null, 2)}\n`);
+    writeFileSync(file('count.mjs'), "import { readdirSync, writeFileSync } from 'node:fs';\nwriteFileSync('count.txt', String(readdirSync('content/articles').length));\n");
     dev = spawn(process.execPath, [join(core, 'bin/konzilo.js'), 'dev'], { cwd: site.directory, env: { ...site.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     for (const stream of [dev.stdout, dev.stderr]) {
       stream.on('data', (chunk) => {
@@ -165,6 +170,19 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.match(await answering(`${site.origin.dev}${PAGE}`, 'Changed by the developer', 60_000), /Changed by the developer/, said);
     for (let tries = 0; reloads === heard && tries < 50; tries += 1) await new Promise((go) => setTimeout(go, 100));
     assert.ok(reloads > heard, `the dev server told its pages to reload: ${said}`);
+  });
+
+  // Making the copy ready writes its configuration file anew, at which Astro starts again and answers
+  // nothing for about a second, so the page is asked for once the run is over.
+  test('konzilo run beside konzilo dev finds the demo content, which the dev server goes on showing, and gives back none of it', async () => {
+    const ran = konzilo('run', 'count');
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.match(ran.stderr, /finds the demo content there, which is not given back/);
+    assert.match(ran.stderr, /gave back to the site's folder what count wrote, changed or removed: count\.txt\n/);
+    assert.ok(Number(readFileSync(file('count.txt'), 'utf8')) > 0, 'the script found the demo content');
+    assert.equal(existsSync(file('content')), false, ran.stderr);
+    assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 60_000), new RegExp(ARTICLE), said);
+    assert.equal(readies, 2, 'by the server that was there');
   });
 
   test('konzilo build writes the site\'s pages, the changed component among them, into its dist/', async () => {

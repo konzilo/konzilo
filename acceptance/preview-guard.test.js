@@ -443,6 +443,47 @@ describe('a page in the preview\'s pane', () => {
         assert.deepEqual(await toldBy(1), [{ how: 'link', to: `${preview}/other/` }], 'the page answers a click');
       });
 
+      // The pane sends its frame to a post's new moment as the dev server has the page drawn again
+      // for the same draft. Where the new address cuts that short, Chromium has the page go twice,
+      // the first time under a transition it then skips; should the page be drawn again before the
+      // address comes, there is another try.
+      test('is sent to another address by its pane as it goes to be drawn again, with no error, and the page there shows', async () => {
+        const from = errors.length;
+        let went = [];
+        for (let tries = 0; tries < 5 && went.length < 2; tries += 1) {
+          await open('/held/?at=old');
+          // Drawn again once first, as above.
+          sheetGoes = Promise.resolve();
+          await inFrame(() => location.reload());
+          await frame().locator('h1', { hasText: 'Held 2' }).waitFor();
+          await settled();
+          await page.evaluate((there) => {
+            window.went = [];
+            addEventListener('message', ({ data }) => {
+              if (data?.type !== 'goes') return;
+              window.went.push(data.under);
+              if (window.went.length === 1) document.getElementById('frame').src = there;
+            });
+          }, `${preview}/held/?at=new`);
+          await inFrame(() => {
+            addEventListener('onpageswap' in window ? 'pageswap' : 'pagehide', ({ viewTransition }) => parent.postMessage({ type: 'goes', under: Boolean(viewTransition) }, '*'));
+            location.reload();
+          });
+          await settled();
+          await settled();
+          for (const deadline = Date.now() + 10_000; await inFrame(() => location.search).catch(() => null) !== '?at=new';) {
+            assert.ok(Date.now() < deadline, 'the page at the new address never showed');
+            await page.waitForTimeout(50);
+          }
+          await frame().locator('h1', { hasText: 'Held' }).waitFor();
+          went = await page.evaluate(() => window.went);
+          if (engine !== 'chromium') break;
+        }
+        await settled();
+        assert.deepEqual(errors.slice(from), [], 'nothing left unhandled');
+        if (engine === 'chromium') assert.deepEqual(went, [true, true], 'the new address cut a transition short');
+      });
+
       test('stays when a reload would redirect, and follows nothing', async () => {
         await open();
         moved = true;

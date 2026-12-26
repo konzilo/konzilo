@@ -21,7 +21,7 @@ export function atMoment(address, moment) {
 }
 
 // `origin`: the preview's. `credential()`: the editor's own, for Forgejo. `changed(state)`:
-// { phase, address, refusals, marked, leads, stopped, moment, longWait, drawn }, where `phase` is
+// { phase, address, refusals, marked, leads, stopped, moment, due, longWait, drawn }, where `phase` is
 // `opening` while the session and the first page are asked for, `shown` or `off`;
 // `address` is the page the frame may show, which is never one that redirects, and which names
 // the source file asked for as its post where the page is shown with one (VERSION_PARAMETER); `marked` is each
@@ -30,11 +30,12 @@ export function atMoment(address, moment) {
 // where the draft's own address leads when it does: { address, status, to, loop }; `stopped`
 // says what the page last tried to load instead: { to, how, where }, as the gate's answer; and
 // `moment` is the moment of the site's timeline the page is shown at, the one the post goes out
-// at, or null, now; `longWait` says that the first page, not drawn yet, is a long wait: the
+// at, or null, now; `due` that moment too, but for a refused draft whose last good page stays at
+// its own, and then the one the post goes out at as its form has it; `longWait` says that the first page, not drawn yet, is a long wait: the
 // session has said that the dev server is starting, or it has been waited for longer than
 // WAITS_LONG; and `drawn` that the frame has drawn its first page, as drawn() says.
 export function previewClient({ origin, credential, changed, send = (...args) => fetch(...args), pause = PAUSE, later = setTimeout, cancel = clearTimeout }) {
-  let state = { phase: 'opening', address: null, refusals: [], marked: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false };
+  let state = { phase: 'opening', address: null, refusals: [], marked: [], leads: null, stopped: null, moment: null, due: null, longWait: false, drawn: false };
   let session = null;
   // The last address looked at. It is looked at once, since each look renders a page and a
   // redirect there changes only with its rules, so nothing here can go round.
@@ -146,13 +147,13 @@ export function previewClient({ origin, credential, changed, send = (...args) =>
       }
       if (!answer.ok) throw new Error(`the draft: ${answer.status}`);
       const answered = await answer.json();
-      const { address, refusals, moment = null } = answered;
+      const { address, refusals, moment = null, due = moment } = answered;
       if (!Array.isArray(refusals)) throw new Error('the draft: no answer to read');
       const onPage = Array.isArray(answered.onPage) ? answered.onPage : markedIn(answered);
       pageMarks = marksOnPage(onPage);
       tell({ draft, refusals, marked: markedIn(answered), onPage });
       opened = false;
-      become({ phase: 'shown', refusals, marked: markedIn(answered), moment, ...await showing(address, moment) });
+      become({ phase: 'shown', refusals, marked: markedIn(answered), moment, due, ...await showing(address, moment) });
     } catch (error) {
       console.warn(`The preview: ${error.message}`);
       stopWaiting();

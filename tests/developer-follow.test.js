@@ -44,7 +44,7 @@ function pair(name) {
 
 test('lists a folder\'s files, leaving out what is never the site\'s own code or content', () => {
   const { site } = pair('lists');
-  for (const path of ['node_modules/x/index.js', '.git/HEAD', 'dist/index.html', '.astro/data.json', '.env', 'server.env', 'local-secrets/account-password', `content/posts/${partOf('0123456789ab', 7)}`]) write(site, path, 'x');
+  for (const path of ['node_modules/x/index.js', 'workspaces/mark/node_modules/x/index.js', '.git/HEAD', 'dist/index.html', '.astro/data.json', '.env', 'server.env', 'local-secrets/account-password', `content/posts/${partOf('0123456789ab', 7)}`]) write(site, path, 'x');
   assert.deepEqual([...filesOf(site).keys()].sort(), ['content/posts/a.md', 'package.json']);
 });
 

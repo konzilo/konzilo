@@ -3,11 +3,11 @@
 // through this, so that a file that has not changed keeps its bytes and its time.
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { DATASETS_FOLDER } from '../format/datasets.js';
 import { documentOfAddress, DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts } from '../format/documents.js';
-import { MEDIA_FOLDER } from '../format/masters.js';
+import { masterName, masterStem, MEDIA_FOLDER } from '../format/masters.js';
 import { startPageFiles } from '../format/start-page.js';
 
 export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -53,14 +53,40 @@ function factsHash(content, path) {
 // Writes `bytes` to `target` by a sibling of its own, named with a leading dot, renamed over it, so
 // that whatever reads the file reads it whole, as it was or as it is now: a dev server that streams a
 // document from the folder goes on with the file it opened while the next one is written.
-function replaceFile(target, bytes) {
+// `onDisk`: that the disk has all of it before it is renamed, so that a server that loses its power
+// leaves no file under its name with half its bytes, or none.
+function replaceFile(target, bytes, { onDisk = false } = {}) {
   const written = join(dirname(target), `.${basename(target)}.${randomBytes(6).toString('hex')}.tmp`);
   try {
-    writeFileSync(written, bytes);
+    writeFileSync(written, bytes, { flush: onDisk });
     renameSync(written, target);
   } finally {
     rmSync(written, { force: true });
   }
+}
+
+// A sibling replaceFile() writes, by its name.
+const UNFINISHED = /^\..+\.[0-9a-f]{12}\.tmp$/;
+
+// Removes from `folder`, and the folders in it, each file replaceFile() had begun as its program was
+// killed. Only a program that alone writes the folder may ask for it, before it writes anything.
+export function sweepUnfinished(folder) {
+  if (!existsSync(folder)) return;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory() && !entry.name.startsWith('.')) sweepUnfinished(path);
+    else if (entry.isFile() && UNFINISHED.test(entry.name)) rmSync(path, { force: true });
+  }
+}
+
+// Puts a master just made, as imagesFrom() tells of it, in the content folder at once, whole or not
+// at all, named as the intake names it by its original, for a run stopped before its end: the next
+// one finds it by the hash its name holds. writeContent() leaves it where a content file names it,
+// and removes it otherwise, as any master.
+export function keepMaster(content, { path, contents, ...facts }) {
+  const media = join(content, MEDIA_FOLDER);
+  mkdirSync(media, { recursive: true });
+  replaceFile(join(media, masterName(masterStem(path), facts)), contents, { onDisk: true });
 }
 
 // Writes what `result`, the intake's, holds, and removes what the site owns that it no
@@ -70,8 +96,11 @@ function replaceFile(target, bytes) {
 // has, which is never read to see; and a file that has not changed is not touched, so that a
 // content repository's history, and a dev server's reloads, change only where the content does.
 // A file's contents may be a function that reads them, as a document's is, which is called only
-// to write it. Each file is written whole and then put in place (replaceFile()).
-export function writeContent(content, site, result) {
+// to write it. Each file is written whole and then put in place (replaceFile()). `mastersOnDisk`:
+// that the disk has each master before it has its name, as keepMaster() writes one, and that a
+// master already there with another size than its own, empty or cut as the server lost its power, is
+// put in place again.
+export function writeContent(content, site, result, { mastersOnDisk = false } = {}) {
   const media = join(content, MEDIA_FOLDER);
   const terms = Object.values(site.taxonomies).flatMap((taxonomy) => owned(content, taxonomy.collection, '.json'));
   const pictures = walk(media).map((path) => relative(content, path)).filter((path) => /\.(?:webp|svg)$/.test(path));
@@ -86,11 +115,12 @@ export function writeContent(content, site, result) {
   for (const { path, contents } of result.files) {
     const target = join(content, path);
     if (same.has(path)) continue;
-    if (existsSync(target) && path.startsWith(`${MEDIA_FOLDER}/`)) continue;
+    const master = path.startsWith(`${MEDIA_FOLDER}/`);
+    if (master && existsSync(target) && !(mastersOnDisk && statSync(target).size !== contents.length)) continue;
     const bytes = Buffer.from(typeof contents === 'function' ? contents() : contents);
     if (existsSync(target) && readFileSync(target).equals(bytes)) continue;
     mkdirSync(dirname(target), { recursive: true });
-    replaceFile(target, bytes);
+    replaceFile(target, bytes, { onDisk: master && mastersOnDisk });
     written.push(path);
   }
   for (const path of removed) {

@@ -1,7 +1,7 @@
 #!/bin/sh
 # The site's code, from the folder this runs in, in a folder of this container's own, with its
-# dependencies. The site's folder is read-only and may lack dependencies for this platform: its
-# node_modules stays in the volume, and never comes from a host's. A local copy's passwords and
+# dependencies. The site's folder is read-only and may lack dependencies for this platform: every
+# node_modules, a workspace's own among them, stays in the volume, and never comes from a host's. A local copy's passwords and
 # settings, and a server's settings, which Compose alone reads, are no code and stay out. What is
 # given here is left out too. The code is copied at every start, so that a change to it reaches the
 # program, and what the site's folder no longer holds is taken out of the copy first, so that nothing
@@ -46,14 +46,19 @@ site_copy() {
 code_into() {
 	into=$1
 	shift
-	tar --exclude=./node_modules --exclude=./dist --exclude=./.astro --exclude=./.git \
+	tar --exclude=node_modules --exclude=./dist --exclude=./.astro --exclude=./.git \
 		--exclude=./local-secrets --exclude=./.env --exclude=./server.env "$@" -cf - . | tar -xf - -C "$into"
+}
+
+# Takes the install's folder away, the folders in it opened first where a script has closed one.
+no_install() {
+	rm -rf "$work/install" 2>/dev/null || { chmod -R u+rwX "$work/install" && rm -rf "$work/install"; }
 }
 
 # The install's folder without what an install left there. A path within it that a script wrote down
 # as it ran leads to the copy, which took its place.
 end_install() {
-	rm -rf "$work/install"
+	no_install
 	mkdir "$work/install"
 	ln -s ../site "$work/install/site"
 }
@@ -69,7 +74,7 @@ if [ "$standing" != installed ]; then
 	if [ "$standing" = unsure ] && command -v timeout >/dev/null; then limit='timeout --kill-after=10 300'; fi
 	status=0
 	{
-		rm -rf "$work/install" && mkdir -p "$work/install/site" && code_into "$work/install/site" "$@" && site_copy begin "$@" &&
+		no_install && mkdir -p "$work/install/site" && code_into "$work/install/site" "$@" && site_copy begin "$@" &&
 			(cd "$work/install/site" && $limit npm install --install-links --omit=peer --no-audit --no-fund --loglevel=error) &&
 			site_copy check "$@"
 	} || status=$?
@@ -84,5 +89,5 @@ if [ "$standing" != installed ]; then
 	echo "prepare-site: the site's packages could not be installed anew (status $status), so the program goes on with them as they were, and tries again at its next start. Until then it may still use a page or a file that was taken out of the site's code." >&2
 fi
 site_copy clear "$@"
-code_into "$work/site" "$@"
+code_into "$work/site" -X "$work/left-out" "$@"
 node "$script_folder/image-packages.js" link "$work/site"

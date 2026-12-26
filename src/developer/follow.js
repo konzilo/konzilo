@@ -5,17 +5,25 @@
 // they wrote (give-back.js). Looked at by each file's size and moment, every so often, since a folder
 // mounted from another machine's file system tells of no change.
 
-import { copyFileSync, mkdirSync, readdirSync, readlinkSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readlinkSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+
+import { copyToSync } from './copy-file.js';
 
 // What is never the site's own code or content: what a program installs, makes or keeps, and the
 // local copy's settings and secrets, as the copy is made without them (compose/builder/prepare-site.sh).
-export const NEVER = ['node_modules', '.git', 'dist', '.astro', '.env', 'server.env', 'local-secrets'];
+// node_modules is so in any folder, since npm makes one in a workspace's too, and the others at the top.
+const INSTALLED = 'node_modules';
+export const NEVER = [INSTALLED, '.git', 'dist', '.astro', '.env', 'server.env', 'local-secrets'];
 
 // The file a run writes beside the place of one it gives back, before it stands there, by the run's
 // `id` and a number of its own: never the site's.
 export const partOf = (id, number) => `.konzilo-${id}-${number}.part`;
-const PART = /^\.konzilo-[0-9a-f]{12}-\d+\.part$/;
+// And the name that the file `name` has beside its place for the instant in which another spelling of
+// that name is given to it.
+export const asideOf = (id, number, name) => `.konzilo-${id}-${number}.was-${name}`;
+export const nameAside = (aside) => /^\.konzilo-[0-9a-f]{12}-\d+\.was-(.+)$/s.exec(aside)?.[1] ?? null;
+const PART = /^\.konzilo-[0-9a-f]{12}-\d+\.(part$|was-)/;
 
 // What tells that a file has changed, by what lstat() says of it.
 export const stampOf = ({ size, mtimeMs }) => `${size}:${mtimeMs}`;
@@ -34,7 +42,7 @@ export function filesOf(folder, { never = NEVER, tells = stampOf, link = null, u
     }
     for (const entry of entries) {
       const path = join(at, entry.name);
-      if ((at === folder && never.includes(entry.name)) || PART.test(entry.name)) continue;
+      if (entry.name === INSTALLED || (at === folder && never.includes(entry.name)) || PART.test(entry.name)) continue;
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile() || (link !== null && entry.isSymbolicLink())) {
         try {
@@ -51,7 +59,7 @@ export function filesOf(folder, { never = NEVER, tells = stampOf, link = null, u
 
 function copyInto(from, to, path) {
   mkdirSync(dirname(join(to, path)), { recursive: true });
-  copyFileSync(join(from, path), join(to, path));
+  copyToSync(join(from, path), join(to, path));
 }
 
 // Keeps `copy` following `site`, looking every `every` ms: a file changed or new is copied, one gone

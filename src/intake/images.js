@@ -113,13 +113,26 @@ const PROGRAM_BYTES = 896 * 1024 * 1024;
 // `given`: { processors, memory }, as src/processors.js reads them by default.
 export const mastersAtOnce = (given) => atOnce({ own: PROGRAM_BYTES, each: MASTER_BYTES }, given);
 
+// Whether a master's bytes are all there, by the size a WebP says it has and the end of an SVG: not
+// so of one a server had begun to write, under its own name, as it lost its power.
+export function isWholeMaster(bytes) {
+  const kind = kindOf(bytes);
+  if (kind === 'webp') return bytes.length >= 12 && bytes.readUInt32LE(4) + 8 <= bytes.length;
+  return kind === 'svg' && /(?:<\/svg>|^<svg[^>]*\/>)\s*$/.test(bytes.toString('utf8'));
+}
+
 // The seam for a set of originals, each { path, contents }: a function of a path below
 // `media/`. `masters`, the content folder's, name to its bytes, so that a master already
 // there is left alone, by the hash its name holds. Either's contents may be a function
 // that reads them, so that a site's originals are in memory `atOnce` at a time, one by default,
 // as they can be 30 MB each, and a master only when its original is at hand. Several at once
 // make a site's masters in a fraction of the time, since sharp encodes each WebP on one thread.
-export async function imagesFrom(originals, masters = new Map(), { atOnce = 1 } = {}) {
+// `made`, where it is given, is told of each master made here as it is made, { path, hash,
+// extension, contents }, `path` its original's, and waited for before another original is read, so
+// that a program that may be stopped on the way can keep what it has made (the live preview's). A
+// master already there that is not whole is then made again, and told of, to be put in its place;
+// where nobody is told, it is used as it is, and a run that cannot read it stops.
+export async function imagesFrom(originals, masters = new Map(), { atOnce = 1, made = null } = {}) {
   const read = (contents) => (typeof contents === 'function' ? contents() : Buffer.from(contents));
   const byHash = new Map();
   for (const [name, contents] of masters) {
@@ -134,7 +147,11 @@ export async function imagesFrom(originals, masters = new Map(), { atOnce = 1 } 
       next += 1;
       const bytes = read(contents);
       const existing = byHash.get(hashDigits(createHash('sha256').update(bytes).digest('hex')));
-      facts.set(path, await originalFacts(bytes, existing === undefined ? null : read(existing)));
+      const there = existing === undefined ? null : read(existing);
+      const taken = there !== null && (made === null || isWholeMaster(there)) ? there : null;
+      const fact = await originalFacts(bytes, taken);
+      facts.set(path, fact);
+      if (made !== null && taken === null && fact.contents && !(there && fact.contents.equals(there))) await made({ path, hash: fact.hash, extension: fact.extension, contents: fact.contents });
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(atOnce, originals.length)) }, work));
