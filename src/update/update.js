@@ -76,11 +76,11 @@ import { isNewHere, waysOn } from './failed-start.js';
 import { markedWhile, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { byDigest, removeOldImages } from './old-images.js';
-import { openedSince, siteRuns, webStopped } from './opened-since.js';
+import { openedSince, purgesRun, siteRuns, webStopped } from './opened-since.js';
 import { lastWords, TrialFailure, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkedImages, checkImages, imagesIn, RELEASE_COMPOSE_FILES, releaseOf } from './release-images.js';
 import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
-import { askedFirst, bringBack, hasMoved, letGoOf, lostOf, noteDown, noteFailed, partsSaid, restoreLeft, resumeUpdate, shownBackup, untilAnswered } from './stopped-update.js';
+import { askedFirst, bringBack, claimedToFinish, hasMoved, letGoOf, lostOf, noteDown, noteFailed, partsSaid, restoreLeft, resumeUpdate, shownBackup, untilAnswered } from './stopped-update.js';
 import { isFull } from '../trial/room.js';
 import { stepTimes, trialOn } from './trial.js';
 import { containersIn, hasFailed, stateSaid, untilUp } from './up.js';
@@ -329,6 +329,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     },
     // Whether the site runs, whatever release it is of.
     runs: () => siteRuns(containersIn(current.compose('ps', '--all', '--format', 'json'))),
+    // Whether the purge's program does.
+    purges: () => purgesRun(containersIn(current.compose('ps', '--all', '--format', 'json'))),
     // How the web server stands once the site is stopped, for the update's mark, and why people may
     // have saved on the site since it stood as `web`, that, or null where nobody can have
     // (opened-since.js).
@@ -453,12 +455,12 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
   // Nothing of a trial's stands in the way of a start.
   noteDown(() => server.trial.clear(), 'what the trial of an update that was stopped left could not be removed, which the next konzilo update does', log);
   letGoOfLeft(server, log);
-  const resumed = await resumeUpdate(server, { log, command: 'konzilo start', replace });
-  if (resumed?.finished) return { release: resumed.state.version };
-  if (resumed) {
-    await bringBack(server, resumed.state, { log, command: 'konzilo start', resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => log(text) });
-    return { release: resumed.state.inUse };
-  }
+  const resumed = await claimedToFinish(server, log, async (freeing) => {
+    const met = await resumeUpdate(server, { log, command: 'konzilo start', replace });
+    if (met && !met.finished) await bringBack(server, met.state, { log, command: 'konzilo start', resetsFiles: met.resetsFiles, opening: met.opening, freeing, closing: (text) => log(text) });
+    return met;
+  });
+  if (resumed) return { release: resumed.finished ? resumed.state.version : resumed.state.inUse };
   const files = await checkImages(server, { log });
   log('starting the site, which waits until every container is up');
   try {
@@ -579,20 +581,21 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     throw new UpdateRefusal(`what the trial of an update that was stopped left could not be removed, so nothing is updated: ${lastWords(error)}`, { what: 'trial' });
   }
   letGoOfLeft(server, log);
-  const resumed = await resumeUpdate(server, { log, command: 'konzilo update', replace }).catch((error) => {
-    if (error instanceof UpdateRefusal) error.what ??= 'unfinished';
-    throw error;
+  const resumed = await claimedToFinish(server, log, async (freeing) => {
+    const met = await resumeUpdate(server, { log, command: 'konzilo update', replace }).catch((error) => {
+      if (error instanceof UpdateRefusal) error.what ??= 'unfinished';
+      throw error;
+    });
+    if (!met || met.finished) return met;
+    const { version, failed } = met.state;
+    return bringBack(server, met.state, { log, command: 'konzilo update', resetsFiles: met.resetsFiles, opening: met.opening, freeing, closing: (text) => {
+      throw new UpdateFailure(`${met.opening}. ${text}. ${failed ? `konzilo update tries Konzilo ${version} again, unless a newer release of its major is out by then` : `Run konzilo update again to take Konzilo ${version}`}`, { broughtBack: true });
+    } });
   });
-  if (resumed?.finished) {
+  if (resumed) {
     const { from, to, version } = resumed.state;
     log('konzilo update, run again, takes what has come out since');
     return { from, to, release: version, updated: true };
-  }
-  if (resumed) {
-    const { version, failed } = resumed.state;
-    await bringBack(server, resumed.state, { log, command: 'konzilo update', resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => {
-      throw new UpdateFailure(`${resumed.opening}. ${text}. ${failed ? `konzilo update tries Konzilo ${version} again, unless a newer release of its major is out by then` : `Run konzilo update again to take Konzilo ${version}`}`, { broughtBack: true });
-    } });
   }
   const changes = server.git.changes();
   if (changes.length > 0) throw new UpdateRefusal(`the site's folder has changes Git tracks and no commit holds, which an update would leave out or lose: ${changes.map((line) => line.slice(3)).join(', ')}. Commit them, or set them aside, and update again`, { what: 'files' });

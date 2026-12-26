@@ -8,6 +8,7 @@
 
 import { dirname, join } from 'node:path';
 
+import { WAIT_FOR_OTHER } from '../backup/limits.js';
 import { shownAccount } from '../launcher/owner.js';
 import { compareVersions } from '../launcher/pick.js';
 import { shellWord } from '../launcher/shell-word.js';
@@ -267,6 +268,24 @@ function keptWay(server, { at, inUse, version, asked = [] }) {
     ),
     `The import then takes the place of what is saved on the site meanwhile. Then remove ${file}, which holds every secret of the site.`,
   ].join('\n');
+}
+
+// Does `work(freeing)`, which finishes the update begun on the server of `server` that did not finish, or
+// brings the version before back, with the site's builds claimed for it anew, since the claim the update
+// had went with it: a purge that waited for that may hold them, which the version's first build would
+// wait for, and count as one that did not come up. A purge is waited for only where its program runs,
+// since it ends by that alone; what else holds them ends by itself. `freeing()` lets the claim go before
+// `work` has ended. Nothing is claimed where there is no such update, or it had passed, which waits for
+// no build, nor over a site a restore left half replaced, whose volumes are made anew.
+export async function claimedToFinish(server, log, work) {
+  const state = server.unfinishedUpdate();
+  if (!state || hadPassed(state, server.inUse()) || (state.backIn && !state.backIn.done)) return work(async () => {});
+  const claim = await server.trial.claim(log, { atMost: server.purges() ? WAIT_FOR_OTHER : 0 });
+  try {
+    return await work(claim.end);
+  } finally {
+    await claim.end();
+  }
 }
 
 // The update begun on the server of `server` that did not finish, where there is one, as `command`,

@@ -51,8 +51,8 @@ function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', swe
       return spawn(process.execPath, ['-e', script[`${release} ${key}`] ?? script[key] ?? script[service]]);
     },
     start(options) {
-      const word = options.command.at(-1);
-      asked.push({ release, words: [word], options });
+      const [word, ...rest] = options.command.filter((one) => !one.startsWith('/') && one !== 'node');
+      asked.push({ release, words: [word, ...rest], options });
       return spawn(process.execPath, ['-e', script[word]]);
     },
     sweep: (what) => {
@@ -431,6 +431,24 @@ test('refuses the update for now where the builds are held for as long as it wai
   const listeners = process.listenerCount('SIGTERM');
   await refused(`${line({ waits: 'waiting' })}setTimeout(() => process.kill(process.ppid, 'SIGTERM'), 50); setInterval(() => {}, 1000);`, /^the update was stopped by SIGTERM, so nothing is updated$/, null);
   assert.equal(process.listenerCount('SIGTERM'), listeners);
+});
+
+test('claims the builds for an update that was stopped, and goes on where they are still held once it has waited for as long as it is told, or where they cannot be claimed', async () => {
+  const claimed = async (script) => {
+    const { trial, asked } = trialWith({ claim: script });
+    const said = [];
+    const claim = await trial.claim((words) => said.push(words), { atMost: 0 });
+    await claim.end();
+    return { said, words: asked[0].words };
+  };
+  assert.deepEqual(await claimed(`${line({ taken: true, despite: 'the purge that runs still holds the site\'s builds back' })}process.stdin.on("end", () => process.exit(0)); process.stdin.resume();`), {
+    said: ['the purge that runs still holds the site\'s builds back, which the site\'s first build waits for'],
+    words: ['claim', '0'],
+  });
+  const { said } = await claimed('console.error("docker: Error response from daemon: no such image"); process.exit(125)');
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^the site's builds could not be claimed, so a purge may begin before the site's first build: .*no such image/);
+  await assert.rejects(trialWith({ claim: `${line({ waits: 'waiting' })}setTimeout(() => process.kill(process.ppid, 'SIGTERM'), 50); setInterval(() => {}, 1000);` }).trial.claim(() => {}, { atMost: 1000 }), /^UpdateRefusal: the update was stopped by SIGTERM|stopped by SIGTERM/);
 });
 
 test('adds up the seconds of each step', async () => {

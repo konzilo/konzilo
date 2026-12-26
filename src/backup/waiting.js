@@ -23,6 +23,9 @@ export const waitSaid = ({ holder, what = `${named(holder)} to end`, atMost }) =
 // That `holder` had not ended when it had been waited for as long, said.
 export const heldFor = ({ holder, atMost }) => `${named(holder)} has held the site's builds back for ${minutes(atMost)}`;
 
+// That `holder` holds the builds still, said, where nothing waits for it any longer.
+export const stillHeld = (holder) => `${named(holder)} still holds the site's builds back`;
+
 // What says each wait it is given by `log`, that for the same holder once.
 export function waitTeller(log) {
   const told = new Set();

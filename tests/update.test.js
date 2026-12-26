@@ -127,6 +127,36 @@ test('starts no site a person stopped while the new version was tried, and chang
   assert.deepEqual([silent.ups, silent.marked], [[], null]);
 });
 
+// The kernel let its claim go as it was stopped, so a purge that waited may have begun since.
+test('claims the site\'s builds anew as it finishes an update that was stopped, or brings the version before back, from before it looks whether the new version is up until the site is, but for a backup it takes in again', async () => {
+  const claimOf = async (script, how = started) => {
+    const site = standIn({ updating: UPDATING, ...script });
+    await how(site.server);
+    assert.equal(site.claims.length, 1);
+    const [{ from, to, atMost }] = site.claims;
+    assert.ok(to !== null, 'and has ended');
+    return { atMost, before: site.steps.slice(0, from), during: site.steps.slice(from, to), after: site.steps.slice(to) };
+  };
+  for (const how of [started, updated]) {
+    const finished = await claimOf({ resting: ['builder stopped with status 0'], down: [] }, how);
+    assert.deepEqual([finished.before.filter((step) => step !== 'clear'), finished.during, finished.after], [[], [`look at 0.43.1 since ${TAKEN}`, 'up', `look at 0.43.1 since ${TAKEN}`, 'untilAnswering', 'record 0.43.1', 'unmark', 'forget'], []]);
+    assert.equal(finished.atMost, 30 * 60_000);
+    const back = await claimOf({}, how);
+    assert.deepEqual([back.during.at(-2), back.during.at(-1), back.after], ['up', 'unmark', []]);
+  }
+  const half = await claimOf({ updating: { ...UPDATING, stopped: true }, after: { forgejo: FORGEJO, service: 24 }, runs: false });
+  assert.equal(half.after[0], 'restore', 'which makes the volume its lock lies in anew');
+  // A purge that holds them ends only where its program runs.
+  assert.equal((await claimOf({ purges: false })).atMost, 0);
+  // One that had passed waits for no build, and the volumes of a site half restored are made anew.
+  const passed = standIn({ updating: UPDATING, inUse: '0.43.1' });
+  await started(passed.server);
+  const restoring = standIn({ updating: { ...UPDATING, stopped: true, backIn: { moved: ['service'], done: false } }, runs: false, after: { forgejo: null, service: null } });
+  await started(restoring.server);
+  assert.ok(restoring.steps.includes('restore'), restoring.steps.join(' '));
+  assert.deepEqual([passed.claims, restoring.claims], [[], []]);
+});
+
 // After a restart of the server Docker starts every program but the builder, which stopped as it
 // made the new version's first build, so that nobody knows yet whether that builds.
 test('starts the builder of a stopped update\'s new version again where that alone is down, as after a restart of the server, and finishes the update only where it builds', async () => {
@@ -429,12 +459,12 @@ function standIn(script = {}) {
         },
         // Its claim on the site's builds, which `script.held`, a refusal, keeps from it: how many steps
         // had been taken as it began, and as it ended.
-        claim: async (log) => {
+        claim: async (log, { atMost = null } = {}) => {
           if (script.held) {
             log('waiting for the purge that runs to end, for 30 minutes at the most');
             throw script.held;
           }
-          const claim = { from: steps.length, to: null };
+          const claim = { from: steps.length, to: null, atMost };
           claims.push(claim);
           return { end: async () => {
             claim.to ??= steps.length;
@@ -477,6 +507,7 @@ function standIn(script = {}) {
         return (script.down ?? ['editors has not started']).map((said) => ({ service: said.split(' ')[0], said, again: false }));
       },
       runs: () => (typeof script.runs === 'function' ? script.runs(steps) : script.runs ?? true),
+      purges: () => script.purges ?? true,
       // How the web server stands once the site is stopped, and why people may have saved since it
       // stood as the mark has it, by default since the site runs.
       webStopped: () => {

@@ -340,10 +340,12 @@ export function trialOn({ folder, current, projectAt, git }) {
     // Claims the site's builds for the update until `end()` is called, or this process is gone, and waits
     // until nothing holds them, saying by `log` what does (src/trial/claim.js): { end() }.
     // Throws an UpdateRefusal where they are held for as long as it waits, by a name of its own, since
-    // that passes by itself.
-    async claim(log) {
+    // that passes by itself. `atMost`: given where an update that was stopped is finished, how long it
+    // waits, in ms, after which it goes on all the same, saying so, as it does where they cannot be
+    // claimed, since the site may be down until it has ended.
+    async claim(log, { atMost = null } = {}) {
       const { name, volumes, images } = current.project();
-      const child = current.start({ name: `${name}-update-claim`, image: images.core, volumes: { [volumes['build-control']]: '/live/control' }, command: program('claim') });
+      const child = current.start({ name: `${name}-update-claim`, image: images.core, volumes: { [volumes['build-control']]: '/live/control' }, command: program('claim', ...(atMost === null ? [] : [String(atMost)])) });
       let ended;
       await stoppable(async () => {
         const first = await new Promise((resolve, reject) => {
@@ -355,7 +357,10 @@ export function trialOn({ folder, current, projectAt, git }) {
           ended.then((done) => resolve({ done }), reject);
         });
         if (first.refused) throw new UpdateRefusal(`${first.refused}, which the new version's first build would wait for, so nothing is updated`, { what: 'builds' });
-        if (!first.taken) throw notTried('the wait for what holds the site\'s builds', first.done);
+        const failed = first.taken ? null : notTried('the wait for what holds the site\'s builds', first.done);
+        if (failed && atMost === null) throw failed;
+        if (failed) log(`the site's builds could not be claimed, so a purge may begin before the site's first build: ${lastSaid(first.done.stderr)}`);
+        if (first.despite) log(`${first.despite}, which the site's first build waits for`);
       });
       children.delete(child);
       return {

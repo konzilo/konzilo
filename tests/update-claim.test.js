@@ -25,12 +25,12 @@ const moment = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // The claim's program over the folder `folder`, asked for until `end()`: what it `said`, and `answered`,
 // its first answer that is not that it waits.
-function claimIn(folder, { within = 5000 } = {}) {
+function claimIn(folder, { within = 5000, ...options } = {}) {
   const input = new PassThrough();
   const said = [];
   let done;
   const answered = new Promise((answer) => {
-    done = claimWhileAsked({ folder, input, within, every: 5, say: (line) => {
+    done = claimWhileAsked({ folder, input, within, ...options, every: 5, say: (line) => {
       said.push(line);
       if (!line.waits) answer(line);
     } });
@@ -86,6 +86,17 @@ test('gives its claim up where the builds are held for longer than it waits, or 
   await moment(20);
   await stopped.end();
   assert.deepEqual([control.isUpdating(), control.buildsHeldBy(), stopped.said.some(({ taken }) => taken)], [false, '', false]);
+});
+
+// The site may be down until such an update has ended, and what holds the builds may then never let go.
+test('keeps its claim though the builds are still held once it has waited, where an update that was stopped is finished', async () => {
+  const { folder, control } = controlOf();
+  control.holdBuilds();
+  const claim = claimIn(folder, { within: 0, goesOn: true });
+  assert.deepEqual(await claim.answered, { taken: true, despite: 'the purge that runs still holds the site\'s builds back' });
+  assert.deepEqual([claim.said.length, control.isUpdating(), control.buildsHeldBy()], [1, true, '']);
+  await claim.end();
+  assert.equal(control.isUpdating(), false);
 });
 
 // The purge's program over the builds' marks of `control`, until the test `t` has ended, which says in
