@@ -5,7 +5,8 @@
 // holds nothing but what `konzilo new-site` made given the archive's files in their place.
 
 import { existsSync, lstatSync, readdirSync, statSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { isMajor } from '../launcher/pick.js';
 import { git } from './git.js';
@@ -65,9 +66,19 @@ async function madeAnew(folder, commit) {
   }
 }
 
+// The repository at the address `url`, the same however it is reached, by SSH or HTTPS: its host, and
+// its path there without `.git`. A server that HTTP reaches at a port of its own is one of its own.
+function repositoryAt(url) {
+  const [, name, below] = /^(?:[^@/]+@)?([^/:]+):(?!\/\/)(.+)$/.exec(url) ?? [];
+  const { protocol, host, hostname, pathname } = name ? { host: name, pathname: below } : new URL(url);
+  return `${(protocol === 'ssh:' ? hostname : host).toLowerCase()}/${pathname.replace(/^\/+/, '').replace(/(?:\.git)?\/*$/, '')}`;
+}
+
 // Whether the folder `other` holds another copy of the site in the folder `folder`, as a clone or a
-// worktree is: at the same path in its repository, whose history holds a commit the other's began
-// with, or the other way round, as a shallow clone's does. Not where Git reads either of them not.
+// worktree is: at the same path in its repository, of one history, the one's holding a commit the
+// other's began with, as a shallow clone's does too, and of one repository, the same `origin`, or the
+// one the clone of the other. A site begun from a clone of another has its history, but a repository
+// of its own, or none yet. Not where Git reads either of them not.
 export async function isCopyOf(folder, other) {
   const said = async (at, ...args) => (await git(at, args)).stdout.trim();
   const began = async (at) => (await said(at, 'rev-list', '--max-parents=0', 'HEAD')).split('\n');
@@ -77,9 +88,18 @@ export async function isCopyOf(folder, other) {
     }
     return false;
   };
+  // Git's own folder, which the worktrees of a repository share.
+  const kept = (at) => said(at, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  const originOf = async (at) => {
+    const url = await said(at, 'remote', 'get-url', 'origin').catch(() => null);
+    if (url === null) return null;
+    const path = url.startsWith('file://') ? fileURLToPath(url) : resolve(at, url);
+    return kept(path).catch(() => repositoryAt(url));
+  };
   try {
-    const [here, there] = await Promise.all([folder, other].map((at) => said(at, 'rev-parse', '--show-prefix')));
-    return here === there && (await holds(other, await began(folder)) || await holds(folder, await began(other)));
+    const [here, there] = await Promise.all([folder, other].map(async (at) => ({ path: await said(at, 'rev-parse', '--show-prefix'), kept: await kept(at), origin: await originOf(at) })));
+    const isOneRepository = here.kept === there.kept || here.origin === there.kept || there.origin === here.kept || (here.origin !== null && here.origin === there.origin);
+    return here.path === there.path && isOneRepository && (await holds(other, await began(folder)) || await holds(folder, await began(other)));
   } catch {
     return false;
   }
