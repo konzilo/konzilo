@@ -245,7 +245,7 @@ describe('Astro', () => {
   test('fails the build of a content file with a list the site cannot publish, naming the file, the line and the reason', () => {
     const failed = build({ 'content/pages/other.md': '---\ntitle: "Other"\ndate: 2026-01-01T08:00:00Z\nmodified: 2026-01-01T08:00:00Z\n---\n\n::post-list{type="post" presentation="slides"}\n' }, { presentations });
     assert.notEqual(failed.status, 0);
-    assert.match(failed.output, /content\/pages\/other\.md: line 7: the site has no presentation ‘slides’ for a list; it has ‘list’ and ‘cards’/);
+    assert.match(failed.output, /content\/pages\/other\.md: line 7: the site has no presentation ‘slides’ for a list; it has ‘featured’, ‘filtered’, ‘rows’, ‘list’ and ‘cards’/);
   });
 
   test('fails the build of a post with a related list that can share no term with what it lists, naming it', () => {
