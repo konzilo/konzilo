@@ -1,0 +1,243 @@
+// A site taken from a computer to a server under two names (ADR 0006), as the guide's part on moving
+// a site has it: a local copy that goes by its own name, and the server's folder, which `konzilo
+// new-site` made under another, as the line that installs a site makes one with no repository. The
+// copy is exported scrubbed; on the server, where a site runs under the folder's name already, the
+// archive is refused without `--replace` and taken with it, and the site a start then opens is the
+// one brought in, by its own name, with its people and its posts, nothing left of the one that ran
+// there; it is backed up under that name, and a restore onto another new server, whose folder goes by
+// the other name again, brings it back, its backups going on in the same series. A project of
+// someone else's stands beside throughout, and is not touched.
+//
+// Both servers are this machine, as in own-server.test.js: names under `.localhost` with
+// certificates of the web server's own CA, its ports on free ones of the loopback, and a stand-in
+// SMTP server. On a server `konzilo restore` checks the signatures of a release's images first, which
+// a checkout has none of, so the restore is made here by the function the command runs.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { removeByName } from '../scripts/teardown.js';
+import { dockerOf } from '../src/archive/compose-project.js';
+import { restoreSite, snapshotsOf } from '../src/archive/restore.js';
+import { ask as askAt, standInMail } from './lib/own-server.js';
+import { readReachAround } from './lib/reach.js';
+import { freePort, makeSite, newSiteIn, siteIn } from './lib/site.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const ask = (options) => askAt({ address: '127.0.0.1', ...options });
+
+describe('a site taken from a computer to a server under another name', () => {
+  // The site's own name, the one each server's folder goes by, and the project beside them.
+  const name = `accept-moved-${process.pid}`;
+  const landed = `accept-landed-${process.pid}`;
+  const beside = `accept-beside-${process.pid}`;
+  const destination = `${name}-destination`;
+  const names = { site: `${name}.localhost`, admin: `cms.${name}.localhost`, git: `git.cms.${name}.localhost` };
+  const WORDS = 'Written on the computer, before the site moved.';
+  let work;
+  let ports;
+  let copy;
+  // What the copy was, and the archive made of it.
+  let people;
+  let post;
+  let archive;
+  // Each server, { landing, site }: its folder's own project, and the site's once it is brought in.
+  const servers = [];
+  let besideWas;
+
+  const volumesOf = (project) => docker('volume', 'ls', '--quiet', '--filter', `label=com.docker.compose.project=${project}`).split('\n').filter(Boolean).sort();
+  const containersOf = (project) => docker('ps', '--all', '--quiet', '--filter', `label=com.docker.compose.project=${project}`).split('\n').filter(Boolean);
+  const stateOfBeside = () => ({
+    containers: containersOf(beside).map((id) => docker('inspect', '--format', '{{.Id}} {{.State.StartedAt}} {{.State.Running}}', id)),
+    volumes: volumesOf(beside).map((volume) => docker('volume', 'inspect', '--format', '{{.Name}} {{.CreatedAt}}', volume)),
+    networks: docker('network', 'ls', '--quiet', '--filter', `label=com.docker.compose.project=${beside}`),
+  });
+
+  // Forgejo's API, of the copy, or of a server's site over HTTPS with its certificate checked.
+  const localApi = async (path, init = {}) => {
+    const answer = await fetch(`${copy.origin.git}/api/v1${path}`, { ...init, headers: { authorization: `token ${copy.state('instance-token')}`, 'content-type': 'application/json' } });
+    assert.ok(answer.ok, `${path}: ${answer.status}`);
+    return answer.json();
+  };
+  const apiOf = (site) => {
+    const ca = site.compose('exec', '-T', 'web', 'cat', '/data/caddy/pki/authorities/local/root.crt');
+    const token = site.state('instance-token');
+    return async (path) => {
+      const answer = await ask({ port: ports.https, name: names.git, path: `/api/v1${path}`, ca, headers: { authorization: `token ${token}` } });
+      assert.equal(answer.status, 200, `${path}: ${answer.body}`);
+      return JSON.parse(answer.body);
+    };
+  };
+  const peopleOf = async (api) => {
+    const teams = await api(`/orgs/${name}/teams`);
+    return Object.fromEntries(await Promise.all(teams.map(async (team) => [team.name, (await api(`/teams/${team.id}/members`)).map(({ login }) => login).sort()])));
+  };
+
+  // A new server, its site's folder as the line leaves it, with the server's settings beside it.
+  async function newServer() {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-acceptance-')));
+    const directory = newSiteIn(folder, landed, { templates: 'built-in' });
+    // The secrets are the server's own, outside the site's folder, the same on both, as a restore's
+    // are to be.
+    const secrets = join(work, 'server-secrets');
+    if (existsSync(secrets)) rmSync(join(directory, 'local-secrets'), { recursive: true });
+    else renameSync(join(directory, 'local-secrets'), secrets);
+    writeFileSync(join(directory, 'server.env'), `${Object.entries({
+      COMPOSE_FILE: `${join(core, 'compose/compose.yaml')}:${join(core, 'compose/server.yaml')}:own-server.yaml`,
+      COMPOSE_PROFILES: '',
+      KONZILO_PORT_MAIL: '',
+      KONZILO_SECRETS: secrets,
+      KONZILO_PUBLIC_HOST: names.site,
+      KONZILO_ADMIN_HOST: names.admin,
+      KONZILO_CERTIFICATE_EMAIL: 'web@example.org',
+      KONZILO_FORGEJO_MAIL: 'true',
+      KONZILO_FORGEJO_MAIL_PROTOCOL: 'smtp',
+      KONZILO_FORGEJO_MAIL_FROM: 'konzilo@example.org',
+      KONZILO_FORGEJO_SMTP_ADDR: 'stand-in-mail',
+      KONZILO_FORGEJO_SMTP_PORT: '1025',
+      KONZILO_FIRST_ADMIN_USERNAME: 'adam',
+      KONZILO_FIRST_ADMIN_NAME: 'Adam Admin',
+      KONZILO_FIRST_ADMIN_EMAIL: 'adam@example.org',
+      KONZILO_BACKUP_1: '/destination/restic',
+      KONZILO_BACKUP_KEY_FILE: join(work, 'backup-key'),
+    }).map(([setting, value]) => `${setting}=${value}`).join('\n')}\n`);
+    writeFileSync(join(directory, 'own-server.yaml'), [
+      'services:',
+      '  web:',
+      '    ports: !override',
+      `      - "127.0.0.1:${ports.http}:80"`,
+      `      - "127.0.0.1:${ports.https}:443"`,
+      '  backup:',
+      '    volumes:',
+      '      - destination:/destination',
+      ...standInMail(),
+      'volumes:',
+      '  destination:',
+      '    external: true',
+      `    name: ${destination}`,
+      '',
+    ].join('\n'));
+    const at = { folder, directory };
+    const server = { landing: await siteIn({ ...at, name: landed }), site: await siteIn({ ...at, name }) };
+    for (const site of Object.values(server)) {
+      site.env.COMPOSE_ENV_FILES = '.env,server.env';
+      delete site.env.KONZILO_PORT_MAIL;
+    }
+    servers.push(server);
+    return server;
+  }
+  // The environment of a command typed in a server's folder, which names nothing of Compose's.
+  const typed = ({ landing }) => {
+    const environment = { ...landing.env };
+    delete environment.COMPOSE_ENV_FILES;
+    delete environment.COMPOSE_FILE;
+    return environment;
+  };
+  const konzilo = (server, ...args) => spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: server.landing.directory, env: typed(server), encoding: 'utf8', maxBuffer: 1 << 26 });
+
+  // The server's site is the one that was brought there, whole.
+  async function isTheSite({ site, landing }) {
+    assert.equal(JSON.parse(site.compose('config', '--format', 'json')).name, name, 'the project a start opens');
+    assert.deepEqual([containersOf(landed), volumesOf(landed)], [[], []], 'nothing of the project of the folder\'s name');
+    const api = apiOf(site);
+    assert.deepEqual(await peopleOf(api), people);
+    const { content } = await api(`/repos/${name}/source/contents/${post}`);
+    assert.ok(Buffer.from(content, 'base64').toString().includes(WORDS));
+    assert.equal(existsSync(join(landing.directory, '..', 'restore-unfinished')), false);
+    assert.deepEqual(stateOfBeside(), besideWas, 'the project beside it');
+  }
+  const backsUp = (site) => {
+    const done = JSON.parse(site.compose('exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now').trim().split('\n').at(-1));
+    assert.equal(done.destinations[0].failing, null, JSON.stringify(done));
+    return done.destinations[0].last.snapshot;
+  };
+
+  before(async () => {
+    work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-moved-')));
+    copy = await makeSite({ name, templates: 'built-in' });
+    copy.up();
+    [{ path: post }] = (await localApi(`/repos/${name}/source/contents/articles`)).filter((file) => file.name.endsWith('.md'));
+    const { content, sha } = await localApi(`/repos/${name}/source/contents/${post}`);
+    const text = `${Buffer.from(content, 'base64').toString().trimEnd()}\n\n${WORDS}\n`;
+    await localApi(`/repos/${name}/source/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: 'A line of its own', files: [{ operation: 'update', path: post, sha, content: Buffer.from(text).toString('base64') }] }) });
+    people = await peopleOf(localApi);
+    assert.ok(people.admins.length > 0);
+    const made = spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), 'export', '--scrubbed', '--unlocked', work], { cwd: copy.directory, env: copy.env, encoding: 'utf8' });
+    assert.equal(made.status, 0, made.stderr);
+    archive = join(work, readdirSync(work).find((file) => file.endsWith('.konzilo')));
+    // The computer, which is none of the server's: this machine has room for one project of a name.
+    copy.remove();
+
+    ports = { http: await freePort(), https: await freePort() };
+    writeFileSync(join(work, 'backup-key'), 'the backup\'s own key, kept apart\n');
+    // Another site's project, or whatever else runs on the server.
+    const other = join(work, 'beside');
+    mkdirSync(other);
+    writeFileSync(join(other, 'compose.yaml'), ['services:', ...standInMail(), '    volumes: ["kept:/kept"]', 'volumes:', '  kept:', ''].join('\n'));
+    docker('compose', '--project-name', beside, '--project-directory', other, 'up', '--detach', '--wait');
+    besideWas = stateOfBeside();
+    assert.deepEqual([besideWas.containers.length, besideWas.volumes.length], [1, 1]);
+  }, { timeout: 1_200_000 });
+
+  after(() => {
+    for (const { site, landing } of servers) {
+      site.remove();
+      landing.remove();
+    }
+    copy?.remove();
+    removeByName({ project: { name: beside, directory: join(work, 'beside'), env: process.env }, folders: [] });
+    docker('compose', '--project-name', beside, 'down', '--volumes');
+    spawnSync('docker', ['volume', 'rm', destination]);
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  test('is the site a start opens there, in place of the one that ran under the folder\'s name', async () => {
+    const server = await newServer();
+    docker('volume', 'create', destination);
+    // What runs there meanwhile: Forgejo, with what it waits for, holds data and a network as a site does.
+    server.landing.compose('up', '--build', '--detach', '--wait', 'forgejo');
+    docker('run', '--rm', '--user', '0', '--entrypoint', 'chown', '--volume', `${destination}:/d`, `konzilo-builder:${landed}`, '1000:1000', '/d');
+    assert.ok(volumesOf(landed).includes(`${landed}_forgejo-data`));
+
+    const refused = konzilo(server, 'import', archive);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.match(refused.stderr, new RegExp(`this site's Compose project, ${landed}, holds data already, in ${landed}_forgejo-data`));
+    assert.equal(server.landing.compose('ps', '--services', '--status', 'running').includes('forgejo'), true, 'it runs on');
+    assert.deepEqual(volumesOf(name), []);
+
+    const imported = readReachAround(server.landing.env, () => konzilo(server, 'import', '--replace', archive));
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.match(imported.stderr, new RegExp(`stopping ${landed} and removing its data, since the site goes by the archive's name from here, ${name}`));
+    assert.match(imported.stderr, /Start it with: konzilo start$/m);
+    server.site.up();
+    await isTheSite(server);
+  }, { timeout: 1_200_000 });
+
+  test('is brought back from its backup onto a new server whose folder goes by another name, and its backups go on in their own series', async () => {
+    const first = backsUp(servers[0].site);
+    // The server is lost, with all it held.
+    servers[0].site.remove();
+    servers[0].landing.remove();
+
+    const server = await newServer();
+    const at = { folder: server.landing.directory, docker: dockerOf({ folder: server.landing.directory, env: typed(server) }) };
+    const { snapshots } = await snapshotsOf(at);
+    assert.deepEqual(snapshots.map(({ id, site }) => [id, site]), [[first, name]]);
+    const lines = [];
+    // As the command runs it, once the images' signatures are checked.
+    const restored = await restoreSite({ ...at, server: true, log: (line) => lines.push(line) });
+    assert.equal(restored.snapshot.id, first);
+    assert.ok(lines.some((line) => line.endsWith(`, of the site ${name}`)), lines.join('\n'));
+    server.site.up();
+    await isTheSite(server);
+
+    const second = backsUp(server.site);
+    assert.deepEqual((await snapshotsOf(at)).snapshots.map(({ id, site }) => [id, site]), [[first, name], [second, name]]);
+  }, { timeout: 1_200_000 });
+});

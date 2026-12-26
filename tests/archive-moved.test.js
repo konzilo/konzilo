@@ -357,7 +357,7 @@ test('asks which site to bring back where the destination holds several sites\' 
   assert.deepEqual(on.volumes(), [], 'as it was, so that the restore it names needs no --replace');
   const { snapshots } = await snapshotsOf({ folder: on.site, docker: dockerOf({ folder: on.site, env: on.env }) });
   assert.deepEqual(snapshots.map(({ short, site }) => [short, site]), [['15151515', 'site'], ['16161616', 'acme'], ['17171717', 'acme']]);
-  for (const name of on.volumes()) rmSync(join(on.at, 'volumes', name), { recursive: true });
+  assert.deepEqual(on.volumes(), [], 'nor does the list leave any');
   await restores(on, { snapshot: '17171717' });
   opensAcme(on);
 });

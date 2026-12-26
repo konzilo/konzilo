@@ -69,12 +69,23 @@ async function backupSays(child, { output = null, input = '' } = {}) {
   return Buffer.concat(out).toString('utf8');
 }
 
+// The snapshots of destination `destination`, by the backup's program of `docker`'s project.
+const readSnapshots = async (docker, destination) => JSON.parse(await backupSays(docker.backup(['snapshots', String(destination), '--every-site'])));
+
 // The snapshots of destination `destination`, of whichever site it holds any, oldest first, by the
 // backup's program of the project of the site's folder `folder`:
 // { destination, snapshots: [{ id, short, time, site }] }, `destination` as the settings name it, and
-// `site` the name the site of each goes by, since the folder may go by another (ADR 0006).
+// `site` the name the site of each goes by, since the folder may go by another (ADR 0006). In a
+// project that holds nothing yet, it takes the empty volumes the program made away again, which the
+// restore after it would refuse for data.
 export async function snapshotsOf({ folder, destination = 1, docker = dockerOf({ folder }) }) {
-  return JSON.parse(await backupSays(docker.backup(['snapshots', String(destination), '--every-site'])));
+  const volumes = Object.values(docker.project().volumes);
+  const holds = docker.existing(volumes).length > 0;
+  try {
+    return await readSnapshots(docker, destination);
+  } finally {
+    if (!holds) for (const name of docker.existing(volumes)) docker.removeVolume(name);
+  }
 }
 
 // The second of the moment `time`, as restic gives one to the nanosecond.
@@ -144,7 +155,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     emptied();
     throw new RestoreRefusal(why);
   };
-  const listed = await snapshotsOf({ folder, destination, docker });
+  const listed = await readSnapshots(docker, destination);
   const takesFiles = await mayTakeFiles(folder);
   const { snapshot: chosen, refused } = snapshotChosen(listed.snapshots, snapshot, { site: own.site, fresh: held.length === 0 && takesFiles });
   if (refused) refuses(`destination ${destination}, ${listed.destination}, ${refused}`);
