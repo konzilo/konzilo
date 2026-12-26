@@ -8,7 +8,8 @@
 // export and delete on the *Searches without results* page (ADR 0053), what the *Redirects* page lists beside the site's rules (ADR 0036), the
 // counts of what the site's policy blocked, which an Admin reads on *Policy violations*
 // (ADR 0051), the incoming feeds an Admin adds, changes and removes on the *Feeds* page
-// (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on the *Users*
+// (ADR 0079), whose posts no form saves, the site's design, which an Admin imports, exports and
+// brings back on the *Design* page (ADR 0100), the people with a role, whom an Admin adds on the *Users*
 // page through the accounts' own program (ADR 0008), the suggested privacy texts an Admin
 // copies from the *Privacy texts* page (ADR 0052), and the list of titles an internal link is
 // chosen from (ADR 0035), which a Reviewer reads too, what the document library shows of each

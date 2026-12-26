@@ -14,7 +14,8 @@
 // Swedish, and on a small screen, Sveltia's menu, which lists them there, in the same groups under
 // their headings; a site with no forms and no search without the Forms group and Searches without
 // results; and in a site in Compose with a dataset and a data source, an Admin sees Datasets, Feeds
-// and Sources in Data, and an Editor, who is never given Sources, Data without it.
+// and Sources in Data, and Appearance with Design, and an Editor, who is never given Sources nor
+// Design, Data without the one and no Appearance.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -172,7 +173,7 @@ describe('the editor\'s own pages in the page switcher, on a site shaped as the 
 
   after(() => site?.close());
 
-  test('shows the pages after Contents in the six groups, in order, each named for a screen reader', async () => {
+  test('shows the pages after Contents in their groups, in order, each named for a screen reader', async () => {
     assert.deepEqual(await switcherOf(page), SWITCHER);
     const toolbar = page.getByRole('toolbar', { name: 'Global', exact: true });
     await toolbar.getByRole('radiogroup', { name: 'Addresses and searches', exact: true }).getByRole('radio', { name: 'Addresses not found' }).waitFor();
@@ -328,23 +329,29 @@ describe('the list of collections in a site in Compose, for an Admin and an Edit
         const english = await groupsOf(page);
         assert.deepEqual(english.map(([heading]) => heading), ['Content', 'Terms', 'Libraries', 'Settings']);
         assert.deepEqual(english.find(([heading]) => heading === 'Terms')[1], ['Authors', 'Categories', 'Topics']);
-        // Data holds Datasets, Feeds and, for an Admin alone, Sources, given once she is known.
-        if (login === 'anna') await page.getByRole('radio', { name: 'Sources', exact: true }).waitFor({ timeout: 60_000 });
+        // Data holds Datasets, Feeds and, for an Admin alone, Sources, and Appearance, an Admin's
+        // alone, Design, each given once the service has said that the one signed in is an Admin.
+        const given = async () => {
+          if (login === 'anna') for (const name of [/^(?:Sources|Datakällor)$/, 'Design']) await page.getByRole('radio', { name, exact: true }).waitFor({ timeout: 60_000 });
+        };
+        await given();
         const pages = await switcherOf(page);
         assert.equal(pages[0][1][0], 'Contents');
-        assert.deepEqual(pages.slice(1), SWITCHER.slice(1).map(([name, held]) => [name, name === 'Data' && login === 'anna' ? [...held, 'Sources'] : held]));
+        const everyones = SWITCHER.slice(1);
+        const admins = everyones.map(([name, held]) => [name, name === 'Data' ? [...held, 'Sources'] : held]).toSpliced(-1, 0, ['Appearance', ['Design']]);
+        assert.deepEqual(pages.slice(1), login === 'anna' ? admins : everyones);
         if (login === 'ebba') {
           await new Promise((wait) => setTimeout(wait, 3000));
-          assert.equal(await page.getByRole('radio', { name: 'Sources', exact: true }).count(), 0);
+          assert.equal(await page.getByRole('radio', { name: /^(?:Sources|Design)$/ }).count(), 0);
         }
         await page.evaluate(() => localStorage.setItem('sveltia-cms.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('sveltia-cms.prefs') ?? '{}'), locale: 'sv' })));
         await page.reload();
         await page.getByRole('treeitem', { name: 'Artiklar' }).waitFor({ timeout: 60_000 });
         assert.deepEqual((await groupsOf(page)).map(([heading]) => heading), ['Innehåll', 'Termer', 'Bibliotek', 'Inställningar']);
-        assert.deepEqual((await switcherOf(page)).slice(1).map(([name]) => name), ['Publicering', 'Formulär', 'Adresser och sökningar', 'Data', 'Integritet', 'Personer']);
+        await given();
+        assert.deepEqual((await switcherOf(page)).slice(1).map(([name]) => name), ['Publicering', 'Formulär', 'Adresser och sökningar', 'Data', 'Integritet', ...(login === 'anna' ? ['Utseende'] : []), 'Personer']);
         assert.deepEqual(session.seen.outside, []);
-        // The service refuses an Editor the sources, which is what keeps Sources from her.
-        assert.deepEqual(session.seen.errors.filter((error) => !(login === 'ebba' && /^403 \S+\/_konzilo\/sources$/.test(error))), []);
+        assert.deepEqual(session.seen.errors, []);
       } finally {
         await session.browser.close();
       }

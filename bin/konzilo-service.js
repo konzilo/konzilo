@@ -23,7 +23,8 @@
 //   on the preview's host from the share's build, which the builder writes, read-only, and it alone
 //   sets a cookie, the share's (ADR 0032). It shows an Admin who has a role on the site, and asks
 //   the accounts' own program to add a colleague or send them a new link (ADR 0008). It gives an
-//   Admin the suggested privacy texts, made from what the site runs with (ADR 0052). It answers
+//   Admin the suggested privacy texts, made from what the site runs with (ADR 0052), and takes in,
+//   gives back and brings back the site's design for an Admin, by their own credential (ADR 0100). It answers
 //   anyone at the site's status address whether all is well with the site, naming what fails and
 //   nothing of the content, for which it asks each program now and then whether it answers
 //   (ADR 0003). It has
