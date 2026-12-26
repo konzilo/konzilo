@@ -271,6 +271,8 @@ function editors(store) {
     programs: programs.since,
     feeds,
     sources,
+    // An Admin's import of a design waits for the seconds a backup holds the saves (ADR 0099).
+    designs: { held: () => savesHeldIn(BACKUP_CONTROL) },
     releases: RELEASES,
     // Where share links open, the preview's host, and the public site a link ended by publishing
     // leads to, and the kinds and ceilings the server sets (ADR 0032).

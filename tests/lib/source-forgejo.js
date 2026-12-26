@@ -12,8 +12,8 @@ const pointer = (bytes) => Buffer.from(`version https://git-lfs.github.com/spec/
  * @param {Record<string, string | Buffer>} files The files of the first commit.
  * @returns A stand-in: `get`, in the place of fetch; `files()`, the branch's files as text;
  *   `bytes(path)`; `push(changes, about)`, a commit of someone else's, `null` for a file removed;
- *   `log()`, the messages, newest first; and `before(times, act)`, which acts just before the
- *   next saves are taken, as many as `times`.
+ *   `log()`, the messages, and `commits()`, the commits, newest first; and `before(times, act)`,
+ *   which acts just before the next saves are taken, as many as `times`.
  */
 export function sourceForgejo(files = {}) {
   const commits = [];
@@ -91,6 +91,11 @@ export function sourceForgejo(files = {}) {
     if (method !== 'GET') return answer(405);
     if (path === '/branches/main') return answer(200, { commit: { id: head().sha } });
     if (path.startsWith('/git/trees/')) return treeAnswer(path.slice('/git/trees/'.length), url.searchParams.get('recursive') === 'true');
+    if (path === '/commits' && url.searchParams.has('not')) {
+      const [from, not] = ['sha', 'not'].map((name) => commits.findIndex(({ sha }) => sha === url.searchParams.get(name)));
+      if (from === -1 || not === -1) return answer(404);
+      return answer(200, commits.slice(not + 1, from + 1).reverse().slice(0, Number(url.searchParams.get('limit'))).map(({ sha }) => ({ sha })));
+    }
     if (path === '/commits') {
       const changed = commits.filter((one, index) => !same(one.tree.get(url.searchParams.get('path')), commits[index - 1]?.tree.get(url.searchParams.get('path')))).reverse();
       if (changed.length === 0) return answer(404);
@@ -120,6 +125,7 @@ export function sourceForgejo(files = {}) {
     files: () => Object.fromEntries([...head().tree].map(([path, bytes]) => [path, bytes.toString('utf8')])),
     bytes: (path) => head().tree.get(path),
     log: () => commits.map(({ message }) => message).reverse(),
+    commits: () => commits.map(({ sha }) => sha).reverse(),
     before: (times, act) => {
       between = { times, act };
     },

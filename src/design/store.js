@@ -344,14 +344,15 @@ export function designStore({ forgejo, repository, token, images: widths = null,
      * @returns {Promise<{ now: object, before: object | null }>} Each `{ standard: true }` for Konzilo's
      *   default design, or `{ file, by, at, commit }`: the name of the file it came in, or null, who
      *   asked for it, where the save says so, or null, when it was saved, and the commit, whose
-     *   account the record of pushes knows. `before` is null where the site has had no other.
+     *   account the record of pushes knows. `now` has both where the default design was brought back,
+     *   with no name of a file. `before` is null where the site has had no other.
      */
     standingDesign: async () => {
       const [now, before] = await changes(2);
       if (now === undefined) return { now: STANDARD_DESIGN, before: null };
       const holds = async (ref) => ref !== null && (await standing(ref)).versions.has(DESIGN_PATH);
       return {
-        now: await holds(now.commit) ? named(now) : STANDARD_DESIGN,
+        now: await holds(now.commit) ? named(now) : { ...STANDARD_DESIGN, ...named(now) },
         before: before !== undefined && await holds(now.parent) ? named(before) : STANDARD_DESIGN,
       };
     },

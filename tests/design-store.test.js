@@ -167,6 +167,10 @@ test('before the first import stands Konzilo\'s default design, and before that 
   assert.equal((await store.previousDesign()).saved.standard, true);
   assert.deepEqual([colorOf(forgejo), settingsOf(forgejo)], [null, SETTINGS]);
   assert.equal(forgejo.log()[0], 'Bring back Konzilo\'s default design');
+  const { now, before } = await store.standingDesign();
+  assert.deepEqual([now.standard, now.file, before.file], [true, null, 'teal.zip']);
+  assert.deepEqual(words(await store.previousDesign({ from: before.commit })), ['the site’s design was changed meanwhile, so none was brought back; look at which stands now'], 'Konzilo\'s own is held to its save too');
+  assert.match(now.at, /^2027-03-01T/);
   assert.equal((await store.previousDesign()).saved.file, 'teal.zip');
   assert.deepEqual([colorOf(forgejo), shows(forgejo, 'logo')], ['teal', mark('teal')]);
 });

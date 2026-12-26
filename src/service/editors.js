@@ -58,6 +58,7 @@ import { purgeKeeper } from './purge.js';
 import { privacyTextsPage } from './privacy-texts.js';
 import { searchesPage } from './searches-without-results-admin.js';
 import { redirectsPage } from './redirects-admin.js';
+import { designPage } from './design-admin.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { forwardContents, isForwardAsked } from './steps.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
@@ -154,7 +155,7 @@ const PICTURE_HOLDS = 3600;
 // the site's backup stands, as backup-shown.js's backupStateIn() reads it, or null (ADR 0099).
 // `programs()`: since when each program of the site has not answered, as status-address.js's
 // programWatch() gives it.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, ownServer = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, programs = () => ({}), now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, ownServer = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, programs = () => ({}), now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, designs = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // When the service started, from which a data source that has never succeeded is counted stale.
   const started = now();
   const bringing = bringInTries();
@@ -248,8 +249,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
   // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Searches without results*
   // (ADR 0053), which an Editor uses too, *Redirects* (ADR 0036),
-  // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008) and *Privacy texts*
-  // (ADR 0052).
+  // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008), *Design* (ADR 0100) and *Privacy
+  // texts* (ADR 0052).
   const adminPages = [
     usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, learnPushes: () => history.learn(), mailbox, get, warn, ...accountsOptions }),
     mailPage({ store, forms, mailbox, ownServer, adminOf, now }),
@@ -261,6 +262,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
     sourcesPage({ store, sources, site, record: () => control.record(), adminOf, personOf: (credential) => personOf(credential), now, since: started }),
+    designPage({ forgejo, repository, token, site, record: () => control.record(), accountsOf: (commits) => history.accountsOf(commits), adminOf, personOf: (credential) => personOf(credential), purging: () => purge.holds(), get, warn, ...designs }),
     privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf ? shareLinksOf.privacyFigures() : null), mailStart: mailbox?.start, adminOf, now, warn }),
   ];
 
