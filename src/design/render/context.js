@@ -11,7 +11,7 @@
 import { interfaceLanguageTag, SOURCE_LANGUAGE } from '../../catalogues.js';
 import { componentWords } from '../words.js';
 
-const KEY = Symbol.for('konzilo-design-page');
+const KEY = Symbol.for('konzilo-page');
 
 // A long date in the language of the tag `language`, its day in the time zone `timeZone`, as the core's longDate() writes
 // a post's date: "5 October 2026" in en-GB, "5 oktober 2026" in sv-SE.

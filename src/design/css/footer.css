@@ -23,9 +23,7 @@
     grid-template-columns: [full-start] var(--kz-footer-side) [a-start] calc((var(--kz-footer-inner) - var(--kz-space-column-gap)) / 3) [a-end] var(--kz-space-column-gap) [b-start] minmax(0, 1fr) [bc-start] auto [b-end] var(--kz-footer-side) [full-end];
     grid-template-rows: auto;
     row-gap: var(--kz-footer-row-gap);
-    /* The end takes more where something floats over it, such as the consent's reopen button. */
-    --kz-footer-padding-end: max(var(--kz-footer-edge-end), var(--kz-footer-end-room, 0rem));
-    padding-block: var(--kz-footer-edge-start) var(--kz-footer-padding-end);
+    padding-block: var(--kz-footer-edge-start) var(--kz-footer-edge-end);
   }
   .kz-footer-band[data-konzilo-rows="2"] { grid-template-rows: auto auto; }
   .kz-footer-band[data-konzilo-band="lower"] { --kz-footer-edge-start: 1.25rem; --kz-footer-edge-end: 1.25rem; --kz-footer-row-space: 0.5rem; font-size: var(--kz-type-label-size); }
@@ -90,7 +88,7 @@
   .kz-footer[data-konzilo-rules="full"] .kz-footer-rule[data-konzilo-only="a"] { grid-column: full-start / a-end; }
   .kz-footer[data-konzilo-rules="full"] .kz-footer-rule[data-konzilo-only="b"] { grid-column: b-start / full-end; }
   .kz-footer[data-konzilo-rules="full"] .kz-footer-vertical-rule:not([data-konzilo-row="2"]) { margin-block-start: calc(-1 * var(--kz-footer-edge-start)); }
-  .kz-footer[data-konzilo-rules="full"] .kz-footer-vertical-rule:not([data-konzilo-row="1"]) { margin-block-end: calc(-1 * var(--kz-footer-padding-end)); }
+  .kz-footer[data-konzilo-rules="full"] .kz-footer-vertical-rule:not([data-konzilo-row="1"]) { margin-block-end: calc(-1 * var(--kz-footer-edge-end)); }
 
   /* Column B's text at the end, where the design says so (`footer.b-align`, the owner, 2026-11-12): in a box of column B,
      which stands at the column's end, every line ends at the box's end, and a row of links or icons wraps from the end.
