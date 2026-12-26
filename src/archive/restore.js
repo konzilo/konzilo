@@ -47,7 +47,6 @@ import { Refusal } from './refusal.js';
 // What a restore will not do, or could not finish, said in plain words.
 export class RestoreRefusal extends Refusal {}
 
-
 // Waits for `child`, the backup's program, as compose-project.js starts it, `input` its standard
 // input, and its standard output into `output`, a stream, or gathered; gives what it wrote, or
 // throws a RestoreRefusal with what it refused. `log`: told what the program waits for meanwhile.
@@ -149,7 +148,7 @@ export function snapshotChosen(snapshots, chosen, { site, fresh = false, holds =
     const why = sites.length === 1
       ? `the backups of one other site alone, and none of this folder's, ${site}, whose data is here`
       : `backups of several sites, and ${sites.includes(site) ? 'this folder holds none of them yet' : `this folder's, ${site}, is none of them`}`;
-    return { refused: `holds ${why}: ${LIST.format(sites.map((of) => `${of} (newest ${shortOf(newest(of))}, taken ${momentOf(newest(of).time)})`))}. Give the one to bring back, such as ${asked(shortOf(snapshots.at(-1)))}` };
+    return { refused: `holds ${why}: ${LIST.format(sites.map((of) => `${of} (newest ${shortOf(newest(of))}, taken ${momentOf(newest(of).time)})`))}. Give the one to bring back, such as ${asked(shortOf(snapshots.at(-1)))}${holds ? ', which removes this folder\'s site and its data' : ''}` };
   }
   const found = snapshots.filter(({ id }) => id.startsWith(chosen));
   if (found.length === 1) return { snapshot: found[0] };
@@ -176,11 +175,11 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
   const held = docker.existing(Object.values(own.volumes));
   // The command that restores the snapshot of the ID `id` from there, over what is here where `over`.
   const asked = (id, over = replace) => ['konzilo', ...restoreArguments({ destination, replace: over, snapshot: id })].join(' ');
-  const mustBeFree = (project, given = null) => {
-    const refused = heldIn(project, { folder, docker, own, replace, source: 'backup', snapshot: given });
+  const mustBeFree = async (project, given = null) => {
+    const refused = await heldIn(project, { folder, docker, own, replace, source: 'backup', snapshot: given });
     if (refused) throw new RestoreRefusal(refused);
   };
-  mustBeFree(own);
+  await mustBeFree(own);
   const temporary = await ownFolder('konzilo-restore-', { signals, exit });
   const reader = readerOf(docker, own, held, { log, signals, exit });
   // Docker, whose Compose has the project that is filled, whatever the folder's files say yet.
@@ -213,7 +212,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     const apart = project.name !== own.name;
     if (apart) {
       there = docker.named(site);
-      mustBeFree(project, { given: snapshot !== undefined, command: asked(shortOf(chosen), true) });
+      await mustBeFree(project, { given: snapshot !== undefined, command: asked(shortOf(chosen), true) });
     }
     // Whether what that project holds is this site's, whose purges are then to be made again, and not
     // another's, as where the server's settings name one project for whichever site the folder is.
@@ -242,12 +241,18 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     }
     record = unsent.purges.reduce((joined, purge) => recordWith(joined, purge), record);
     log(`reading the snapshot ${shortOf(chosen)} of destination ${destination}, ${listed.destination}, taken ${momentOf(chosen.time)}${site === own.site ? '' : `, of the site ${site}`}`);
+    // A name tells a site from no other of the same name in the destination, as two servers' made with
+    // no repository are, both `site`. The hosts it answered on do, but for one that has moved since.
+    const refusedBy = ({ hosts }) => {
+      if (snapshot !== undefined || held.length === 0 || hosts.some((host) => own.hosts.includes(host))) return null;
+      return `destination ${destination}, ${listed.destination}, holds ${shortOf(chosen)} as the newest backup of a site named ${site}, made ${hosts.length > 0 ? `as it answered on ${LIST.format(hosts)}` : 'of one that names no host it answered on'}, while the site here, whose data --replace removes, answers on ${LIST.format(own.hosts)}. It may be another server's of the same name, so nothing is changed. Where it is the one to bring back, give its ID: ${asked(shortOf(chosen))}`;
+    };
     const file = join(temporary.folder, 'snapshot.konzilo');
     await backupSays(reader.backup(['dump', String(destination), chosen.id], { site }), { output: createWriteStream(file, { mode: 0o600 }), log });
     reader.done();
     let manifest;
     try {
-      manifest = await importArchive({ folder, file, source: 'backup', replace, keep: isItsOwn ? ['purges-made'] : [], ...files, ...(files.laterOf ? { laterOf: (given) => files.laterOf({ ...given, snapshot: shortOf(chosen) }) } : {}), changing: () => {
+      manifest = await importArchive({ folder, file, source: 'backup', replace, refusedBy, keep: isItsOwn ? ['purges-made'] : [], ...files, ...(files.laterOf ? { laterOf: (given) => files.laterOf({ ...given, snapshot: shortOf(chosen) }) } : {}), changing: () => {
         purgesLetGo();
         changing();
       }, docker, log });
@@ -255,7 +260,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
       if (!(error instanceof ImportBroke)) throw error;
       purgesLetGo();
       leaveStopped(docker);
-      throw new RestoreRefusal(`the import of the snapshot broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site is left stopped, half replaced: do not start it, and restore again once that is put right`);
+      throw new RestoreRefusal(`the import of the snapshot broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site is left stopped, half replaced: do not start it, and restore again once that is put right${error.first ? `, but first take what it left away by ${error.first}` : ''}`);
     }
     purgesLetGo();
     await temporary.remove();
@@ -290,8 +295,8 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     }
     return { destination: listed.destination, snapshot: chosen, manifest, ...again };
   } finally {
-    // The unlocked archive first, and what the destination was read by; then the purge's program, held until it is started, so that a
-    // signal meanwhile starts it again too.
+    // The unlocked archive first, and what the destination was read by; then the purge's program, held
+    // until it is started, so that a signal meanwhile starts it again too.
     await temporary.remove();
     reader.done();
     if (purgesHeld) {

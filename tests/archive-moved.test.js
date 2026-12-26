@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { dockerOf } from '../src/archive/compose-project.js';
 import { LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { writeArchive } from '../src/archive/index.js';
+import { Refusal } from '../src/archive/refusal.js';
 import { RestoreRefusal, restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
 import { majorOf } from '../src/launcher/pick.js';
@@ -48,9 +49,9 @@ function siteIn(at, name, { message = `Make the site ${name} with konzilo new-si
   return at;
 }
 
-// A whole archive of the site acme, made at the commit of its folder `at`, whose service holds
-// `service`: { file, commit }.
-async function archiveOfAcme(at, { service = 'acme\'s own' } = {}) {
+// A whole archive of the site acme, or `site`, made at the commit of its folder `at`, whose service
+// holds `service`, as it answered on `hosts`: { file, commit }.
+async function archiveOfAcme(at, { service = 'acme\'s own', site = 'acme', hosts = ['example.org', 'cms.example.org'] } = {}) {
   const parts = join(work, `parts-${(made += 1)}`);
   mkdirSync(parts);
   const database = new DatabaseSync(join(parts, 'forgejo.db'));
@@ -62,7 +63,7 @@ async function archiveOfAcme(at, { service = 'acme\'s own' } = {}) {
   git(at, 'bundle', 'create', '--quiet', join(parts, 'site.bundle'), '--all');
   const file = join(work, `acme-${made}.konzilo`);
   await writeArchive(file, {
-    kind: 'whole', holds: ['site'], visitorsLeftOnServer: false, site: 'acme', core: coreVersion(), forgejo: '17.0.2', hosts: ['acme.example'], instruction: '# Acme\n',
+    kind: 'whole', holds: ['site'], visitorsLeftOnServer: false, site, core: coreVersion(), forgejo: '17.0.2', hosts, instruction: '# Acme\n',
     parts: [
       { path: 'site.bundle', file: join(parts, 'site.bundle') },
       { path: 'forgejo/forgejo.db', file: join(parts, 'forgejo.db') },
@@ -162,10 +163,11 @@ test('fills the project a start then opens, the archive\'s, in a server\'s folde
 // Runs the commands a message gives, each on a line of its own that begins with two spaces, as they
 // are typed in the folder of `on`, but the start, which the stand-in has none of: those run.
 function runsWhatIsSaid(on, stderr) {
-  const said = stderr.split('\n').filter((line) => line.startsWith('  konzilo ')).map((line) => line.trim());
-  assert.equal(said.at(-1), 'konzilo start', stderr);
+  const said = stderr.split('\n').filter((line) => /^  (?:konzilo|docker) /.test(line)).map((line) => line.trim());
+  assert.equal(said.at(-1), existsSync(join(on.site, 'server.env')) ? 'konzilo start' : 'konzilo up', stderr);
   for (const command of said.slice(0, -1)) {
-    const done = on.konzilo(...command.split(' ').slice(1));
+    const [program, ...args] = command.split(' ');
+    const done = program === 'konzilo' ? konziloIn(on, on.site, ...args) : spawnSync(program, args, { cwd: on.site, env: on.env, encoding: 'utf8' });
     assert.equal(done.status, 0, `${command}: ${done.stderr}`);
   }
   return said.slice(0, -1);
@@ -245,6 +247,12 @@ const ANOTHERS = {
     recordUse(storeOf(on.env), at, coreVersion());
     return `and so does the site in ${at}, which`;
   },
+  'may be down in a folder Konzilo has run in, behind one this account can no longer look into': (on, name, at) => {
+    siteIn(at, name);
+    recordUse(storeOf(on.env), at, coreVersion());
+    chmodSync(join(at, '..'), 0o000);
+    return `and so may the site in ${at}, a folder this account cannot look into, which`;
+  },
   'may be down in a folder Konzilo has run in that this account can no longer look into': (on, name, at) => {
     siteIn(at, name);
     recordUse(storeOf(on.env), at, coreVersion());
@@ -266,7 +274,10 @@ test('leaves another folder\'s site of the archive\'s name, or of the folder\'s 
         const was = standing(on);
         const imported = on.konzilo('import', '--replace', file);
         assert.equal(imported.status, 1, `${name} ${stands}`);
-        const words = (command) => ` ${said} --replace does not replace from here, so nothing is changed. Its data is in ${name}_service-data. Run konzilo ${command} in that folder, or, where that site is no longer to be, take it away first by ${TAKEN_AWAY(name)}, which removes its data`;
+        // Under the folder's own name, nothing but a container tells which of the two it is of.
+        const words = (command) => ` ${said} --replace does not replace from here, so nothing is changed. ${name === 'site' && !stands.startsWith('runs')
+          ? `The data of the one or the other is in site_service-data. Where it is this folder's own, run konzilo compose down and then konzilo start here first, and ${command} again. Where it is no longer to be, take it away first by ${TAKEN_AWAY(name)}, which removes it`
+          : `Its data is in ${name}_service-data. Run konzilo ${command} in that folder, or, where that site is no longer to be, take it away first by ${TAKEN_AWAY(name)}, which removes its data`}`;
         assert.ok(imported.stderr.includes(`konzilo: ${goes},${words('import')}\n`), `${name} ${stands}: ${imported.stderr}`);
         await assert.rejects(restores(on, { replace: true, snapshot: '1717' }), (error) => error instanceof RestoreRefusal && error.message === `${goes.replace('archive', 'backup')},${words('restore')}` && !error.marked, `${name} ${stands}`);
         assert.deepEqual([standing(on), on.service(name)], [was, 'the other folder\'s'], `${name} ${stands}`);
@@ -303,6 +314,130 @@ test('replaces the folder\'s own site with --replace where its containers are ma
   const { status, stderr } = on.konzilo('import', '--replace', file);
   assert.equal(status, 0, stderr);
   opensAcme(on);
+});
+
+// A computer, whose account has run Konzilo in the folders `one` and `two`, both of a site named acme,
+// `one` a clone of it, and `two` another, or, where `other`, a site of its own: { on, one, two, file },
+// `file` an archive of acme.
+async function twoFolders({ other = false } = {}) {
+  const at = join(work, `two-${(made += 1)}`);
+  const [one, two] = [join(at, 'one'), join(at, 'two')];
+  mkdirSync(at);
+  git(at, 'clone', '--quiet', acme, one);
+  if (other) siteIn(two, 'acme', { files: { 'README.md': 'Another site, of the same name\n' } });
+  else git(at, 'clone', '--quiet', acme, two);
+  const on = machine({ site: one });
+  rmSync(join(one, 'server.env'));
+  for (const folder of [one, two]) recordUse(storeOf(on.env), folder, coreVersion());
+  return { on, one, two, ...await archiveOfAcme(acme) };
+}
+const konziloIn = (on, folder, ...args) => spawnSync(process.execPath, [KONZILO, ...args], { cwd: folder, env: on.env, encoding: 'utf8' });
+const composeIn = (on, folder, ...args) => assert.equal(spawnSync('docker', ['compose', '--project-directory', folder, ...args], { cwd: folder, env: { ...on.env, COMPOSE_ENV_FILES: '.env' }, encoding: 'utf8' }).status, 0);
+const containers = (on, ...these) => writeFileSync(join(on.at, 'docker.json'), JSON.stringify({ ...on.docker(), containers: [...on.docker().containers.filter(({ project }) => project !== 'acme'), ...these.map((one) => ({ project: 'acme', running: true, ...one }))] }));
+// That an import with --replace in `folder` takes the site in, whole.
+function takesIn(on, folder, file) {
+  const { status, stderr } = konziloIn(on, folder, 'import', '--replace', file);
+  assert.equal(status, 0, stderr);
+  opensAcme(on);
+}
+
+test('replaces a computer\'s local copy with --replace from either clone or worktree of the site, which share it, whether it is down, both have started it or an import broke', async () => {
+  const { on, one, two, file } = await twoFolders();
+  const worktree = join(one, '..', 'worktree');
+  git(one, 'worktree', 'add', '--quiet', '--detach', worktree);
+  recordUse(storeOf(on.env), worktree, coreVersion());
+  for (const folder of [one, two, worktree]) {
+    // Down, what it holds kept.
+    composeIn(on, folder, 'up');
+    composeIn(on, folder, 'down');
+    holdsData(on, 'acme_service-data', 'saved here before');
+    const refused = konziloIn(on, folder, 'import', file);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /^konzilo: this site's Compose project, acme, holds data already, in acme_forgejo-data, .*\. Give --replace to stop it and replace its data with the archive's, or import into a project of its own$/m);
+    assert.equal(on.service('acme'), 'saved here before');
+    takesIn(on, folder, file);
+    // Compose leaves a container the other folder made as it is where nothing of it differs.
+    containers(on, { service: 'forgejo', folder: one }, { service: 'web', folder: two }, { service: 'purge', folder: worktree });
+    takesIn(on, folder, file);
+    // An import into a project that holds nothing breaks, and the command it names is run.
+    composeIn(on, folder, 'down', '--volumes');
+    on.fails('acme_state:/state');
+    const broke = konziloIn(on, folder, 'import', file);
+    assert.equal(broke.status, 1);
+    assert.match(broke.stderr, /the import broke while putting the seed's state back/);
+    on.fails(null);
+    assert.deepEqual(runsWhatIsSaid({ ...on, site: folder }, broke.stderr), [`konzilo import --replace ${file}`]);
+    opensAcme(on);
+  }
+});
+
+test('refuses the local copy another clone of the site has started, naming that clone, where the import works, as it does here once it is down, and counts no container `konzilo dev` made', async () => {
+  const { on, one, two, file } = await twoFolders();
+  composeIn(on, one, 'up');
+  containers(on, { service: 'forgejo', folder: one }, { service: 'develop', folder: two, oneoff: true });
+  const refused = konziloIn(on, two, 'import', '--replace', file);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, new RegExp(`^konzilo: this folder's site goes by the name acme, and so does the site in ${one}, whose containers Docker has and which --replace does not replace from here, so nothing is changed\\. Its data is in acme_forgejo-data, .*\\. Run konzilo import in that folder, or run konzilo down there and import again here$`, 'm'));
+  takesIn(on, one, file);
+  containers(on, { service: 'forgejo', folder: one }, { service: 'develop', folder: two, oneoff: true });
+  composeIn(on, one, 'down');
+  takesIn(on, two, file);
+});
+
+test('names a way that works where a site of its own in another folder goes by the same name, and nothing tells whose the data is', async () => {
+  for (const stands of ['down', 'both']) {
+    const { on, one, two, file } = await twoFolders({ other: true });
+    composeIn(on, one, 'up');
+    holdsData(on, 'acme_service-data', 'this folder\'s own');
+    if (stands === 'down') composeIn(on, one, 'down');
+    else containers(on, { service: 'forgejo', folder: one }, { service: 'web', folder: two });
+    const refused = konziloIn(on, one, 'import', '--replace', file);
+    assert.equal(refused.status, 1, stands);
+    assert.ok(refused.stderr.includes(`konzilo: this folder's site goes by the name acme, and so does the site in ${two}, which --replace does not replace from here, so nothing is changed. The data of the one or the other is in acme_`), refused.stderr);
+    assert.ok(refused.stderr.includes(`. Where it is this folder's own, run konzilo down and then konzilo up here first, and import again. Where it is no longer to be, take it away first by ${TAKEN_AWAY('acme')}, which removes it\n`), refused.stderr);
+    assert.equal(on.service('acme'), 'this folder\'s own');
+    // As it says, in the one folder and then in the other.
+    for (const folder of [one, two]) {
+      composeIn(on, folder, 'down');
+      composeIn(on, folder, 'up');
+      const { status, stderr } = konziloIn(on, folder, 'import', '--replace', ...(folder === one ? [file] : [(await archiveOfAcme(two)).file]));
+      assert.equal(status, 0, stderr);
+    }
+  }
+});
+
+test('says to take what a broken import left away before the same import again, where another folder\'s site of the name would else have it refused', async () => {
+  const { on, one, file } = await twoFolders({ other: true });
+  on.fails('acme_state:/state');
+  const broke = konziloIn(on, one, 'import', file);
+  assert.equal(broke.status, 1);
+  on.fails(null);
+  assert.deepEqual(runsWhatIsSaid(on, broke.stderr), [TAKEN_AWAY('acme'), `konzilo import --replace ${file}`]);
+  opensAcme(on);
+});
+
+test('knows on a server by its mark that what a broken import left is this folder\'s own, whatever other folder\'s site goes by the name', async () => {
+  const { file } = await archiveOfAcme(acme);
+  const on = machine();
+  const other = siteIn(join(on.at, '..', 'another'), 'acme');
+  recordUse(storeOf(on.env), other, coreVersion());
+  on.fails('acme_state:/state');
+  const broke = on.konzilo('import', file);
+  assert.equal(broke.status, 1);
+  on.fails(null);
+  assert.deepEqual(runsWhatIsSaid(on, broke.stderr), [`konzilo import --replace ${file}`]);
+  opensAcme(on);
+});
+
+test('says that data under the archive\'s name is of a site this very folder held, where its containers tell', async () => {
+  const on = machine();
+  const { file } = await archiveOfAcme(acme);
+  containerFrom(on, 'acme', on.site);
+  holdsData(on, 'acme_service-data', 'this folder\'s, as acme');
+  const refused = on.konzilo('import', '--replace', file);
+  assert.equal(refused.status, 1);
+  assert.ok(refused.stderr.includes(`konzilo: the archive's site goes by the name acme, and a Compose project of that name holds data here already, in acme_service-data. Its containers were made from this folder, whose site goes by another name now, so --replace does not replace it, and nothing is changed. Where it is no longer to be, take it away first by ${TAKEN_AWAY('acme')}, and import again\n`), refused.stderr);
+  assert.equal(on.service('acme'), 'this folder\'s, as acme');
 });
 
 // ADR 0006: a site renamed on the move takes its new name.
@@ -458,7 +593,7 @@ test('takes no other site\'s backup in place of a site that holds data here unle
     const was = standing(on);
     await assert.rejects(restores(on, { replace: true }), (error) => {
       assert.ok(error instanceof RestoreRefusal, error.stack);
-      assert.equal(error.message, `destination 1, sftp:backup@example.net:/site, ${says}. Give the one to bring back, such as konzilo restore --replace 17171717`);
+      assert.equal(error.message, `destination 1, sftp:backup@example.net:/site, ${says}. Give the one to bring back, such as konzilo restore --replace 17171717, which removes this folder's site and its data`);
       assert.equal(error.marked, false);
       return true;
     });
@@ -466,6 +601,30 @@ test('takes no other site\'s backup in place of a site that holds data here unle
     await restores(on, { replace: true, snapshot: '17171717' });
     opensAcme(on);
   }
+});
+
+test('takes no newest backup in place of a site that holds data here where it was made of one that answered on none of this server\'s hosts, though both go by one name, unless its ID is given', async () => {
+  const theirs = siteIn(join(work, `of-another-server-${(made += 1)}`), 'site', { files: { 'README.md': 'Another server\'s, which no repository was named for either\n' } });
+  const { file } = await archiveOfAcme(theirs, { service: 'the other server\'s', site: 'site', hosts: ['other.example', 'cms.other.example'] });
+  const on = machine();
+  on.compose('up');
+  holdsData(on, 'site_service-data', 'this server\'s own, never backed up');
+  holdsBackups(on, [snapshotOf('site', file, 16), snapshotOf('site', file, 17)]);
+  const was = standing(on);
+  await assert.rejects(restores(on, { replace: true }), (error) => {
+    assert.ok(error instanceof Refusal, error.stack);
+assert.equal(error.message, 'destination 1, sftp:backup@example.net:/site, holds 17171717 as the newest backup of a site named site, made as it answered on other.example and cms.other.example, while the site here, whose data --replace removes, answers on example.org, cms.example.org, git.cms.example.org and preview.cms.example.org. It may be another server\'s of the same name, so nothing is changed. Where it is the one to bring back, give its ID: konzilo restore --replace 17171717');
+    assert.equal(error.marked, false);
+    return true;
+  });
+  assert.deepEqual([standing(on), on.service('site')], [was, 'this server\'s own, never backed up']);
+  await restores(on, { replace: true, snapshot: '17171717' });
+  assert.equal(on.service('site'), 'the other server\'s');
+  // A server that holds no site yet takes it by itself, whatever its hosts.
+  const fresh = machine();
+  holdsBackups(fresh, [snapshotOf('site', file, 17)]);
+  await restores(fresh);
+  assert.equal(fresh.service('site'), 'the other server\'s');
 });
 
 test('asks which site to bring back where the destination holds several sites\' backups and the folder holds none of them yet, and lists each by its site', async () => {

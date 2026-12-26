@@ -1192,6 +1192,18 @@ export function recordedFolders(store) {
   });
 }
 
+// Whether the folder `at` is there no longer: not one that this account cannot look into, as behind a
+// folder closed to it, since an import asks its record whose a site that is down is
+// (src/archive/project-filled.js).
+function isGone(at) {
+  try {
+    statSync(at);
+    return false;
+  } catch (error) {
+    return error.code === 'ENOENT';
+  }
+}
+
 // The releases that stay, { staying, inUse }: `staying`, a set of each one a site's folder runs or ran
 // before, or an update of it that has not finished took, and of those that launchers and updates
 // still running hold, without the process `but`'s, where it is given; `inUse` those a folder runs. The
@@ -1209,7 +1221,7 @@ export function standingReleases(store, { but, outside = true } = {}) {
       continue;
     }
     if (!outside && record?.folder === null) continue;
-    if (typeof record?.folder === 'string' && !existsSync(record.folder)) {
+    if (typeof record?.folder === 'string' && isGone(record.folder)) {
       rmSync(join(sites, name), { force: true });
       continue;
     }
@@ -2417,15 +2429,26 @@ as_typed() {
 # finished, RESTORE_MARK, since one that failed leaves the site stopped, and half made where the
 # purges made since the backup could not all be made again, so that it may hold what they took
 # (ADR 0099): while the mark is there, no run of the line starts the site, nor `konzilo start` or
-# `konzilo update`, and a run with --restore restores it again, over what the restore left. So it is
-# with an import that has not finished, which leaves the same mark. One an update left as it took
-# its backup in again is left to start_site().
+# `konzilo update`, and a run with --restore restores the same backup again, over what the restore
+# left, by the command the mark holds, which the site's account runs, since the mark is its own file.
+# So it is with an import that has not finished, which leaves the same mark, but that --restore then
+# brings the newest backup back. One an update left as it took its backup in again is left to
+# start_site().
 restore_site() {
 	if [ -f "$RESTORE_MARK" ] && { [ "$restore" = 1 ] || ! update_takes_backup_in; }; then
 		[ "$restore" = 1 ] || restore_left
 		let_in_first
-		say "bringing the site back from its newest backup again, over what the restore begun before left, once its images' signatures are checked"
-		(cd "$SITE_FOLDER" && as_owner "$COMMAND" restore --replace) || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
+		local again
+		again=$(left_by)
+		case $again in
+		restore\ *) say "bringing the site back from its backup again, over what the restore begun before left, once its images' signatures are checked" ;;
+		*)
+			again='restore --replace'
+			say "bringing the site back from its newest backup, over what was left unfinished before, once its images' signatures are checked"
+			;;
+		esac
+		# shellcheck disable=SC2016 # The command is the inner shell's own $0.
+		(cd "$SITE_FOLDER" && as_owner sh -c '"$0" '"$again" "$COMMAND") || fail "the restore failed, as said above, so the site is not started; once that is put right, run the line again with --restore"
 	else
 		[ "$restore" = 1 ] || return 0
 		local volume
@@ -2441,15 +2464,17 @@ restore_site() {
 	changed=1
 }
 
-# Refuses over the mark of a restore or an import that has not finished, whose second line is the
-# command that brings the site back over what that one left (src/update/restore-mark.js).
+# The arguments of `konzilo` that bring the site back over what a restore or an import that has not
+# finished left, as the shell reads them, the second line of its mark (src/update/restore-mark.js).
+left_by() { sed -n '2s/^konzilo //p' "$RESTORE_MARK"; }
+
+# Refuses over that mark.
 restore_left() {
 	local again
-	again=$(sed -n '2s/^konzilo //p' "$RESTORE_MARK")
+	again=$(left_by)
 	case $again in
 	import\ *) fail "an import begun on this server did not finish, so the site is not started, since it holds neither what it held nor the archive's site whole. To import it again, over what that one left, run this, and then the line again: $(as_typed "$again")" ;;
-	'' | 'restore --replace') fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
-	*) fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. To restore it again, over what that one left, run this, and then the line again: $(as_typed "$again"). Where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
+	*) fail "a restore begun on this server did not finish, so the site is not started, since it may hold what a purge made since the backup took. Run the line again with --restore, which restores it again over what that one left; or, where the site was brought back otherwise since, such as by hand, remove $RESTORE_MARK and run the line again" ;;
 	esac
 }
 

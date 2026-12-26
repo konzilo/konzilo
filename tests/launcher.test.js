@@ -94,6 +94,24 @@ describe('in a site\'s folder', () => {
   });
   after(() => address.close());
 
+  // An import asks the record whose the data of a site that is down is (src/archive/project-filled.js).
+  test('keeps the record of a site in a folder this account can no longer look into, and forgets that of one that is gone', { skip: process.getuid() === 0 && 'root looks into every folder' }, async () => {
+    const records = join(folder, 'store-records');
+    const closed = join(folder, 'closed');
+    mkdirSync(join(closed, 'live'), { recursive: true });
+    for (const at of [join(closed, 'live'), join(folder, 'removed')]) recordUse(records, at, '0.43.0');
+    chmodSync(closed, 0o000);
+    try {
+      const ran = await launch(['--version'], { cwd: beacon, env: { KONZILO_RELEASE_ADDRESS: address.address, KONZILO_STORE: records } });
+      assert.equal(ran.status, 0, ran.stderr);
+      const { status, stderr } = await launch(['export'], { cwd: beacon, env: { KONZILO_RELEASE_ADDRESS: address.address, KONZILO_STORE: records } });
+      assert.equal(status, 0, stderr);
+    } finally {
+      chmodSync(closed, 0o755);
+    }
+    assert.deepEqual([join(closed, 'live'), join(folder, 'removed')].map((at) => existsSync(recordFile(records, at))), [true, false]);
+  });
+
   test('runs the newest release of the major the site names, its files checked, kept outside the site\'s folder, handing on the command, its folder and its exit', async () => {
     const before = filesIn(beacon);
     const ran = await launch(['dev', '--port', '4321', '--exit', '3'], { cwd: join(beacon, 'src', 'components'), env: { KONZILO_RELEASE_ADDRESS: address.address, KONZILO_STORE: store } });

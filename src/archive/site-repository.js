@@ -65,6 +65,26 @@ async function madeAnew(folder, commit) {
   }
 }
 
+// Whether the folder `other` holds another copy of the site in the folder `folder`, as a clone or a
+// worktree is: at the same path in its repository, whose history holds a commit the other's began
+// with, or the other way round, as a shallow clone's does. Not where Git reads either of them not.
+export async function isCopyOf(folder, other) {
+  const said = async (at, ...args) => (await git(at, args)).stdout.trim();
+  const began = async (at) => (await said(at, 'rev-list', '--max-parents=0', 'HEAD')).split('\n');
+  const holds = async (at, commits) => {
+    for (const commit of commits) {
+      if (await said(at, 'merge-base', '--is-ancestor', commit, 'HEAD').then(() => true, () => false)) return true;
+    }
+    return false;
+  };
+  try {
+    const [here, there] = await Promise.all([folder, other].map((at) => said(at, 'rev-parse', '--show-prefix')));
+    return here === there && (await holds(other, await began(folder)) || await holds(folder, await began(other)));
+  } catch {
+    return false;
+  }
+}
+
 // The remote a repository `konzilo update --repository` names is fetched as, beside the folder's
 // own, until the update has passed (src/update/update.js).
 export const UPDATE_REMOTE = 'konzilo-update';

@@ -8,8 +8,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createInterface } from 'node:readline';
@@ -163,6 +163,23 @@ test('writes an archive for the account that makes it alone to read, whoever\'s 
   const { file } = await exportSite({ folder: site, file: mkdtempSync(join(folder, 'target-')), holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(WHOLE) });
   const { mode, uid } = statSync(file);
   assert.deepEqual([mode & 0o777, uid], [0o600, process.getuid()]);
+});
+
+test('refuses an archive this account cannot write where it is to go, before it collects anything, saying where it can go', { skip: process.getuid() === 0 && 'root writes in every folder' }, async () => {
+  const closed = mkdtempSync(join(folder, 'closed-'));
+  chmodSync(closed, 0o555);
+  const collected = [];
+  const docker = { ...dockerHanding(WHOLE), collect: (...args) => collected.push(args) };
+  const exporting = (file) => exportSite({ folder: site, file, holds: ['site', 'release'], kind: 'whole', docker, made: new Date('2026-12-26T12:00:00Z') });
+  try {
+    for (const [file, name] of [[closed, 'acme-20261226T120000Z.konzilo'], [join(closed, 'live.konzilo'), 'live.konzilo']]) {
+      await assert.rejects(exporting(file), (error) => error instanceof ExportRefusal && error.message === `this account cannot write in ${closed}, where the archive is to go. Name a file in a folder of its own, such as ${join(homedir(), name)}, last on the command line`);
+    }
+    await assert.rejects(exporting(join(closed, 'none', 'live.konzilo')), (error) => error instanceof ExportRefusal && error.message === `the archive is to be written in ${join(closed, 'none')}, and there is no such folder`);
+    assert.deepEqual(collected, []);
+  } finally {
+    chmodSync(closed, 0o755);
+  }
 });
 
 // Docker, its collection the project's own (src/backup/collect.js) of the volumes `volumes`, as the

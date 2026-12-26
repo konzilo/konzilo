@@ -169,10 +169,11 @@ export function dockerOf({ folder, env: given = process.env, person }) {
       const own = dockerOf({ folder, env: { ...given, COMPOSE_PROJECT_NAME: project }, person });
       return { ...own, project, remove: () => own.compose('down', '--volumes', '--remove-orphans') };
     },
-    // What tells whose the project `name` is, { made, recorded }: the folders its containers were made
-    // from, each once, and those of the sites this account has run Konzilo in, whichever theirs are.
+    // What tells whose the project `name` is, { made, recorded }: the folders its services' containers
+    // were made from, each once, and those of the sites this account has run Konzilo in, whichever
+    // theirs are. One `docker compose run` made, as `konzilo dev` does, holds none of the site's data.
     foldersOf: (name) => ({
-      made: [...new Set(must(['ps', '--all', '--filter', `label=com.docker.compose.project=${name}`, '--format', '{{.Label "com.docker.compose.project.working_dir"}}']).split('\n').filter(Boolean))],
+      made: [...new Set(must(['ps', '--all', '--filter', `label=com.docker.compose.project=${name}`, '--filter', 'label=com.docker.compose.oneoff=False', '--format', '{{.Label "com.docker.compose.project.working_dir"}}']).split('\n').filter(Boolean))],
       recorded: recordedFolders(storeOf(given)),
     }),
     compose: (...args) => must(['compose', ...args]),

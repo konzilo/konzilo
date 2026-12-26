@@ -214,7 +214,7 @@ try {
     process.exit(5);
   }
   if (error instanceof ImportBroke) {
-    log(`the import broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n  ${['konzilo', ...handedArgs(args)].map(shellWord).join(' ')}\n  ${startOf(onServer)}`);
+    log(`the import broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site holds neither what it held nor the archive's site whole, so it is not to be started. Once that is put right, run:\n  ${error.first ? `${error.first}\n  ` : ''}${['konzilo', ...handedArgs(args)].map(shellWord).join(' ')}\n  ${startOf(onServer)}`);
     process.exit(1);
   }
   if (error instanceof Refusal) {

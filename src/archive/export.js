@@ -19,9 +19,10 @@
 // visitors' data, each form's submissions and the consent records, is left on the server, out of
 // the copy of the service's data, whole or scrubbed, in the same pass as the scrub.
 
-import { rmSync } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { constants, rmSync } from 'node:fs';
+import { access, mkdir, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { collectionIn, earlierLine, writeArchiveBeyond } from '../backup/beyond.js';
 import { partsIn, partsMissing } from '../backup/collect.js';
@@ -141,9 +142,19 @@ export const steps = {
 
 // Where the archive goes: `file`, or, where it names a folder or nothing, a file in that folder,
 // or the current one, by the archive's own name; with `.age` after it where it is `locked`, a name
-// given too, unless it ends so already.
+// given too, unless it ends so already. Refuses where it cannot be written, before a part of it is
+// collected, for which the builds and the saves are held.
 export async function targetOf(file, site, made, locked) {
-  const name = `${archiveName(site, made)}${locked ? LOCKED_EXTENSION : ''}`;
+  const target = await namedTarget(file, `${archiveName(site, made)}${locked ? LOCKED_EXTENSION : ''}`, locked);
+  const into = dirname(target);
+  try {
+    await access(into, constants.W_OK | constants.X_OK);
+  } catch (error) {
+    throw new ExportRefusal(error.code === 'ENOENT' ? `the archive is to be written in ${into}, and there is no such folder` : `this account cannot write in ${into}, where the archive is to go. Name a file in a folder of its own, such as ${join(homedir(), basename(target))}, last on the command line`);
+  }
+  return target;
+}
+async function namedTarget(file, name, locked) {
   if (file === undefined) return resolve(name);
   if ((await stat(file).catch(() => null))?.isDirectory()) return resolve(file, name);
   const target = resolve(locked && !file.endsWith(LOCKED_EXTENSION) ? `${file}${LOCKED_EXTENSION}` : file);
