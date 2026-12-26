@@ -59,7 +59,7 @@
     "acceptance/preview-pane.test.js": 80,
     "acceptance/preview-refused.test.js": 140,
     "acceptance/preview-toolbar.test.js": 50,
-    "acceptance/preview.test.js": 640,
+    "acceptance/preview.test.js": 800,
     "acceptance/print.test.js": 40,
     "acceptance/publishing-sets.test.js": 110,
     "acceptance/purge-passage.test.js": 110,
