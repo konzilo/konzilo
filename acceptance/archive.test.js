@@ -173,10 +173,7 @@ function reach(site) {
         await signIn(session, site, person);
         await session.page.getByText('Articles').first().waitFor({ timeout: 60_000 });
         reached.sessions[login] = await signInOf(session.page);
-        // The service refuses all but an Admin the sources, which the editor asks for as it loads, and
-        // whose answer may come before or after the list of articles does.
-        const met = reported(session.seen);
-        assert.deepEqual({ ...met, errors: met.errors.filter((one) => login === 'anna' || one !== `403 ${site.origin.admin}/_konzilo/sources`) }, { outside: [], refused: [], errors: [] });
+        assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
       } finally {
         await session.browser.close();
       }

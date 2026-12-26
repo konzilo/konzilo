@@ -72,6 +72,7 @@ const PERSONAL_DATA = '/_konzilo/personal-data';
 const LOCKS = '/_konzilo/locks';
 const REVISIONS = '/_konzilo/revisions';
 const DELETED = '/_konzilo/deleted';
+const ROLE = '/_konzilo/role';
 const STEPS = '/_konzilo/steps';
 const TITLES = '/_konzilo/titles';
 const DOCUMENTS = '/_konzilo/documents';
@@ -643,6 +644,15 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
+  // Whether the one asking is an Admin, which the editor asks as it loads, for the pages an Admin alone
+  // has in the menu (src/cms/admin-menu.js). It is answered to everyone, and tells anyone else no more
+  // than that they are none.
+  const answerRole = async (incoming, outgoing) => {
+    incoming.resume();
+    if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
+    return answerJson(outgoing, 200, { admin: await adminOf(incoming.headers.authorization) === true });
+  };
+
   // A post's coming versions (ADR 0098), to whoever may write, who may open their forms: those
   // that name the post `post` of the type whose collection is `collection`, in the order of their
   // moments, drafts last.
@@ -908,6 +918,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === LOCKS || pathname.startsWith(`${LOCKS}/`)) return answerLocks(incoming, outgoing, pathname.slice(LOCKS.length), searchParams);
       if (pathname === REVISIONS) return answerRevisions(incoming, outgoing, searchParams);
       if (pathname === DELETED) return answerDeleted(incoming, outgoing, searchParams);
+      if (pathname === ROLE) return answerRole(incoming, outgoing);
       if (pathname === STEPS) return answerSteps(incoming, outgoing, searchParams);
       if (pathname === TITLES) return answerTitles(incoming, outgoing, searchParams);
       if (pathname === DOCUMENTS) return answerDocuments(incoming, outgoing);
