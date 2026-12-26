@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A build that was stopped or killed holds nothing up. After the builder was stopped in the middle of a build, such as by `konzilo compose stop`, an export, a backup, a purge or an update waited for up to 15 minutes for a build that was no more. A build that runs is waited for as before, however long it takes. For an update, this holds for those made from this version on. (ADR 0078)
+- `konzilo export`, a backup asked for by hand and `konzilo update` say at once what they wait for, such as a build that runs, another export or a backup destination that another program has locked, and for how long at the most. They were silent while they waited, for up to half an hour. (ADR 0099)
+
 ## [0.44.0] – 2026-12-24
 
 ### Added

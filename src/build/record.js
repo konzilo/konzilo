@@ -6,9 +6,9 @@
 // and one while a build runs, so that neither runs while the other does, and when the last purge was
 // done, by which a backup tells a release built before it (ADR 0099). The builder locks a file beside
 // its mark for as long as it builds, so that the mark of one that was killed is told at once from
-// that of a build that runs, however long. What the service asks of the
-// purge's program is in a folder the builder does not share (purge/control.js). Written whole and then
-// moved into place, so that a reader never meets half a file.
+// that of a build that runs, however long. What the service asks of the purge's program is in a
+// folder the builder does not share (purge/control.js). Written whole and then moved into place, so
+// that a reader never meets half a file.
 
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';

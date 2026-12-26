@@ -26,9 +26,8 @@ export async function holdWhileAsked({ folder, builds, input, say, every = EVERY
   const control = buildControl(builds);
   const marks = backupMarks(folder, { now });
   const atRest = () => {
-    const { asked, building } = control.since();
     const collection = marks.collecting();
-    return asked === null && building === null && (collection === null || now() - Date.parse(collection.at) > STALE) && backingUp(backupStateIn(folder), now()) === null;
+    return !control.requested() && !control.isBuilding() && (collection === null || now() - Date.parse(collection.at) > STALE) && backingUp(backupStateIn(folder), now()) === null;
   };
   let ended = false;
   const lines = createInterface({ input });

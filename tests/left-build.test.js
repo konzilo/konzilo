@@ -8,12 +8,16 @@ import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { holdBuilds } from '../src/archive/volumes.js';
 import { collectionFor, collectionMark } from '../src/backup/marks.js';
+import { holdWhileAsked } from '../src/backup/update-holder.js';
 import { buildControl } from '../src/build/record.js';
+import { purgeControl } from '../src/purge/control.js';
+import { purgeOnRequest } from '../src/purge/program.js';
 
 const BUILDER = fileURLToPath(new URL('lib/builder-at-work.mjs', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'konzilo-left-build-'));
@@ -73,6 +77,45 @@ test('lets an export begin at once where the builder was killed in the middle of
   });
   assert.equal(looks, 5, 'waited for while it ran, and not once it was gone');
   assert.deepEqual(held, { wroteMark: true, building: false, purging: false, collecting: false });
+});
+
+test('lets a purge begin at once where the builder was killed in the middle of a build, and never while one runs', async () => {
+  const { folder, end } = await builderAtWork();
+  const control = buildControl(folder);
+  const purges = purgeControl(mkdtempSync(join(root, 'purge-')));
+  purges.askPurge({ id: 'p1', path: 'articles/aaaaaaaaaaaa.md' });
+  let looks = 0;
+  const purged = [];
+  await purgeOnRequest({
+    control,
+    purgeControl: purges,
+    purge: async () => {
+      purged.push(looks);
+      return {};
+    },
+    sleep: async () => {
+      looks += 1;
+      if (looks === 5) await end('SIGKILL');
+    },
+    going: () => looks < 20 && purged.length === 0,
+  });
+  assert.deepEqual(purged, [5]);
+});
+
+test('lets an update hold the saves at once where the builder was killed in the middle of a build', async () => {
+  const { folder, end } = await builderAtWork();
+  await end('SIGKILL');
+  const input = new PassThrough();
+  const began = Date.now();
+  let done;
+  const held = await new Promise((say) => {
+    done = holdWhileAsked({ folder: join(folder, 'backup-control'), builds: folder, input, say, every: 5, within: 3000 });
+  });
+  const took = Date.now() - began;
+  input.end();
+  await done;
+  assert.equal(held, 'held');
+  assert.ok(took < 2000, `without waiting for it, ${took} ms`);
 });
 
 test('waits for a build of a builder that locks none, as an earlier release\'s, also where one that did was killed there before', async () => {
