@@ -47,15 +47,17 @@ export function tokensOf(tokens) {
 
 // The site's colours, by role, as the start page of the release `dir` (a file
 // URL), built below `base` from the site repository at `root`, resolves its
-// checked `tokens`; `warn` hears of each token with no value there.
-export function resolvedColors(dir, { root, base, tokens, warn }) {
+// checked `tokens`; `warn` hears of each token with no value there. `design` is
+// the text of the design's stylesheet, whose values the site has whether its
+// start page links it or not, below any the page declares.
+export function resolvedColors(dir, { root, base, design = '', tokens, warn }) {
   const release = fileURLToPath(dir);
   const site = readSiteDescription(join(root, SITE_DESCRIPTION_FILE));
   // The main language's start page, at its prefix on a site in several
   // languages, whose root leads there.
   const start = join(release, ...startAddress(site.languages[0], site.languages).split('/').filter(Boolean), 'index.html');
   const html = existsSync(start) ? readFileSync(start, 'utf8') : '';
-  return resolvedTokens(stylesheetsOf(html, releaseFiles(release, base)), tokens, { warn });
+  return resolvedTokens([design, ...stylesheetsOf(html, releaseFiles(release, base))], tokens, { warn });
 }
 
 // The stylesheets a page loads, in its order: each linked one the release

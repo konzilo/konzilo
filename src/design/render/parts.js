@@ -28,6 +28,10 @@ import { withTableRuns } from './table-runs.js';
 import { cornerToCorner, heroPictureOf, imageSizes, portraitPictureOf, seriesPicture } from '../images.js';
 
 const innerOf = innerHtml;
+
+// The mark of what stands in a page's <main> beside its main content, such as the posts related to an article's, which
+// the page's Markdown alternate and its printed notes leave out (../../astro/html-to-markdown.js).
+export const BESIDE_MARK = 'data-konzilo-beside';
 const long = (text) => [...String(text ?? '').replace(/\s+/g, ' ').trim()].length > DECK_LINE;
 
 // ---------- The title band ----------
@@ -36,12 +40,12 @@ const long = (text) => [...String(text ?? '').replace(/\s+/g, ' ').trim()].lengt
  * A section's head of its own, for the page's H1: the trail, an eyebrow, the title and a deck; and a body under it, read
  * by the section's rules, whose figures and series take the sizes of where the section draws them (withBodySizes()).
  * @param {object} ctx The page's context.
- * @param {{ title?: string, eyebrow?: string, deck?: string, surface?: string, trail?: boolean, body?: string, portrait?: object | null }} [options]
+ * @param {{ title?: string, eyebrow?: string, deck?: string, surface?: string, trail?: boolean, body?: string, portrait?: object | null, metaLine?: Array }} [options]
  *   `title` the context's by default; `trail` false leaves the trail out; `surface` the band's, the page's by default;
  *   `body` the HTML under the head, as the search page holds the core's search; `portrait` a term's image over the
- *   heading group, as portraitPicture() makes it.
+ *   heading group, as portraitPicture() makes it; `metaLine` the core's metaLine() pieces, under the title.
  */
-export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, trail = true, body = '', portrait = null } = {}) {
+export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, trail = true, body = '', portrait = null, metaLine = [] } = {}) {
   if (typeof title !== 'string' || title === '') throw new Error('A title band shows the page\'s title: give it to designPage(Astro, { title }), or as `title`.');
   const grouped = groupEyebrows(String(body ?? '')).trim();
   // Its head is the title and the deck, and everything given it its body.
@@ -55,7 +59,8 @@ export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, trai
         tag('hgroup', { class: 'kz-heading-group' },
           eyebrow ? tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label' }, escapeText(eyebrow)) : '',
           tag('h1', { class: 'kz-heading-group-heading', 'data-konzilo-type': 'heading-1' }, escapeText(title)),
-          deck ? tag('p', { class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead', 'data-konzilo-deck': long(deck) ? 'long' : undefined }, escapeText(deck)) : '')),
+          deck ? tag('p', { class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead', 'data-konzilo-deck': long(deck) ? 'long' : undefined }, escapeText(deck)) : ''),
+        metaLineHtml(metaLine)),
       rest !== '' ? tag('div', { class: 'kz-section-body kz-body-text' }, rest) : ''));
 }
 
@@ -344,9 +349,11 @@ function headingBelow(html, ctx) {
  * under the hero where the design puts it there.
  * @param {string} html The body, as `<Body>` drew it.
  * @param {object} ctx The page's context.
- * @param {{ title?: boolean }} [options] `title` false leaves the title band out, for a template that writes its own.
+ * @param {{ title?: boolean, metaLine?: Array }} [options] `title` false leaves the title band out, for a template that
+ *   writes its own; `metaLine` is the core's metaLine() pieces, which stand under the title in the title band, or in a
+ *   section after the hero of a body that opens with one.
  */
-export function pageBody(html, ctx, { title = true } = {}) {
+export function pageBody(html, ctx, { title = true, metaLine = [] } = {}) {
   const source = withTableRuns(html);
   const elements = topElements(source);
   const out = [];
@@ -365,7 +372,10 @@ export function pageBody(html, ctx, { title = true } = {}) {
   }
   flush(source.length);
   const first = topElements(out[0] ?? '')[0];
-  if (title && !(first && isHero(first))) out.unshift(titleBand(ctx));
+  if (first && isHero(first)) {
+    const line = metaLineHtml(metaLine);
+    if (line) out.splice(1, 0, looseSection(line, ctx));
+  } else if (title) out.unshift(titleBand(ctx, { metaLine }));
   const bands = out.join('\n');
   return ctx.design.settings.hero.h1 === 'below' ? headingBelow(bands, ctx) : bands;
 }
@@ -528,14 +538,14 @@ export const readMorePicture = (ctx, count, image) => seriesPicture(ctx.design, 
 
 /**
  * "Read more": a section of teaser cards under a heading, and a lone main action to the rest; nothing where there are
- * no teasers.
+ * no teasers. It is marked as standing beside the page's main content, which it is no part of (BESIDE_MARK).
  * @param {object} ctx The page's context.
  * @param {{ teasers: object[], heading?: string, more?: { label: string, href: string }, surface?: string }} options
  */
 export function readMore(ctx, { teasers = [], heading = ctx.words.readMore, more, surface } = {}) {
   if (teasers.length === 0) return '';
   const ground = surface && surface !== 'page' ? surface : undefined;
-  return tag('section', { class: 'kz-band kz-section', 'data-konzilo-surface': ground },
+  return tag('section', { class: 'kz-band kz-section', 'data-konzilo-surface': ground, [BESIDE_MARK]: '' },
     tag('div', { class: 'kz-band-content' },
       tag('header', { class: 'kz-section-head' }, tag('hgroup', { class: 'kz-heading-group' }, tag('h2', { class: 'kz-heading-group-heading', 'data-konzilo-type': 'heading-2' }, escapeText(heading)))),
       tag('div', { class: 'kz-section-body kz-body-text' },

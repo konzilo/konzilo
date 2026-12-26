@@ -1,7 +1,8 @@
 // The site's body styles in the body field (ADR 0030, The look), as the editor's configuration
 // names them (config.js): the stylesheet konzilo-cms built beside it (src/field-body-styles.js),
-// which the first field to open loads, and the class the site's templates wrap a body in, which
-// the field puts on its editor's text with the class the stylesheet is confined to. Set once, as
+// which the first field to open loads, and the classes a body stands in on a page, the design's and
+// the one the site's own templates wrap it in, if any, which the field puts on its editor's text
+// with the class the stylesheet is confined to. Set once, as
 // the editor starts, before any field opens. A site that names none keeps Crepe's frame theme.
 
 import { TEXT_ROOT } from './text-root.js';
@@ -32,5 +33,5 @@ export function siteBodyStyles() {
     });
     document.head.append(link);
   }
-  return { classes: [TEXT_ROOT, ...(given.bodyClass ? [given.bodyClass] : [])], ready: loading };
+  return { classes: [TEXT_ROOT, ...(given.bodyClass ?? '').split(' ').filter(Boolean)], ready: loading };
 }
