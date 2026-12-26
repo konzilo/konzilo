@@ -5,8 +5,10 @@
 // they wrote (give-back.js). Looked at by each file's size and moment, every so often, since a folder
 // mounted from another machine's file system tells of no change.
 
-import { copyFileSync, mkdirSync, readdirSync, readlinkSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readlinkSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+
+import { copyToSync } from './copy-file.js';
 
 // What is never the site's own code or content: what a program installs, makes or keeps, and the
 // local copy's settings and secrets, as the copy is made without them (compose/builder/prepare-site.sh).
@@ -57,7 +59,7 @@ export function filesOf(folder, { never = NEVER, tells = stampOf, link = null, u
 
 function copyInto(from, to, path) {
   mkdirSync(dirname(join(to, path)), { recursive: true });
-  copyFileSync(join(from, path), join(to, path));
+  copyToSync(join(from, path), join(to, path));
 }
 
 // Keeps `copy` following `site`, looking every `every` ms: a file changed or new is copied, one gone

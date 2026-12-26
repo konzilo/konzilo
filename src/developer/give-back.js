@@ -10,9 +10,10 @@
 // there, however the run ends.
 
 import { closeSync, existsSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
-import { copyFile, lstat, mkdir, readdir, rename, rm, stat as statOf } from 'node:fs/promises';
+import { lstat, mkdir, readdir, rename, rm, stat as statOf } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
+import { copyTo } from './copy-file.js';
 import { asideOf, filesOf, nameAside, NEVER, partOf, stampOf } from './follow.js';
 import { putBack, putNew, putRenamed } from './into-place.js';
 
@@ -243,7 +244,7 @@ export async function giveBack({ copy, site, before, stood, laid = [], demo = []
     writing.add(part);
     try {
       await mkdir(dirname(to), { recursive: true });
-      await copyFile(from, part);
+      await copyTo(from, part);
       // Whole only where the copy's file still stands as it did; and a save of a person's meanwhile is
       // theirs.
       if ((await standsAt(from))?.stamp !== stamp) return left;
