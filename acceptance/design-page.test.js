@@ -8,7 +8,7 @@
 // question; a design the site cannot be built in leaves visitors the site as it was, says so and what
 // to do, and the previous design has the site built again; the settings say beside the logo and the
 // icon that an import replaces them, and the page and they are in Swedish for one who reads that; and
-// a design's file of nearly the largest size goes through, in the memory the service has.
+// a design's file of nearly the largest size goes in and out, in the memory the service has.
 
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -280,7 +280,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
       }
     }, { timeout: 180_000 });
 
-    test('a file of nearly the largest size goes through, in the memory the service has', async () => {
+    test('a file of nearly the largest size goes in and out, in the memory the service has', async () => {
       const typeface = () => {
         const bytes = randomBytes(9_600_000);
         bytes.write('wOF2', 0, 'latin1');
@@ -290,8 +290,12 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
       const faces = [1, 2, 3, 4, 5].map((at) => ({ family: `Face ${at}`, weight: '200 900', upright: `face-${at}.woff2`, license: 'license.txt' }));
       const large = packed({ assets: { typefaces: faces } }, [{ name: 'license.txt', content: 'Free to use.\n' }, ...faces.map(({ upright }) => ({ name: upright, content: typeface() }))]);
       assert.ok(large.length > 48_000_000 && large.length < 50_000_000, String(large.length));
-      const answer = await service('/import?file=large.zip', await credentialOf(anna.page), { body: large });
+      const credential = await credentialOf(anna.page);
+      const answer = await service('/import?file=large.zip', credential, { body: large });
       assert.equal(answer.status, 200, await answer.text());
+      const exported = await service('/export', credential);
+      assert.equal(exported.status, 200);
+      assert.ok((await exported.arrayBuffer()).byteLength > 48_000_000, 'the export has the typefaces');
       const { most, ended } = JSON.parse(site.compose('exec', '-T', 'editors', 'node', '-e', HELD));
       process.stderr.write(`the service held ${Math.round(most)} MB at most\n`);
       assert.equal(ended, 0, 'the kernel has ended no process of it');

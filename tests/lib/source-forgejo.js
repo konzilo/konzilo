@@ -72,7 +72,9 @@ export function sourceForgejo(files = {}) {
       if (operation === 'delete') tree.delete(path);
       else tree.set(path, Buffer.from(content, 'base64'));
     }
-    return answer(201, { commit: { sha: add(tree, message, 'ada') } });
+    // Forgejo gives every file that was saved back in its answer, whole, before the commit.
+    const given = changes.map(({ operation, path }) => (operation === 'delete' ? null : { ...entry(path, tree.get(path)), type: 'file', encoding: 'base64', content: tree.get(path).toString('base64') }));
+    return answer(201, { files: given, commit: { sha: add(tree, message, 'ada') } });
   }
 
   async function get(address, { method = 'GET', headers = {}, body } = {}) {

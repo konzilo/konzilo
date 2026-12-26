@@ -21,6 +21,7 @@ import { MEDIA_FOLDER, mediaOriginal, uploadedName } from '../format/masters.js'
 import { kindOf } from '../format/originals.js';
 import { MIGRATOR } from '../migrations/migrator.js';
 import { checkedDesign, DESIGN_FILE, filesNamed, readDesign, SITE_IMAGES } from './read.js';
+import { savedCommit } from './saved-commit.js';
 import { broughtForward, DESIGN_STEPS, runningRelease } from './steps.js';
 import { DEFAULT_DESIGN } from './whole.js';
 import { zipFiles } from './zip.js';
@@ -261,7 +262,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
     }
     if (files.length === 0) return { commit: null };
     const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: Readable.from(savedAs(files, about), { objectMode: false }), duplex: 'half' });
-    if (answer.ok) return { commit: (await answer.json().catch(() => null))?.commit?.sha ?? null };
+    if (answer.ok) return { commit: await savedCommit(answer) };
     await answer.arrayBuffer().catch(() => {});
     return { status: answer.status };
   };
