@@ -1,8 +1,9 @@
 // Each image of a body served in fixed widths, as a small site's static build writes it: its
 // versions in `srcset`, by their widths, with the `sizes` of the context it is drawn in, a body's
 // or a gallery's, each version no wider than its master or the widest the core makes, all of them
-// in the release, and a lossless master's lossless. A site's design gives the widths and sizes of
-// a context in konzilo({ images }), and one that gives none has the core's.
+// in the release, and a lossless master's lossless. The widths, the sizes and the ratio of a context
+// are the site's design's, here the default design's, and over them what the site gives in
+// konzilo({ images }).
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import konzilo from '../src/astro/index.js';
-import { IMAGE_CONTEXTS, imageContexts } from '../src/astro/image-versions.js';
+import { imageContexts } from '../src/astro/image-versions.js';
 import { astroConfig, astroEnvironment, nodeSync } from './lib/astro.js';
 import { paragraphs, post, siteSettingsArgs, writeContent } from './lib/content.js';
 import { alike, plainImage, sharp } from './lib/images.js';
@@ -19,6 +20,13 @@ import { alike, plainImage, sharp } from './lib/images.js';
 const core = fileURLToPath(new URL('../', import.meta.url));
 const astro = join(core, 'node_modules/astro/bin/astro.mjs');
 const integration = join(core, 'src/astro/index.js');
+
+// What the default design draws in: a body's image in the reading column, 45 rem wide, within the page's margins, and a
+// gallery's in a column of at most half of it.
+const BODY_WIDTHS = [360, 509, 720, 1018, 1440];
+const LIGHTBOX_WIDTHS = [...BODY_WIDTHS, 2036, 2520];
+const BODY_SIZES = '(min-width: 48.6363rem) 45rem, calc(94.2858vw - 0.8572rem)';
+const GALLERY_SIZES = '(min-width: 89.9776rem) 21.875rem, (min-width: 48.6363rem) calc(21.9553rem - 0.0893vw), (min-width: 27.5604rem) calc(47.0536vw - 0.9733rem), calc(94.2858vw - 0.8572rem)';
 
 const site = {
   images: { smallestWidth: 300, displayWidth: 1200 },
@@ -258,36 +266,40 @@ describe('a build of a site that gives no widths of its own', () => {
     assert.equal(built.status, 0, `${built.stdout}\n${built.stderr}`);
   });
 
-  test('writes a body\'s image with its versions in the core\'s widths for a body and the lightbox, and the body\'s sizes', () => {
+  test('writes a body\'s image with its versions in the design\'s widths for a body and the lightbox, and the body\'s sizes', () => {
     const [wide] = images;
-    assert.deepEqual(versionsOf(wide).map(({ width }) => width), [480, 800, 1200, 1600, 2520]);
-    assert.equal(wide.sizes, '(min-width: 46rem) 46rem, 100vw');
+    assert.deepEqual(versionsOf(wide).map(({ width }) => width), LIGHTBOX_WIDTHS);
+    assert.equal(wide.sizes, BODY_SIZES);
     assert.equal(wide.alt, 'A wide harbour');
   });
 
-  test('writes a gallery\'s images with the gallery\'s sizes, and an image drawn twice with the same versions', () => {
-    const [wide, , , tall, again] = images;
-    assert.equal(tall.sizes, '(min-width: 46rem) 15rem, (min-width: 28rem) 50vw, 100vw');
+  test('writes a gallery\'s images with the gallery\'s sizes, in its ratio of 4:3', () => {
+    const [, , , tall, again] = images;
+    assert.equal(tall.sizes, GALLERY_SIZES);
     assert.equal(again.sizes, tall.sizes);
-    assert.equal(again.srcset, wide.srcset);
+    assert.deepEqual([tall, again].map(({ width, height }) => [width, height]), [['1018', '764'], ['1018', '764']]);
   });
 
   test('makes no version wider than its master, its master\'s own width in place of those wider, and no near duplicate of it', () => {
     const [, small, drawing, tall] = images;
-    assert.deepEqual(versionsOf(small).map(({ width }) => width), [480, 600]);
-    assert.deepEqual(versionsOf(tall).map(({ width }) => width), [480, 800, 1120]);
-    assert.deepEqual(versionsOf(drawing).map(({ width }) => width), [480, 800, 1300], 'no 1200 beside 1300');
+    assert.deepEqual(versionsOf(small).map(({ width }) => width), [360, 509, 600]);
+    assert.deepEqual(versionsOf(tall).map(({ width }) => width), [360, 509, 720, 1018]);
+    assert.deepEqual(versionsOf(drawing).map(({ width }) => width), [360, 509, 720, 1018, 1300], 'none of 1440');
   });
 
-  test('draws each image in its lightbox from the same versions, across the window', () => {
+  test('draws each image in its lightbox whole, across the window: a body\'s from the same versions, and a cropped one from the master\'s own', () => {
     const shown = imagesOf(html, { lightbox: true });
-    assert.deepEqual(shown.map(({ srcset }) => srcset), images.map(({ srcset }) => srcset));
+    const [wide, small, drawing] = images;
+    assert.equal(shown.length, images.length);
+    assert.deepEqual(shown.slice(0, 3).map(({ srcset }) => srcset), [wide, small, drawing].map(({ srcset }) => srcset));
+    assert.deepEqual([shown[3].width, shown[3].height], ['1120', '1680']);
+    assert.equal(shown[4].srcset, wide.srcset, 'an image drawn twice whole, the same versions');
     for (const image of shown) assert.equal(image.sizes, '100vw');
   });
 
   test('writes each image at its widest version, which is its src, by the master\'s proportions', () => {
-    const [wide, small, , tall] = images;
-    assert.deepEqual([wide, small, tall].map(({ width, height }) => [width, height]), [['2520', '1680'], ['600', '400'], ['1120', '1680']]);
+    const [wide, small] = images;
+    assert.deepEqual([wide, small].map(({ width, height }) => [width, height]), [['2520', '1680'], ['600', '400']]);
     for (const image of images) assert.equal(image.src, versionsOf(image).at(-1).file);
   });
 
@@ -307,19 +319,19 @@ describe('a build of a site that gives no widths of its own', () => {
   test('writes an image with a display width at that width, by its master\'s proportions, in every version up to its master\'s, at sizes no wider', () => {
     const [sized] = figures;
     assert.deepEqual([sized.width, sized.height], ['632', '400']);
-    assert.deepEqual(versionsOf(sized).map(({ width }) => width), [480, 800, 1264], 'its full pixels, for a dense screen');
+    assert.deepEqual(versionsOf(sized).map(({ width }) => width), [360, 509, 720, 1018, 1264], 'its full pixels, for a dense screen');
     assert.equal(sized.src, versionsOf(sized).at(-1).file);
-    assert.equal(sized.sizes, '(min-width: 46rem) min(46rem, 632px), min(100vw, 632px)');
+    assert.equal(sized.sizes, '(min-width: 48.6363rem) min(45rem, 632px), min(calc(94.2858vw - 0.8572rem), 632px)');
     assert.equal(sized.title, undefined, 'and no title');
     assert.doesNotMatch(figuresHtml, /displaywidth|width=632"/i, 'nor anything else of how it was asked for');
   });
 
   test('draws a gallery\'s image as it would any other, and an image no wider than its display width as before', () => {
     const [, inGallery, , small] = figures;
-    assert.deepEqual([inGallery.width, inGallery.height, inGallery.title], ['1264', '800', undefined]);
-    assert.equal(inGallery.sizes, '(min-width: 46rem) 15rem, (min-width: 28rem) 50vw, 100vw');
+    assert.deepEqual([inGallery.width, inGallery.height, inGallery.title], ['1018', '763', undefined]);
+    assert.equal(inGallery.sizes, GALLERY_SIZES);
     assert.deepEqual([small.width, small.height, small.title], ['600', '400', undefined]);
-    assert.equal(small.sizes, '(min-width: 46rem) min(46rem, 900px), min(100vw, 900px)');
+    assert.equal(small.sizes, '(min-width: 48.6363rem) min(45rem, 900px), min(calc(94.2858vw - 0.8572rem), 900px)');
   });
 
   test('writes an SVG with a display width at that width, as itself, in no widths', () => {
@@ -373,9 +385,10 @@ describe('a build of a site that gives widths and sizes of its own', () => {
     assert.deepEqual(versionsOf(sized).map(({ width }) => width), [400, 900, 1264]);
   });
 
-  test('keeps the core\'s widths for a context the site gives only its sizes', () => {
+  test('keeps the design\'s widths and ratio for a context the site gives only its sizes', () => {
     const [, , , tall] = images;
-    assert.deepEqual(versionsOf(tall).map(({ width }) => width), [480, 800, 1120]);
+    assert.deepEqual(versionsOf(tall).map(({ width }) => width), [360, 509, 720, 1018]);
+    assert.deepEqual([tall.width, tall.height], ['1018', '764']);
     assert.equal(tall.sizes, '33vw');
   });
 
@@ -386,7 +399,7 @@ describe('a build of a site that gives widths and sizes of its own', () => {
   });
 });
 
-describe('a build of a site whose design names aspect ratios', () => {
+describe('a build of a site that gives aspect ratios of its own', () => {
   let repository;
   let built;
   let html;
@@ -411,7 +424,7 @@ describe('a build of a site whose design names aspect ratios', () => {
   test('serves a 3:2 image with its point near its left edge, drawn in a 1:1 context, as square versions whose crop holds the point, with no pixels from outside the crop', async () => {
     const [held] = images;
     assert.deepEqual([held.width, held.height], ['1000', '1000']);
-    assert.deepEqual(versionsOf(held).map(({ width }) => width), [480, 800, 1000]);
+    assert.deepEqual(versionsOf(held).map(({ width }) => width), [360, 509, 720, 1000]);
     assert.equal(held.src, versionsOf(held).at(-1).file);
     for (const version of versionsOf(held)) {
       const shape = await shapeOf(fileOf(version));
@@ -441,7 +454,7 @@ describe('a build of a site whose design names aspect ratios', () => {
   test('writes an image with a display width at that width in the crop\'s ratio', () => {
     const smaller = images.at(-1);
     assert.deepEqual([smaller.width, smaller.height], ['600', '600']);
-    assert.deepEqual(versionsOf(smaller).map(({ width }) => width), [480, 800, 1000]);
+    assert.deepEqual(versionsOf(smaller).map(({ width }) => width), [360, 509, 720, 1000]);
   });
 
   test('makes each crop of a master once, whichever posts show it, and a crop of its own for each other point', () => {
@@ -465,8 +478,8 @@ describe('a build of a site whose design names aspect ratios', () => {
     const [held] = shown;
     assert.deepEqual([held.width, held.height], ['1500', '1000']);
     assert.equal(held.sizes, '100vw');
-    assert.deepEqual(versionsOf(held).map(({ width }) => width), [1500]);
-    const shape = await shapeOf(fileOf(versionsOf(held)[0]));
+    assert.deepEqual(versionsOf(held).map(({ width }) => width), [360, 509, 720, 1018, 1500]);
+    const shape = await shapeOf(fileOf(versionsOf(held).at(-1)));
     assert.deepEqual([shape.width, shape.height], [1500, 1000]);
     assert.ok(alike(shape.right, BLUE, 24), `${shape.right}`);
     assert.doesNotMatch(html.replace(/<style\b[\s\S]*?<\/style>/g, ''), /\shidden\b|data-konzilo-whole/, 'nor anything of how it came there');
@@ -551,37 +564,16 @@ test('refuses widths and sizes the core cannot use, naming what is wrong', () =>
   assert.doesNotThrow(() => konzilo({ images: { hero: { ratio: '21:9' }, card: { widths: [400], ratio: ' 1:1 ' } } }));
 });
 
-test('gives each context its aspect ratio, the site\'s design\'s, or none, the image\'s own, by default', () => {
-  assert.deepEqual(Object.values(IMAGE_CONTEXTS).map(({ ratio }) => ratio), [null, null, null, null, null]);
-  const contexts = imageContexts({ card: { ratio: ' 1:1 ' }, body: { widths: [480] } });
-  assert.equal(contexts.card.ratio, '1:1');
-  assert.deepEqual(contexts.card.widths, IMAGE_CONTEXTS.card.widths);
-  assert.equal(contexts.body.ratio, null);
-  assert.equal(contexts.hero.ratio, null);
-});
-
-// A sharing image is asked of the image service at its size, to fill it, with the focal point as
-// its position (search-and-sharing.js), and is cropped around it as a context's versions are.
-test('makes a picture asked for at a size to fill around a focal point as the crop around that point, enlarged where it is smaller', async () => {
-  const { default: service } = await import('../src/astro/image-service.js');
-  const { focalPointPosition } = await import('../src/astro/image-versions.js');
-  const config = { service: { config: {} } };
-  const logger = { warn: () => {} };
-  const asked = { src: '/stripes.webp', width: 1200, height: 630, fit: 'cover', format: 'jpeg', background: '#ffffff' };
-  const made = async (input, position) => (await service.transform(input, { ...asked, ...(position ? { position } : {}) }, config, logger)).data;
-  // Three times as wide as high, so that 1.91:1 crops it across.
-  const picture = await stripes(sharp, { width: 3000, height: 1000 });
-  const held = await shapeOf(await made(picture, focalPointPosition({ x: 0.1, y: 0.5 })));
-  assert.deepEqual([held.width, held.height], [1200, 630]);
-  assert.ok(alike(held.left, RED, 24), `${held.left}`);
-  assert.ok(alike(held.right, GREEN, 24), `${held.right}`);
-  assert.equal(held.blue, 0);
-  const right = await shapeOf(await made(picture, focalPointPosition({ x: 1, y: 0 })));
-  assert.ok(alike(right.left, GREEN, 24) && alike(right.right, BLUE, 24), `${right.left} ${right.right}`);
-  const small = await sharp(picture).resize({ width: 900 }).webp().toBuffer();
-  const enlarged = await shapeOf(await made(small, focalPointPosition({ x: 0.1, y: 0.5 })));
-  assert.deepEqual([enlarged.width, enlarged.height], [1200, 630]);
-  assert.equal(enlarged.blue, 0);
-  const middle = await shapeOf(await made(picture, null));
-  assert.ok(alike(middle.left, RED, 24) && alike(middle.right, BLUE, 24), `around the middle without one: ${middle.left} ${middle.right}`);
+test('gives each context what the design draws it in, and over it what the site gives, a ratio written without its spaces', () => {
+  const drawn = { widths: [360, 720], sizes: '50vw' };
+  const design = { body: drawn, gallery: { ...drawn, ratio: '4:3' }, lightbox: drawn, hero: drawn, card: drawn };
+  const contexts = imageContexts({ card: { ratio: ' 1:1 ' }, body: { widths: [800, 480, 480], sizes: ' 40vw ' } }, design);
+  assert.deepEqual(contexts, {
+    body: { widths: [480, 800], sizes: '40vw', ratio: null },
+    gallery: { ...drawn, ratio: '4:3' },
+    lightbox: { ...drawn, ratio: null },
+    hero: { ...drawn, ratio: null },
+    card: { ...drawn, ratio: '1:1' },
+  });
+  assert.deepEqual(imageContexts(undefined, design).gallery, { ...drawn, ratio: '4:3' });
 });

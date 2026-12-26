@@ -108,7 +108,7 @@ import { consentClient, cookieDeclaration, datawrapperHeights, embedPanels, mato
 import { CONSENT_RECORDS, CONSENT_SCRIPT_HEADERS, consentDomain, devConsentScripts, writeConsentRevision, writeConsentScripts } from './consent.js';
 import { pagesWithBareEmbeds } from './embeds.js';
 import { DESIGN_TOKENS, designModule, devDesign, drawnDesign, DRAWING, servedDesign, writeDesign } from './drawn-design.js';
-import { imageContexts, versionsInBody } from './image-versions.js';
+import { checkImages, versionsInBody } from './image-versions.js';
 import { lightboxClient } from './lightbox.js';
 import { resolvedColors, tokensOf } from './theme-tokens.js';
 import { blockMarks } from './block-marks.js';
@@ -501,7 +501,7 @@ export default function konzilo(given = {}) {
   if (typeof linkNotes !== 'boolean') throw new Error('Konzilo: linkNotes must be true or false');
   const siteBodyStyles = bodyStylesOf({ bodyStyles, bodyClass });
   // What is wrong with the site's contexts is said at once, before its design is read.
-  imageContexts(images);
+  checkImages(images);
   const ownFormTexts = siteFormTexts(formTexts);
   const ownTexts = givenTexts(texts);
   if (emptyList !== undefined && (typeof emptyList !== 'string' || emptyList.trim() === '')) throw new Error('Konzilo: emptyList must be a text');
