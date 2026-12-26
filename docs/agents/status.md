@@ -13,7 +13,7 @@ State at 2026-12-26. Overwrite when it changes; this is not a history. What was 
 
 ## Running
 
-Nothing. A run says here what it builds as it starts, and its close brings this file up to what is so.
+Package 01, #420, since 2026-12-26, on `package-420`: #410, #411, #413, #415, #416, #418, #419, #421 and #423 to #426, to go out as one release. Package 02, #360, follows in the same run. A run says here what it builds as it starts, and its close brings this file up to what is so.
 
 ## Waiting
 
