@@ -5,15 +5,9 @@
 
 import { readFileSync } from 'node:fs';
 
-import { markdownToHtml } from 'satteri';
-
-import { bodyParts, directiveReader, directiveRegistry } from '../astro/directives.js';
+import { bodyParts } from '../astro/directives.js';
 import { withLightboxes } from '../astro/lightbox.js';
-import { formulaPlugins, markdownFeatures, markdownHastPluginsIn } from '../astro/reader.js';
-import { label } from '../checks.js';
-import { readComponents, withComponents } from '../format/components.js';
 import { KONZILO_COMPONENTS, KONZILO_PRESENTATIONS } from '../format/konzilo-components.js';
-import rules from '../format/rules.json' with { type: 'json' };
 import { designCss } from './design-css.js';
 import { footerFromDesign, headerProps, languageProps, menuProps, pageProps } from './frame/design-props.js';
 import { footerHtml } from './frame/footer-html.js';
@@ -21,67 +15,15 @@ import { headerHtml } from './frame/header-html.js';
 import { pageHtml } from './frame/page-html.js';
 import { imageContexts } from './images.js';
 import { pageContext } from './render/context.js';
-import { headingIdOf, pageBody } from './render/parts.js';
+import { pageBody } from './render/parts.js';
 import { blockSlots, renderDirective } from './render/render.js';
 import { presentationHtml } from './render/teasers.js';
+import { plainBody, registryWith } from './plain-body.js';
 import { headerWords } from './words.js';
 
 const fileOf = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 // ---------- The body ----------
-
-// The registry of the components a body may hold: the core's directives, Konzilo's components and those `declared`, as a
-// site description declares a component of the site's own.
-function registryWith(declared) {
-  const problems = [];
-  const components = readComponents({ ...KONZILO_COMPONENTS, ...declared }, rules, 'components', problems, label);
-  if (problems.length) throw new Error(`Konzilo: the components a body is drawn with: ${problems.join('; ')}`);
-  return directiveRegistry(withComponents(rules, components));
-}
-
-// An id for each heading without one, by its text, as Astro gives it: a second heading of the same words has `-1` after
-// it. A plugin of one body's, since it counts.
-function headingIds() {
-  const seen = new Map();
-  const textOf = (node) => (node.type === 'text' ? node.value : (node.children ?? []).map(textOf).join(''));
-  return {
-    name: 'konzilo-heading-ids',
-    element: {
-      filter: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-      visit(node, ctx) {
-        if (node.properties.id !== undefined) return;
-        const own = headingIdOf(textOf(node));
-        const count = seen.get(own) ?? 0;
-        seen.set(own, count + 1);
-        ctx.setProperty(node, 'id', count ? `${own}-${count}` : own);
-      },
-    },
-  };
-}
-
-// Each picture as `picture(address)` says it is served.
-const pictures = (picture) => ({
-  name: 'konzilo-pictures',
-  element: {
-    filter: ['img'],
-    visit(node, ctx) {
-      for (const [name, value] of Object.entries(picture(String(node.properties.src ?? '')) ?? {})) if (value !== undefined) ctx.setProperty(node, name, String(value));
-    },
-  },
-});
-
-/**
- * A body's Markdown as HTML, read as a site's build reads it, its components still in their plain rendering. A directive
- * that a site's build would refuse throws, naming its line and what is wrong.
- */
-function plainBody(markdown, { known, picture, locale }) {
-  const reader = directiveReader(({ line, reason }) => { throw new Error(`Konzilo: line ${line} of the body: ${reason}`); }, { known });
-  return markdownToHtml(String(markdown).trim(), {
-    features: markdownFeatures,
-    mdastPlugins: [...formulaPlugins, reader],
-    hastPlugins: [...markdownHastPluginsIn(locale), headingIds(), ...(picture ? [pictures(picture)] : [])],
-  }).html;
-}
 
 // A post list's options from its attributes, typed as its presentation declares them.
 function optionsOf(presentation, attributes) {
@@ -116,9 +58,10 @@ async function drawnParts(parts, page, place) {
 
 async function drawnBody(markdown, ctx, { components = {}, picture, posts, other, astro, title }) {
   const known = registryWith(components);
+  const problem = ({ line, reason }) => { throw new Error(`Konzilo: line ${line} of the body: ${reason}`); };
   let dialogs = 0;
   const lightboxes = { locale: ctx.language, sizes: imageContexts(ctx.design).lightbox.sizes, next: () => { dialogs += 1; return dialogs; } };
-  const parts = bodyParts(plainBody(markdown, { known, picture, locale: ctx.language }), [...known.keys()], known);
+  const parts = bodyParts(plainBody(markdown, { known, problem, picture, locale: ctx.language }), [...known.keys()], known);
   return pageBody(await drawnParts(parts, { ctx, lightboxes, posts, other, astro }, undefined), ctx, { title });
 }
 

@@ -104,7 +104,7 @@ test('the components\' texts are the core\'s in each language, and the site\'s w
   assert.equal(texts.en_GB.components.count, '{count} of {total} {noun} shown');
   assert.equal(texts.en_GB.components.seeAlso, 'See also');
   assert.throws(() => givenTexts({ de_DE: { components: { count: '{count} Beiträge' } } }), /texts\.de_DE\.components\.count must place \{total\}, as the core's text does: Showing \{count\} of \{total\} \{noun\}/);
-  assert.throws(() => givenTexts({ de_DE: { components: { trail: 'Pfad' } } }), /texts\.de_DE\.components\.trail is not one of the texts of the components, which are breadcrumbs, contents, /);
+  assert.throws(() => givenTexts({ de_DE: { components: { trail: 'Pfad' } } }), /texts\.de_DE\.components\.trail is not one of the texts of the components, which are contents, seeAlso, /);
   const [warning] = siteTexts([language('sv_SE', true), language('de_DE')]).warnings;
-  assert.match(warning, /components\.breadcrumbs, components\.contents, /);
+  assert.match(warning, /components\.contents, components\.seeAlso, /);
 });

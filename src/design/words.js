@@ -23,6 +23,7 @@ export function componentWords(texts = {}, language = null) {
   const { category, topics, authors, ...words } = { ...textsOf(language, 'site.components.'), ...texts.components };
   return {
     ...words,
+    breadcrumbs: text(catalogueFor(language), 'site.breadcrumbs.label'),
     readMore: texts.recommendedReading ?? text(catalogueFor(language), 'site.recommendedReading'),
     search: texts.search?.submit ?? text(catalogueFor(language), 'site.search.submit'),
     taxonomies: { category, topics, authors },
