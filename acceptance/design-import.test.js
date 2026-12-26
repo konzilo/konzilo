@@ -107,6 +107,16 @@ function reach(site) {
       assert.ok(answer.ok, `${src}: ${answer.status}`);
       return answer.text();
     },
+    // The stylesheet that holds the design's values, as the start page links it.
+    async drawnIn() {
+      const page = await (await fetch(`${site.origin.site}/`)).text();
+      for (const [, href] of page.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)) {
+        const address = new URL(href, site.origin.site);
+        const css = await (await fetch(address)).text();
+        if (css.includes('@layer kz-core.values {')) return { address, css };
+      }
+      throw new Error('the start page links no stylesheet of a design');
+    },
     settings: async () => JSON.parse(await reached.textOf('settings.json')),
   };
   return reached;
@@ -189,6 +199,16 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
     assert.equal(logo.alt, settings.logo?.alt);
     const { logo: _, logoDark: __, icon: ___, ...restBefore } = settings;
     assert.deepEqual(rest, restBefore);
+
+    // The site as a visitor gets it: each value as the design has it, its typeface, and both its logos.
+    const { address, css } = await site.drawnIn();
+    for (const [name, value] of Object.entries(VALUES)) assert.ok(css.includes(`${name}: ${value};`), `${name}: ${value}`);
+    const [, typeface] = /@font-face \{[^}]*"Quay Mono"[^}]*url\("([^"]+)"\)/.exec(css) ?? [];
+    assert.ok(typeface, 'the design\'s typeface');
+    assert.ok(Buffer.from(await (await fetch(new URL(typeface, address))).arrayBuffer()).equals(FONT));
+    assert.equal(await (await fetch(new URL('typefaces/OFL.txt', address))).text(), 'SIL Open Font License 1.1\n');
+    const start = await (await fetch(`${first.origin.site}/`)).text();
+    for (const name of ['logo-', 'logo-dark-']) assert.match(start, new RegExp(`<img[^>]+/_astro/${name}[0-9a-f]{10}\\.`), name);
 
     harbour = site.pages();
     assert.deepEqual(Object.keys(harbour).filter((path) => path.endsWith('.html')), Object.keys(standard).filter((path) => path.endsWith('.html')), 'the site has the same pages');
