@@ -11,6 +11,7 @@ import { structuredDataProblems } from '../format/mapped-types.js';
 import { momentOf } from '../format/moment.js';
 import { NOT_FOUND } from '../format/not-found.js';
 import { ownValue } from '../format/frontmatter.js';
+import { check } from '../format/konzilo-components.js';
 import { formulaReason } from '../format/mathml.js';
 import { readPostList, SECOND_PAGED_LIST } from '../format/post-list.js';
 import { isSource, OTHER_ANSWERS, SHOW } from '../format/redirects.js';
@@ -275,8 +276,19 @@ export function fieldsOf(post, context, derived = {}) {
 // The directive that places the right to object to counting without storage (ADR 0049).
 const OBJECTION = rules.elements['consent-objection'].directive.name;
 
-// What a body takes of the site: the reader, the rule data with the site's components,
-// and the site's own checks, `components` what its components hold (componentProblems()
+// The check of what a component holds: Konzilo's own of Konzilo's, each of its reasons with the texts
+// the component has for it, the site's over them among them; and `own`, the site's check of the site's
+// (component-checks.js), or null.
+function heldBy(site, own) {
+  return (name, attributes, blocks) => {
+    const component = site.components?.[name];
+    if (!component?.builtIn) return own?.(name, attributes, blocks) ?? [];
+    return check(name, attributes, blocks).map((reason) => ({ values: {}, ...reason, texts: component.reasons[reason.name] }));
+  };
+}
+
+// What a body takes of the site: the reader, the rule data with Konzilo's components and the site's,
+// and the checks, `components` the site's own of what its components hold (componentProblems()
 // of the module its description names), or null. `list` is a post's own state: a
 // second list with pages of its own is refused. The right to object is warned of on a
 // site that counts no visits without storage before consent, where it shows nothing.
@@ -290,7 +302,7 @@ export function bodyHands(site, post, { reader, adminHost, listTerms, listChoice
     rules: siteRules(site),
     embedOf,
     adminHost,
-    ...(components ? { components } : {}),
+    components: heldBy(site, components),
     elements: post.type.elements,
     declared: declaredNames(site),
     link,
