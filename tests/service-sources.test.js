@@ -1,14 +1,13 @@
 // The data sources' duty (ADR 0044, ADR 0079), against a stand-in for Forgejo and a stand-in for the
-// container `sources`, reaching no outside address: a source is run at its interval, handed the
-// state of its last success and its settings; what its answer puts, its posts, its dataset's rows
-// and the files it attaches, is written in one commit by the source's own account, and a run that
-// changes nothing writes none; a withdrawn post is deleted, an unchanged one left as it is, and a
-// removed row leaves the dataset; each kind of failure is recorded and changes nothing; a run that
-// would withdraw most of the source's posts, or remove most of a dataset's rows, is held until an
-// Admin confirms it, which leaves the build guard's yes for what it removes; a run made while a
-// build is not over waits for it, no longer than it may, and is then counted by what that build
-// brings; and nothing runs while an Admin's purge waits or runs, nor on a site that declares no
-// source.
+// container `sources`, reaching no outside address: a source is run at its interval, handed the state
+// of its last success and its settings; what its answer puts, its posts, its dataset's rows and the
+// files it attaches, is written in one commit by the source's own account, and a run that changes
+// nothing writes none; a withdrawn post is deleted, an unchanged one left as it is, and a removed row
+// leaves the dataset; each kind of failure is recorded and changes nothing; a run that would take
+// most of the source's posts off the site, or remove most of a dataset's rows, is held until an Admin
+// confirms it, which leaves the build guard's yes for what it removes; a run made while a build is
+// not over waits for it, no longer than it may, and is then counted by what that build brings; and
+// nothing runs while an Admin's purge waits or runs, nor on a site that declares no source.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -519,6 +518,37 @@ describe('the data sources\' duty', () => {
     await later();
     assert.equal(records.of('exchange').held, null, 'what a yes names is counted no more');
     assert.equal(commits.length, 4);
+  });
+
+  test('posts dated ahead are counted as those withdrawn are, what an earlier run dated ahead read from the post\'s own file only where the last build\'s record does not tell it', async () => {
+    const FAR = '2099-01-01T07:00:00Z';
+    const dating = (...keys) => keys.map((key) => release(key, { date: FAR }));
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((key) => release(key)) } });
+    await duty.run();
+    const published = posts();
+    control.writeRecord({ source: 'commit-1', posts: Object.fromEntries(published.map((path, at) => [path, { source: 'exchange', state: 'live', title: `Release r${at + 1}`, version: files[path].sha }])), release: { name: 'r', source: 'commit-1', held: Object.fromEntries(published.map((path) => [path, files[path].sha])) } });
+    const postsRead = () => asked.filter((url) => /\/releases\/[^/]+\.md/.test(url)).map((url) => decodeURIComponent(new URL(url).pathname).split('/contents/')[1]);
+    asked.length = 0;
+    answers.push({ answer: { posts: dating('r1', 'r2', 'r3', 'r4') } });
+    await later();
+    assert.deepEqual(records.of('exchange').held.posts, { count: 4, total: 6, titles: [], dated: ['r1', 'r2', 'r3', 'r4'].map((key) => ({ title: `Release ${key}`, date: FAR })) });
+    assert.deepEqual(postsRead(), [], 'none read, however many the source has');
+
+    answers.push({ answer: { posts: dating('r1', 'r2') } });
+    await later();
+    assert.equal(commits.length, 2, 'two of six is written');
+    asked.length = 0;
+    answers.push({ answer: { posts: [{ key: 'r3', withdrawn: true }, { key: 'r4', withdrawn: true }] } });
+    await later();
+    assert.deepEqual(records.of('exchange').held.posts, { count: 4, total: 6, titles: ['Release r3', 'Release r4'], dated: ['r1', 'r2'].map((key) => ({ title: `Release ${key}`, date: FAR })), earlier: 2 });
+    assert.deepEqual(postsRead().sort(), ['r1', 'r2'].map(pathOf).sort(), 'the two changed since the build, each once');
+
+    asked.length = 0;
+    answers.push({ answer: { posts: ['r5', 'r6'].map((key) => release(key, { body: 'Corrected.' })) } });
+    const before = commits.length;
+    await later();
+    assert.equal(commits.length, before + 1);
+    assert.deepEqual(postsRead().sort(), ['r5', 'r6'].map(pathOf).sort(), 'and a run that takes nothing off reads none but those it writes');
   });
 
   test('a run a purge comes in the middle of is no failure, and the source runs again as soon as it is over', async () => {

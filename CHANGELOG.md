@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A data source's run that would take most of its posts off the site by giving them dates to come is held back on the *Sources* page until an Admin says yes, as one that withdraws them is, and the two count together. Nobody was asked, and the next build stopped, and everything else saved with it, until somebody with access to the server confirmed the deletion. The page says of each post whether it has been withdrawn, or to when it has been dated. Once the source gives the right dates, the hold ends by itself. (ADR 0028)
+
 ### Security
 
 - Forgejo is 17.0.5, with its makers' fixes for four vulnerabilities in Forgejo itself, among them a second way for a user who may create repositories to write files where they should not, and so run code on the server, and a pull request that could run a workflow of its sender's with the repository's secrets. A site runs no such workflows.

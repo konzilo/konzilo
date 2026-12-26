@@ -20,3 +20,7 @@ export function momentOf(value) {
   const moment = new Date(zoned);
   return Number.isNaN(moment.valueOf()) ? null : moment.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
+
+// Whether `moment`, as momentOf() gives it, has not come at `now`, a Date, so that a post it dates
+// waits for it; null, for none, has.
+export const isAhead = (moment, now) => moment !== null && new Date(moment) > now;
