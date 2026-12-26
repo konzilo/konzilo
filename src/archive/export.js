@@ -19,11 +19,13 @@
 // visitors' data, each form's submissions and the consent records, is left on the server, out of
 // the copy of the service's data, whole or scrubbed, in the same pass as the scrub.
 
+import { rmSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import { collectionIn, earlierLine, writeArchiveBeyond } from '../backup/beyond.js';
 import { partsIn, partsMissing } from '../backup/collect.js';
-import { BACKUP_REFUSED, BACKUP_SAYS, WITHOUT_RELEASE } from '../backup/diagnostics.js';
+import { BACKUP_REFUSED, BACKUP_SAYS, NONE_KEPT, WITHOUT_RELEASE } from '../backup/diagnostics.js';
 import { siteDescriptionFileOf } from '../built-in-templates.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
 import { dockerOf } from './compose-project.js';
@@ -53,6 +55,7 @@ const unknownRefusal = ({ database, list, unknown, mayHold, archive, add }) => n
 // release in use.
 const HELD = `${BACKUP_SAYS}held`;
 const LEFT_OUT = `${BACKUP_SAYS}${WITHOUT_RELEASE}`;
+const NONE_TAKEN = `${BACKUP_SAYS}${NONE_KEPT}`;
 
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
 // { folder, docker, parts, holds, kind, visitorsLeftOnServer, ofUpdate, onHeld, log }.
@@ -63,12 +66,16 @@ export const steps = {
   // hands back no part, and one that leaves out a part the archive cannot be without is refused.
   // Gives { held, withoutRelease }: what of `holds` the parts hold, all, or the site without the
   // release in use, which the collection leaves out where it was built before the last purge or
-  // there is none yet, and why, else null; an archive of the release alone is then refused.
-  async parts({ docker, parts, holds, kind, ofUpdate = false, onHeld = async () => {}, log = () => {} }) {
-    const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), ...(ofUpdate ? ['--of-update'] : []), '--go']);
+  // there is none yet, and why, else null; an archive of the release alone is then refused. Where
+  // `beyond` is given, as exportSite() takes it, only what has changed since the archive before is
+  // collected, and { kept, madeOf } is given too, as collectParts() gives them; that archive goes as
+  // soon as the collection says that nothing of it is taken.
+  async parts({ docker, parts, holds, kind, ofUpdate = false, beyond = null, onHeld = async () => {}, log = () => {} }) {
+    const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), ...(ofUpdate ? ['--of-update'] : []), '--go', ...(beyond ? ['--beyond'] : [])]);
     // A collection that ended before the line it waits for has closed its input: what it said and
     // its status answer for it below, as for any other of its failures.
     child.stdin.on('error', () => {});
+    if (beyond) child.stdin.write(earlierLine(beyond.earlier));
     let refused = null;
     let withoutRelease = null;
     const said = [];
@@ -83,7 +90,10 @@ export const steps = {
           else if (line.startsWith(LEFT_OUT)) withoutRelease = line.slice(LEFT_OUT.length);
           else if (line === HELD) {
             Promise.resolve(onHeld()).finally(() => child.stdin.end('go\n'));
-          } else if (line.startsWith(BACKUP_SAYS)) log(line.slice(BACKUP_SAYS.length));
+          } else if (line.startsWith(BACKUP_SAYS)) {
+            if (line === NONE_TAKEN) rmSync(beyond.earlier.file, { force: true });
+            log(line.slice(BACKUP_SAYS.length));
+          }
           else said.push(line);
         }
       });
@@ -104,9 +114,10 @@ export const steps = {
       if (held.length === 0) throw new ExportRefusal(`the release in use is not exported: ${withoutRelease}. Export it once that build is done`);
       log(`the archive leaves out the release in use: ${withoutRelease}`);
     }
-    const missing = partsMissing(await partsIn(parts), { holds: held, whole: kind === 'whole' });
+    const collection = beyond ? await collectionIn(parts) : { kept: [] };
+    const missing = partsMissing([...await partsIn(parts), ...collection.kept], { holds: held, whole: kind === 'whole' });
     if (missing.length > 0) throw new ExportRefusal(`the site's parts came back without ${missing.join(', ')}, which the archive cannot be without, so none is written. Export again`);
-    return { held, withoutRelease };
+    return { held, withoutRelease, ...collection };
   },
 
   // What logs in, resets a login or opens something, taken out of the databases taken, and, where
@@ -141,15 +152,20 @@ export async function targetOf(file, site, made, locked) {
 }
 
 // Writes an archive of the site in `folder`, its Compose project's, and gives { file, manifest,
-// withoutRelease }, the last, where it left out the release in use, why, else null.
+// withoutRelease, left }, the third, where it left out the release in use, why, else null.
 // `holds`: ['site'], ['release'] or both. `kind`: `whole` or `scrubbed`, where the site is held.
 // `visitorsLeftOnServer`: where the site is held, whether visitors' data stays out of the archive.
 // `file`: where it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
 // { passphrase }, as writeArchive() takes it, or null where it is left unlocked; the release alone
 // is never locked. `ofUpdate`: whether an update takes it for itself, as collectParts() takes it
 // (src/backup/collect.js). `onHeld`: what runs while the saves are held, before Forgejo's data is copied.
-// `log`: a line for whoever runs the command.
-export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, ofUpdate = false, docker = dockerOf({ folder }), made = new Date(), onHeld = async () => {}, log = () => {} }) {
+// `log`: a line for whoever runs the command. `beyond`: of a whole archive left unlocked, with
+// `visitorsLeftOnServer` not asked for, that another is to be made after, or is itself, as an update's
+// two are: { earlier }, what the archive before it left, or null for the first, and `left` is then
+// what this one leaves for the next (src/backup/beyond.js); the archive before goes at once where
+// nothing of it is taken, and `lock` cannot be given.
+export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, ofUpdate = false, beyond = null, docker = dockerOf({ folder }), made = new Date(), onHeld = async () => {}, log = () => {} }) {
+  if (beyond && lock) throw new TypeError('An archive that another is made after, or is made after another, is left unlocked');
   const site = holds.includes('site');
   const project = docker.project();
   if (site) {
@@ -161,18 +177,18 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
   // nothing leaves behind.
   const own = await ownFolder('konzilo-export-');
   const parts = join(own.folder, 'parts');
-  const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, ofUpdate, onHeld, log };
+  const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, ofUpdate, beyond, onHeld, log };
   try {
     await mkdir(parts);
     log(`collecting the ${site ? (holds.includes('release') ? 'site and the release in use' : 'site') : 'release in use'} from the site's project`);
-    const { held, withoutRelease } = await steps.parts(context);
+    const { held, withoutRelease, kept, madeOf } = await steps.parts(context);
     if (kind === 'scrubbed') log('taking every secret out');
     if (visitorsLeftOnServer) log('leaving visitors\' data, each form\'s submissions and the consent records, on the server');
     if (site && kind === 'scrubbed') await steps.scrub(context);
     else if (site && visitorsLeftOnServer) await steps.visitors(context);
     const listed = await partsIn(parts);
     log(`writing ${target}`);
-    const manifest = await writeArchive(target, {
+    const described = {
       kind: site ? kind : 'release',
       holds: held,
       ...(site ? { visitorsLeftOnServer } : {}),
@@ -182,9 +198,9 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
       forgejo: project.forgejo,
       hosts: project.hosts,
       instruction: instructionOf,
-      parts: listed,
-      lock,
-    });
+    };
+    if (beyond) return { file: target, withoutRelease, ...await writeArchiveBeyond(target, { ...described, collected: { parts: listed, kept, madeOf }, earlier: beyond.earlier }) };
+    const manifest = await writeArchive(target, { ...described, parts: listed, lock });
     return { file: target, manifest, withoutRelease };
   } finally {
     await own.remove();

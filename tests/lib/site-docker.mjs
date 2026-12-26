@@ -22,6 +22,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { extractTar, folderTar } from '../../src/archive/files.js';
+import { noteCollection } from '../../src/backup/beyond.js';
 import { dataVersions } from '../../src/update/data-versions.js';
 
 const at = process.env.STAND_IN;
@@ -69,7 +70,10 @@ const CONFIG = {
   secrets: { 'instance-password': { file: join(at, 'password') } },
 };
 
+// With `--beyond` it is told first what the archive before holds, of which it takes nothing.
 async function parts() {
+  const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+  if (has('--beyond')) await lines.next();
   const into = mkdtempSync(join(tmpdir(), 'konzilo-stand-in-parts-'));
   try {
     for (const name of ['forgejo', 'service', 'state']) mkdirSync(join(into, name));
@@ -82,8 +86,9 @@ async function parts() {
       writeFileSync(join(into, 'release/pages/index.html'), '<!doctype html>');
     }
     process.stderr.write('konzilo-backup: held\n');
-    await new Promise((go) => process.stdin.once('data', go));
+    await lines.next();
     process.stdin.destroy();
+    if (has('--beyond')) await noteCollection(into, { kept: [], madeOf: {} });
     await pipeline(Readable.from(folderTar(into)), process.stdout);
   } finally {
     rmSync(into, { recursive: true, force: true });
