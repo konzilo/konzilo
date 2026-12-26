@@ -8,8 +8,6 @@ teaser: {"headline":"Spring comes to the valley","text":"What the gardens and th
 
 ::::hero
 
-![A landscape with a low sun](../media/golden-harbours-and-the-harbour-898a545757.webp)
-
 ::eyebrow[April and May]
 
 The gardens open their gates, the workshops light their stoves, and the ferry goes to the islands again. Come for a day, or stay for the whole spring.
@@ -20,6 +18,8 @@ The gardens open their gates, the workshops light their stoves, and the ferry go
 - [See the programme](/landing/spring-in-the-valley/#programme)
 
 :::
+
+![A landscape with a low sun](../media/golden-harbours-and-the-harbour-898a545757.webp)
 
 ::::
 
@@ -119,7 +119,7 @@ Yes, on a lead, everywhere but on the ferry.
 
 ## From the valley
 
-::post-list{type="article" number="3" presentation="featured"}
+::post-list{type="article" number="3" offset="1" presentation="featured"}
 
 :::
 
