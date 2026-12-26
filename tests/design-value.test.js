@@ -46,6 +46,8 @@ test('finds what is left open, and would take in what follows it', () => {
 test('finds what no browser reads as one value', () => {
   for (const text of ['"Mona\nSans"', 'a \\\n b', 'url(a b.svg)', 'url(a"b.svg)', 'url(var(--kz-a))', 'a\0b', 'a\ud800b']) assert.deepEqual(faultOf(text), { kind: 'unreadable' }, JSON.stringify(text));
   for (const text of ['', '  ', '/* nothing */']) assert.deepEqual(faultOf(text), { kind: 'empty' }, JSON.stringify(text));
+  // A function of a stylesheet's own, which a design cannot bring.
+  for (const text of ['--own()', 'calc(1px + --own(2))', '\\2d-own()']) assert.deepEqual(faultOf(text), { kind: 'unreadable' }, text);
   // A custom property that is one of these has no value.
   for (const text of ['initial', ' INHERIT ', 'unset', 'revert', 'revert-layer', '\\69nitial']) assert.deepEqual(faultOf(text), { kind: 'empty' }, text);
   assert.equal(faultOf('"initial"'), null);
