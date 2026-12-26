@@ -203,6 +203,7 @@ A default of a component or a helper is part of the markup a design relies on, s
 |---|---|
 | A site's `package.json` that lists neither the core's package, `@kntnt/konzilo`, nor Astro, which come from Konzilo's images; one that lists either is refused by a developer's commands and by each program that runs the site's code, naming the line to remove | [A site's release](../site-template/README.md#a-sites-release), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | The major a site's files are made for, `engines.konzilo` in its `package.json`: `"1"`, or below 1.0.0 the minor, `"0.43"`, of which the launcher runs the newest release, never a pre-release and never one older than the release in use | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
+| The npm workspaces a site's `package.json` names under `workspaces`: an install runs their scripts, and a start installs again where the source or the `package.json` of one has changed. What a `node_modules`, a `dist/`, a name that begins with a dot or the site's `.gitignore` files name there is no source | [A developer's day](../compose/README.md#a-developers-day), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
 
 ### The settings Compose reads
 

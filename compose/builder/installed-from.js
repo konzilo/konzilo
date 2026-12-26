@@ -16,13 +16,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import { ignoredIn, isNoSource, workspacesOf } from '../../src/site-workspaces.js';
+import { byText, ignoredIn, isNoSource, workspacesOf } from '../../src/site-workspaces.js';
 
 const site = resolve(process.argv[2]);
 const hash = createHash('sha256');
-
-// By code units, since a sort by the machine's language would differ between machines.
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 // Each part into the hash, apart from the next.
 const hashParts = (...parts) => {

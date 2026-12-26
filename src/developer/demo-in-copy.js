@@ -11,11 +11,11 @@ import { dirname, join, relative } from 'node:path';
 import { copyDemoContent } from '../demo-content.js';
 import { saidOfDemoContent } from '../demo-content-said.js';
 import { isLocalOrigin } from '../local-names.js';
-import { CONTENT, demoIn, hasContent, noteDemo } from './demo-laid.js';
+import { CONTENT_FOLDER, demoIn, hasContent, noteDemo } from './demo-laid.js';
 import { alike } from './give-back.js';
 
 // Whether `path`, in the site's folder or its copy, is of the site's content.
-export const isContent = (path) => path === CONTENT || path.startsWith(`${CONTENT}/`);
+export const isContent = (path) => path === CONTENT_FOLDER || path.startsWith(`${CONTENT_FOLDER}/`);
 
 // Whether an install made content in the copy `copy`, as a script of the site's own that fetches it
 // does (compose/builder/site-copy.js).
@@ -40,7 +40,7 @@ export function layDemoContent(work, site, { origin } = {}) {
   let said = [];
   let why = null;
   try {
-    if (shows) said = saidOfDemoContent(copy, join(copy, CONTENT), copyDemoContent(copy, join(fresh, CONTENT)));
+    if (shows) said = saidOfDemoContent(copy, join(copy, CONTENT_FOLDER), copyDemoContent(copy, join(fresh, CONTENT_FOLDER)));
   } catch (error) {
     why = error.message;
   }
