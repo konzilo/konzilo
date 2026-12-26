@@ -228,8 +228,11 @@ export function designStore({ forgejo, repository, token, images: widths = null,
     if (files.length === 0) return { commit: null };
     const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ branch: BRANCH, message: about, files }) });
     if (answer.ok) return { commit: (await answer.json().catch(() => null))?.commit?.sha ?? null };
-    await answer.arrayBuffer().catch(() => {});
-    return { status: answer.status };
+    const said = await answer.json().catch(() => null);
+    // Another push that moved the branch while Forgejo made this one, which it answers with 403, as it
+    // does an account that may not save.
+    const cameFirst = answer.status === 403 && String(said?.message).startsWith('PushRejected ');
+    return { status: cameFirst ? 409 : answer.status };
   };
 
   // Saves what `plan(source)` makes of the source as it stands, `{ files, images, originals, about,

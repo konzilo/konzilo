@@ -267,6 +267,19 @@ test('waits while a backup holds the saves, and says so where it goes on', async
   assert.equal(colorOf(forgejo), 'teal');
 });
 
+// Forgejo answers 403 where another push moved the branch between its own look and its push, as it does
+// where the account may not save, and only its message tells the two apart.
+test('makes a save again that another made at the same instant came before', async () => {
+  const forgejo = siteWith();
+  let turned = 0;
+  const get = (address, init) => {
+    if (init?.method !== 'POST' || (turned += 1) > 2) return forgejo.get(address, init);
+    return new Response(JSON.stringify({ message: 'PushRejected Error: exit status 1 - remote: error: cannot lock ref \'refs/heads/main\': is at b0251a20 but expected 00adff14' }), { status: 403 });
+  };
+  assert.ok((await storeOf(forgejo, { get }).importDesign(design('teal'))).saved.commit);
+  assert.equal(turned, 3);
+});
+
 test('gives up, saying why, where Forgejo will not take the save', async () => {
   const forgejo = siteWith();
   const get = (address, init) => (init?.method === 'POST' ? new Response('{}', { status: 403 }) : forgejo.get(address, init));
