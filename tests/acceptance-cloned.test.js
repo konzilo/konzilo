@@ -5,18 +5,18 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { readOfClone, searchOfClone } from '../acceptance/lib/cloned.js';
+import { ownFolder } from '../scripts/own-folder.js';
 
 const environment = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 
 // A folder of the test `t`'s own, which goes with it.
 const folderOf = (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-cloned-'));
+  const folder = ownFolder('cloned');
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   return folder;
 };
