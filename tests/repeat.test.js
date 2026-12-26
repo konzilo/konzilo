@@ -184,12 +184,12 @@ test('refuses, before taking any turn, a run with no acceptance file or no numbe
   }
 });
 
-// A checkout with the core's own scripts, but for its acceptance runner, a stand-in's, with one
-// acceptance file that passes, and a stand-in for the browsers' package, whose list the gate reads;
-// gives its commit.
+// A checkout with the core's own scripts and the code they import, but for its acceptance runner, a
+// stand-in's, with one acceptance file that passes, and a stand-in for the browsers' package, whose
+// list the gate reads; gives its commit.
 const checkoutIn = (folder) => {
   const core = fileURLToPath(new URL('../', import.meta.url));
-  for (const path of ['scripts', 'src/site-compose.js', 'src/developer/site-standing.js', 'src/developer/follow.js', 'src/node-exit.js', 'compose/service/files.js', 'server/lib/scenarios.js', 'versions.env']) cpSync(join(core, path), join(folder, path), { recursive: true });
+  for (const path of ['scripts', 'src', 'compose/service/files.js', 'server/lib/scenarios.js', 'versions.env']) cpSync(join(core, path), join(folder, path), { recursive: true });
   const files = {
     'package.json': '{ "name": "stand-in", "version": "1.0.0", "private": true, "type": "module", "dependencies": { "playwright-core": "file:browsers" } }\n',
     '.gitignore': 'node_modules\n',

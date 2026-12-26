@@ -4,9 +4,10 @@
 import { spawnSync } from 'node:child_process';
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { UPDATE_REMOTE } from '../archive/site-repository.js';
+import { ANYWHERE, AT_TOP, CONTENT } from '../site-left-out.js';
 
 // Whether the repository `address` is reached by SSH, as Git reads one: neither a URL of another
 // scheme nor a folder, as the install line reads it too (compose/konzilo-install.sh).
@@ -24,9 +25,12 @@ export const holdsCredentials = (address) => {
 // update has passed.
 export const NAMED = UPDATE_REMOTE;
 
-// What the builder leaves out of the site's folder at its top as it takes the site's code from it
-// (compose/builder/prepare-site.sh, src/site-code.js), the server's settings and secrets among it.
-const LEFT_OUT = ['node_modules', 'dist', '.astro', '.git', 'local-secrets', '.env', 'server.env', 'content', 'demo-content'];
+// What the builder leaves out of the site's folder as it takes the site's code from it, the server's
+// settings and secrets among it (src/site-left-out.js), as Git is told to pass it over.
+const LEFT_OUT = [
+  ...[...AT_TOP, ...CONTENT].map((name) => `:(top,exclude,literal)${name}`),
+  ...ANYWHERE.flatMap((name) => [`:(top,exclude,glob)**/${name}`, `:(top,exclude,glob)**/${name}/**`]),
+];
 
 // What a disk gives a file its room by, in bytes.
 const BLOCK = 4096;
@@ -46,7 +50,8 @@ function layBeside(folder, to, paths) {
   for (const path of paths) {
     if (!isFree(to, path)) continue;
     try {
-      cpSync(join(folder, path), join(to, path), { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, mode: constants.COPYFILE_FICLONE });
+      // A repository of its own, which Git gives as one path, is taken whole, but for the same.
+      cpSync(join(folder, path), join(to, path), { recursive: true, filter: (from) => !ANYWHERE.includes(basename(from)), verbatimSymlinks: true, preserveTimestamps: true, mode: constants.COPYFILE_FICLONE });
     } catch (error) {
       if (!['EACCES', 'EPERM', 'ENOENT'].includes(error.code)) throw error;
     }
@@ -66,7 +71,7 @@ export function gitOf(folder, { home = homedir() } = {}) {
   const quiet = (...args) => spawnSync('git', args, { cwd: folder, encoding: 'utf8' });
   const branch = () => run('symbolic-ref', '--short', 'HEAD').trim();
   // The files of the site's folder that the builder takes, by what `which` has `git ls-files` list.
-  const laid = (which) => runWith({ maxBuffer: 1 << 28 }, 'ls-files', ...which, '-z', '--', '.', ...LEFT_OUT.map((name) => `:(top,exclude,literal)${name}`)).split('\0').filter(Boolean).map((path) => path.replace(/\/$/, ''));
+  const laid = (which) => runWith({ maxBuffer: 1 << 28 }, 'ls-files', ...which, '-z', '--', '.', ...LEFT_OUT).split('\0').filter(Boolean).map((path) => path.replace(/\/$/, ''));
   return {
     changes: () => run('status', '--porcelain', '--untracked-files=no').split('\n').filter(Boolean),
     // The address of the repository the site's files come from, `origin`, or null.

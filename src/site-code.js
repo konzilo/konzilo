@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { layBuiltInTemplates } from './built-in-templates.js';
+import { CONTENT } from './site-left-out.js';
 import { packagesRefusal } from './site-packages.js';
 
 const run = promisify(execFile);
@@ -29,7 +30,7 @@ const PREPARE = fileURLToPath(new URL('../compose/builder/prepare-site.sh', impo
 export async function prepareSiteCode(work, site = '/site', { content = false } = {}) {
   const refused = packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
   if (refused) throw new Error(refused);
-  const { stderr } = await run('sh', [PREPARE, work, ...(content ? [] : ['--exclude=./content', '--exclude=./demo-content'])], { cwd: site, maxBuffer: 1024 * 1024 * 64 });
+  const { stderr } = await run('sh', [PREPARE, work, ...(content ? [] : CONTENT.map((name) => `--exclude=./${name}`))], { cwd: site, maxBuffer: 1024 * 1024 * 64 });
   if (stderr.trim() !== '') console.error(stderr.trim());
   layBuiltInTemplates(join(work, 'site'), { site });
 }
