@@ -1066,8 +1066,9 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     const { status, said } = await as(list);
     assert.equal(status, 0, said);
     assert.ok(listed(said).some((line) => line.startsWith(snapshot.slice(0, 8))), said);
-    // The release the site runs, and no newer one, and its Compose files.
-    assert.deepEqual(await as('konzilo --version'), { status: 0, said: `${await inUse()}\n` });
+    // The release the site runs, and no newer one, and its Compose files. Held to what the owner was
+    // told before the store was looked at, since the owner's own command writes there that it runs.
+    assert.deepEqual(await as('konzilo --version'), { status: 0, said: `${runs[2]}\n` });
     const services = await as('konzilo compose ps --services');
     assert.equal(services.status, 0, services.said);
     assert.ok(services.said.split('\n').includes('forgejo'), services.said);
