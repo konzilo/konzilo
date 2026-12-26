@@ -1841,6 +1841,8 @@
   "form.settings": "Webbplatsinställningar",
   "form.siteTitle": "Webbplatsens titel",
   "form.logo": "Logotyp",
+  "form.logoDark": "Logotyp för mörk bakgrund",
+  "form.logoDarkHint": "Visas i stället för logotypen där bakgrunden är mörk. Lämnas fältet tomt visas logotypen även där.",
   "form.icon": "Webbplatsikon",
   "form.imageLibrary": "Bildbibliotek",
   "form.caption": "Bildtext",

@@ -548,9 +548,10 @@ const differsByLanguage = (setting, files, at) => new Set(files.map(([, file]) =
 // held by locale, as the editor holds it.
 function settingsAsSource(description, published, chosen, files = []) {
   const out = {};
-  const { title, logo, icon } = published;
+  const { title, logo, logoDark, icon } = published;
   if (title !== undefined) out.title = title;
   if (logo) out.logo = toMedia(logo);
+  if (logoDark) out.logoDark = toMedia(logoDark);
   if (icon) out.icon = toMedia(icon);
   const copy = (settings, values, into, at) => {
     for (const setting of settings) {

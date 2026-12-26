@@ -184,7 +184,7 @@ export function sourceKeysOf(type) {
 // The site's identity: its title, logo and site icon, which settings.json holds
 // before the site's own settings, under these names. No setting of the site's own, and no settings
 // group of Konzilo's, takes one of them.
-export const IDENTITY = Object.freeze(['title', 'logo', 'icon']);
+export const IDENTITY = Object.freeze(['title', 'logo', 'logoDark', 'icon']);
 
 // How an editor writes a type's bodies: as text, in the body field, or as a tree of their
 // levels, in the structure field, for bodies built of components.

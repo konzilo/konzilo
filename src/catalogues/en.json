@@ -1841,6 +1841,8 @@
   "form.settings": "Site settings",
   "form.siteTitle": "Site title",
   "form.logo": "Logo",
+  "form.logoDark": "Logo for dark backgrounds",
+  "form.logoDarkHint": "Shown instead of the logo where the background is dark. Left empty, the logo is shown there too.",
   "form.icon": "Site icon",
   "form.imageLibrary": "Image library",
   "form.caption": "Caption",
