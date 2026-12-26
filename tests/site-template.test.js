@@ -32,6 +32,7 @@ import { copyDemoContent, demoContentOf } from '../src/demo-content.js';
 import { demoSource } from '../src/demo-source.js';
 import { siteDescription } from '../src/site-description.js';
 import { astroEnvironment, nodeSync, watchingConfig } from './lib/astro.js';
+import { drawItself } from './lib/own-directives.js';
 import { paragraphs, post, term, writeContent } from './lib/content.js';
 import { drawing, plainImage, sharp, shortHash } from './lib/images.js';
 import { run, sourcePost } from './lib/intake.js';
@@ -825,11 +826,7 @@ describe('the site template of a site that draws the hero itself, with the demo 
   before(() => {
     repository = siteRepository();
     declared = JSON.parse(readFileSync(join(repository, 'site-description.json'), 'utf8'));
-    const config = join(repository, 'astro.config.mjs');
-    const written = readFileSync(config, 'utf8');
-    const own = written.replace('integrations: [konzilo({', "integrations: [konzilo({\n    directives: { hero: './src/components/Hero.astro' },");
-    assert.notEqual(own, written);
-    writeFileSync(config, own);
+    drawItself(repository, { hero: './src/components/Hero.astro' });
     writeFileSync(join(repository, 'src/components/Hero.astro'), [
       '---',
       "import { designedPage } from '@konzilo/core/astro/design';",

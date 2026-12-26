@@ -21,6 +21,7 @@ import { idOf } from '../src/demo-source.js';
 import { ENGINES, reported } from './lib/editor.js';
 import { askedOfPage, readOfPage } from './lib/pane-page.js';
 import { makeSite, openEditor, seeded, signIn, throughForgejo } from './lib/site.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 
 const ON_THE_PAGE = 60_000;
 const STARTS_WITHIN = 240_000;
@@ -98,11 +99,7 @@ describe('a coming version in the live preview', () => {
     description.types.article = { ...description.types.article, elements: [...description.types.article.elements, 'site-section'] };
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     writeFileSync(join(site.directory, 'src/components/Section.astro'), SECTION);
-    const configured = join(site.directory, 'astro.config.mjs');
-    const config = readFileSync(configured, 'utf8');
-    const directives = "directives: { form: './src/components/Form.astro' }";
-    assert.ok(config.includes(directives), 'the template gives its form component through directives');
-    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', 'site-section': './src/components/Section.astro' }"));
+    drawItself(site.directory, { 'site-section': './src/components/Section.astro' });
     site.up('--build');
     token = site.state('instance-token');
 

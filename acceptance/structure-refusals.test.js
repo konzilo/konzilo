@@ -20,6 +20,7 @@ import { after, before, describe, test } from 'node:test';
 import { ENGINES, openNew, reported } from './lib/editor.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 
 const ON_THE_PAGE = 60_000;
 const RED = 'rgb(197, 48, 48)';
@@ -91,11 +92,7 @@ describe('a refused block in the structure field\'s tree', () => {
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     writeFileSync(join(site.directory, 'component-checks.js'), CHECKS);
     writeFileSync(join(site.directory, 'src/components/Section.astro'), SECTION);
-    const configured = join(site.directory, 'astro.config.mjs');
-    const config = readFileSync(configured, 'utf8');
-    const directives = "directives: { form: './src/components/Form.astro' }";
-    assert.ok(config.includes(directives), 'the template gives its form component through directives');
-    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', 'site-section': './src/components/Section.astro' }"));
+    drawItself(site.directory, { 'site-section': './src/components/Section.astro' });
     site.up('--build');
   }, { timeout: 900_000 });
 
@@ -335,7 +332,7 @@ describe('a refused block in the structure field\'s tree', () => {
         // opens on: its line is whole and red, and its refusals stand under the text, the site's
         // reason by name with its button and the one it gives as a text as written.
         assert.deepEqual(await caret(), [true, 0]);
-        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, site-section', told: [NO_HEADING, NO_LIST], leads: [] }));
+        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, section', told: [NO_HEADING, NO_LIST], leads: [] }));
         await ruled([true, true, 'solid', RED]);
 
         // In the paragraph after it, a block with no refusal: the line is dashed, and a way to the
@@ -345,7 +342,7 @@ describe('a refused block in the structure field\'s tree', () => {
           text.setSelectionRange(text.value.length, text.value.length);
         });
         await page.keyboard.press('ArrowLeft');
-        await until(async () => assert.deepEqual(await under(), { where: null, told: [], leads: ['line 1 (site-section)'] }));
+        await until(async () => assert.deepEqual(await under(), { where: null, told: [], leads: ['line 1 (section)'] }));
         await ruled([true, false, 'dashed', RED]);
         await tree().locator('.kz-tree-told-leads button').click();
         assert.deepEqual(await caret(), [true, 0]);
@@ -357,7 +354,7 @@ describe('a refused block in the structure field\'s tree', () => {
         assert.equal(await source.inputValue(), `${section('### New heading\n\nOnly words.\n\n- One item')}\n\nAfter.`);
         assert.deepEqual(await caret(), [true, 0]);
         await counts('1 problem on the page');
-        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, site-section', told: [NO_LIST], leads: [] }));
+        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, section', told: [NO_LIST], leads: [] }));
         await ruled([true, true, 'solid', RED]);
         await marked(frameOf(page), [['0', '1 problem', 'dashed']]);
 

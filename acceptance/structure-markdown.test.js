@@ -573,9 +573,9 @@ describe('the structure field\'s Markdown', () => {
         '',
         ':::', //                                                     4
         '',
-        '::::site-section', //                                             6
+        '::::site-section', //                                        6
         '',
-        ':::site-section', //                                              8
+        ':::site-section', //                                         8
         '',
         '# A title', //                                              10
         '',
@@ -585,9 +585,9 @@ describe('the structure field\'s Markdown', () => {
         '',
         '::::', //                                                   16
         '',
-        '::site-note[Words]{tone="odd"}', //                              18
+        '::site-note[Words]{tone="odd"}', //                         18
         '',
-        '::site-note[Fine]', //                                           20
+        '::site-note[Fine]', //                                      20
         '',
         `# ${words(40, 'top')}`, //                                  22
         '',
@@ -677,31 +677,31 @@ describe('the structure field\'s Markdown', () => {
           await checked(page, TOLD);
           await toMarkdown(page);
           // The caret is at the start, on the line the refused section opens on.
-          await until(async () => assert.deepEqual(await under(page), { where: 'Line 1, site-section', told: [VALUE_REFUSAL, SETTING_REFUSAL], none: null, leads: [] }));
+          await until(async () => assert.deepEqual(await under(page), { where: 'Line 1, section', told: [VALUE_REFUSAL, SETTING_REFUSAL], none: null, leads: [] }));
           // In a paragraph within it that has no refusal, the section's are told still: the
           // innermost refused block round the caret.
           await caretOn(page, 2);
-          assert.equal((await under(page)).where, 'Line 1, site-section');
+          assert.equal((await under(page)).where, 'Line 1, section');
 
           // In a block with none: it says so, and leads to each block that has one.
           await caretOn(page, 6);
-          assert.deepEqual(await under(page), { where: null, told: [], none: 'The line you are on has no problem. Problems on the page:', leads: ['line 1 (site-section)', 'line 9 (paragraph)'] });
+          assert.deepEqual(await under(page), { where: null, told: [], none: 'The line you are on has no problem. Problems on the page:', leads: ['line 1 (section)', 'line 9 (paragraph)'] });
           await page.locator('.kz-tree-told-leads').getByRole('button', { name: 'line 9 (paragraph)', exact: true }).click();
           assert.equal(await caretLine(page), 8);
           assert.ok(await focused(page), 'the caret is in the text');
           const level = await under(page);
           assert.deepEqual([level.where, level.told.map((told) => [told.parts[0], told.buttons]), level.none, level.leads], ['Line 9, paragraph', [['Heading on level 1', ['Put the heading on level 2']]], null, []]);
           await caretOn(page, 6);
-          await page.locator('.kz-tree-told-leads').getByRole('button', { name: 'line 1 (site-section)', exact: true }).click();
+          await page.locator('.kz-tree-told-leads').getByRole('button', { name: 'line 1 (section)', exact: true }).click();
           assert.equal(await caretLine(page), 0);
-          assert.equal((await under(page)).where, 'Line 1, site-section');
+          assert.equal((await under(page)).where, 'Line 1, section');
 
           // What is told is read out as it changes, and only it takes room from the text: the field
           // is as high as its pane still, and what is told has at most half of it.
           // What is read out is its words alone, in a status of their own, and the buttons stand
           // outside it, where the eye has them.
           const status = page.locator('.kz-tree-under [role="status"]');
-          assert.deepEqual(await status.locator('p').allTextContents(), ['Line 1, site-section', ...VALUE_REFUSAL.parts, ...SETTING_REFUSAL.parts]);
+          assert.deepEqual(await status.locator('p').allTextContents(), ['Line 1, section', ...VALUE_REFUSAL.parts, ...SETTING_REFUSAL.parts]);
           assert.equal(await status.locator('button, a, select, textarea, input').count(), 0);
           assert.equal(await page.locator('.kz-tree-under .kz-tree-refusals').count(), 1);
           assert.equal(await page.locator('.kz-tree-under [role="status"] .kz-tree-refusals, .kz-tree-under [aria-live] .kz-tree-refusals').count(), 0);
@@ -719,9 +719,9 @@ describe('the structure field\'s Markdown', () => {
           // In Swedish.
           await checked(page, TOLD, { language: 'sv' });
           await toMarkdown(page);
-          await until(async () => assert.deepEqual([(await under(page)).where, (await under(page)).told.map((told) => told.buttons)], ['Rad 1, site-section', [['Ändra Surface till page', 'Ändra Surface till raised', 'Ta bort inställningen Surface'], ['Ta bort inställningen colour']]]));
+          await until(async () => assert.deepEqual([(await under(page)).where, (await under(page)).told.map((told) => told.buttons)], ['Rad 1, section', [['Ändra Surface till page', 'Ändra Surface till raised', 'Ta bort inställningen Surface'], ['Ta bort inställningen colour']]]));
           await caretOn(page, 6);
-          assert.deepEqual([(await under(page)).none, (await under(page)).leads], ['Raden du står på har inget problem. Problem på sidan:', ['rad 1 (site-section)', 'rad 9 (stycke)']]);
+          assert.deepEqual([(await under(page)).none, (await under(page)).leads], ['Raden du står på har inget problem. Problem på sidan:', ['rad 1 (section)', 'rad 9 (stycke)']]);
         });
       });
 
@@ -742,7 +742,7 @@ describe('the structure field\'s Markdown', () => {
           assert.equal(await caretLine(page), 0, 'the caret is on the line the mended block opens on');
           assert.ok(await focused(page), 'in the text');
           // What is still wrong with the block goes on being told, and its line is whole and red.
-          await until(async () => assert.deepEqual(await under(page), { where: 'Line 1, site-section', told: [VALUE_REFUSAL], none: null, leads: [] }));
+          await until(async () => assert.deepEqual(await under(page), { where: 'Line 1, section', told: [VALUE_REFUSAL], none: null, leads: [] }));
           assert.deepEqual((await drawnIn(page)).rules.map(({ path, refused, now, line, colour }) => [path, refused, now, line, colour]), [['0', true, true, 'solid', RED]]);
 
           // The last of the block's put right: its line is the caret's blue, and the way to what the
@@ -797,7 +797,7 @@ describe('the structure field\'s Markdown', () => {
           assert.equal(await page.evaluate(() => globalThis.structurePage.lead()), true);
           assert.equal(await caretLine(page), 3, 'a press on the count beside Save puts the caret on the line the refused block opens on');
           await caretOn(page, 5);
-          await until(async () => assert.deepEqual(await under(page), { where: 'Line 4, site-section', told: [VALUE_REFUSAL], none: null, leads: [] }));
+          await until(async () => assert.deepEqual(await under(page), { where: 'Line 4, section', told: [VALUE_REFUSAL], none: null, leads: [] }));
           await act(page, 'Change Surface to raised').click();
           assert.equal(await page.locator('.kz-tree-source').inputValue(), mended);
           assert.equal(await value(page), mended);

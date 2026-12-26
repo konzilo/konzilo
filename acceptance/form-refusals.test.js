@@ -15,6 +15,7 @@ import { after, before, describe, test } from 'node:test';
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
 import { ENGINES, errorsMet, openNew, reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 
 const WITHIN = 30_000;
 // How long the live preview's first page is waited for: its dev server starts when the first
@@ -86,11 +87,7 @@ describe('a page\'s refusals beside Save', () => {
     writeFileSync(join(site.directory, 'component-checks.js'), `export function componentProblems(name, attributes, blocks) {\n  return name === 'site-section' && !blocks.some((block) => block.type === 'heading') ? [${JSON.stringify(SITES_OWN)}] : [];\n}\n`);
     mkdirSync(join(site.directory, 'src/components'), { recursive: true });
     writeFileSync(join(site.directory, 'src/components/Section.astro'), '<section class="site-section" data-surface={Astro.props.surface} data-konzilo-block={Astro.props["data-konzilo-block"]}><slot /></section>\n');
-    const config = join(site.directory, 'astro.config.mjs');
-    const directives = "directives: { form: './src/components/Form.astro' },";
-    const written = readFileSync(config, 'utf8');
-    assert.ok(written.includes(directives), 'the site template names its directives as this test reads them');
-    writeFileSync(config, written.replace(directives, "directives: { form: './src/components/Form.astro', 'site-section': './src/components/Section.astro' },"));
+    drawItself(site.directory, { 'site-section': './src/components/Section.astro' });
     site.up('--build');
     token = site.state('instance-token');
   }, { timeout: 900_000 });

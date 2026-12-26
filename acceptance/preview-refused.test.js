@@ -23,6 +23,7 @@ import { ENGINES, openNew, reported } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 
 const ON_THE_PAGE = 60_000;
 // How many times a test that watches a redraw makes it, where the page gave no answer through one.
@@ -72,11 +73,7 @@ describe('a refused block in the live preview', () => {
     writeFileSync(join(site.directory, 'component-checks.mjs'), CHECKS);
     writeFileSync(join(site.directory, 'src/components/Section.astro'), SECTION);
     writeFileSync(join(site.directory, 'src/components/Card.astro'), CARD);
-    const configured = join(site.directory, 'astro.config.mjs');
-    const config = readFileSync(configured, 'utf8');
-    const directives = "directives: { form: './src/components/Form.astro' }";
-    assert.ok(config.includes(directives), 'the template gives its form component through directives');
-    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', 'site-section': './src/components/Section.astro', 'site-card': './src/components/Card.astro' }"));
+    drawItself(site.directory, { 'site-section': './src/components/Section.astro', 'site-card': './src/components/Card.astro' });
     site.up('--build');
   }, { timeout: 900_000 });
 
