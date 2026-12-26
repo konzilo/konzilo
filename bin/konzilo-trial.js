@@ -198,7 +198,7 @@ const COMMANDS = {
     say(await lostOn(LIVE, JSON.parse(await text(process.stdin))));
   },
 
-  async claim(atMost) {
+  async claim([atMost]) {
     await claimWhileAsked({ folder: LIVE.control, input: untilStopped(), say, ...(atMost === undefined ? {} : { within: Number(atMost), goesOn: true }) });
   },
 
