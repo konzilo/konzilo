@@ -643,6 +643,160 @@ describe('a removal made while an earlier one has not reached the site', () => {
     }));
   }
 
+  // A post its source dates ahead leaves the site until then, as one withdrawn does for good.
+  const FAR = '2099-01-01T07:00:00Z';
+  const dating = (date, ...keys) => giving(...keys.map((key) => ({ ...release(key), date })));
+  const datedHeld = (keys, more = {}) => ({ count: keys.length, total: 6, titles: [], dated: keys.map((key) => ({ title: `Release ${key}`, date: FAR })), ...more });
+  const NEWS = 'releases/0dd000000001.md';
+  const news = (site, title) => site.save({ [NEWS]: `---\ntitle: ${title}\nslug: news\nstatus: published\ndate: 2026-12-01T07:00:00Z\n---\nText.\n` }, 'edith');
+
+  test('of posts by dating most of them ahead is held, an Editor\'s save published meanwhile, and once an Admin says yes a build takes them off and is not stopped', () => settled(async (site) => {
+    const { held, wrote } = await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'));
+    news(site, 'News');
+    const meanwhile = await site.build();
+    assert.deepEqual([meanwhile.stopped, meanwhile.outcome, site.published().length], [null, 'live', 7], 'nothing holds back what an Editor saves');
+    assert.equal(wrote, false, 'nothing of the run is written');
+    assert.deepEqual(held.posts, datedHeld(['r1', 'r2', 'r3', 'r4']));
+    await confirmedOnly(site);
+    const taken = await site.build();
+    assert.deepEqual([taken.stopped, taken.outcome, site.published().length, site.control.grants()], [null, 'live', 3, []]);
+  }));
+
+  test('of posts by withdrawing some and dating others ahead, neither of which is most by itself, is held where they are most together', () => settled(async (site) => {
+    const { held, wrote } = await site.run(giving(...withdrawing('r1', 'r2').posts, ...dating(FAR, 'r3', 'r4').posts));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, { ...datedHeld(['r3', 'r4']), count: 4, titles: ['Release r1', 'Release r2'] });
+    await confirmed(site, { rows: 6, posts: 2 });
+  }));
+
+  test('of posts by dating them ahead is over once a run gives them dates that have come, which is written', () => settled(async (site) => {
+    assert.equal((await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'))).wrote, false);
+    assert.deepEqual(await site.run(dating('2026-12-01T09:00:00Z', 'r1', 'r2', 'r3', 'r4')), { held: null, wrote: true, failure: null });
+    const { stopped, outcome } = await site.build();
+    assert.deepEqual([stopped, outcome, site.published().length], [null, 'live', 6]);
+  }));
+
+  test('of posts by dating them ahead, while an earlier one of the kind waits for its push to be named, is counted with it, and the yes holds until the build that makes it', () => settled(async (site) => {
+    site.naming.late = true;
+    await small(site, dating(FAR, 'r1', 'r2'));
+    await site.build();
+    assert.equal(site.published().length, 6, 'the first waits');
+    const { held, wrote } = await site.run(dating(FAR, 'r3', 'r4'));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, datedHeld(['r1', 'r2', 'r3', 'r4'], { earlier: 2 }));
+    await confirmedOnly(site);
+    await site.build();
+    assert.deepEqual([site.published().length, site.control.grants().length], [6, 1], 'the posts wait, and the yes with them');
+    await site.build();
+    assert.deepEqual([site.published().length, site.control.grants().length], [6, 1], 'however many builds that takes');
+    site.nameAll();
+    const { stopped } = await site.build();
+    assert.deepEqual([stopped, site.published().length, site.control.grants()], [null, 2, []]);
+  }));
+
+  test('of posts an Admin said yes to dating ahead, while that waits, asks again about a run that takes others', () => settled(async (site) => {
+    site.naming.late = true;
+    assert.equal((await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'))).wrote, false);
+    await confirmedOnly(site);
+    await site.build();
+    const { held, wrote } = await site.run(giving(...dating(FAR, 'r5').posts, ...withdrawing('r6').posts));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, { ...datedHeld(['r5']), count: 2, total: 2, titles: ['Release r6'] });
+    await confirmed(site, { rows: 6, posts: 0 });
+  }));
+
+  test('of posts an Admin said yes to dating ahead is over once they are off the site, and once their dates have come: dated ahead again, they are asked about', () => settled(async (site) => {
+    const dates = dating(FAR, 'r1', 'r2', 'r3', 'r4');
+    assert.equal((await site.run(dates)).wrote, false);
+    await confirmedOnly(site);
+    await site.build();
+    assert.deepEqual([site.published().length, site.control.grants()], [2, []]);
+    assert.deepEqual(await site.run(giving(...['r1', 'r2', 'r3', 'r4'].map(release))), { held: null, wrote: true, failure: null });
+    await site.build();
+    assert.equal(site.published().length, 6);
+    site.naming.late = true;
+    assert.equal((await site.run(dates)).wrote, false);
+    await confirmedOnly(site);
+    assert.deepEqual(await site.run(giving(...['r1', 'r2', 'r3', 'r4'].map(release))), { held: null, wrote: true, failure: null });
+    await site.build();
+    assert.deepEqual([site.published().length, site.control.grants()], [6, []], 'a yes to what the source has put right is spent');
+    const { held, wrote } = await site.run(dates);
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, datedHeld(['r1', 'r2', 'r3', 'r4']));
+  }));
+
+  // The duty's clock is behind the build's here, as where a date comes between the run and the build.
+  test('of posts by dates that come before the build that reads them leaves them on the site, and spends the yes', () => settled(async (site) => {
+    assert.equal((await site.run(dating('2026-12-02T07:00:00Z', 'r1', 'r2', 'r3', 'r4'))).wrote, false);
+    await confirmedOnly(site);
+    const { stopped } = await site.build();
+    assert.deepEqual([stopped, site.published().length, site.control.grants()], [null, 6, []]);
+  }));
+
+  test('of a post dated ahead by one run and withdrawn by the next counts it once, as withdrawn', () => settled(async (site) => {
+    site.naming.late = true;
+    await small(site, dating(FAR, 'r1', 'r2'));
+    await site.build();
+    await small(site, withdrawing('r1'));
+    await site.build();
+    const { held, wrote } = await site.run(withdrawing('r2', 'r3', 'r4'));
+    assert.equal(wrote, false);
+    assert.deepEqual(held.posts, postsHeld(['r1', 'r2', 'r3', 'r4'], 1));
+    await confirmed(site, { rows: 6, posts: 2 });
+  }));
+
+  test('of posts, dated ahead by an earlier run whose push waits, is asked about only by a run that takes more', () => settled(async (site) => {
+    site.naming.late = true;
+    await small(site, dating(FAR, 'r1', 'r2', 'r3'));
+    await site.build();
+    assert.deepEqual(await site.run(giving(release('r7'))), { held: null, wrote: true, failure: null });
+    assert.deepEqual(await site.run(dating('2099-02-01T07:00:00Z', 'r1')), { held: null, wrote: true, failure: null }, 'another date ahead takes nothing more');
+    assert.deepEqual((await site.run(withdrawing('r4'))).held.posts, { count: 4, total: 6, titles: ['Release r4'], dated: [{ title: 'Release r1', date: '2099-02-01T07:00:00Z' }, { title: 'Release r2', date: FAR }, { title: 'Release r3', date: FAR }], earlier: 3 });
+  }));
+
+  // The build that failed has spent the yes, and the site still shows the posts.
+  test('of posts an Admin said yes to dating ahead, whose build failed at the site\'s pages, is asked about by no run that takes nothing', () => settled(async (site) => {
+    assert.equal((await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'))).wrote, false);
+    await confirmedOnly(site);
+    await site.buildDuring(async () => {}, { longer: true, fails: true });
+    assert.deepEqual(await site.run(giving(release('r7'))), { held: null, wrote: true, failure: null });
+    const { stopped } = await site.build();
+    assert.deepEqual([stopped, site.published().length], [null, 3]);
+  }));
+
+  test('of new posts dated ahead, which the site never showed, takes nothing off it and is asked about by none', () => settled(async (site) => {
+    const scheduled = Array.from({ length: 20 }, (_, at) => `w${at}`);
+    await small(site, dating(FAR, ...scheduled));
+    // Under a build that has read them, and after it.
+    const { did } = await site.buildDuring(() => site.run(giving(...withdrawing('r1').posts, ...dating('2099-02-01T07:00:00Z', ...scheduled.slice(0, 8), 'x1', 'x2').posts)), { longer: true });
+    assert.deepEqual([did.held, did.wrote], [null, true]);
+    assert.equal((await site.build()).stopped, null);
+    assert.deepEqual(await site.run(giving(...withdrawing('r2', ...scheduled.slice(8)).posts, ...dating('2099-03-01T07:00:00Z', ...scheduled.slice(0, 8)).posts)), { held: null, wrote: true, failure: null });
+    assert.deepEqual([(await site.build()).stopped, site.published().length], [null, 4]);
+  }));
+
+  for (const longer of [false, true]) {
+    test(`of posts a build ${longer ? 'that takes longer than the run waits for' : 'under way'} is bringing to the site, by dating them ahead, is counted as one that withdraws them`, () => settled(async (site) => {
+      const fresh = Array.from({ length: 12 }, (_, at) => `n${at}`);
+      await small(site, giving(...fresh.map(release)));
+      const { record, did } = await site.buildDuring(() => site.run(dating(FAR, ...fresh.slice(0, 10))), { longer });
+      assert.equal(record.outcome, 'live');
+      assert.deepEqual([did.wrote, did.held?.posts.count, did.held?.posts.total, did.held?.posts.dated.length], [false, 10, 18, 10]);
+      await confirmed(site, { rows: 6, posts: 8 });
+    }));
+  }
+
+  test('of posts dated ahead under a build that has read them as they were, and then of more, is counted with what that build brings', () => settled(async (site) => {
+    const fresh = Array.from({ length: 12 }, (_, at) => `n${at}`);
+    await small(site, giving(...fresh.map(release)));
+    const { did } = await site.buildDuring(async () => {
+      await small(site, dating(FAR, ...fresh.slice(0, 6)));
+      return site.run(dating(FAR, ...fresh.slice(6, 10)));
+    }, { longer: true });
+    assert.deepEqual([did.wrote, did.held?.posts.count, did.held?.posts.total, did.held?.posts.earlier], [false, 10, 18, 6]);
+    await confirmed(site, { rows: 6, posts: 8 });
+  }));
+
   // The content repository holds what a build that fails at the site's pages has published there, and
   // the deletion guard counts by it, though visitors never saw it.
   for (const { when, longer } of [{ when: 'while a build that then fails is under way for longer than it waits', longer: true }, { when: 'after a build that failed', longer: false }]) {

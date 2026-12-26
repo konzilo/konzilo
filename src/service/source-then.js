@@ -15,18 +15,23 @@ const partsAt = async (writer, path, commit) => postParts((await writer.fileOf(p
 
 // `commit`: the commit, or null for the source repository as it stands. `name`: the source.
 // `writer`: as forgejoWriter() gives it. `folders`: those the source's posts are in. `wrote`: the
-// paths of the posts it wrote and has not withdrawn, a Set. `pathsIn(folder)`: the paths of the
-// files the folder holds now, a Set. Gives each post's title as the source gave it then, by its
-// path, null for one it has not withdrawn. A file of the commit that is still there and that the
-// records do not know is someone else's, so that only one gone since is read.
-export async function postsAt(commit, { name, writer, folders, wrote, pathsIn }) {
-  if (commit === null) return new Map([...wrote].map((path) => [path, null]));
+// paths of the posts it wrote and has not withdrawn, a Set. `pathsIn(folder)`: the files the folder
+// holds now, a Map of their versions by path. `passedOver(path, commit, version)`: whether a build
+// of the commit passes over a post the source has not withdrawn, since it was dated ahead then
+// (source-dates.js). Gives each post's title as the source gave it then, by its path, null for one
+// it has not withdrawn, but for those passed over. A file of the commit that is still there and that
+// the records do not know is someone else's, so that only one gone since is read.
+export async function postsAt(commit, { name, writer, folders, wrote, pathsIn, passedOver }) {
   const posts = new Map();
+  if (commit === null) {
+    for (const path of wrote) if (!await passedOver(path, commit, null)) posts.set(path, null);
+    return posts;
+  }
   for (const folder of folders) {
-    const then = (await writer.listed(folder, commit)).filter(({ type, path }) => type === 'file' && path.endsWith('.md')).map(({ path }) => path);
+    const then = (await writer.listed(folder, commit)).filter(({ type, path }) => type === 'file' && path.endsWith('.md')).map(({ path, sha }) => [path, sha]);
     const now = await pathsIn(folder);
-    for (const path of then.length > 0 ? then : now) {
-      if (wrote.has(path)) posts.set(path, null);
+    for (const [path, version] of then.length > 0 ? then : now) {
+      if (wrote.has(path) && !await passedOver(path, commit, version)) posts.set(path, null);
       if (wrote.has(path) || now.has(path)) continue;
       const fields = await partsAt(writer, path, commit);
       if (sourceOfPost(fields) === name) posts.set(path, String(fields.title ?? path));
