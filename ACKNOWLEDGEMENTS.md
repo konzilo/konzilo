@@ -60,6 +60,7 @@ A release runs these as programs of their own, each from its maker's image, to s
 | [parse5](https://parse5.js.org) (`parse5`) | Reads the built pages for the security policy | MIT |
 | [Lightning CSS](https://lightningcss.dev) (`lightningcss`) | Reads a colour a site names | MPL-2.0 |
 | [Vite](https://vite.dev) (`vite`) | Builds the editor's application | MIT |
+| [CSSTree](https://github.com/csstree/csstree) (`css-tree`), by Roman Dvornov | Reads the design's stylesheets in tests | MIT |
 | [Playwright](https://playwright.dev) (`playwright-core`) and [jsdom](https://github.com/jsdom/jsdom) (`jsdom`) | Run the acceptance tests in real browsers, and read pages in tests | Apache-2.0 and MIT |
 
 Each of these stands on many more, and so do Astro, Sveltia CMS and Milkdown. `THIRD-PARTY.md` names them all.
