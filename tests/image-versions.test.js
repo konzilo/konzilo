@@ -399,6 +399,24 @@ describe('a build of a site that gives widths and sizes of its own', () => {
   });
 });
 
+// Astro keeps each post's body between builds, the images it names with it, so a build whose design draws them in other
+// widths reads each body again.
+test('a build with other widths, sizes and ratios than the last draws every body in them', async () => {
+  const repository = await siteRepository();
+  try {
+    assert.equal(build(repository).status, 0);
+    assert.equal(imagesOf(pageOf(repository, 'harbour'))[0].sizes, BODY_SIZES);
+    write(repository, 'astro.config.mjs', astroConfig(integration, { images: { body: { widths: [400, 900], sizes: '50vw' } } }));
+    const again = build(repository);
+    assert.equal(again.status, 0, `${again.stdout}\n${again.stderr}`);
+    const [wide] = imagesOf(pageOf(repository, 'harbour'));
+    assert.equal(wide.sizes, '50vw');
+    assert.ok(versionsOf(wide).some(({ width }) => width === 400));
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+  }
+});
+
 describe('a build of a site that gives aspect ratios of its own', () => {
   let repository;
   let built;

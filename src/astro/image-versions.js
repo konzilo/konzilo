@@ -93,9 +93,14 @@ const isTag = (node, tagName) => node?.type === 'element' && node.tagName === ta
 // second image of the same master stands after it in its figure, hidden, in the lightbox's widths,
 // which Astro makes as it makes any image, and the lightbox takes out of the figure as its own
 // (WHOLE_ATTRIBUTE, lightbox.js).
+//
+// `contexts` stands on the plugin, where nothing reads it but Astro, which keeps each body it has
+// read until its configuration changes: a design that draws its images otherwise must have every
+// body read again.
 export function versionsInBody(contexts) {
   return {
     name: 'konzilo-image-versions',
+    contexts,
     element: {
       filter: ['img'],
       visit(node, ctx) {
