@@ -20,8 +20,7 @@
 // timer in the server's memory, `spare`, until the disk takes them again or the server starts anew: so
 // a mail about that very disk is sent, and not at every tick.
 
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 
 import { writeWhole } from '../launcher/files.js';
 
@@ -59,11 +58,7 @@ function madeTrue(notes, now) {
 // it throws where nothing did.
 export function timerNotes({ file, spare = null }) {
   let last = JSON.stringify(NONE);
-  const put = (at, text) => {
-    // What a write that was stopped half way left, which may name the Admins.
-    for (const left of readdirSync(dirname(at)).filter((name) => name.startsWith(`${basename(at)}.new-`))) rmSync(join(dirname(at), left), { force: true });
-    writeWhole(at, `${text}\n`, { mode: 0o600 });
-  };
+  const put = (at, text) => writeWhole(at, `${text}\n`, { mode: 0o600 });
   return {
     read(now) {
       for (const at of [spare, file].filter(Boolean)) {
