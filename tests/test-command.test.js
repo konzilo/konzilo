@@ -81,8 +81,7 @@ test('long', async () => {
     const { NODE_TEST_CONTEXT, ...env } = process.env;
     const run = spawn(process.execPath, [COMMAND, file], { env: { ...env, TMPDIR: place }, stdio: 'ignore' });
     const ended = once(run, 'exit');
-    await until('the test to begin', () => existsSync(begun), { within: 15_000, every: 50 });
-    run.kill(signal);
+    await until('the test to begin', () => existsSync(begun), { within: 15_000, every: 50 }).finally(() => run.kill(signal));
     assert.deepEqual(await ended, [128 + constants.signals[signal], null]);
     assert.deepEqual(readdirSync(place), []);
     assert.equal(alive(Number(readFileSync(begun, 'utf8'))), false, 'the test has ended');

@@ -34,7 +34,11 @@ async function making(folder, place) {
     stdio: 'ignore',
   });
   const ended = once(run, 'exit');
-  await until('the folder of the releases', () => readdirSync(place).some((name) => name.startsWith(`konzilo-server-release-${run.pid}-`)), { within: 15_000, every: 50 });
+  await until('the folder of the releases', () => readdirSync(place).some((name) => name.startsWith(`konzilo-server-release-${run.pid}-`)), { within: 15_000, every: 50 }).catch(async (error) => {
+    run.kill('SIGKILL');
+    await ended;
+    throw error;
+  });
   return { run, ended };
 }
 
