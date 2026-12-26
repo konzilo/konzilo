@@ -246,6 +246,7 @@ async function serverSite({ listed = [failed], named = major } = {}) {
     ' version ': 'version',
     ' ps --services ': 'running',
     ' verify-attestation ': 'attested',
+    ' /konzilo/bin/konzilo-trial.js claim ': 'claimed',
     ' /konzilo/bin/konzilo-backup.js snapshots ': 'snapshots',
     ' /konzilo/bin/konzilo-backup.js purges ': 'purges',
     ' /konzilo/bin/konzilo-backup.js dump ': 'site.konzilo',
@@ -255,6 +256,8 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   writeFileSync(join(bin, 'running'), '');
   writeFileSync(join(bin, 'networks'), 'bridge\nacme_backup\n');
   writeFileSync(join(bin, 'version'), '29.1.0\n');
+  // Nothing holds the site's builds.
+  writeFileSync(join(bin, 'claimed'), `${JSON.stringify({ taken: true })}\n`);
   writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots: [{ id: SNAPSHOT, short: SNAPSHOT.slice(0, 8), time: '2026-12-17T03:00:01Z' }] }));
   writeFileSync(join(bin, 'purges'), JSON.stringify({ purges: [] }));
   // The project is named after the site, as the folder's .env has it, acme where it has none.
