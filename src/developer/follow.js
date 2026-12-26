@@ -8,13 +8,13 @@
 import { mkdirSync, readdirSync, readlinkSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
+import { ANYWHERE, AT_TOP } from '../site-left-out.js';
 import { copyToSync } from './copy-file.js';
 
 // What is never the site's own code or content: what a program installs, makes or keeps, and the
 // local copy's settings and secrets, as the copy is made without them (compose/builder/prepare-site.sh).
-// node_modules is so in any folder, since npm makes one in a workspace's too, and the others at the top.
-const INSTALLED = 'node_modules';
-export const NEVER = [INSTALLED, '.git', 'dist', '.astro', '.env', 'server.env', 'local-secrets'];
+// Those of ANYWHERE are so in any folder, and the others at the top.
+export const NEVER = [...ANYWHERE, ...AT_TOP];
 
 // The file a run writes beside the place of one it gives back, before it stands there, by the run's
 // `id` and a number of its own: never the site's.
@@ -42,7 +42,7 @@ export function filesOf(folder, { never = NEVER, tells = stampOf, link = null, u
     }
     for (const entry of entries) {
       const path = join(at, entry.name);
-      if (entry.name === INSTALLED || (at === folder && never.includes(entry.name)) || PART.test(entry.name)) continue;
+      if (ANYWHERE.includes(entry.name) || (at === folder && never.includes(entry.name)) || PART.test(entry.name)) continue;
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile() || (link !== null && entry.isSymbolicLink())) {
         try {

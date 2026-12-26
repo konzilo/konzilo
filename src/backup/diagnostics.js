@@ -31,3 +31,6 @@ export class Unreadable extends Error {
     this.code = error.code;
   }
 }
+// What a collection says, before it collects anything, where it takes nothing from within the archive
+// before it (beyond.js), which whoever holds that archive then lets go of at once.
+export const NONE_KEPT = 'a purge was done since the archive before this one, so all of the site is collected anew';

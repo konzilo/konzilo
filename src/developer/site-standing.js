@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { ANYWHERE } from '../site-left-out.js';
 import { NEVER } from './follow.js';
 
 // What no container reads in the site's folder. Its history, `.git`, is copied, for an export to
@@ -26,9 +27,10 @@ export function entryAt(path) {
 }
 
 // Every folder, file and link below `folder`, by its path within it, as entryAt() gives each, a
-// folder before what it holds, but those whose name is in `leftOut` at the top. What goes while it
-// is looked at is left out. `unread(path, error)` is told of each that cannot be read, `path` empty
-// for the folder itself, and of each listed by a name no file has, one that is not in UTF-8.
+// folder before what it holds, but those whose name is in `leftOut` at the top, and in any folder
+// where no copy is given it there (../site-left-out.js). What goes while it is looked at is left
+// out. `unread(path, error)` is told of each that cannot be read, `path` empty for the folder itself,
+// and of each listed by a name no file has, one that is not in UTF-8.
 export function entriesIn(folder, { leftOut = [], unread = () => {} } = {}) {
   const entries = new Map();
   const reading = (path, read) => {
@@ -41,7 +43,7 @@ export function entriesIn(folder, { leftOut = [], unread = () => {} } = {}) {
   };
   const walk = (at) => {
     for (const name of reading(at, readdirSync) ?? []) {
-      if (at === '' && leftOut.includes(name)) continue;
+      if (leftOut.includes(name) && (at === '' || ANYWHERE.includes(name))) continue;
       const path = join(at, name);
       const entry = reading(path, entryAt);
       if (entry === null || entry.kind === null) continue;

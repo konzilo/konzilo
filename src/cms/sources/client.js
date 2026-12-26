@@ -92,9 +92,11 @@ export function countShown(names, count, values = {}) {
   return wordsShown({ name, values: { ...values, number: { number: count } } });
 }
 
-// The posts a held run would take off the site, { titles, dated }, one text of each: those withdrawn,
-// and then those dated ahead, each with when it would be back, or that it stays, being a legal page.
-export const heldPostsShown = ({ titles = [], dated = [] }) => [
+// The posts a held run would take off the site, { titles, legalTitles, dated }, one text of each:
+// those withdrawn, a legal page first, since an Admin is to choose another before they say yes, and
+// then those dated ahead, each with when it would be back, or that it stays, being a legal page.
+export const heldPostsShown = ({ titles = [], legalTitles = [], dated = [] }) => [
+  ...legalTitles.map((title) => say('sources.heldWithdrawnLegalPost', { title })),
   ...titles.map((title) => say('sources.heldWithdrawnPost', { title })),
   ...dated.map(({ title, date, legal }) => say(legal ? 'sources.heldDatedLegalPost' : 'sources.heldDatedPost', { title, moment: momentShown(date) })),
 ];

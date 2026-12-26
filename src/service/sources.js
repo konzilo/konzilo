@@ -131,7 +131,8 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   // unshown }, `changes` as forgejoWriter() commits them, `items` the posts it puts and `gone` the
   // keys of those it withdraws, as the records keep them, `posts` how many of the source's posts the
   // site shows would be gone of how many, with the `titles` of those withdrawn and, where there are
-  // any, those `dated` ahead, each { title, date, legal }, gone until then (source-dates.js), `legal`
+  // any, the `legalTitles` of those withdrawn that are legal pages, which `titles` leaves out, and
+  // those `dated` ahead, each { title, date, legal }, gone until then (source-dates.js), `legal`
   // where it is a legal page, which stays until an Admin chooses another, `datasets` how many of the
   // rows of each dataset the site shows would be gone of how many, both with `earlier`, where any
   // were, how many of those gone were removed before this run, and `granted` those gone, as the
@@ -317,13 +318,16 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     const [pathsWithdrawn, pathsDated] = [pathsGone.filter((path) => !after.has(path)), pathsGone.filter((path) => after.has(path))];
     // The title of each post gone, as the source last wrote it, or as the site shows it, in the
     // order of the titles, since the posts gone may be of more than one run; those withdrawn apart
-    // from those dated ahead, each of which goes until its date, but for a legal page, which stays
-    // until an Admin chooses another, since no source may change one (ADR 0008).
+    // from those dated ahead, each of which goes until its date. A legal page is told apart: one
+    // withdrawn goes by an Admin's yes, and one dated ahead stays until an Admin chooses another,
+    // since no source may change one (ADR 0008).
     const titleOf = new Map([...known.values()].map((item) => [item.path, item.title]));
     const shownAs = (path) => titleOf.get(path) ?? kept.posts[path]?.title ?? posted[path]?.title ?? titlesThen.get(path) ?? path;
-    const titles = pathsWithdrawn.map(shownAs).sort((one, other) => one.localeCompare(other));
-    const legal = pathsDated.length > 0 ? await legalPages(writer) : [];
-    const datedAhead = pathsDated.map((path) => ({ title: shownAs(path), date: dated.get(path), ...(legal.includes(postKey(path).split('/').at(-1)) ? { legal: true } : {}) })).sort((one, other) => one.title.localeCompare(other.title));
+    const chosen = pathsGone.length > 0 ? await legalPages(writer) : [];
+    const isLegal = (path) => chosen.includes(postKey(path).split('/').at(-1));
+    const titlesOf = (paths) => paths.map(shownAs).sort((one, other) => one.localeCompare(other));
+    const [titles, legalTitles] = [titlesOf(pathsWithdrawn.filter((path) => !isLegal(path))), titlesOf(pathsWithdrawn.filter(isLegal))];
+    const datedAhead = pathsDated.map((path) => ({ title: shownAs(path), date: dated.get(path), ...(isLegal(path) ? { legal: true } : {}) })).sort((one, other) => one.title.localeCompare(other.title));
     const granted = { posts: pathsWithdrawn.map(postKey), dated: pathsDated.map(postKey), rows: {} };
 
     let unshown = release?.held ? [...taken].some((path) => !published.includes(path)) : false;
@@ -359,7 +363,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       if (rowsGone.length > 0) granted.rows[dataset] = rowsGone;
     }
     if (past.length > 0) return { failure: { kind: SOURCE_FAILURES.DATASET_TOO_LARGE, reasons: past } };
-    return { changes, items, gone, posts: { count: pathsGone.length, total: postsTotal, titles, ...(datedAhead.length > 0 ? { dated: datedAhead } : {}), ...earlierOf(pathsGone.filter((path) => !taken.has(path))) }, datasets, granted, unshown };
+    return { changes, items, gone, posts: { count: pathsGone.length, total: postsTotal, titles, ...(legalTitles.length > 0 ? { legalTitles } : {}), ...(datedAhead.length > 0 ? { dated: datedAhead } : {}), ...earlierOf(pathsGone.filter((path) => !taken.has(path))) }, datasets, granted, unshown };
   };
 
   // What planOf() gives, asked again once the build under way, or the one asked for, is over, where

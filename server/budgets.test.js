@@ -26,7 +26,8 @@
 // holds what people save while it moves the site's data (ADR 0013), a post saved while the trial builds,
 // as on a site people work on, so that the new version makes its first build anew within that hold; and
 // it records how long each step took, that hold among them, and the most disk and memory the trial
-// did, which no budget holds (server/lib/update-steps.js). Around each sample of each measure, outside its time, it reads
+// did, which no budget holds (server/lib/update-steps.js), and looks in the server's journal for the
+// containers that send an archive, which are to have no log (ADR 0099). Around each sample of each measure, outside its time, it reads
 // what each container's cgroup says of it, the processor it took, in how many periods its ceiling
 // held it back and for how long, its memory peak and any memory killed, and the server's swap
 // (server/lib/readings.js), into the run's record, so that a ceiling can be judged by how much it
@@ -97,7 +98,7 @@ import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
 import { focusFrom, outside, wantedReleases } from './lib/scenarios.js';
 import { buildOf, pushContent, sendContent } from './lib/source.js';
-import { noteUpdate, trialCopied, watchTrial } from './lib/update-steps.js';
+import { noteUpdate, trialCopied, updateSteps, watchTrial } from './lib/update-steps.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -122,6 +123,10 @@ const PRODUCTION_ROOTS = ['/etc/ssl/certs/ISRG_Root_X1.pem', '/etc/ssl/certs/ISR
 const run = givenRun();
 const SITE = 'site';
 const STAND_IN = 'stand-in-mail';
+// How long the second backup of an update is to take at the most, in seconds, with 1,000 articles
+// more: it is told beside what it took, and turns nothing red, as one run on one server is too few
+// to hold it by (ADR 0013).
+const SECOND_BACKUP = 30;
 const ADMIN = { login: 'adam', name: 'Adam Admin', email: 'adam@example.org' };
 // The public key the line checks the images' signatures against, where another key than the core's
 // maintainers' signs them, as server/site.test.js has it.
@@ -474,6 +479,12 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     assert.match(said, /passed its trial/);
     assert.match(said, /what people save waits until the update is done/);
     say(noteUpdate(run, { file: 'budgets', version: major, content: `${wanted.content}, and a post saved while the trial was built`, said, most }));
+    say(`the second backup, for which people's saves wait, took ${updateSteps(said)['second backup']} s, of the ${SECOND_BACKUP} s it is to stay within`);
+    // Of the site's containers the server's journal holds what each said, but of none that sent an
+    // archive, the update's two and the export's above, whose every secret it would hold (ADR 0099).
+    const logged = (await remote.run('journalctl --no-pager --field CONTAINER_NAME', { quiet: true })).trim().split('\n');
+    assert.ok(logged.includes(`${SITE}-web-1`), logged.join(', '));
+    assert.deepEqual(logged.filter((name) => /-(?:collect|backup)-run-/.test(name)), []);
     await until('save made while the trial built on the public site', shown, 300_000, 3000);
   }, { timeout: 7_200_000 });
 
