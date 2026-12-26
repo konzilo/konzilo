@@ -35,10 +35,10 @@ function siteOf() {
   return {
     ...site,
     control: buildControl(site.folders.control),
-    async take(earlier = null) {
+    async take(earlier = null, { onNoneKept = () => assert.fail('something of the first is taken') } = {}) {
       const into = join(at, `parts-${(taken += 1)}`);
       const said = [];
-      const collected = await collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), folders: site.folders, earlier, sleep: async () => {}, log: (line) => said.push(line) });
+      const collected = await collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), folders: site.folders, earlier, onNoneKept: () => onNoneKept([into, `${into}-work`]), sleep: async () => {}, log: (line) => said.push(line) });
       const file = join(at, `archive-${taken}.konzilo`);
       const { left } = await writeArchiveBeyond(file, { collected, earlier, kind: 'whole', holds: collected.holds, visitorsLeftOnServer: false, site: 'acme', made: collected.at, ...VERSIONS, hosts: ['example.org'], instruction: '# An archive\n', lock: null });
       rmSync(into, { recursive: true });
@@ -125,11 +125,17 @@ test('holds nothing of what a purge between the two took, and takes nothing from
   const first = await site.take();
   assert.equal(first.laidOut.includes(`forgejo/lfs/${oid}`), true);
   site.purge({ path: 'secret.md', oid, at: '2026-12-17T05:00:00.000Z', control: site.control });
-  const second = await site.take(first.left);
+  // The first goes before anything is collected, so that the site is never on the disk once more than
+  // for an archive made whole, which is what the update made sure of.
+  const told = [];
+  const second = await site.take(first.left, { onNoneKept(folders) {
+    told.push(folders.flatMap((one) => readdirSync(one)));
+    rmSync(first.file);
+  } });
+  assert.deepEqual(told, [[]], 'told once, with nothing collected yet');
   assert.deepEqual(second.collected.kept, []);
   assert.ok(second.said.some((line) => /a purge/.test(line)), second.said.join('\n'));
   assert.deepEqual(second.collected.holds, ['site'], 'the release built before the purge left out, as of any archive');
-  rmSync(first.file);
   const back = await site.restored(second.file);
   assert.equal(back.saved('secret.md'), null);
   assert.equal(back.saved('post.md'), '# A post');

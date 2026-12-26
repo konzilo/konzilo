@@ -19,12 +19,13 @@
 // visitors' data, each form's submissions and the consent records, is left on the server, out of
 // the copy of the service's data, whole or scrubbed, in the same pass as the scrub.
 
+import { rmSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { collectionIn, earlierLine, writeArchiveBeyond } from '../backup/beyond.js';
 import { partsIn, partsMissing } from '../backup/collect.js';
-import { BACKUP_REFUSED, BACKUP_SAYS, WITHOUT_RELEASE } from '../backup/diagnostics.js';
+import { BACKUP_REFUSED, BACKUP_SAYS, NONE_KEPT, WITHOUT_RELEASE } from '../backup/diagnostics.js';
 import { siteDescriptionFileOf } from '../built-in-templates.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
 import { dockerOf } from './compose-project.js';
@@ -54,6 +55,7 @@ const unknownRefusal = ({ database, list, unknown, mayHold, archive, add }) => n
 // release in use.
 const HELD = `${BACKUP_SAYS}held`;
 const LEFT_OUT = `${BACKUP_SAYS}${WITHOUT_RELEASE}`;
+const NONE_TAKEN = `${BACKUP_SAYS}${NONE_KEPT}`;
 
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
 // { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log }.
@@ -66,7 +68,8 @@ export const steps = {
   // release in use, which the collection leaves out where it was built before the last purge or
   // there is none yet, and why, else null; an archive of the release alone is then refused. Where
   // `beyond` is given, as exportSite() takes it, only what has changed since the archive before is
-  // collected, and { kept, madeOf } is given too, as collectParts() gives them.
+  // collected, and { kept, madeOf } is given too, as collectParts() gives them; that archive goes as
+  // soon as the collection says that nothing of it is taken.
   async parts({ docker, parts, holds, kind, beyond = null, onHeld = async () => {}, log = () => {} }) {
     const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), '--go', ...(beyond ? ['--beyond'] : [])]);
     // A collection that ended before the line it waits for has closed its input: what it said and
@@ -87,7 +90,10 @@ export const steps = {
           else if (line.startsWith(LEFT_OUT)) withoutRelease = line.slice(LEFT_OUT.length);
           else if (line === HELD) {
             Promise.resolve(onHeld()).finally(() => child.stdin.end('go\n'));
-          } else if (line.startsWith(BACKUP_SAYS)) log(line.slice(BACKUP_SAYS.length));
+          } else if (line.startsWith(BACKUP_SAYS)) {
+            if (line === NONE_TAKEN) rmSync(beyond.earlier.file, { force: true });
+            log(line.slice(BACKUP_SAYS.length));
+          }
           else said.push(line);
         }
       });
@@ -155,8 +161,10 @@ export async function targetOf(file, site, made, locked) {
 // `log`: a line for whoever runs the command. `beyond`: of a whole archive left unlocked, with
 // `visitorsLeftOnServer` not asked for, that another is to be made after, or is itself, as an update's
 // two are: { earlier }, what the archive before it left, or null for the first, and `left` is then
-// what this one leaves for the next (src/backup/beyond.js).
+// what this one leaves for the next (src/backup/beyond.js); the archive before goes at once where
+// nothing of it is taken, and `lock` cannot be given.
 export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, beyond = null, docker = dockerOf({ folder }), made = new Date(), onHeld = async () => {}, log = () => {} }) {
+  if (beyond && lock) throw new TypeError('An archive that another is made after, or is made after another, is left unlocked');
   const site = holds.includes('site');
   const project = docker.project();
   if (site) {

@@ -42,6 +42,7 @@ import { walk } from '../archive/files.js';
 import { forgejoBundles, forgejoDatabase, forgejoKeys, forgejoObjects, forgejoRefs, lfsObjectsIn } from '../archive/forgejo-data.js';
 import { Refusal } from '../archive/refusal.js';
 import { copyDatabase, copyServiceData, holdBuilds, purgeStanding, releaseInUse } from '../archive/volumes.js';
+import { NONE_KEPT } from './diagnostics.js';
 import { LOOK, RENEW, WAIT_FOR_OTHER } from './limits.js';
 import { backupMarks, collectionMark, HOLDER, holderOf, STALE } from './marks.js';
 import { REASON } from './reasons.js';
@@ -247,14 +248,16 @@ async function holdingSaves(marks, collection, { atMost, take }) {
 // are all made of, by which the next collection tells what has changed; when the consistent point
 // was taken, which dates the archive; what of `holds` they hold; and, where they leave out the
 // release in use, why, else null. `earlier`: what the archive before this one holds, { madeOf,
-// parts: [{ path, size, sha256 }] }, or null (beyond.js). `collection`: which it is, as collectionFor() gives
-// it, by which the marks say whose they are. `holds`: ['site'], ['release'] or both. `whole`:
+// parts: [{ path, size, sha256 }] }, or null (beyond.js). `onNoneKept()`: told, before anything is
+// collected, where nothing of that one is taken, as a purge was done since, so that it may go first and
+// the two never take more of the disk than an archive made whole does. `collection`: which it is, as
+// collectionFor() gives it, by which the marks say whose they are. `holds`: ['site'], ['release'] or both. `whole`:
 // whether Forgejo's keys and `state` are taken, as of a whole archive. `settle`: how long the saves
 // are held before the copy begins, so that the web server has seen the mark and a save under way
 // has ended. `holdAtMost`: how long the saves are held at most. `onHeld()`: what runs while the
 // saves are held, before anything is copied. `log`: a line for whoever runs it. Throws a
 // CollectRefusal where it is not made.
-export async function collectParts({ into, work, collection, holds = ['site', 'release'], whole = true, earlier = null, folders = FOLDERS, settle = 3000, holdAtMost = HOLD_AT_MOST, onHeld = async () => {}, renewEvery = RENEW, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
+export async function collectParts({ into, work, collection, holds = ['site', 'release'], whole = true, earlier = null, onNoneKept = async () => {}, folders = FOLDERS, settle = 3000, holdAtMost = HOLD_AT_MOST, onHeld = async () => {}, renewEvery = RENEW, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
   const marks = backupMarks(folders.backupControl, { now });
   for (const until = now() + WAIT_FOR_OTHER; ;) {
     const { taken, left } = marks.take(collection);
@@ -296,7 +299,10 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     // one has been done, or has begun, nothing an archive from before it holds is kept.
     const madeOf = { purges: digestOf(JSON.stringify([before.ran, purged])), site: null, repositories: {} };
     const purgedSince = earlier !== null && earlier.madeOf.purges !== madeOf.purges;
-    if (purgedSince) log('a purge was done since the archive before this one, so all of the site is collected anew');
+    if (purgedSince) {
+      log(NONE_KEPT);
+      await onNoneKept();
+    }
     const made = purgedSince ? null : earlier?.madeOf;
     const keeps = heldBefore(purgedSince ? null : earlier);
     let at = new Date(now());

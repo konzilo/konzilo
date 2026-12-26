@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { dockerOf } from '../src/archive/compose-project.js';
 import { develop } from '../src/developer/develop.js';
@@ -89,7 +90,8 @@ describe('a local copy of a person of another user ID than the containers\' user
     for (const run of [docker.collect, docker.backup]) await ended(run(['parts']));
     assert.deepEqual(composed().map(({ args }) => args.slice(args.indexOf('--no-deps') + 2)[0]), ['person', 'collect', 'person', 'backup']);
     // The person's own last, but for the one by which what the program sends goes into no log.
-    const [own, unlogged] = [join(core, 'compose/person.yaml'), join(core, 'src/archive/unlogged.yaml')];
+    const own = join(core, 'compose/person.yaml');
+    const unlogged = fileURLToPath(new URL('../src/archive/unlogged.yaml', import.meta.url));
     assert.deepEqual(composed().map(({ files }) => files.slice(files.indexOf(own))), [[own], [own, unlogged], [own], [own, unlogged]]);
     writeFileSync(join(bin, 'unread'), '');
     try {

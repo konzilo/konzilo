@@ -174,7 +174,7 @@ async function archive() {
   const file = join(folder, `${site}.konzilo`);
   holdArchive(folder, new Date());
   try {
-    const collected = await collectParts({ into: parts, work: pass, collection, earlier, log: say });
+    const collected = await collectParts({ into: parts, work: pass, collection, earlier, onNoneKept: () => rm(earlier.file, { force: true }), log: say });
     if (collected.withoutRelease) say(`${ARCHIVE_WITHOUT_RELEASE}${collected.withoutRelease}`);
     const missing = partsMissing([...collected.parts, ...collected.kept], { holds: collected.holds, whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);

@@ -5,7 +5,8 @@
 // soon as it is written.
 //
 // What an archive leaves for the next is { file, madeOf, parts }: its file, unlocked, which nothing
-// changes and whoever holds it takes away; what its parts were made of, as collectParts() gives it;
+// changes and whoever holds it takes away, before the next is collected where that takes nothing from
+// it; what its parts were made of, as collectParts() gives it;
 // and each of them, { path, size, sha256, at }, `at` where its bytes begin in the file.
 
 import { readFile, rm, writeFile } from 'node:fs/promises';
