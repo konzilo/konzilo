@@ -1,9 +1,6 @@
 @layer kz-components {
   .kz-search-panel { position: relative; display: grid; gap: 0.875rem; inline-size: min(36rem, 100%); margin-inline: auto; padding: 1.5rem; border-radius: var(--kz-radius-card); box-shadow: var(--kz-shadow-panel); border: 1px solid var(--kz-border); }
   .kz-search-panel > :is(h1, h2, h3, h4, h5, h6) { margin: 0; }
-  .kz-search-main { display: grid; gap: 0.875rem; }
-  .kz-search-main > :is(h1, h2, h3, h4, h5, h6) { margin: 0; }
-  .kz-search-main > .kz-search-row { flex: 1 1 16rem; }
   .kz-search-row { display: flex; gap: 0.625rem; }
   .kz-search-row input { flex: 1; min-inline-size: 0; inline-size: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--kz-border-strong); border-radius: var(--kz-radius-control); background: var(--kz-background); color: var(--kz-text); font: inherit; }
   /* The field and what its empty state shows. It is on the page Surface, as the field is, without painting it: a

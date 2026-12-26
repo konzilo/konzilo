@@ -11,9 +11,9 @@
   /* An image and a gallery in a body. The core writes a bare figure. These stay below any rule with a class, so a figure of
      the library's own keeps its look and the lightbox's dialog can have the last word. A table's figure, which holds a
      table and its note, is not an image's, and table.css draws it (issue #61). */
-  :where(.kz-body-text) figure:where(:not(.kz-table-figure, .kz-table-figure)) { margin-inline: 0; margin-block: var(--kz-space-column-gap); }
+  :where(.kz-body-text) figure:where(:not(.kz-table-figure)) { margin-inline: 0; margin-block: var(--kz-space-column-gap); }
   :where(.kz-body-text) figure img { display: block; max-inline-size: 100%; block-size: auto; border-radius: var(--kz-radius-card); }
-  :where(.kz-body-text) figcaption:where(:not(:is(.kz-table-figure, .kz-table-figure) > *)) { padding-block-start: var(--kz-space-component-gap); color: var(--kz-text-muted); font-family: var(--kz-typeface-main); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); font-weight: var(--kz-type-small-weight); letter-spacing: var(--kz-type-small-letter-spacing); font-feature-settings: var(--kz-type-small-features); font-stretch: var(--kz-type-small-stretch, normal); font-variation-settings: var(--kz-type-small-variation, normal); overflow-wrap: anywhere; }
+  :where(.kz-body-text) figcaption:where(:not(.kz-table-figure > *)) { padding-block-start: var(--kz-space-component-gap); color: var(--kz-text-muted); font-family: var(--kz-typeface-main); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); font-weight: var(--kz-type-small-weight); letter-spacing: var(--kz-type-small-letter-spacing); font-feature-settings: var(--kz-type-small-features); font-stretch: var(--kz-type-small-stretch, normal); font-variation-settings: var(--kz-type-small-variation, normal); overflow-wrap: anywhere; }
 
   /* What the core's reader writes into a body with no class of its own. */
   .kz-body-text pre {

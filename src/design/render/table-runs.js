@@ -45,7 +45,7 @@ import { allElements, childElements, hasClass } from './scan.js';
 export function alignTableRuns() {
   const RUNS = Symbol.for('konzilo-table-runs');
   if (!document[RUNS]) {
-    const FIGURES = '.kz-table-figure, .kz-table-figure';
+    const FIGURES = '.kz-table-figure';
     const BETWEEN = 'h1, h2, h3, h4, h5, h6, p, ul, ol, script';
     const SLACK = 0.05;
     const MOST_PIECES = 64;
@@ -123,7 +123,7 @@ export function alignTableRuns() {
     const shown = typeof ResizeObserver === 'function' ? new ResizeObserver(() => align(false)) : null;
     const align = (fresh) => {
       if (fresh) measured = new WeakMap();
-      const placed = [...document.querySelectorAll(':is(.kz-table, .kz-table-scroll) > table')].map((table) => {
+      const placed = [...document.querySelectorAll('.kz-table > table')].map((table) => {
         const box = table.parentElement;
         return { table, holder: box.parentElement?.matches(FIGURES) ? box.parentElement : box, head: headOf(table) };
       });
@@ -166,8 +166,8 @@ export const tableRunsScript = `(${String(alignTableRuns).replace(/\n\s+/g, '\n'
 
 const TAG = `<script data-konzilo-table-runs>${tableRunsScript}</script>`;
 
-// A box that scrolls a table, the core's or the Table component's, whose table has a head row.
-const headedBox = (html, element) => element.name === 'div' && (hasClass(element, 'kz-table') || hasClass(element, 'kz-table-scroll'))
+// A box that scrolls a table, whose table has a head row.
+const headedBox = (html, element) => element.name === 'div' && hasClass(element, 'kz-table')
   && childElements(html, element).some((table) => table.name === 'table' && childElements(html, table).some((part) => part.name === 'thead'));
 
 /**
@@ -184,7 +184,7 @@ export function withTableRuns(html) {
   const elements = allElements(source);
   const boxes = elements.filter((element) => headedBox(source, element));
   const last = boxes.at(-1);
-  if (boxes.length < 2 || !hasClass(last, 'kz-table')) return source;
+  if (boxes.length < 2) return source;
   const figure = elements.find((element) => element.name === 'figure' && hasClass(element, 'kz-table-figure') && childElements(source, element).some((child) => child.start === last.start));
   const { end } = figure ?? last;
   if (source.startsWith(TAG, end)) return source;

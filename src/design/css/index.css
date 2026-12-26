@@ -15,13 +15,12 @@
 @import "./hero.css";
 @import "./cta-band.css";
 @import "./key-figures.css";
-@import "./search-box.css";
+@import "./search-panel.css";
 @import "./brand.css";
 @import "./header.css";
 @import "./footer.css";
 @import "./table.css";
 @import "./accordion.css";
-@import "./quotation.css";
 @import "./callout.css";
 @import "./breadcrumbs.css";
 @import "./table-of-contents.css";
@@ -29,7 +28,6 @@
 @import "./visitor-filters.css";
 @import "./video.css";
 @import "./form.css";
-@import "./consent.css";
 @import "./tabs.css";
 @import "./choice.css";
 @import "./fact-box.css";

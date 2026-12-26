@@ -127,4 +127,5 @@
      (table-runs.js), is not what ends a flow, so the last element before it loses its end margin, as each part's
      rule for its last child does too. */
   .kz-body-text :where(:nth-last-child(1 of :not(script))) { margin-block-end: 0; }
+  @media print { .kz-body-text blockquote { break-inside: avoid; } }
 }

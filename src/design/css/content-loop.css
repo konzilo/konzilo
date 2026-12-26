@@ -8,28 +8,16 @@
   .kz-content-body > * { margin: 0; }
   .kz-content-heading { text-wrap: balance; }
   /* Two classes, so a loop in body text keeps its own link, as a card does: `.kz-body-text a` outweighs one class. */
-  :is(.kz-content-card, .kz-content-row) .kz-content-link { color: var(--kz-text); text-decoration: none; text-underline-offset: 0.18em; }
-  /* As every card that leads somewhere (card.css): the heading underlined, and where the card casts a shadow a rise of a
-     hair with its shadow lifting, except where the visitor asks for reduced motion (the owner, 2026-11-12). A row casts
-     none and does not move. */
-  :is(.kz-content-card, .kz-content-row):is(:hover, :focus-within) .kz-content-link { color: var(--kz-link); text-decoration: underline; }
+  .kz-content-row .kz-content-link { color: var(--kz-text); text-decoration: none; text-underline-offset: 0.18em; }
+  /* As every card that leads somewhere (card.css), the heading is underlined. A row casts no shadow and does not move. */
+  .kz-content-row:is(:hover, :focus-within) .kz-content-link { color: var(--kz-link); text-decoration: underline; }
   /* A row's documents are links of their own, so pointing at one, or a document holding the focus by any means, a mouse's
      click too, marks that link and not the heading's (issue #45). */
   .kz-content-row:has(.kz-content-document:is(:hover, :focus)) .kz-content-link:not(:hover, :focus) { color: var(--kz-text); text-decoration: none; }
-  .kz-content-card[data-konzilo-surface]:is(:hover, :focus-within) { box-shadow: var(--kz-shadow-box-lifted); }
-  @container not style(--kz-shadow-box: none) {
-    .kz-content-card[data-konzilo-surface]:has(.kz-content-link):is(:hover, :focus-within) { translate: 0 -0.125rem; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .kz-content-card[data-konzilo-surface]:has(.kz-content-link):is(:hover, :focus-within) { translate: none; }
-  }
-  .kz-content-card:has(> .kz-content-picture:not([hidden])) { border-block-start: 0; padding-block-start: 0; }
-  .kz-content-card[data-konzilo-surface]:has(> .kz-content-picture:not([hidden])) { border-block-start: var(--kz-frame-width) solid var(--kz-frame-color); padding-block-start: var(--kz-space-plate); }
   .kz-content-picture { display: block; min-inline-size: 0; min-block-size: 0; border-radius: var(--kz-radius-card); overflow: clip; background: var(--kz-background-alt); aspect-ratio: 3 / 2; }
   .kz-content-picture img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
   [data-konzilo-image-ratio="2:1"] > .kz-content-picture { aspect-ratio: 2 / 1; }
   [data-konzilo-image-ratio="1:1"] > .kz-content-picture { aspect-ratio: 1; }
-  .kz-content-card[data-konzilo-surface][data-konzilo-image-inset="false"] > .kz-content-picture { max-inline-size: none; inline-size: calc(100% + 2 * var(--kz-space-plate)); margin-inline: calc(-1 * var(--kz-space-plate)); margin-block-start: calc(-1 * var(--kz-space-plate)); border-radius: 0; border-start-start-radius: max(0rem, calc(var(--kz-radius-card) - var(--kz-frame-width))); border-start-end-radius: max(0rem, calc(var(--kz-radius-card) - var(--kz-frame-width))); }
   /* Content Summary's line of a file's type and size is a line of its own; the same class on a span, after a link to a
      document in a row or, as the core writes it, in a body's text, stays in its line (issue #45). */
   .kz-content-meta, p.kz-content-file { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25em 0.5em; color: var(--kz-text-muted); }
@@ -53,12 +41,6 @@
   .kz-content-documents .kz-content-document { color: var(--kz-link); text-decoration: none; text-underline-offset: 0.18em; }
   .kz-content-documents .kz-content-document:is(:hover, :focus-visible) > .kz-content-document-title { text-decoration: underline; }
   .kz-content-body mark { background: var(--kz-background-alt); color: var(--kz-text); }
-  .kz-content-cta > a { display: inline-flex; align-items: center; gap: 0.4em; font-size: var(--kz-type-small-size); font-weight: var(--kz-type-heading-6-weight); }
-  .kz-content-cta > a:not(.kz-button) { color: var(--kz-link); text-decoration: none; }
-  .kz-content-cta > a:not(.kz-button):hover > .kz-content-cta-label { text-decoration: underline; text-underline-offset: 0.18em; }
-  .kz-content-cta-icon { display: inline-block; }
-  .kz-content-cta-icon:dir(rtl) { transform: scaleX(-1); }
-  .kz-content-kind-icon { margin-inline-start: 0.5em; color: var(--kz-link); }
   .kz-content-rows { display: block; }
   .kz-content-rows > .kz-content-item { border-block-end: 1px solid var(--kz-border); }
   .kz-content-row { display: flex; align-items: start; gap: var(--kz-space-component-gap); padding-block: var(--kz-space-component-gap); container-type: inline-size; }
@@ -68,7 +50,6 @@
   .kz-content-group { display: flex; align-items: center; gap: 0.75em; margin-block: 1.5em 0.25em; color: var(--kz-text-muted); }
   .kz-content-group::after { content: ""; flex: 1; border-block-start: 1px solid var(--kz-border); }
   [data-konzilo-presentation="cards"] .kz-content-group { display: none; }
-  .kz-content-loop [hidden] { display: none; }
   @media (width <= 24rem) { .kz-content-row { flex-wrap: wrap; } .kz-content-row > .kz-content-picture { flex-basis: 100%; } }
   /* A document's cover (issue #45): whole, upright at its own proportions, as wide as a row's picture's column and as
      tall as its proportions make it, its page's edge a hairline inside it; on a phone it stays beside the words, smaller,
