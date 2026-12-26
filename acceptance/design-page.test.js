@@ -18,7 +18,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { unzip, zipFiles } from '../src/design/zip.js';
 import { bytesOf, ENGINES, errorsMet, reported } from './lib/editor.js';
-import { fileIn, machineNeeded, makeSite, openEditor, seeded, sessionAs, signIn } from './lib/site.js';
+import { machineNeeded, makeSite, openEditor, seeded, sessionAs, signIn } from './lib/site.js';
 
 const NOTHING = { outside: [], refused: [], errors: [] };
 const STANDARD = 'Konzilo’s default design';
@@ -32,6 +32,17 @@ const design = (color, { tool } = {}) => packed({
   assets: { logo: 'mark.svg', icon: 'icon.svg' },
   ...(tool ? { tool } : {}),
 }, [{ name: 'mark.svg', content: drawing(color, 24) }, { name: 'icon.svg', content: drawing(color, 8) }]);
+// The most memory the service's own process has held, in MB, and how many processes of its container the
+// kernel has ended for want of it, read in the container, whose first process is Docker's own.
+const HELD = `
+const { readdirSync, readFileSync } = require('node:fs');
+const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
+const [service] = readdirSync('/proc').filter((name) => /^[0-9]+$/.test(name) && /^[^\\0]*node\\0(?:[^\\0]*\\0)*[^\\0]*konzilo-service\\.js\\0/.test(read('/proc/' + name + '/cmdline')));
+process.stdout.write(JSON.stringify({
+  most: Number(/^VmHWM:\\s+([0-9]+) kB$/m.exec(read('/proc/' + service + '/status'))?.[1]) / 1024,
+  ended: Number(/^oom_kill ([0-9]+)$/m.exec(read('/sys/fs/cgroup/memory.events'))?.[1]),
+}));
+`;
 const BROKEN = packed({ values: { '--kz-no-such-value': 'red', '--kz-page-text-light': 'red; } body { display: none' } });
 
 describe('the Design page', { skip: machineNeeded('it changes the site\'s code, and reads what the service took of its memory') }, () => {
@@ -281,11 +292,11 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
       assert.ok(large.length > 48_000_000 && large.length < 50_000_000, String(large.length));
       const answer = await service('/import?file=large.zip', await credentialOf(anna.page), { body: large });
       assert.equal(answer.status, 200, await answer.text());
-      const taken = Number(/^VmHWM:\s+(\d+) kB$/m.exec(fileIn(site, 'editors', '/proc/1/status'))[1]) / 1024;
-      const killed = /^oom_kill (\d+)$/m.exec(fileIn(site, 'editors', '/sys/fs/cgroup/memory.events'))[1];
-      assert.equal(killed, '0');
-      assert.ok(taken < 340, `the service held ${Math.round(taken)} MB at most, of its 384`);
-      process.stderr.write(`the service held ${Math.round(taken)} MB at most\n`);
+      const { most, ended } = JSON.parse(site.compose('exec', '-T', 'editors', 'node', '-e', HELD));
+      process.stderr.write(`the service held ${Math.round(most)} MB at most\n`);
+      assert.equal(ended, 0, 'the kernel has ended no process of it');
+      // More than the file itself, or it is not the service that was measured.
+      assert.ok(most > 100 && most < 340, `the service held ${Math.round(most)} MB at most, of its 384`);
       await now(anna.page).getByText('large.zip', { exact: true }).waitFor({ timeout: 60_000 });
     }, { timeout: 420_000 });
   });
