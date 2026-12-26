@@ -10,6 +10,13 @@ export const DESIGN_FOLDER = 'design';
 /** The design's file there. */
 export const DESIGN_PATH = `${DESIGN_FOLDER}/${DESIGN_FILE}`;
 
+/**
+ * What marks each save of a design in that folder, in the source repository alone: the commit the save
+ * was made on, which no other save has. So the folder's history tells one design from the next whatever
+ * part of it differs, an image of the site's settings too.
+ */
+export const SAVED_PATH = `${DESIGN_FOLDER}/saved.json`;
+
 /** The images of a design's that become the site's own, by their names among its assets. */
 export const SITE_IMAGES = Object.freeze(['logo', 'logo-dark', 'icon']);
 

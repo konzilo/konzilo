@@ -5,10 +5,10 @@
 // dark backgrounds and its icon in the settings. `export` carries the logo an Admin chose since, and
 // imported again takes the place of another design, logo included, and gives the same pages, byte for
 // byte. `previous` brings the one before back, and again the one it replaced, and before the first
-// import Konzilo's default design. Of two imports at once, made while a build runs, one stands whole.
-// A design the site cannot be built in leaves visitors the site as it was, and an Admin is told. The
-// export, imported into a fresh site, gives the same pages and the same export, and an archive of the
-// site brings its design along.
+// import Konzilo's default design; one that differs in its logo alone is a design of its own. Of two
+// imports at once, made while a build runs, one stands whole. A design the site cannot be built in
+// leaves visitors the site as it was, and an Admin is told. The export, imported into a fresh site,
+// gives the same pages and the same export, and an archive of the site brings its design along.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -231,6 +231,14 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
     await site.built();
     assert.deepEqual(JSON.parse(await site.textOf('design/design.json')).values, { '--kz-page-text-light': 'black' });
     assert.match(did(site.konzilo('design', 'previous')).stderr, /the design before, export\.zip,/);
+    await site.built();
+    assert.deepEqual(site.pages(), harbour);
+
+    // A design that differs from it in the logo alone is a design of its own.
+    const repainted = [...unzip(exported)].map(([name, content]) => ({ name, content: name === 'logo.svg' ? drawing('olive', 24) : content }));
+    did(site.konzilo('design', 'import', given('repainted.zip', zipFiles(repainted))));
+    assert.equal(await site.original((await site.settings()).logo.src), drawing('olive', 24));
+    assert.match(did(site.konzilo('design', 'previous')).stderr, /the design before, export\.zip, from its next build, which begins now, and with it its logo\n/);
     await site.built();
     assert.deepEqual(site.pages(), harbour);
   }, { timeout: 600_000 });

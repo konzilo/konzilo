@@ -19,7 +19,7 @@ import { saveAgain } from '../forgejo-saves.js';
 import { MEDIA_FOLDER, mediaOriginal, uploadedName } from '../format/masters.js';
 import { kindOf } from '../format/originals.js';
 import { MIGRATOR } from '../migrations/migrator.js';
-import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, designText, filesNamed, inOrder, keptDesign, SITE_IMAGES, storedFiles } from './files.js';
+import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, designText, filesNamed, inOrder, keptDesign, SAVED_PATH, SITE_IMAGES, storedFiles } from './files.js';
 import { checkedDesign, readDesign } from './read.js';
 import { broughtForward, DESIGN_STEPS, runningRelease } from './steps.js';
 import { DEFAULT_DESIGN } from './whole.js';
@@ -199,12 +199,12 @@ export function designStore({ forgejo, repository, token, images: widths = null,
   };
 
   // The commits that changed the site's design, newest first, `most` at most: each
-  // `{ commit, parent, at, file, by }`. One that only wrote it in a newer release's shape changed no
+  // `{ commit, parent, at, file, by }`. Every save of a design changes its folder (SAVED_PATH). One that only wrote it in a newer release's shape changed no
   // design, so the migrator's are left out.
   const changes = async (most) => {
     const list = [];
     for (let page = 1; list.length < most; page += 1) {
-      const answer = await found(`/commits?sha=${BRANCH}&path=${encodeURIComponent(DESIGN_PATH)}&limit=${COMMITS}&page=${page}&stat=false&verification=false&files=false`);
+      const answer = await found(`/commits?sha=${BRANCH}&path=${encodeURIComponent(DESIGN_FOLDER)}&limit=${COMMITS}&page=${page}&stat=false&verification=false&files=false`);
       const shown = answer === null ? [] : await answer.json();
       list.push(...shown.filter(({ author, commit }) => (author?.login ?? commit?.author?.name) !== MIGRATOR));
       if (shown.length < COMMITS) break;
@@ -213,19 +213,22 @@ export function designStore({ forgejo, repository, token, images: widths = null,
   };
 
   // One commit of `wanted`, each file's new bytes by its path, null for one to remove, against the
-  // versions that were read, `versions`, a file there as it is wanted left alone. Gives
+  // versions that were read, `versions`, a file there as it is wanted left alone, and of `marks`, files
+  // that are no change by themselves, which come only with one, or where the save is `even` so. Gives
   // `{ commit }`, null where there was nothing to save, or the status of an answer that may be
   // another save's coming first.
-  const save = async (wanted, versions, about) => {
+  const save = async (wanted, versions, about, { marks = new Map(), even = false } = {}) => {
     const files = [];
-    for (const [path, bytes] of wanted) {
+    const add = ([path, bytes]) => {
       const sha = versions.get(path) ?? null;
       if (bytes === null) {
         if (sha !== null) files.push({ operation: 'delete', path, sha });
       } else if (sha === null) files.push({ operation: 'create', path, content: bytes.toString('base64') });
       else if (sha !== versionOf(bytes)) files.push({ operation: 'update', path, sha, content: bytes.toString('base64') });
-    }
-    if (files.length === 0) return { commit: null };
+    };
+    for (const one of wanted) add(one);
+    if (files.length === 0 && !even) return { commit: null };
+    for (const one of marks) add(one);
     const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ branch: BRANCH, message: about, files }) });
     if (answer.ok) return { commit: (await answer.json().catch(() => null))?.commit?.sha ?? null };
     const said = await answer.json().catch(() => null);
@@ -236,8 +239,8 @@ export function designStore({ forgejo, repository, token, images: widths = null,
   };
 
   // Saves what `plan(source)` makes of the source as it stands, `{ files, images, originals, about,
-  // before }`, and makes it again where another save came first. Gives `{ commit, images }`, the
-  // images it changed in the settings.
+  // before, even }`, and makes it again where another save came first. Each is marked in the folder as a
+  // design of its own. Gives `{ commit, images }`, the images it changed in the settings.
   const saved = async (plan) => {
     for (let tried = 1; ; tried += 1) {
       for (let waited = 0; held(); waited += LOOKS) {
@@ -246,8 +249,10 @@ export function designStore({ forgejo, repository, token, images: widths = null,
       }
       if (paused()) refuse('refusal.design-purge');
       const source = await latest();
-      const { files, images, originals = new Map(), about, before } = await plan(source);
-      const wanted = new Map([...[...source.versions.keys()].map((path) => [path, null]), ...files]);
+      const { files, images, originals = new Map(), about, before, even } = await plan(source);
+      const wanted = new Map([...[...source.versions.keys()].filter((path) => path !== SAVED_PATH).map((path) => [path, null]), ...files]);
+      // A site that goes back to Konzilo's default design has no folder for one.
+      const marks = new Map([[SAVED_PATH, files.size === 0 ? null : Buffer.from(textOf({ on: source.ref }))]]);
       const versions = new Map(source.versions);
       const changed = Object.keys(images).length === 0 ? [] : Object.keys(images).filter((name) => images[name] !== srcOf(settingsIn(source), name));
       if (changed.length > 0) {
@@ -259,7 +264,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
           if (await found(`/contents/${encodedPath(path)}?ref=${encodeURIComponent(source.ref)}`) === null) wanted.set(path, bytes);
         }
       }
-      const { commit, status } = await save(wanted, versions, about);
+      const { commit, status } = await save(wanted, versions, about, { marks, even });
       if (status === undefined) return { commit, images: changed };
       // A file gone since it was read is another save that came first, as a version out of date is.
       if (!await saveAgain(status === 404 ? 409 : status, tried, pause)) throw new Error(`Forgejo answered ${status} to the save of the design`);
@@ -379,6 +384,8 @@ export function designStore({ forgejo, repository, token, images: widths = null,
           files,
           images: Object.fromEntries(moved.map((name) => [name, srcOf(had, name)])),
           before: had,
+          // The design before may be the one that stands but for an image that somebody has chosen since.
+          even: true,
           about: message(design === null ? STANDARD : back.file === null ? 'Bring back the design before' : BROUGHT_BACK, { file: back.file, by }, 'Brought back'),
         };
       });
