@@ -103,6 +103,11 @@ describe('the preview\'s gate', () => {
   // which an address may ask for as its post (ADR 0098).
   let draftAddress;
   let sourceFiles;
+  // What the runner knows each page in a pane by, by its address, null where it breaks; the one moment
+  // each page is there at, by its path; and what happens before a moment is next shown, or null.
+  let panes;
+  let onlyAt;
+  let beforeShown;
   const sceneOf = (moment, coming) => `${moment ?? 'now'}${coming === null ? '' : ` with ${coming}`}`;
   // What every moment's version is where `versions` names none: one of each test's own, since a
   // page drawn at a version is kept across tests.
@@ -165,7 +170,13 @@ describe('the preview\'s gate', () => {
         return outgoing.end('no such page');
       }
       // A page that says which moment the content folder shows as it is drawn.
-      if (incoming.url.startsWith('/moment/')) {
+      // One that is there at one moment alone is not found at any other.
+      const there = onlyAt[incoming.url];
+      if (there !== undefined && !held.startsWith(`${there ?? 'now'}@`)) {
+        outgoing.writeHead(404, { 'Content-Type': 'text/html' });
+        return outgoing.end(A_PAGE);
+      }
+      if (incoming.url.startsWith('/moment/') || there !== undefined) {
         outgoing.writeHead(200, { 'Content-Type': 'text/html' });
         return outgoing.end(`<!doctype html><html><head><title>A moment</title></head><body><p>at ${held}</p></body></html>`);
       }
@@ -238,7 +249,12 @@ describe('the preview\'s gate', () => {
         prepare: async (moment) => versions[moment ?? 'now'] ?? base,
         version: (moment) => versions[moment ?? 'now'] ?? base,
         shows: (moment, coming = null) => held === `${sceneOf(moment, coming)}@${versions[moment ?? 'now'] ?? base}`,
+        pane: async (path, file = null) => {
+          if (panes === null) throw new Error('the runner broke');
+          return panes[file === null ? path : `${path} with ${file}`] ?? null;
+        },
         show: async (moment, coming = null) => {
+          beforeShown?.();
           shownAt.push(coming === null ? moment : [moment, coming]);
           held = `${sceneOf(moment, coming)}@${versions[moment ?? 'now'] ?? base}`;
           return { changed: true };
@@ -314,6 +330,9 @@ describe('the preview\'s gate', () => {
     draftAt = null;
     draftAddress = '/a-page/';
     sourceFiles = [];
+    panes = {};
+    onlyAt = {};
+    beforeShown = null;
   });
 
   const session = (authorization = WRITER, from = ADMIN) => fetch(`${origin}${SESSION_PATH}`, { method: 'POST', headers: { origin: from, authorization } });
@@ -1376,6 +1395,77 @@ describe('the preview\'s gate', () => {
       const now = await visit('/moment/', cookie, { 'sec-fetch-dest': 'iframe' });
       assert.match(await now.text(), /at now@/);
       assert.deepEqual(shownAt, ['2099-01-01T00:00:00Z', null]);
+    });
+
+    // The dev server has every page drawn again as a draft is shown, before the pane hears of the
+    // moment its draft has moved to: the page in the frame asks at the moment the post has left.
+    describe('its post has left', () => {
+      const MARCH = '2099-03-01T00:00:00Z';
+      const AUGUST = '2099-08-01T00:00:00Z';
+      const AT_MARCH = `konzilo-moment=${encodeURIComponent(MARCH)}`;
+      const inFrame = (path) => visit(path, cookie, { 'sec-fetch-dest': 'iframe' });
+
+      test('is drawn at the moment its post goes out now, later or earlier, and never without it', async () => {
+        await signedIn();
+        for (const moment of [AUGUST, '2099-02-01T00:00:00Z', null]) {
+          timeline = moment === null ? [] : [{ at: moment, posts: [] }];
+          panes = { '/scheduled/': { moment, coming: null } };
+          onlyAt = { '/scheduled/': moment };
+          const shown = await inFrame(`/scheduled/?${AT_MARCH}`);
+          assert.equal(shown.status, 200, String(moment));
+          assert.match(await shown.text(), new RegExp(`at ${moment ?? 'now'}@`));
+        }
+      });
+
+      test('is drawn with the source file its post is then shown by, where its address names none', async () => {
+        await signedIn();
+        sourceFiles = ['articles/aaaaaaaaaaaa.md'];
+        timeline = [{ at: AUGUST, posts: [] }];
+        panes = { '/moment/': { moment: AUGUST, coming: 'articles/aaaaaaaaaaaa.md' } };
+        assert.match(await (await inFrame(`/moment/?${AT_MARCH}`)).text(), new RegExp(`at ${AUGUST} with articles/aaaaaaaaaaaa.md@`));
+      });
+
+      test('is asked for again where its post is moved while the page waits to be drawn', async () => {
+        await signedIn();
+        timeline = [{ at: MARCH, posts: [] }];
+        panes = { '/scheduled/': { moment: MARCH, coming: null } };
+        onlyAt = { '/scheduled/': MARCH };
+        beforeShown = () => {
+          beforeShown = null;
+          timeline = [{ at: AUGUST, posts: [] }];
+          panes = { '/scheduled/': { moment: AUGUST, coming: null } };
+          onlyAt = { '/scheduled/': AUGUST };
+        };
+        const shown = await inFrame(`/scheduled/?${AT_MARCH}`);
+        assert.equal(shown.status, 200);
+        assert.match(await shown.text(), new RegExp(`at ${AUGUST}@`));
+        assert.deepEqual(shownAt, [MARCH, AUGUST]);
+      });
+
+      test('is told as not found where no post in a pane has its address, or its post is not there at the moment it goes out', async () => {
+        await signedIn();
+        timeline = [{ at: MARCH, posts: [] }];
+        onlyAt = { '/scheduled/': AUGUST };
+        assert.equal((await inFrame(`/scheduled/?${AT_MARCH}`)).status, 404, 'an address its post has left');
+        panes = { '/scheduled/': { moment: MARCH, coming: null } };
+        assert.equal((await inFrame(`/scheduled/?${AT_MARCH}`)).status, 404, 'a page the dev server does not have');
+      });
+
+      test('is told as before in a tab, whose moment is the tab\'s', async () => {
+        const session = pairOf((await signInAs('/', 'code-writer')).back, 'a_preview=');
+        timeline = [{ at: AUGUST, posts: [] }];
+        panes = { '/scheduled/': { moment: AUGUST, coming: null } };
+        onlyAt = { '/scheduled/': AUGUST };
+        assert.equal((await visit(`/scheduled/?${AT_MARCH}`, session)).status, 404);
+      });
+
+      test('is shown as its address has it where the runner cannot say, which is told of', async () => {
+        await signedIn();
+        timeline = [{ at: MARCH, posts: [] }];
+        panes = null;
+        assert.match(await (await inFrame(`/moment/?${AT_MARCH}`)).text(), new RegExp(`at ${MARCH}@`));
+        assert.equal(warned.length, 1);
+      });
     });
   });
 

@@ -2,7 +2,7 @@
 // has it: nothing to read, a timeline of now and the moments in `timeline`, each one's
 // `{ at, posts }`, no source file asked for as its post, the posts in `waiting` waiting off it, every page built from what `built` holds at its path, as the real runner's
 // at() gives it, or from nothing, at every moment, the 404 page from `notFound`, every draft
-// taken, with no address, and a saved post's page from what `posts` holds by its source file, as
+// taken, with no address, so that no page is known as a pane's, and a saved post's page from what `posts` holds by its source file, as
 // the real runner's postPage() gives it, or none. The content folder shows whichever moment it
 // was last told to, which `shown` lists in turn. tests/preview-runner.test.js holds it to the real
 // runner's calls, all of which the gate may make.
@@ -28,6 +28,7 @@ export const runnerStandIn = ({ built = {}, posts = {}, notFound = null, timelin
     },
     at: (path) => built[path] ?? null,
     notFoundAt: () => notFound,
+    pane: async () => null,
     postPage: async (file) => posts[file] ?? null,
   };
 };

@@ -530,6 +530,53 @@ describe('the runs', () => {
     assert.ok(refused.refusals.some(({ field }) => field?.name === 'title'), JSON.stringify(refused.refusals));
   });
 
+  // The dev server has the page in the pane drawn again before the pane hears of its draft's new
+  // moment, at the address of the moment the draft has left (ADR 0032).
+  describe('the page in a pane', () => {
+    const ahead = (more = {}) => ({ path: 'pages/ahead.md', fields: { title: 'Ahead', status: 'scheduled', date: '2026-12-24T09:00:00Z', ...more } });
+
+    test('is known by its address, with the moment its post goes out as its draft now stands', async () => {
+      const preview = runner();
+      assert.equal(await preview.pane('/pages/ahead/'), null, 'no draft has a page there yet');
+      await preview.take(ahead());
+      assert.deepEqual(await preview.pane('/pages/ahead/'), { moment: '2026-12-24T09:00:00Z', coming: null });
+      for (const date of ['2027-02-01T10:00:00Z', '2026-11-20T10:00:00Z']) {
+        await preview.take(ahead({ date }));
+        assert.deepEqual(await preview.pane('/pages/ahead/'), { moment: date, coming: null }, date);
+      }
+      await preview.take(ahead({ status: 'draft', date: undefined }));
+      assert.deepEqual(await preview.pane('/pages/ahead/'), { moment: null, coming: null }, 'a draft without a moment shows from now');
+      assert.deepEqual(await preview.pane('/pages/ahead/page/2/'), { moment: null, coming: null }, 'a list\'s later page is its post\'s');
+      assert.equal(await preview.pane('/pages/live/'), null, 'a page no pane shows');
+    });
+
+    test('is known no more by an address its draft has left', async () => {
+      const preview = runner();
+      await preview.take(ahead());
+      await preview.take(ahead({ slug: 'further-ahead' }));
+      assert.equal(await preview.pane('/pages/ahead/'), null);
+      assert.deepEqual(await preview.pane('/pages/further-ahead/'), { moment: '2026-12-24T09:00:00Z', coming: null });
+    });
+
+    test('is of the post last given its address, where another had it before', async () => {
+      const preview = runner();
+      await preview.take(ahead());
+      delete files['pages/ahead.md'];
+      await preview.take(ahead({ slug: 'elsewhere' }));
+      await preview.take({ path: 'pages/after.md', fields: { title: 'After', slug: 'ahead', status: 'scheduled', date: '2027-05-01T09:00:00Z' } });
+      assert.deepEqual(await preview.pane('/pages/ahead/'), { moment: '2027-05-01T09:00:00Z', coming: null });
+    });
+
+    test('follows its publishing set\'s moment, whichever member has moved it', async () => {
+      files['publishing-sets.json'] = JSON.stringify({ sets: [{ members: [{ post: 'ahead' }, { post: 'beside' }] }] });
+      files['pages/beside.md'] = sourcePost({ title: 'Beside', status: 'scheduled', date: '2027-01-10T09:00:00Z' }, 'Words.');
+      const preview = runner();
+      assert.equal((await preview.take(ahead())).moment, '2027-01-10T09:00:00Z');
+      await preview.take({ path: 'pages/beside.md', fields: { title: 'Beside', status: 'scheduled', date: '2027-03-01T09:00:00Z' } });
+      assert.deepEqual(await preview.pane('/pages/ahead/'), { moment: '2027-03-01T09:00:00Z', coming: null });
+    });
+  });
+
   test('a draft stands in for its saved file, whatever its status', async () => {
     const preview = runner();
     const shown = await preview.take({ path: 'pages/live.md', fields: { title: 'Live', status: 'draft', body: 'Other words.' } });

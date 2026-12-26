@@ -230,6 +230,9 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   let images = { key: null, of: () => null };
   // Whether what an earlier program had begun to write as it was killed is gone from the folder.
   let swept = false;
+  // The post each pane's page is of, its source file, by the page's address, as pageKeys() knows it:
+  // the one whose own draft was last answered with it. A coming version's page names its file itself.
+  const inPanes = new Map();
   // Every image the content folder has held since the preview began.
   const shownImages = new Set();
   let queue = Promise.resolve();
@@ -552,6 +555,18 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       return marked.length > 0 ? { ...about, marked } : about;
     },
 
+    // What the page at `path` in a pane's frame is shown at, `coming` being the file its address
+    // names, or null: { moment, coming }, the moment its post goes out, as the drafts and what is
+    // saved now have it, and the file asked for as its post there, or null for a page no draft was
+    // last answered with. The page may still ask at a moment its post has left, since the dev
+    // server has it drawn again as soon as the draft is shown, and its publishing set may have moved
+    // with another member, of which its pane hears nothing.
+    pane: (path, coming = null) => inTurn(async () => {
+      const file = coming ?? pageKeys(path).map((key) => inPanes.get(key)).find(Boolean) ?? null;
+      const scene = file === null ? null : sceneOf(file, (await prepared(null)).result);
+      return scene === null ? null : { moment: scene.moment, coming: scene.coming };
+    }),
+
     // What the 404 page at `path` is built from at `moment`, a page that nothing else answers: the
     // post an Admin chose for it, in the language whose prefix `path` is below, the main
     // language's below none, as at() gives a post, or null where none serves.
@@ -630,7 +645,10 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           // A coming version whose post is not there has no page, as postPage() says of a saved
           // one, whatever address the ledger remembers of a post that is gone.
           const there = scene.post === path || result.posts.some(({ file }) => file === scene.post);
-          return { address: there ? shownWith(addressIn(result, site, scene.post), scene.coming) : null, refusals, moment: scene.moment };
+          const address = there ? addressIn(result, site, scene.post) : null;
+          for (const [key, file] of inPanes) if (file === path) inPanes.delete(key);
+          if (address !== null && scene.post === path) inPanes.set(pageKeys(address)[0], path);
+          return { address: shownWith(address, scene.coming), refusals, moment: scene.moment };
         };
         const asWritten = await answered(body);
         // The site's answer to the body last asked about, and whether that was the draft's own, as
@@ -721,6 +739,7 @@ export function runnerOncePrepared({ described, prepared, folder, ...options }) 
     shows: (moment, coming) => (runner === null ? false : runner.shows(moment, coming)),
     at: (path, moment, coming) => (runner === null ? null : runner.at(path, moment, coming)),
     notFoundAt: (path, moment, coming) => (runner === null ? null : runner.notFoundAt(path, moment, coming)),
+    pane: async (path, coming) => (await ready).pane(path, coming),
     postPage: async (file) => (await ready).postPage(file),
   };
 }
