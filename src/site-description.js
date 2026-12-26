@@ -1196,6 +1196,7 @@ const siteCollections = {
   [DOCUMENT_LIBRARY_FOLDER]: 'the document library',
   [DOCUMENTS_FOLDER]: 'the documents\' facts',
   [DATASETS_FOLDER]: 'the datasets',
+  design: 'the site\'s design',
 };
 
 // A menu: its name is the file of its entries and its entry in the

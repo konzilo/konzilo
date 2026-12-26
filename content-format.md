@@ -1803,6 +1803,7 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
 
 - **Its images are not here.** An import puts the design's logo, its logo for a dark background and its icon into `settings.json` as `logo`, `logoDark` and `icon`, and their files among the originals, so that an Admin changes them in the editor. The design in this folder names none of them, and an export adds those that stand in the settings.
 - **The source and the content hold the same files.** The build writes the source's design into the content folder with `konzilo`, the release it is made for, as the release that runs, and brought forward where a release has changed a name. `design.json` is written last, so that whatever reads it finds the files it names.
+- **A collection cannot have its folder.** No type and no taxonomy has `design` as its `collection`.
 - **It is taken whole or not at all.** A design with a fault, or one that somebody other than an Admin changed, is refused, and the one the site was drawn in before stays. So does a file in the folder that the design does not name, but the build leaves it out.
 - **It is the same in every language.**
 
