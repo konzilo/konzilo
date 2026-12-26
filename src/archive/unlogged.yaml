@@ -1,0 +1,11 @@
+# The Compose file that goes last of all where the command runs the backup's program in a container
+# of its own (compose-project.js): with no log. Docker writes what a container says on its standard
+# output into its log beside whoever reads it, on a server into the system's journal, and what these
+# containers say is an archive, with every secret of the site, or the words a purge took. It is the
+# command's own and not the release's, so that it holds for a site of any release, and it goes last,
+# so that it holds whatever log the site's or the server's own Compose files give the service. The
+# backup that runs keeps its log, which holds what it tells of itself: Docker logs nothing of what a
+# command says that is run in a container that runs, by `docker compose exec`.
+services:
+  backup: { logging: { driver: none } }
+  collect: { logging: { driver: none } }

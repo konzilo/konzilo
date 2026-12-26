@@ -7,6 +7,8 @@
 // `.env`, as the server's own `docker compose` does.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
 import { letContainersRead } from '../developer/person-overlay.js';
 import { thisPerson, userOn } from '../developer/person.js';
 import { isLocalName } from '../local-names.js';
@@ -21,6 +23,9 @@ export class ProjectRefusal extends Refusal {}
 // data and the service's, which are authoritative, the seed's `state`, which a whole archive
 // carries, and the releases, of which it carries the one in use.
 export const CARRIED = Object.freeze(['forgejo-data', 'service-data', 'state', 'site-public']);
+
+// The Compose file by which a container that sends an archive has no log.
+const UNLOGGED = fileURLToPath(new URL('unlogged.yaml', import.meta.url));
 
 // How long a container that is going already may take to go, in ms.
 const GOING = 30_000;
@@ -99,15 +104,17 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     if (done.status !== 0) throw failed(`docker ${args.slice(0, 2).join(' ')}`, done);
     return done.stdout.toString();
   };
-  // The backup's program with `args` in a container of `service`'s own, which starts nothing it
-  // depends on: where the services read a copy of the site's folder, that is brought up to now first
+  const unlogged = { ...env, COMPOSE_FILE: `${env.COMPOSE_FILE}:${UNLOGGED}` };
+  // The backup's program with `args` in a container of `service`'s own, with no log, since what it
+  // says is an archive or a part of one (unlogged.yaml), which starts nothing it depends on: where
+  // the services read a copy of the site's folder, that is brought up to now first
   // (compose/person.yaml).
   const programIn = (service, args) => {
     if (copied) {
       const copying = sync(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', 'person']);
       if (copying.status !== 0) throw failed('copying the site\'s folder for the services', copying);
     }
-    return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env, stdio: stdio() });
+    return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env: unlogged, stdio: stdio() });
   };
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
   // `volumes`, by its name in Docker, at its path, and called `name` where it is given one.
