@@ -50,10 +50,15 @@ code_into() {
 		--exclude=./local-secrets --exclude=./.env --exclude=./server.env "$@" -cf - . | tar -xf - -C "$into"
 }
 
+# Takes the install's folder away, the folders in it opened first where a script has closed one.
+no_install() {
+	rm -rf "$work/install" 2>/dev/null || { chmod -R u+rwX "$work/install" && rm -rf "$work/install"; }
+}
+
 # The install's folder without what an install left there. A path within it that a script wrote down
 # as it ran leads to the copy, which took its place.
 end_install() {
-	rm -rf "$work/install"
+	no_install
 	mkdir "$work/install"
 	ln -s ../site "$work/install/site"
 }
@@ -69,7 +74,7 @@ if [ "$standing" != installed ]; then
 	if [ "$standing" = unsure ] && command -v timeout >/dev/null; then limit='timeout --kill-after=10 300'; fi
 	status=0
 	{
-		rm -rf "$work/install" && mkdir -p "$work/install/site" && code_into "$work/install/site" "$@" && site_copy begin "$@" &&
+		no_install && mkdir -p "$work/install/site" && code_into "$work/install/site" "$@" && site_copy begin "$@" &&
 			(cd "$work/install/site" && $limit npm install --install-links --omit=peer --no-audit --no-fund --loglevel=error) &&
 			site_copy check "$@"
 	} || status=$?

@@ -39,6 +39,8 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { openFolder, openFolders } from '../../src/open-folders.js';
+
 const MADE_THERE = ['node_modules', 'dist', '.astro'];
 // What is beside the site's code in its folder and no copy is given, as prepare-site.sh leaves out.
 const NEVER_THERE = ['.git', 'local-secrets', '.env', 'server.env'];
@@ -77,11 +79,12 @@ function entriesOf(root, path) {
 
 // Hands `found(path, kind, given)` each entry of the site's code in `folder`, the copy or the
 // install's, but its own and any node_modules, by its path: `given` the kind the site's folder holds
-// there, or undefined where it holds none; a folder after what is in it.
+// there, or undefined where it holds none; a folder after what is in it, and opened, whoever closed it.
 function walk(folder, found, path = '') {
   const given = entriesOf(site, path);
   if (given === null) return;
   if (path === '') for (const name of NEVER_THERE) given.delete(name);
+  openFolder(join(folder, path));
   for (const [name, kind] of entriesOf(folder, path) ?? []) {
     if (name === 'node_modules' || (path === '' && own.has(name))) continue;
     const at = join(path, name);
@@ -99,6 +102,9 @@ function there(path) {
     return false;
   }
 }
+
+// Without these two nothing can be told of the copy.
+for (const path of [copy, join(copy, 'node_modules')]) openFolder(path);
 
 const record = existsSync(join(copy, RECORD)) ? readFileSync(join(copy, RECORD), 'utf8').trim() : null;
 
@@ -172,15 +178,20 @@ function take() {
   // one, so that a stop on the way, however unlikely, leaves a copy that any release installs again.
   rmSync(join(copy, RECORD), { force: true });
   mkdirSync(REPLACED);
+  // A folder is moved to another by who may write in it.
+  const moves = (from, to) => {
+    openFolder(from);
+    renameSync(from, to);
+  };
   const put = (name) => {
-    if (there(join(copy, name))) renameSync(join(copy, name), join(REPLACED, name));
-    if (there(join(install, name))) renameSync(join(install, name), join(copy, name));
+    if (there(join(copy, name))) moves(join(copy, name), join(REPLACED, name));
+    if (there(join(install, name))) moves(join(install, name), join(copy, name));
   };
   const made = readdirSync(install).filter((name) => !leftOut.includes(name));
   for (const name of new Set([...readdirSync(copy).filter((held) => !own.has(held)), ...made])) if (name !== 'node_modules') put(name);
   // Astro's caches, which an install has no part in, and which spare a build every image it has made.
   for (const [name] of entriesOf(copy, 'node_modules') ?? []) {
-    if (name.startsWith('.astro') && !there(join(install, 'node_modules', name))) renameSync(join(copy, 'node_modules', name), join(install, 'node_modules', name));
+    if (name.startsWith('.astro') && !there(join(install, 'node_modules', name))) moves(join(copy, 'node_modules', name), join(install, 'node_modules', name));
   }
   put('node_modules');
 }
@@ -206,6 +217,7 @@ function clear() {
     } else if (given === undefined && (files.has(path) || written.has(path) || (kind === 'file' && laid.has(path)))) {
       return;
     } else if (kind !== 'folder' || given !== undefined) {
+      openFolders(join(copy, path));
       rmSync(join(copy, path), { recursive: true, force: true });
     } else {
       // Empty, but where it holds what stays.

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { layDemoContent } from '../src/developer/demo-in-copy.js';
 import { workFolderOf } from '../src/developer/person.js';
 import { sharedCopy } from '../src/developer/shared-copy.js';
+import { openFolders } from '../src/open-folders.js';
 import { flockIn } from './lib/flock.js';
 import { endGroup, PROCESSES } from './lib/processes.js';
 
@@ -68,6 +69,7 @@ describe('several commands in the one copy of a site\'s code', () => {
   afterEach(() => {
     for (const child of children) endGroup(child);
     children.clear();
+    openFolders(root);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -228,6 +230,20 @@ describe('several commands in the one copy of a site\'s code', () => {
     assert.equal(await one.ended, 1, one.said());
     assert.deepEqual(changes(before), { gone: [], more: ['n1.md'] });
     assert.match(one.said(), /did not give back these links, which links made, changed or removed, since konzilo run gives back files alone: content\/notes\/n1\.md, latest\.md/);
+  });
+
+  test('a command starts from a whole copy whatever folder of it a script has closed', { skip: process.getuid() === 0 && 'root reads every folder' }, async () => {
+    write('closes.mjs', "import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';\nfor (const at of ['dist/pages', 'made/inner']) {\n  mkdirSync(at, { recursive: true });\n  writeFileSync(`${at}/one.txt`, 'one');\n}\nfor (const at of ['dist/pages', 'made/inner', 'content/notes']) chmodSync(at, 0o000);\n");
+    write('package.json', text('package.json').replace('"waits"', '"closes": "node closes.mjs",\n    "waits"'));
+    const before = files();
+    const one = run(['closes']);
+    assert.equal(await one.ended, 1, one.said());
+    assert.match(one.said(), /could not give back content\/notes: the folder cannot be read/);
+    const next = run(['quick']);
+    assert.equal(await next.ended, 0, next.said());
+    assert.equal(readdirSync(join(work, 'site/content/notes')).length, POSTS);
+    assert.deepEqual([existsSync(join(work, 'site/made')), existsSync(join(work, 'site/dist'))], [false, false]);
+    assert.deepEqual(changes(before), { gone: [], more: [] });
   });
 
   test('a run gives back all it did once the one before it has ended, however that ended', async () => {

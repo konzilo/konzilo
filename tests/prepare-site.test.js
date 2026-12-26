@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { openFolders } from '../src/open-folders.js';
+
 // What prepare-site.sh notes of what an install made in the copy, beside the record of it.
 const NOTE = '.konzilo-made-by-install';
 
@@ -72,7 +74,10 @@ const ASTRO = realpathSync(join(CHECKOUT, 'node_modules/astro'));
 // Each fixture's folder, which goes once the file's tests have run.
 const roots = [];
 after(() => {
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  for (const root of roots) {
+    openFolders(root);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 // A site with a package.json, which lists a package of its own and, where `pin` names one, a package
@@ -614,6 +619,34 @@ test('keeps through an install what the program that has the copy made there, an
   for (const path of MADE) assert.equal(readFileSync(join(work, 'site', path), 'utf8'), 'made', path);
 });
 
+// As `chmod 000` leaves one, by a script of the site's own, or by one of a package's in node_modules.
+test('makes the copy ready whatever folder of it a script has left closed, with an install or without', { skip: process.getuid() === 0 && 'root reads every folder' }, () => {
+  const { site, work, manifest, prepare, installs, stderr } = fixture();
+  mkdirSync(join(site, 'src/held'));
+  writeFileSync(join(site, 'src/held/page.astro'), '<p>Held</p>');
+  prepare();
+  const closed = ['made/inner', 'src/held', 'src', 'node_modules/.cache/inner'];
+  const close = (mode) => {
+    openFolders(join(work, 'site/node_modules/.cache'));
+    for (const path of closed) {
+      mkdirSync(join(work, 'site', path), { recursive: true });
+      writeFileSync(join(work, 'site', path, 'left.txt'), 'left');
+    }
+    for (const path of closed) chmodSync(join(work, 'site', path), mode);
+  };
+  for (const [mode, version, count] of [[0o000, '1.0.0', 1], [0o500, '1.0.0', 1], [0o000, '1.0.1', 2], [0o000, '1.0.1', 2], [0o300, '1.0.2', 3]]) {
+    close(mode);
+    writeFileSync(join(site, 'package.json'), manifest(version));
+    const how = `${mode.toString(8)} at ${version}`;
+    assert.equal(prepare(), 0, `${how}: ${stderr()}`);
+    assert.equal(installs(), count, how);
+    assert.equal(existsSync(join(work, 'site/made')), false, how);
+    assert.deepEqual(readdirSync(join(work, 'site/src')).sort(), ['held', 'page.astro'], how);
+    assert.deepEqual(readdirSync(join(work, 'site/src/held')), ['page.astro'], how);
+    assert.deepEqual(readdirSync(join(work, 'install')), ['site'], how);
+  }
+});
+
 // An install script may write down where it ran, as in a link it makes.
 test('has a path that an install script wrote down as it ran lead to the copy', () => {
   const { site, work, bin, prepare } = fixture();
@@ -706,4 +739,5 @@ test('has the builder count none of what the copy leaves out as the site\'s code
 test('is copied into the builder\'s image with what it runs beside it', () => {
   const dockerfile = readFileSync(fileURLToPath(new URL('../compose/builder/Dockerfile', import.meta.url)), 'utf8');
   for (const file of ['prepare-site.sh', 'installed-from.js', 'image-packages.js', 'site-copy.js']) assert.match(dockerfile, new RegExp(`^COPY compose/builder/${file} compose/builder/${file}$`, 'm'), file);
+  assert.match(dockerfile, /^COPY src src$/m, 'and what those import of the core');
 });

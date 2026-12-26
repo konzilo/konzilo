@@ -8,6 +8,7 @@ import { cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { holdsOwnTemplates, templateEntries } from '../built-in-templates.js';
+import { openFolder, openFolders } from '../open-folders.js';
 import { prepareSiteCode } from '../site-code.js';
 import { demoIn, isContent, layDemoContent } from './demo-in-copy.js';
 import { runRequest } from './develop.js';
@@ -35,7 +36,11 @@ export function makeCopy(work, site, shared, { gives = false, origin } = {}) {
   return shared.makes(async (killed) => {
     clearParts(site, killed);
     const stood = gives ? standingOf(site) : null;
-    for (const built of ['dist', '.astro']) rmSync(join(copyIn(work), built), { recursive: true, force: true });
+    openFolder(copyIn(work));
+    for (const built of ['dist', '.astro']) {
+      openFolders(join(copyIn(work), built));
+      rmSync(join(copyIn(work), built), { recursive: true, force: true });
+    }
     await prepareSiteCode(work, site, { content: true });
     const demo = layDemoContent(work, site, { origin });
     return { stood, laid: holdsOwnTemplates(site) ? [] : templateEntries(), demo, before: gives ? entriesOf(copyIn(work)) : null };
