@@ -94,8 +94,8 @@ function dialogFor(html, { pictures }, id, texts, sizes) {
 
 // A part of a body's HTML with its lightboxes. `next()` gives the number for the next dialog's id,
 // which is unique on a page however many bodies it renders. `locale` is the page's language.
-// `sizes`: how wide the lightbox draws an image, the lightbox's sizes (image-versions.js), by which a browser picks one of the image's versions from the srcset
-// it has on the page.
+// `sizes`: how wide the lightbox draws an image, the lightbox's sizes (image-versions.js), by which
+// a browser picks one of the image's versions from the srcset it has on the page.
 export function withLightboxes(html, { next, locale, sizes }) {
   if (!html.includes('<img')) return html;
   const found = figuresIn(html);
