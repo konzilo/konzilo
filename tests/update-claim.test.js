@@ -99,6 +99,20 @@ test('keeps its claim though the builds are still held once it has waited, where
   assert.equal(control.isUpdating(), false);
 });
 
+test('waits for an export or a backup also where the purge\'s program does not run, and goes on at once only for a purge, which that program alone can end', async () => {
+  const { folder, control } = controlOf();
+  control.holdBuilds(collectionMark(collectionFor('export'), Date.now()));
+  const claim = claimIn(folder, { within: 5000, goesOn: true, purges: false });
+  await moment(40);
+  assert.deepEqual(claim.said, [{ waits: 'waiting for the export that runs to end, for 1 minute at the most' }]);
+  const began = performance.now();
+  control.holdBuilds();
+  assert.deepEqual(await claim.answered, { taken: true, despite: 'the purge that runs still holds the site\'s builds back' });
+  assert.ok(performance.now() - began < 2500, 'at once');
+  assert.equal(claim.said.length, 2);
+  await claim.end();
+});
+
 // The purge's program over the builds' marks of `control`, until the test `t` has ended, which says in
 // `made` each purge it made, and whether it was during an update's claim.
 function purging(t, control) {

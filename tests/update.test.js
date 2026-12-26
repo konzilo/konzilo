@@ -137,21 +137,21 @@ test('claims the site\'s builds anew as it finishes an update that was stopped, 
     const site = standIn({ updating: UPDATING, ...script });
     await how(site.server);
     assert.equal(site.claims.length, 1);
-    const [{ from, to, atMost }] = site.claims;
+    const [{ from, to, how: asked }] = site.claims;
     assert.ok(to !== null, 'and has ended');
-    return { atMost, before: site.steps.slice(0, from), during: site.steps.slice(from, to), after: site.steps.slice(to) };
+    return { asked, before: site.steps.slice(0, from), during: site.steps.slice(from, to), after: site.steps.slice(to) };
   };
   for (const how of [started, updated]) {
     const finished = await claimOf({ resting: ['builder stopped with status 0'], down: [] }, how);
     assert.deepEqual([finished.before.filter((step) => step !== 'clear'), finished.during, finished.after], [[], [`look at 0.43.1 since ${TAKEN}`, 'up', `look at 0.43.1 since ${TAKEN}`, 'untilAnswering', 'record 0.43.1', 'unmark', 'forget'], []]);
-    assert.equal(finished.atMost, 30 * 60_000);
+    assert.deepEqual(finished.asked, { atMost: 30 * 60_000, purges: true });
     const back = await claimOf({}, how);
     assert.deepEqual([back.during.at(-2), back.during.at(-1), back.after], ['up', 'unmark', []]);
   }
   const half = await claimOf({ updating: { ...UPDATING, stopped: true }, after: { forgejo: FORGEJO, service: 24 }, runs: false });
   assert.equal(half.after[0], 'restore', 'which makes the volume its lock lies in anew');
-  // A purge that holds them ends only where its program runs.
-  assert.equal((await claimOf({ purges: false })).atMost, 0);
+  // A purge that holds them ends only where its program runs; an export or a backup ends by itself.
+  assert.deepEqual((await claimOf({ purges: false })).asked, { atMost: 30 * 60_000, purges: false });
   // One that had passed waits for no build, and the volumes of a site half restored are made anew.
   const passed = standIn({ updating: UPDATING, inUse: '0.43.1' });
   await started(passed.server);
@@ -467,12 +467,12 @@ function standIn(script = {}) {
         },
         // Its claim on the site's builds, which `script.held`, a refusal, keeps from it: how many steps
         // had been taken as it began, and as it ended.
-        claim: async (log, { atMost = null } = {}) => {
+        claim: async (log, how) => {
           if (script.held) {
             log('waiting for the purge that runs to end, for 30 minutes at the most');
             throw script.held;
           }
-          const claim = { from: steps.length, to: null, atMost };
+          const claim = { from: steps.length, to: null, how };
           claims.push(claim);
           return { end: async () => {
             claim.to ??= steps.length;

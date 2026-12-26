@@ -342,10 +342,11 @@ export function trialOn({ folder, current, projectAt, git }) {
     // Throws an UpdateRefusal where they are held for as long as it waits, by a name of its own, since
     // that passes by itself. `atMost`: given where an update that was stopped is finished, how long it
     // waits, in ms, after which it goes on all the same, saying so, as it does where they cannot be
-    // claimed, since the site may be down until it has ended.
-    async claim(log, { atMost = null } = {}) {
+    // claimed, since the site may be down until it has ended; and `purges` then, whether the purge's
+    // program runs, without which it goes on past a purge at once.
+    async claim(log, { atMost = null, purges = true } = {}) {
       const { name, volumes, images } = current.project();
-      const child = current.start({ name: `${name}-update-claim`, image: images.core, volumes: { [volumes['build-control']]: '/live/control' }, command: program('claim', ...(atMost === null ? [] : [String(atMost)])) });
+      const child = current.start({ name: `${name}-update-claim`, image: images.core, volumes: { [volumes['build-control']]: '/live/control' }, command: program('claim', ...(atMost === null ? [] : [String(atMost), ...(purges ? [] : ['past-purge'])])) });
       let ended;
       await stoppable(async () => {
         const first = await new Promise((resolve, reject) => {

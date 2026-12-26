@@ -85,11 +85,12 @@ describe('the site\'s builds, as an update, an export and a purge ask for them',
     t.diagnostic(`the export began ${((performance.now() - asked) / 1000).toFixed(1)} s after it was asked for`);
     assert.doesNotMatch(first.said(), /waiting/);
 
-    // As a stopped update is finished, which waits for no longer than it is told.
+    // As a stopped update is finished, which waits for an export also where the purge's program does not
+    // run, and for no longer than it is told.
     const despite = [];
-    const finishing = await trial.claim((words) => despite.push(words), { atMost: 0 });
+    const finishing = await trial.claim((words) => despite.push(words), { atMost: 1000, purges: false });
     await finishing.end();
-    assert.deepEqual(despite, ['the export that runs still holds the site\'s builds back, which the site\'s first build waits for']);
+    assert.deepEqual(despite, ['waiting for the export that runs to end, for 1 minute at the most', 'the export that runs still holds the site\'s builds back, which the site\'s first build waits for']);
 
     const said = [];
     let claim = null;

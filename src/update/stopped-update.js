@@ -280,7 +280,7 @@ function keptWay(server, { at, inUse, version, asked = [] }) {
 export async function claimedToFinish(server, log, work) {
   const state = server.unfinishedUpdate();
   if (!state || hadPassed(state, server.inUse()) || (state.backIn && !state.backIn.done)) return work(async () => {});
-  const claim = await server.trial.claim(log, { atMost: server.purges() ? WAIT_FOR_OTHER : 0 });
+  const claim = await server.trial.claim(log, { atMost: WAIT_FOR_OTHER, purges: server.purges() });
   try {
     return await work(claim.end);
   } finally {

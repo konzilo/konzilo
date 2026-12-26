@@ -439,10 +439,10 @@ test('refuses the update for now where the builds are held for as long as it wai
 });
 
 test('claims the builds for an update that was stopped, and goes on where they are still held once it has waited for as long as it is told, or where they cannot be claimed', async () => {
-  const claimed = async (script) => {
+  const claimed = async (script, how = { atMost: 0 }) => {
     const { trial, asked } = trialWith({ claim: script });
     const said = [];
-    const claim = await trial.claim((words) => said.push(words), { atMost: 0 });
+    const claim = await trial.claim((words) => said.push(words), how);
     await claim.end();
     return { said, words: asked[0].words };
   };
@@ -450,6 +450,8 @@ test('claims the builds for an update that was stopped, and goes on where they a
     said: ['the purge that runs still holds the site\'s builds back, which the site\'s first build waits for'],
     words: ['claim', '0'],
   });
+  // Where the purge's program does not run, which a purge is not waited for then.
+  assert.deepEqual((await claimed(`${line({ taken: true })}process.stdin.on("end", () => process.exit(0)); process.stdin.resume();`, { atMost: 1000, purges: false })).words, ['claim', '1000', 'past-purge']);
   const { said } = await claimed('console.error("docker: Error response from daemon: no such image"); process.exit(125)');
   assert.equal(said.length, 1);
   assert.match(said[0], /^the site's builds could not be claimed, so a purge may begin before the site's first build: .*no such image/);
