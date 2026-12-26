@@ -1,0 +1,90 @@
+// What the service for editors and the purge's program share (ADR 0078): a purge asked for is either
+// taken up by the program or taken back by the service, whichever comes first, and never both.
+
+import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { Worker } from 'node:worker_threads';
+
+import { purgeControl } from '../src/purge/control.js';
+
+const root = mkdtempSync(join(tmpdir(), 'konzilo-purge-control-'));
+after(() => rmSync(root, { recursive: true, force: true }));
+const controls = () => [purgeControl(mkdtempSync(join(root, 'shared-'))), purgeControl(null)];
+
+test('takes a purge asked for back until the program has taken it up, which keeps it until it is done', () => {
+  for (const control of controls()) {
+    assert.equal(control.takeUpPurge(), null, 'none is asked for');
+    assert.equal(control.takePurgeBack('p1'), false);
+    control.askPurge({ id: 'p1', path: 'articles/a.md' });
+    assert.equal(control.takePurgeBack('p2'), false, 'another');
+    assert.equal(control.purgeTakenUp('p1'), false);
+    assert.equal(control.takePurgeBack('p1'), true);
+    assert.deepEqual([control.purgeRequest(), control.takeUpPurge()], [null, null]);
+
+    control.askPurge({ id: 'p3', path: 'articles/a.md' });
+    assert.deepEqual(control.takeUpPurge(), { id: 'p3', path: 'articles/a.md' });
+    assert.deepEqual([control.purgeTakenUp('p3'), control.takePurgeBack('p3')], [true, false]);
+    assert.deepEqual(control.purgeRequest(), { id: 'p3', path: 'articles/a.md' });
+    assert.deepEqual(control.takeUpPurge(), { id: 'p3', path: 'articles/a.md' }, 'as a program that starts again does');
+    control.takePurgeRequest('p2');
+    assert.equal(control.purgeRequest().id, 'p3', 'by its name alone');
+    control.takePurgeRequest('p3');
+    assert.deepEqual([control.purgeRequest(), control.purgeTakenUp('p3')], [null, false]);
+  }
+});
+
+test('has a purge asked for take the place of one taken up before it, as where the service has given that up', () => {
+  for (const control of controls()) {
+    control.askPurge({ id: 'p1', path: 'articles/a.md' });
+    control.takeUpPurge();
+    control.askPurge({ id: 'p2', path: 'articles/b.md' });
+    assert.deepEqual([control.purgeRequest().id, control.purgeTakenUp('p1'), control.purgeTakenUp('p2')], ['p2', false, false]);
+    assert.equal(control.takeUpPurge().id, 'p2');
+  }
+});
+
+test('gives a purge that is stopped as the program takes it up to one of the two, each time', async () => {
+  const ROUNDS = 300;
+  const folder = mkdtempSync(join(root, 'raced-'));
+  const control = purgeControl(folder);
+  // The round both are at, the program's word on it, and the rounds it has answered.
+  const shared = new Int32Array(new SharedArrayBuffer(12));
+  const program = new Worker(`
+    const { workerData: { shared, folder, module, ROUNDS } } = require('node:worker_threads');
+    import(module).then(({ purgeControl }) => {
+      const control = purgeControl(folder);
+      for (let round = 1; round <= ROUNDS; round += 1) {
+        while (Atomics.load(shared, 0) < round) Atomics.wait(shared, 0, round - 1);
+        Atomics.store(shared, 1, control.takeUpPurge() === null ? 0 : 1);
+        Atomics.store(shared, 2, round);
+        Atomics.notify(shared, 2);
+      }
+    });
+  `, { eval: true, workerData: { shared, folder, module: new URL('../src/purge/control.js', import.meta.url).href, ROUNDS } });
+  const ended = new Promise((resolve, reject) => {
+    program.on('exit', resolve);
+    program.on('error', reject);
+  });
+  const both = [];
+  let stopped = 0;
+  for (let round = 1; round <= ROUNDS; round += 1) {
+    const id = `p${round}`;
+    control.askPurge({ id, path: 'articles/a.md' });
+    Atomics.store(shared, 0, round);
+    Atomics.notify(shared, 0);
+    // A little later each round, over and over, so that the two meet at every step.
+    for (let spun = 0; spun < (round % 50) * 400; spun += 1) Atomics.load(shared, 0);
+    const back = control.takePurgeBack(id);
+    while (Atomics.load(shared, 2) < round) if (Atomics.wait(shared, 2, round - 1, 10_000) === 'timed-out') assert.fail('the program does not answer');
+    const taken = Atomics.load(shared, 1) === 1;
+    if (back === taken) both.push({ id, back, taken });
+    if (back) stopped += 1;
+    control.takePurgeRequest(id);
+  }
+  await ended;
+  assert.deepEqual(both, [], `${stopped} of ${ROUNDS} were stopped`);
+  assert.deepEqual(readdirSync(folder), [], 'nothing of a purge is left behind');
+});

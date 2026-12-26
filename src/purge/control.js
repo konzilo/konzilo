@@ -3,11 +3,17 @@
 // can ask for a purge or read a passage: the purge the service asks for, how the program says it
 // stands, its progress step by step, and a search for a passage with its answer, each taken as soon
 // as it is read. Written whole and then moved into place, so that a reader never meets half a file.
+//
+// A purge asked for lies in one file until the program takes it up, which moves it to another, where
+// it stays until the purge has ended, so that a program that starts again finds it. The service may
+// take it back until then, by removing the first: of a move and a removal of one file, one alone
+// finds it, whichever comes first, so that a purge is stopped or made, and never both.
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const REQUEST = 'purge-request.json';
+const TAKEN_UP = 'purge-taken-up.json';
 const STATE = 'purge-state.json';
 const PROGRESS = 'purge-progress.json';
 const SEARCH_REQUEST = 'passage-search.json';
@@ -45,11 +51,47 @@ export function purgeControl(folder) {
   const takeIf = (name, id) => {
     if (read(name)?.id === id) take(name);
   };
+  // Whether `change` found its file, which another process may have taken first.
+  const found = (change) => {
+    try {
+      change();
+      return true;
+    } catch (error) {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    }
+  };
+  const moved = (from, to) => {
+    if (folder !== null) return found(() => renameSync(place(from), place(to)));
+    if (!kept.has(from)) return false;
+    kept.set(to, kept.get(from));
+    return kept.delete(from);
+  };
+  const removed = (name) => (folder === null ? kept.delete(name) : found(() => unlinkSync(place(name))));
   return {
-    // The purge the service asks for, taken by its name alone.
-    askPurge: (request) => write(REQUEST, request),
-    purgeRequest: () => named(REQUEST),
-    takePurgeRequest: (id) => takeIf(REQUEST, id),
+    // The purge the service asks for, in place of any before it, whether the program has taken it up
+    // or not; and taken away by its name alone, once it has ended or is given up on.
+    askPurge(request) {
+      take(TAKEN_UP);
+      write(REQUEST, request);
+    },
+    // Each looks for one asked for first, and then for one taken up, so that one the program takes up
+    // in between is not missed.
+    purgeRequest: () => named(REQUEST) ?? named(TAKEN_UP),
+    takePurgeRequest(id) {
+      takeIf(REQUEST, id);
+      takeIf(TAKEN_UP, id);
+    },
+    // The program takes the purge asked for up, and is given it, as it is again where it had; null
+    // where none is asked for any more.
+    takeUpPurge() {
+      if (named(TAKEN_UP) === null) moved(REQUEST, TAKEN_UP);
+      return named(TAKEN_UP);
+    },
+    purgeTakenUp: (id) => read(TAKEN_UP)?.id === id,
+    // The service takes the purge `id` back: whether it did, which it does not once the program has
+    // taken it up.
+    takePurgeBack: (id) => read(REQUEST)?.id === id && removed(REQUEST),
 
     // How the purge's program says a purge stands.
     purgeState: () => named(STATE),

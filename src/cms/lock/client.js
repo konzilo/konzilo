@@ -19,6 +19,7 @@
 // is open, and hands each answer to `seen`, waiting a while after an answer it cannot read.
 
 import { askSignedIn, fetching } from '../service.js';
+import { purgeStands } from './keeper.js';
 
 const LOCKS = '/_konzilo/locks';
 // A form stays read-only until the service answers for its lock, at most this long.
@@ -82,7 +83,7 @@ export function lockClient({ tab, credential, ask = fetching(), pause = (ms) => 
         if (typeof why?.wentOut?.post === 'string') return { wentOut: { post: why.wentOut.post } };
         return { adminOnly: true };
       }
-      if (answer.status === 423) return { shut: true, purge: (await json(answer))?.purge?.state ?? null };
+      if (answer.status === 423) return { shut: true, purge: purgeStands((await json(answer))?.purge) };
       return null;
     },
     async release(form) {

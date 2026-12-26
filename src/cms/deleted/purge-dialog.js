@@ -89,16 +89,61 @@ function entrySubject(row, service) {
 const unfinishedSubject = () => ({ heading: say('deleted.purgeFinishTitle'), during: say('deleted.purgeFinishTitle'), failed: (purge) => failedWords(purge?.reason), doneWords: say('deleted.purgeDone') });
 
 // How the purge `purge` stands, as the service tells it, in words, `subject` what is purged, as below.
-// One that runs may wait for an update of the site first (service/purge.js).
+// One that waits does so for the forms that are open, or for an update of the site (service/purge.js).
 export const standingWords = (purge, subject) => ({
-  waiting: () => say('deleted.purgeWaiting'),
+  waiting: () => say(purge.waitsFor === 'update' ? 'deleted.purgeWaitsForUpdate' : 'deleted.purgeWaiting'),
   warning: () => say('deleted.purgeWarning'),
-  running: () => say(purge.waitsFor === 'update' ? 'deleted.purgeWaitsForUpdate' : 'deleted.purgeRunning'),
+  running: () => say('deleted.purgeRunning'),
   done: () => subject.doneWords,
   stopped: () => say('deleted.purgeStopped'),
   failed: () => subject.failed(purge),
   unfinished: () => say('deleted.purgeUnfinished'),
 }[purge.state]());
+
+// Whether a purge has ended, so that the dialog that shows it may be closed.
+const hasEnded = (purge) => ['done', 'failed', 'stopped', 'unfinished'].includes(purge?.state);
+
+// How a purge asked for stands, `purge`, and the ways on from there: one that waits is stopped, one
+// that is unfinished finished, `onPurge(purge)` told how it then stands, and one that has ended closed.
+// A stop that comes to nothing says why: the purge had begun, or, while it still waits, the service
+// could not be asked.
+export function PurgeStanding({ purge, subject, service, collectionOf, onPurge, onClose }) {
+  const { createElement: h, useState } = react();
+  const [notFinished, setNotFinished] = useState(null);
+  const [notStopped, setNotStopped] = useState(null);
+  const state = purge?.state ?? 'running';
+  const stop = async () => {
+    setNotStopped(null);
+    const stopped = await service.stop();
+    if (stopped) onClose();
+    else setNotStopped(stopped === false ? 'late' : 'unsaid');
+  };
+  // A purge that is unfinished asked to be finished, which then runs again.
+  const finish = async () => {
+    setNotFinished(null);
+    try {
+      const answer = await service.finish();
+      if (answer.purge?.id === purge.id && !answer.busy) onPurge(answer.purge);
+      else setNotFinished(failedWords('broke'));
+    } catch (error) {
+      console.warn(`The purge could not be finished: ${error.message}`);
+      setNotFinished(failedWords('broke'));
+    }
+  };
+  const button = (label, act, more = {}) => h('button', { type: 'button', className: 'konzilo-deleted-button', onClick: act, ...more }, label);
+  const alert = (words) => h('p', { role: 'alert', className: 'konzilo-purge-state' }, words);
+  return h('div', null,
+    h('p', { role: ['failed', 'unfinished'].includes(state) ? 'alert' : 'status', className: 'konzilo-purge-state' }, standingWords(purge ?? { state }, subject)),
+    state === 'failed' ? subject.failedFiles?.(purge) ?? null : null,
+    state === 'waiting' && (purge.forms ?? []).length > 0 ? h('ul', { className: 'konzilo-purge-forms' }, purge.forms.map((one) => h('li', { key: one.form }, formShown(one, collectionOf)))) : null,
+    h('div', { className: 'konzilo-deleted-ways' },
+      state === 'waiting' ? button(say('deleted.purgeStop'), stop) : null,
+      state === 'unfinished' ? button(say('deleted.purgeFinish'), finish, { className: 'konzilo-deleted-button konzilo-purge-go' }) : null,
+      hasEnded(purge) && state !== 'done' ? button(say('deleted.purgeClose'), onClose) : null),
+    notStopped === 'late' ? alert(say('deleted.purgeStopLate')) : null,
+    notStopped === 'unsaid' && state === 'waiting' ? alert(say('deleted.purgeStopUnsaid')) : null,
+    notFinished ? alert(notFinished) : null);
+}
 
 // `subject`: what is purged, as the dialog says it, { heading, during, what, noWayBack, write,
 // doneWords }, its words, `matches(written)`, whether what is written confirms it, `start(course)`,
@@ -186,25 +231,9 @@ export function PurgeDialog({ row = null, subject: given = null, started = null,
       setSaid(subject.failed({ reason: 'broke' }));
     }
   };
-  const stop = async () => {
-    if (await service.stop()) onClose();
-  };
-  // A purge that is unfinished asked to be finished, which then runs again.
-  const finish = async () => {
-    setSaid(null);
-    try {
-      const answer = await service.finish();
-      if (answer.purge?.id === ours.current && !answer.busy) setPurge(answer.purge);
-      else setSaid(failedWords('broke'));
-    } catch (error) {
-      console.warn(`The purge could not be finished: ${error.message}`);
-      setSaid(failedWords('broke'));
-    }
-  };
-  const ended = purge && ['done', 'failed', 'stopped', 'unfinished'].includes(purge.state);
   const cancel = (event) => {
     event.preventDefault();
-    if (step !== 'progress' || ended) onClose();
+    if (step !== 'progress' || hasEnded(purge)) onClose();
   };
 
   const button = (label, act, more = {}) => h('button', { type: 'button', className: 'konzilo-deleted-button', onClick: act, ...more }, label);
@@ -249,17 +278,7 @@ export function PurgeDialog({ row = null, subject: given = null, started = null,
           button(say('deleted.purgeAnyway'), () => start('anyway'), { className: 'konzilo-deleted-button konzilo-purge-go' })),
       ];
   } else {
-    const state = purge?.state ?? 'running';
-    const words = standingWords(purge ?? { state }, subject);
-    body = [
-      h('p', { key: 'state', role: ['failed', 'unfinished'].includes(state) ? 'alert' : 'status', className: 'konzilo-purge-state' }, words),
-      state === 'failed' ? subject.failedFiles?.(purge) ?? null : null,
-      state === 'waiting' && (purge.forms ?? []).length > 0 ? h('ul', { key: 'open', className: 'konzilo-purge-forms' }, purge.forms.map((one) => h('li', { key: one.form }, formShown(one, collectionOf)))) : null,
-      h('div', { key: 'ways', className: 'konzilo-deleted-ways' },
-        state === 'waiting' ? button(say('deleted.purgeStop'), stop) : null,
-        state === 'unfinished' ? button(say('deleted.purgeFinish'), finish, { className: 'konzilo-deleted-button konzilo-purge-go' }) : null,
-        ended && state !== 'done' ? button(say('deleted.purgeClose'), onClose) : null),
-    ];
+    body = [h(PurgeStanding, { key: 'standing', purge, subject, service, collectionOf, onPurge: setPurge, onClose })];
   }
   return h('dialog', { ref: dialog, className: 'konzilo-purge-dialog', 'aria-labelledby': 'konzilo-purge-heading', onCancel: cancel },
     h('h2', { id: 'konzilo-purge-heading', ref: heading, tabIndex: -1 }, step === 'progress' ? subject.during : subject.heading),

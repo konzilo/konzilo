@@ -447,6 +447,16 @@ describe('the keeper of a tab\'s lock', () => {
       assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedPurgeUnfinished' });
     });
 
+    test('says of a form it shuts that a purge waits for an update, and then that it is under way', async () => {
+      const { keeper, last } = keeping({ shut: 'waiting' });
+      await keeper.open('articles/aaaaaaaaaaaa');
+      await keeper.seen({ version: 2, locks: [], purge: { id: 'p1', state: 'waiting', waitsFor: 'update', reload: false } });
+      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: 'waitingForUpdate' });
+      assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedPurgeWaiting' });
+      await keeper.seen({ version: 3, locks: [], purge: { id: 'p1', state: 'running', reload: false } });
+      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: 'running' });
+    });
+
     test('lets a new entry save where the service does not answer, as a form does', async () => {
       const { keeper } = keeping({ down: true });
       assert.equal(await keeper.beforeSave(), null);
