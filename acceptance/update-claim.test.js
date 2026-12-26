@@ -118,7 +118,7 @@ describe('the site\'s builds, as an update, an export and a purge ask for them',
     docker.compose('up', '--detach', '--wait', '--force-recreate', '--no-deps', 'builder');
     await until('the new version\'s first build', () => record().at !== at, BUILD);
     const { state, waitsFor } = await purge();
-    assert.deepEqual([state, waitsFor], ['running', 'update']);
+    assert.deepEqual([state, waitsFor], ['waiting', 'update']);
     await claim.end();
     await until('the purge to be done', async () => (await purge()).state === 'done', BUILD);
     await until('the build after the purge', atRest, BUILD);
