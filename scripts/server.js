@@ -102,8 +102,9 @@ sweepFolders();
 const before = ownFolder('server-before');
 // A signal stops the files, each of which removes what it made as it stops, and the releases go
 // once they have. Before the files, it ends the invocation, the releases' registries going by
-// their names, and its folders as it exits (own-folder.js); a place in the queue for the turn, or the turn, goes at the exit
-// (scripts/turn.js), which leaves this answer alone as long as it is there.
+// their names, and its folders as it exits (own-folder.js); a place in the queue for the turn, or
+// the turn, goes at the exit too (scripts/turn.js), which leaves this answer alone as long as it is
+// there.
 const stop = new AbortController();
 let begun = false;
 for (const signal of STOPS) {
