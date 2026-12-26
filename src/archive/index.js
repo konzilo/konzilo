@@ -36,10 +36,17 @@ export const archiveName = (site, made) => `${site}-${momentOf(made).replaceAll(
 
 const sha256 = () => createHash('sha256');
 
-// A part's bytes, as chunks, from the file or the bytes it was handed with.
-const chunksOf = (part) => (part.bytes !== undefined ? [part.bytes] : createReadStream(part.file));
+// A part's bytes, as chunks, from the file, the bytes or the place within an archive it was handed
+// with.
+function chunksOf({ bytes, file, within }) {
+  if (bytes !== undefined) return [bytes];
+  if (!within) return createReadStream(file);
+  return within.size === 0 ? [] : createReadStream(within.file, { start: within.at, end: within.at + within.size - 1 });
+}
 
 async function measure(part) {
+  // As the archive it lies in was written, which it is held to as it is written here.
+  if (part.within) return { path: part.path, size: part.within.size, sha256: part.within.sha256 };
   const hash = sha256();
   let size = 0;
   for await (const chunk of chunksOf(part)) {
@@ -57,16 +64,20 @@ async function measure(part) {
 // has them. `instruction`: the text of `README.md`, or a function that makes it from the manifest
 // with the parts handed over. `parts`: each { path, file } or { path, bytes }, its path in the
 // archive and its bytes, from a file on disk or as they are. A file is read twice, once for its
-// digest and once into the tar, and one that changes between them fails the writing. `lock`,
+// digest and once into the tar, and one that changes between them fails the writing. A part may
+// lie in an archive written before, left unlocked, { path, within: { file, at, size, sha256 } }, its
+// `size` bytes from `at` in that file: it is read once, and fails the writing where it is not what
+// `sha256` says. `placed(path, at)`: told where each part's bytes begin in `file`, by which one
+// written after it, where this one is left unlocked, takes the part from within it. `lock`,
 // where it holds the site: { recipients }, the public keys `age1…` it is locked to, or
 // { passphrase }, or nothing where it is left unlocked. `mtime`: the moment each member's header
 // gives, in seconds since 1970, the archive's own where none is given; a backup gives 0, so that an
 // unchanged part is the same bytes, header and all, in every archive, and restic stores it once
 // (ADR 0099). Whatever fails leaves no file behind.
-export async function writeArchive(file, { kind, holds, visitorsLeftOnServer, site, made = new Date(), core, forgejo, hosts, instruction, parts, lock, mtime: given = null }) {
+export async function writeArchive(file, { kind, holds, visitorsLeftOnServer, site, made = new Date(), core, forgejo, hosts, instruction, parts, lock, mtime: given = null, placed = () => {} }) {
   for (const part of parts) {
     if (pathFault(part.path) !== null || part.path === MANIFEST || part.path === INSTRUCTION) throw new TypeError(`An archive cannot hold a part at ${JSON.stringify(part.path)}`);
-    if ((part.file === undefined) === (part.bytes === undefined)) throw new TypeError(`The part ${part.path} needs a file or bytes`);
+    if ([part.file, part.bytes, part.within].filter((from) => from !== undefined).length !== 1) throw new TypeError(`The part ${part.path} needs a file, bytes or a place in another archive`);
   }
   if (lock && !holds?.includes('site')) throw new TypeError('The release alone holds only what visitors see, and is never locked');
   const head = {
@@ -86,11 +97,14 @@ export async function writeArchive(file, { kind, holds, visitorsLeftOnServer, si
   let sink = null;
   try {
     sink = lock ? await lockedWriter(handle, lock) : { write: (bytes) => handle.write(bytes), end: async () => {}, abort: async () => {} };
+    let at = 0;
     const put = async (bytes) => {
       if (bytes.length > 0) await sink.write(bytes);
+      at += bytes.length;
     };
     const add = async (part, expected) => {
       for (const bytes of fileHeaders(part.path, expected.size, mtime)) await put(bytes);
+      const begins = at;
       const hash = sha256();
       let size = 0;
       for await (const chunk of chunksOf(part)) {
@@ -101,11 +115,12 @@ export async function writeArchive(file, { kind, holds, visitorsLeftOnServer, si
       }
       if (size !== expected.size || hash.digest('hex') !== expected.sha256) throw new Error(`${part.path} changed while the archive was written`);
       await put(filePadding(size));
+      return begins;
     };
     const json = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
     await add({ path: MANIFEST, bytes: json }, await measure({ path: MANIFEST, bytes: json }));
     await add(written, manifest.parts[0]);
-    for (const [index, part] of parts.entries()) await add(part, measured[index]);
+    for (const [index, part] of parts.entries()) placed(part.path, await add(part, measured[index]));
     await put(END);
     await sink.end();
     await handle.sync();

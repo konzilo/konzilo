@@ -219,3 +219,36 @@ test('writes no archive that breaks its kind, over a file that exists, or from a
   await assert.rejects(writeArchive(changed, { ...base, kind: 'whole', instruction: () => { writeFileSync(growing, 'after, and longer'); return '# Acme\n'; }, parts: [{ path: 'site.bundle', file: growing }] }), /site\.bundle changed while the archive was written/);
   assert.throws(() => readFileSync(changed), { code: 'ENOENT' });
 });
+
+// A part may be taken from an archive written before, where it lies the same there (ADR 0099), read
+// from that file and not laid out anew.
+const ARCHIVED = { kind: 'whole', holds: ['site'], visitorsLeftOnServer: false, site: 'acme', made: MOMENT, core: '0.32.0', forgejo: '17.0.2', hosts: ['localhost'], instruction: '# An archive\n' };
+test('takes a part from within an archive written before, by where that one says it lies, and is read alone once that one is gone', async () => {
+  const given = [...SITE_PARTS(), ...WHOLE_ONLY()];
+  const first = fresh('archive');
+  const places = new Map();
+  const manifest = await writeArchive(first, { ...ARCHIVED, parts: given, placed: (path, at) => places.set(path, at) });
+  assert.deepEqual([...places.keys()], given.map(({ path }) => path), 'where each part handed over begins');
+
+  const second = fresh('archive');
+  const anew = { path: 'service/service.sqlite', bytes: Buffer.from('a message') };
+  const within = manifest.parts.filter(({ path }) => places.has(path) && path !== anew.path).map(({ path, size, sha256: digest }) => ({ path, within: { file: first, at: places.get(path), size, sha256: digest } }));
+  await writeArchive(second, { ...ARCHIVED, parts: [...within, anew] });
+  rmSync(first);
+  const into = fresh('read');
+  await readArchive(second, { into, ...READER });
+  for (const part of given) assert.deepEqual(readFileSync(join(into, part.path)), Buffer.from(part.path === anew.path ? anew.bytes : bytesOf(part)), part.path);
+});
+
+test('writes no archive from a part that is no longer the same within the one before it, or lies past its end', async () => {
+  const first = fresh('archive');
+  const places = new Map();
+  const manifest = await writeArchive(first, { ...ARCHIVED, parts: [...SITE_PARTS(), ...WHOLE_ONLY()], placed: (path, at) => places.set(path, at) });
+  const { size, sha256: digest } = manifest.parts.find(({ path }) => path === 'site.bundle');
+  const from = (at) => ({ path: 'site.bundle', within: { file: first, at, size, sha256: digest } });
+  for (const [what, at] of [['another place', places.get('site.bundle') + 1], ['past the end', 1 << 30]]) {
+    const file = fresh('archive');
+    await assert.rejects(writeArchive(file, { ...ARCHIVED, parts: [from(at)] }), /site\.bundle changed while the archive was written/, what);
+    assert.throws(() => readFileSync(file), { code: 'ENOENT' });
+  }
+});
