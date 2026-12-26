@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A site brought to a new server by `konzilo import` or `konzilo restore` is the site that starts there. Where the server was installed with no repository, its folder takes the site's files, and with them the site's own name, but the data went to the name the folder had before, so that `konzilo start` opened an empty site beside it. The site now keeps its own name, which its backups go by, and nothing is left of the one that ran under the folder's name. Data that is on the server already under the site's name is replaced only with `--replace`, and never where it belongs to a site in another folder. (ADR 0006)
+- `konzilo restore` on a new server finds the site's backups by the site's own name. The server's folder goes by another, by which it found none. Where the destination holds the backups of several sites, it asks which to bring back, naming the newest of each, and `konzilo restore --list` says whose each one is where the site goes by another name than the folder. (ADR 0099)
+- `konzilo restore --list` on a server that holds no site yet leaves nothing behind. It left empty volumes, for which the restore after it was refused. (ADR 0099)
+
 ## [0.44.0] – 2026-12-24
 
 ### Added
