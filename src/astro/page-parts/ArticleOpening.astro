@@ -2,21 +2,29 @@
 // An article's opening, for an article and a type of the site's own made like one: a Hero of its main image, its
 // headline in up to three parts, its standfirst and its meta line.
 //
-//   <ArticleOpening entry={article} metaLine={await metaLine(article, Astro.url)} authors={await authorsOf(article)} topics={topics} />
+//   <ArticleOpening entry={article} />
 //
-// `metaLine` is what metaLine() gives; `authors` what authorsOf() gives, whose terms' images are drawn as small
-// portraits in the byline, each before its author's name, and without which the names stand alone; `topics` each `{
-// name, url }`, the address of its page where it has one; `eyebrow` the label over the headline where the post has no
-// eyebrow of its own, its category's name by default; `surface` the hero's Surface where no picture stands behind it.
-// The slot `after` holds what a type adds, such as its facts and actions.
-import { getEntry } from 'astro:content';
+// Its meta line is the one an Admin's format gives its type, `metaLine`, as metaLine() of helpers.js gives it; its
+// authors those authorsOf() gives, `authors`, whose terms' images are drawn as small portraits in the byline, each
+// before its author's name; and its topics, `topics`, each `{ name, url }`, linked to its page where the taxonomy has
+// pages. A template that gives one of the three gives its own instead. `eyebrow` is the label over the headline where
+// the post has no eyebrow of its own, its category's name by default; `surface` the hero's Surface where no picture
+// stands behind it. The slot `after` holds what a type adds, such as its facts and actions.
+import { getEntries, getEntry } from 'astro:content';
 import { getImage } from 'astro:assets';
 import { contextOf } from '../../design/render/context.js';
 import { articleOpening, openingPicture, portraitPicture } from '../../design/render/parts.js';
+import { authorsOf, metaLine as metaLineOf } from '../helpers.js';
+import { translations } from '../site-languages.js';
 
-const { entry, metaLine = [], authors = [], topics = [], eyebrow, surface } = Astro.props;
+const { entry, eyebrow, surface } = Astro.props;
 const ctx = contextOf(Astro);
 const data = entry?.data ?? {};
+const metaLine = Astro.props.metaLine ?? await metaLineOf(entry, Astro.url);
+const authors = Astro.props.authors ?? await authorsOf(entry);
+// A topic's page, where it has one, is the topic's own among its translations.
+const pageOf = async (topic) => (await translations(topic)).find((member) => member.entry.id === topic.id)?.url ?? null;
+const topics = Astro.props.topics ?? await Promise.all((await getEntries(Array.isArray(data.topics) ? data.topics : [])).filter(Boolean).map(async (topic) => ({ name: topic.data.name, url: await pageOf(topic) })));
 const [category] = Array.isArray(data.category) ? data.category : [];
 const label = eyebrow ?? (category ? (await getEntry(category))?.data?.name : undefined);
 const picture = await openingPicture(data.image, ctx, getImage);

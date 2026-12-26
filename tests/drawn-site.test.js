@@ -1,0 +1,143 @@
+// A site drawn in its design (ADR 0100), as Astro builds it from its own files: every page loads the
+// design's stylesheet, with each value as the design has it and its typefaces beside it, and after it
+// what Konzilo makes of the values and draws with, and then the site's own styles.
+
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { DEFAULT_DESIGN } from '../src/design/whole.js';
+import { astroConfig, astroEnvironment, nodeSync } from './lib/astro.js';
+import { paragraphs, post, siteSettingsArgs, writeContent } from './lib/content.js';
+
+const core = fileURLToPath(new URL('../', import.meta.url));
+const astro = join(core, 'node_modules/astro/bin/astro.mjs');
+const integration = join(core, 'src/astro/index.js');
+const component = (name) => JSON.stringify(join(core, 'src/astro', name));
+
+const description = {
+  types: { post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } },
+};
+
+const article = [
+  '---',
+  "import { getCollection, render } from 'astro:content';",
+  `import Head from ${component('Head.astro')};`,
+  'export async function getStaticPaths() {',
+  "  return (await getCollection('articles')).map((entry) => ({ params: { slug: entry.id }, props: { entry } }));",
+  '}',
+  'const { entry } = Astro.props;',
+  'const { Content } = await render(entry);',
+  '---',
+  '<html lang="en"><head><meta charset="utf-8" /><Head entry={entry} /></head><body><main><Content /></main></body></html>',
+  '',
+].join('\n');
+
+function write(repository, path, contents) {
+  mkdirSync(dirname(join(repository, path)), { recursive: true });
+  writeFileSync(join(repository, path), contents);
+}
+
+// A site repository with Astro and Konzilo's package installed, its integration given `options`.
+function siteRepository(options, files = {}) {
+  const repository = mkdtempSync(join(tmpdir(), 'konzilo-drawn-site-'));
+  mkdirSync(join(repository, 'node_modules'));
+  for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+  const sources = {
+    'astro.config.mjs': astroConfig(integration, options),
+    'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
+    'site-description.json': JSON.stringify(description),
+    'src/pages/index.astro': `---\nimport Head from ${component('Head.astro')};\n---\n<html lang="en"><head><meta charset="utf-8" /><Head title="Start" /></head><body><main><h1>Start</h1></main></body></html>\n`,
+    'src/pages/[slug].astro': article,
+    ...files,
+  };
+  for (const [path, contents] of Object.entries(sources)) write(repository, path, contents);
+  siteSettingsArgs(repository);
+  const exported = writeContent(repository, [post({ ID: 1, slug: 'first', title: 'First', body: paragraphs('One.') })]);
+  assert.equal(exported.status, 0, exported.stderr);
+  return repository;
+}
+
+const build = (repository, args = []) => {
+  const built = nodeSync([astro, 'build', ...args], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+  assert.equal(built.status, 0, `${built.stdout}\n${built.stderr}`);
+  return built;
+};
+
+// The addresses of the stylesheets a built page links, in the order it links them.
+const linkedIn = (dist, page) => [...readFileSync(join(dist, page), 'utf8').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(([, href]) => href);
+
+describe('a site with no design of its own, built', () => {
+  let repository;
+  let dist;
+  // The stylesheet that holds the design's values, and its address.
+  let address;
+  let css;
+
+  before(() => {
+    repository = siteRepository(undefined);
+    build(repository);
+    dist = join(repository, 'dist');
+    address = linkedIn(dist, 'first/index.html').find((href) => readFileSync(join(dist, href), 'utf8').includes('@layer kz-core.values {'));
+    css = address && readFileSync(join(dist, address), 'utf8');
+  });
+
+  after(() => rmSync(repository, { recursive: true, force: true }));
+
+  test('has every page load each value of the default design, byte for byte as the design has it', () => {
+    assert.ok(address, 'a stylesheet of the design\'s values');
+    for (const [name, value] of Object.entries(DEFAULT_DESIGN.values)) assert.ok(css.includes(`${name}: ${value};`), `${name}: ${value}`);
+    assert.ok(linkedIn(dist, 'index.html').includes(address), 'on the start page too');
+  });
+
+  test('serves the design\'s typefaces, each with its licence, where the stylesheet looks for them', () => {
+    const named = [...css.matchAll(/url\("([^"]+)"\)/g)].map(([, path]) => path);
+    assert.equal(named.length, 4);
+    for (const path of [...named, ...DEFAULT_DESIGN.assets.typefaces.map(({ license }) => license)]) {
+      const served = join(dist, dirname(address), path);
+      assert.ok(existsSync(served), path);
+      assert.deepEqual(readFileSync(served), readFileSync(join(core, 'src/design/default', path)), path);
+    }
+  });
+});
+
+// The CSS of a stylesheet a page links, below the base the page is built at.
+const cssAt = (dist, href, base = '/') => readFileSync(join(dist, href.slice(base.length - 1)), 'utf8');
+
+describe('a site whose own configuration adds to its design', () => {
+  const options = { bodyStyles: ['./src/styles/own.css'], tokens: { colors: { primary: '--own-ink' } } };
+  let repository;
+  let dist;
+  let sheets;
+
+  before(() => {
+    repository = siteRepository(options, { 'src/styles/own.css': ':root { --own-ink: #123456; }\n.kz-body-text { --own: yes; }\n' });
+    build(repository, ['--base', '/preview/']);
+    dist = join(repository, 'dist');
+    sheets = linkedIn(dist, 'first/index.html');
+  });
+
+  after(() => rmSync(repository, { recursive: true, force: true }));
+
+  test('has its own styles last, after the design\'s values and what draws the components of them, below its base', () => {
+    const at = (text) => {
+      const found = sheets.findIndex((href) => cssAt(dist, href, '/preview/').includes(text));
+      return [found, found === -1 ? -1 : cssAt(dist, sheets[found], '/preview/').indexOf(text)];
+    };
+    // What Konzilo makes of the values and the components' styles stand in cascade layers, so which of
+    // the two a stylesheet holds first says nothing.
+    for (const drawing of ['kz-core.surfaces{', '.kz-footer-social']) {
+      const places = [at('--kz-theme-primary: #0F5C4D;'), at(drawing), at('--own:')];
+      for (const [sheet] of places) assert.notEqual(sheet, -1, JSON.stringify({ drawing, sheets, places }));
+      assert.deepEqual([...places].sort(([a, b], [c, d]) => a - c || b - d), places, drawing);
+    }
+  });
+
+  test('takes the theme colour its tokens name from its own property, and the one they leave out from the design', () => {
+    const page = readFileSync(join(dist, 'first/index.html'), 'utf8');
+    assert.match(page, /<meta name="theme-color" content="#123456"/);
+  });
+});

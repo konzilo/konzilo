@@ -130,11 +130,11 @@ describe('konzilo eject', () => {
     const other = siteFolder();
     try {
       mkdirSync(join(other, 'src/components'), { recursive: true });
-      writeFileSync(join(other, 'src/components/Cards.astro'), '<p>Mine</p>\n');
+      writeFileSync(join(other, 'src/components/SearchPage.astro'), '<p>Mine</p>\n');
       writeFileSync(join(other, 'site-description.json'), '{}\n');
-      assert.throws(() => ejectTemplates(other), { name: 'TemplatesRefusal', message: 'the site\'s folder holds site-description.json and src/components/Cards.astro, which eject would write over: move them away first' });
-      assert.deepEqual(filesIn(other), ['.env', 'local-secrets/account-password', 'package.json', 'site-description.json', 'src/components/Cards.astro']);
-      assert.equal(readFileSync(join(other, 'src/components/Cards.astro'), 'utf8'), '<p>Mine</p>\n');
+      assert.throws(() => ejectTemplates(other), { name: 'TemplatesRefusal', message: 'the site\'s folder holds site-description.json and src/components/SearchPage.astro, which eject would write over: move them away first' });
+      assert.deepEqual(filesIn(other), ['.env', 'local-secrets/account-password', 'package.json', 'site-description.json', 'src/components/SearchPage.astro']);
+      assert.equal(readFileSync(join(other, 'src/components/SearchPage.astro'), 'utf8'), '<p>Mine</p>\n');
     } finally {
       rmSync(other, { recursive: true, force: true });
     }

@@ -2,15 +2,20 @@
 // A page's footer, from the props footerFromDesign() makes of the design's settings and the site's content
 // (../../design/frame/footer.js). ../../design/frame/footer-html.js writes it, and says what it takes. What stands in a
 // cell comes as data, or in a slot named for the band and the cell, such as `upper-a1`, after the data. A cell with
-// nothing in it is left out, whether it has a slot or not, since a slot may hold a condition that gives nothing.
+// nothing in it is left out, whether it has a slot or not, since a slot may hold a condition that gives nothing. The slot
+// `consent` holds the consent's controls, which stand last in the cell the prop `consent` names, as siteFrame() gives it
+// (../design-page.js), or in the lower band's B2.
 import { FOOTER_CELLS } from '../../design/frame/footer.js';
 import { footerHtml } from '../../design/frame/footer-html.js';
 import fit from '../../design/frame/footer-fit.js?url&no-inline';
 import scrollTimeline from '../../design/frame/scroll-timeline-polyfill.js?url&no-inline';
 
+// Astro hands a component placed in a slot the slot's name too, which is no attribute of the footer's.
+const { consent = 'lower-b2', slot: placed, ...props } = Astro.props;
 const slots = {};
 for (const name of ['upper', 'lower'].flatMap((band) => FOOTER_CELLS.map((cell) => `${band}-${cell}`))) {
   if (Astro.slots.has(name)) slots[name] = String((await Astro.slots.render(name)) ?? '');
 }
+if (Astro.slots.has('consent')) slots[consent] = `${slots[consent] ?? ''}${(await Astro.slots.render('consent')) ?? ''}`;
 ---
-<Fragment set:html={footerHtml(Astro.props, { slots, fit, scrollTimeline })} />
+<Fragment set:html={footerHtml(props, { slots, fit, scrollTimeline })} />
