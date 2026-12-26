@@ -101,7 +101,7 @@ function Held({ source, prefix, onShown }) {
   const confirming = said?.name === 'sources.confirming';
   const problem = (name, values = {}, more = {}) => setSaid({ name, words: say(name, values), alert: true, ...more });
   const confirm = async () => {
-    if (!globalThis.confirm(say('sources.confirmQuestion', { source: labelShown(source.label) }))) return;
+    if (!globalThis.confirm(say('sources.confirmQuestion', { source: labelShown(source.label), held: say('sources.held') }))) return;
     setSaid({ name: 'sources.confirming', words: say('sources.confirming') });
     const result = await confirmSource({ credential: signedInCredential, name: source.name, at: held.at });
     if (result?.written) onShown('sources.confirmed');

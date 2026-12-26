@@ -24,6 +24,7 @@
 // keeps its last file while it waits (unconfirmed.js).
 
 import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowsOfFile, rowShown, ROW_DATE, ROW_STATUS, sourceRows } from '../format/datasets.js';
+import { isAhead } from '../format/moment.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
 import { heldChange, heldReason, sourceDatasetProblem } from './source-accounts.js';
 import { asText, sha256 } from './source.js';
@@ -130,7 +131,7 @@ function rowsAt(rows, dataset, { now, previous, preview, onSite }) {
     }
     const { status, date } = row.state;
     if (status === DRAFT && !preview) continue;
-    const ahead = date !== null && new Date(date) > now;
+    const ahead = isAhead(date, now);
     const key = rowKey(dataset, row.values);
     if (status === SCHEDULED && ahead) reckoned.awaited.push({ row: JSON.parse(key), at: date });
     if (ahead) {

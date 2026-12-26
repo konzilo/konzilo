@@ -97,8 +97,8 @@ export function buildControl(folder) {
     },
 
     // Each Admin's yes to a data source's run held back, which the service writes, as what it
-    // removes, { posts, rows }, as the build's deletion guard takes it (src/granted.js), with the
-    // source commit it was written for, null until the service knows it: a file of its own for
+    // removes, { posts, dated, rows }, as the build's deletion guard takes it (src/granted.js), with
+    // the source commit it was written for, null until the service knows it: a file of its own for
     // each, so that a second yes for a source adds to the one a build has not spent, and neither
     // hand ever rewrites a file the other may be reading or removing. The service writes a yes
     // before the commit it is for, and takes it back where that commit fails or changes nothing;
@@ -117,7 +117,7 @@ export function buildControl(folder) {
       if (granted !== null) whole(join(GRANTED, `${name}.${id}.json`), `${JSON.stringify({ ...granted, commit })}\n`);
     },
     grantLeft: (name, id, commit, left) => whole(join(GRANTED, `${name}.${id}.json`), `${JSON.stringify({ ...left, commit })}\n`),
-    // Each yes not spent yet, { name, id, commit, posts, rows }, by the source's name and ID.
+    // Each yes not spent yet, { name, id, commit, posts, dated, rows }, by the source's name and ID.
     grants: () => {
       const folder = place(GRANTED);
       if (!existsSync(folder)) return [];
