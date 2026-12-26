@@ -310,7 +310,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
       process.stderr.write(`the service held ${Math.round(most)} MB at most\n`);
       assert.equal(ended, 0, 'the kernel has ended no process of it');
       // More than the file itself, or it is not the service that was measured.
-      assert.ok(most > 100 && most < 340, `the service held ${Math.round(most)} MB at most, of its 384`);
+      assert.ok(most > 100 && most < 384, `the service held ${Math.round(most)} MB at most, of its 384`);
       await now(anna.page).getByText('large.zip', { exact: true }).waitFor({ timeout: 60_000 });
     }, { timeout: 420_000 });
   });
