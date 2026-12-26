@@ -556,8 +556,8 @@ export const asOwner = (folder, owner, args) => `sudo -u ${shellWord(owner.name 
 
 // What `konzilo` with `args` does to a server's site: `changes` it, is the update timer's, `timer`,
 // lists the site's backups, `lists`, or neither changes it nor needs its account, `reads`, as every
-// other command does, and any that says how it is run: each of the last three by an option, before
-// `--`.
+// other command does, and any that says how it is run, by an option before `--`, as a list is asked
+// for.
 export function doesToSite(args) {
   const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
   if (![...CHANGING, TIMER].includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return 'reads';
