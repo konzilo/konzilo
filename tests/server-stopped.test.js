@@ -19,7 +19,9 @@ const COMMAND = fileURLToPath(new URL('../scripts/server.js', import.meta.url));
 // Starts the invocation with a temporary folder of its own, `place`, and returns once it has made
 // the folder the releases go in: the process, and its end.
 async function making(folder, place) {
-  const given = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'NODE_TEST_CONTEXT' && !name.startsWith('KONZILO_')));
+  // Of Konzilo's settings only those of the Node the tests run on, so that no lab and no other run's
+  // folder is named.
+  const given = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'NODE_TEST_CONTEXT' && (!name.startsWith('KONZILO_') || ['KONZILO_NODE', 'KONZILO_NODE_FOLDER', 'KONZILO_RUN_NODE'].includes(name))));
   const run = spawn(process.execPath, [COMMAND, '--focus', 'live'], {
     env: {
       ...given,
