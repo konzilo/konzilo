@@ -24,6 +24,10 @@
     "./astro/search": "./src/astro/search.js",
     "./catalogues/*": "./src/catalogues/*",
     "./consent/*": "./src/consent/*",
+    "./design": "./src/design/index.js",
+    "./design/schema.json": "./src/design/schema.json",
+    "./design/default/*": "./src/design/default/*",
+    "./design/surfaces.css": "./src/design/css/surfaces.css",
     "./migrations": "./src/migrations/testing.js",
     "./post-lists": "./src/post-lists.js",
     "./search": "./src/search.js"

@@ -1,6 +1,6 @@
 # Konzilo's public API
 
-This is what a release of Konzilo is numbered against: what a site's own files and data rely on, what editors and Admins use in the editor, and what a monitor asks a site ([ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md), [ADR 0112](adr/0112-declare-konzilos-public-api-in-one-list-that-a-test-holds-to-the-code.md)). Each entry says where its detail is. A test, `tests/public-api.test.js`, holds every part the code can list to this document, from the code itself: an option of the Astro integration, a key or a kind of field of the site description, an entry point, a component or a command of the package, a `konzilo` subcommand or one of its options, a setting Compose reads, and a group or a page of the editor. One without an entry here fails it, naming it, and so does an entry for one that is gone.
+This is what a release of Konzilo is numbered against: what a site's own files and data rely on, what editors and Admins use in the editor, and what a monitor asks a site ([ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md), [ADR 0112](adr/0112-declare-konzilos-public-api-in-one-list-that-a-test-holds-to-the-code.md)). Each entry says where its detail is. A test, `tests/public-api.test.js`, holds every part the code can list to this document, from the code itself: an option of the Astro integration, a key or a kind of field of the site description, a value or a setting of a design, an entry point, a component or a command of the package, a `konzilo` subcommand or one of its options, a setting Compose reads, and a group or a page of the editor. One without an entry here fails it, naming it, and so does an entry for one that is gone.
 
 ## How a release is numbered
 
@@ -124,6 +124,53 @@ What `konzilo({ … })` in a site's `astro.config.mjs` takes. Each is described 
 | `images` | The widths and sizes the design draws an image in, by context | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [image-versions.js](../src/astro/image-versions.js) |
 | `linkNotes` | Whether a printed page gives its links' addresses as numbered notes | [Printing](site-design.md#printing), [ADR 0085](adr/0085-give-a-printed-pages-links-as-numbered-notes-and-say-which-page-of-a-list-it-holds.md) |
 
+### A design's values
+
+The custom properties a design file gives under `values`, each a CSS value that Konzilo writes into the site's stylesheet as it stands ([ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)). The schema says what each is for. One a design leaves out is the default design's.
+
+| Value | What it is | Detail |
+|---|---|---|
+| `--kz-<surface>-<role>-<mode>` | A colour on a Surface, in light or dark mode | [The schema](../src/design/schema.json) |
+| `--kz-<surface>-opacity-<mode>` | How opaque a Surface's background is over what lies under it | [The schema](../src/design/schema.json) |
+| `--kz-shadow-<shadow>-<ground>` | A shadow on a light or a dark ground | [The schema](../src/design/schema.json) |
+| `--kz-type-<style>-<part>` | A part of a text style's type | [The schema](../src/design/schema.json) |
+| `--kz-type-window`, `--kz-type-base` | What the text styles' sizes are written with | [The schema](../src/design/schema.json) |
+| `--kz-typeface-main`, `--kz-typeface-monospace`, `--kz-typeface-heading`, `--kz-typeface-heading-1`, `--kz-typeface-display`, `--kz-typeface-label` | The typefaces | [The schema](../src/design/schema.json) |
+| `--kz-space-component-gap`, `--kz-space-column-gap`, `--kz-space-band`, `--kz-space-plate`, `--kz-space-table-cell` | The spaces | [The schema](../src/design/schema.json) |
+| `--kz-layout-wide`, `--kz-layout-narrow`, `--kz-layout-aside-min`, `--kz-layout-side-margin` | The widths and margins of the page's layout | [The schema](../src/design/schema.json) |
+| `--kz-radius-control`, `--kz-radius-card`, `--kz-frame-width`, `--kz-frame-color-light`, `--kz-frame-color-dark` | The corners, and the line round plates and buttons | [The schema](../src/design/schema.json) |
+| `--kz-header-logo-height`, `--kz-page-fill-light`, `--kz-page-fill-dark` | The logo's height, and what the page is filled with | [The schema](../src/design/schema.json) |
+| `--kz-duration-feedback`, `--kz-duration-movement`, `--kz-easing-standard` | How long a movement takes, and how it goes | [The schema](../src/design/schema.json) |
+| `--kz-theme-primary`, `--kz-theme-base` | The site's colours outside a page, as in a browser's bar | [The schema](../src/design/schema.json) |
+
+### The words in a value's name
+
+| Word | What it is | Detail |
+|---|---|---|
+| `page`, `raised`, `tint`, `brand`, `inverse`, `accent`, `picture-light`, `picture-dark`, `status-info`, `status-success`, `status-warning`, `status-error`, `tint-secondary`, `brand-secondary`, `accent-secondary`, `tint-tertiary`, `brand-tertiary`, `accent-tertiary` | `<surface>`, a kind of Surface | [The schema](../src/design/schema.json) |
+| `background`, `background-alt`, `background-hover`, `text`, `text-muted`, `border`, `border-strong`, `link`, `accent`, `focus`, `info`, `success`, `warning`, `error`, `button-background`, `button-text`, `button-background-hover` | `<role>`, what a colour is for on a Surface | [The schema](../src/design/schema.json) |
+| `light`, `dark` | `<mode>`, the page's, or `<ground>`, what a shadow falls on | [The schema](../src/design/schema.json) |
+| `header`, `header-panel`, `panel`, `page`, `box`, `box-lifted` | `<shadow>`, whose shadow it is | [The schema](../src/design/schema.json) |
+| `body`, `lead`, `small`, `heading-1`, `heading-2`, `heading-3`, `heading-4`, `heading-5`, `heading-6`, `display`, `label`, `mono` | `<style>`, a text style | [The schema](../src/design/schema.json) |
+| `size`, `line-height`, `weight`, `letter-spacing`, `features`, `stretch`, `variation` | `<part>`, a part of a text style's type | [The schema](../src/design/schema.json) |
+
+### A design's settings
+
+What a design file gives under `settings`, each by its path. A setting changes the HTML or the behaviour of one of Konzilo's components, and the schema says what each may be. One a design leaves out is the default design's.
+
+| Setting | What it settles | Detail |
+|---|---|---|
+| `type.body.features-from`, `type.lead.features-from`, `type.small.features-from`, `type.heading-1.features-from`, `type.heading-2.features-from`, `type.heading-3.features-from`, `type.heading-4.features-from`, `type.heading-5.features-from`, `type.heading-6.features-from`, `type.display.features-from`, `type.label.features-from`, `type.mono.features-from` | The width of the window from which a text style has its features | [The schema](../src/design/schema.json) |
+| `type.heading-1.color` | The colour of a heading of level 1 | [The schema](../src/design/schema.json) |
+| `frame.color` | The colour of the line round plates and buttons | [The schema](../src/design/schema.json) |
+| `page.shadow`, `page.edge-line`, `page.band-line` | The page's shadow on the footer, and the lines round it and between its bands | [The schema](../src/design/schema.json) |
+| `header.search-surface`, `header.search-blur`, `header.search-heading`, `header.search-links`, `header.search-close`, `header.search-placeholder` | The opened search | [The schema](../src/design/schema.json) |
+| `header.arrangement`, `header.attachment`, `header.start`, `header.autohide`, `header.surface`, `header.translucent`, `header.identity`, `header.brand-axis`, `header.slogan-place`, `header.link-menu`, `header.menu-button`, `header.search`, `header.cta`, `header.numbered`, `header.menu-above`, `header.menu-below` | The header, its parts and how they stand | [The schema](../src/design/schema.json) |
+| `footer.attachment`, `footer.fill`, `footer.b-align`, `footer.upper.surface`, `footer.upper.cells.a1`, `footer.upper.cells.b1`, `footer.upper.cells.a2`, `footer.upper.cells.b2`, `footer.lower.surface`, `footer.lower.cells.a1`, `footer.lower.cells.b1`, `footer.lower.cells.a2`, `footer.lower.cells.b2`, `footer.horizontal-rules`, `footer.vertical-rule`, `footer.rule-extent` | The footer, its two bands and their cells | [The schema](../src/design/schema.json) |
+| `breadcrumbs.show`, `breadcrumbs.separator`, `breadcrumbs.home`, `breadcrumbs.current`, `breadcrumbs.narrow` | The breadcrumbs | [The schema](../src/design/schema.json) |
+| `hero.picture`, `hero.surface`, `hero.overlay`, `hero.height`, `hero.place`, `hero.align`, `hero.type`, `hero.h1` | The hero | [The schema](../src/design/schema.json) |
+| `tabs.rule-place`, `section.picture-side`, `logos.colors` | The tabs' rule, the side of a section's picture, and the logos' colours | [The schema](../src/design/schema.json) |
+
 ### The package's entry points
 
 What a site's templates and code import from `@kntnt/konzilo`, by the package's `exports`. Every name an entry point exports is in the public API, as the comment above it in its file says it.
@@ -144,6 +191,10 @@ What a site's templates and code import from `@kntnt/konzilo`, by the package's 
 | `@kntnt/konzilo/astro/search` | The search page's address and the texts of search | [search.js](../src/astro/search.js) |
 | `@kntnt/konzilo/catalogues/*` | The core's texts in each language it has a catalogue for | [ADR 0066](adr/0066-translate-the-editors-texts-through-catalogues-in-an-interface-language-of-its-own.md) |
 | `@kntnt/konzilo/consent/*` | The consent's client, its markup, its words and its stylesheet | [Consent](site-design.md#consent), [ADR 0049](adr/0049-manage-consent-with-konzilos-own-client-from-one-service-registry.md) |
+| `@kntnt/konzilo/design` | The check of a design file, the design whole, the one a site is drawn in, and the stylesheet a design becomes | [design/index.js](../src/design/index.js), [ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md) |
+| `@kntnt/konzilo/design/schema.json` | The JSON Schema of a design file | [schema.json](../src/design/schema.json), [A design's values](#a-designs-values), [A design's settings](#a-designs-settings) |
+| `@kntnt/konzilo/design/default/*` | The default design: `design.json`, and the logo, the typefaces and their licences by the paths it names them by | [design.json](../src/design/default/design.json) |
+| `@kntnt/konzilo/design/surfaces.css` | The stylesheet that makes each kind of Surface of a design's values, the same for every design | [surfaces.css](../src/design/css/surfaces.css) |
 | `@kntnt/konzilo/migrations` | The run of a site's migration steps, for its own tests | [testing.js](../src/migrations/testing.js), [A site's migration steps](../site-template/README.md#a-sites-migration-steps) |
 | `@kntnt/konzilo/post-lists` | The evaluator of post lists | [post-lists.js](../src/post-lists.js) |
 | `@kntnt/konzilo/search` | The search documents, their collection's schema and the search a query runs | [search.js](../src/search.js) |

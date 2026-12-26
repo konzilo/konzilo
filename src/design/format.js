@@ -33,8 +33,8 @@ export const [SURFACE_KINDS, SURFACE_ROLES, MODES] = listsTitled('A Surface\'s c
 // The shadows. One is the value `--kz-shadow-<shadow>-<ground>`, on a light or a dark ground.
 export const [SHADOWS] = listsTitled('A shadow').map((words) => Object.freeze(words));
 
-// The text styles. A part of one's type is the value `--kz-type-<style>-<part>`.
-export const [TEXT_STYLES] = listsTitled('A text style\'s type').map((words) => Object.freeze(words));
+// The text styles, and the parts of one's type. A part is the value `--kz-type-<style>-<part>`.
+export const [TEXT_STYLES, TYPE_PARTS] = listsTitled('A text style\'s type').map((words) => Object.freeze(words));
 
 // The rule a part of the schema gives, one it refers to written out.
 export const ruleOf = ({ $ref: reference, ...rule }) => (reference === undefined ? rule : { ...schema.$defs[reference.slice('#/$defs/'.length)], ...rule });
