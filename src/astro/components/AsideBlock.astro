@@ -1,14 +1,8 @@
 ---
-import type { HTMLAttributes } from 'astro/types';
-import type { Surface } from './frame-types';
-interface Props extends HTMLAttributes<'aside'> {
-  heading?: string;
-  level?: 1 | 2 | 3 | 4 | 5 | 6;
-  sticky?: boolean;
-  surface?: Surface;
-}
+// An aside with a heading of its own, beside or among the text: `heading`, its `level`, 2 by default; `sticky`, which
+// follows the reader in a Reading Area; `surface`, the Surface it stands on. Any attribute besides goes on the <aside>.
 const { heading, level = 2, sticky = false, surface, class: className, ...attributes } = Astro.props;
-const Heading = `h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+const Heading = `h${level}`;
 ---
 <aside {...attributes} class:list={['kz-aside-block', className]} data-konzilo-sticky={sticky ? 'true' : undefined} data-konzilo-surface={surface}>
   {heading && <Heading data-konzilo-type="heading-6">{heading}</Heading>}

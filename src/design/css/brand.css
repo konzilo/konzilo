@@ -4,7 +4,7 @@
   .kz-brand { display: flex; align-items: center; gap: calc(0.5rem * var(--kz-header-identity-scale, 1)) calc(0.625rem * var(--kz-header-identity-scale, 1)); }
   .kz-brand[data-konzilo-axis="column"] { flex-direction: column; align-items: flex-start; }
   .kz-brand-logo, .kz-brand-logo > span { display: block; flex: none; }
-  .kz-brand-logo :is(img, svg) { display: block; block-size: calc(var(--kz-header-logo-height, 2.25rem) * var(--kz-header-identity-scale, 1)); inline-size: auto; max-inline-size: none; }
+  .kz-brand-logo :is(img, svg) { display: block; block-size: calc(var(--kz-header-logo-height) * var(--kz-header-identity-scale, 1)); inline-size: auto; max-inline-size: none; }
   .kz-brand-name { min-inline-size: 0; font-family: var(--kz-typeface-heading); font-feature-settings: var(--kz-type-heading-5-features); font-stretch: var(--kz-type-heading-5-stretch, normal); font-variation-settings: var(--kz-type-heading-5-variation, normal); font-weight: var(--kz-type-heading-6-weight); font-size: calc(var(--kz-type-heading-5-size) * var(--kz-header-identity-scale, 1)); line-height: 1.15; letter-spacing: var(--kz-type-heading-5-letter-spacing); }
 
   /* The box of a line of words runs from its baseline to its cap height, so plain centring centres what the

@@ -19,7 +19,7 @@
     --kz-header-identity: max(var(--kz-header-brand), var(--kz-header-slogan));
     --kz-header-height: calc(max(4rem, var(--kz-header-identity) + 1.5rem) + 0.0625rem);
   }
-  :is(:root:has(.kz-page > .kz-header .kz-brand-logo), .kz-header:has(.kz-brand-logo)) { --kz-header-logo: var(--kz-header-logo-height, 2.25rem); }
+  :is(:root:has(.kz-page > .kz-header .kz-brand-logo), .kz-header:has(.kz-brand-logo)) { --kz-header-logo: var(--kz-header-logo-height); }
   :is(:root:has(.kz-page > .kz-header .kz-brand-name), .kz-header:has(.kz-brand-name)) { --kz-header-name: calc(var(--kz-type-heading-5-size) * var(--kz-header-cap)); }
   :is(:root:has(.kz-page > .kz-header .kz-header-slogan), .kz-header:has(.kz-header-slogan)) { --kz-header-slogan: calc(var(--kz-type-small-size) * var(--kz-header-cap)); --kz-header-slogan-gap: 0.5rem; }
   :is(:root:has(.kz-page > .kz-header .kz-brand[data-konzilo-axis="column"] > .kz-brand-logo + .kz-brand-name), .kz-header:has(.kz-brand[data-konzilo-axis="column"] > .kz-brand-logo + .kz-brand-name)) { --kz-header-brand: calc(var(--kz-header-logo) + 0.5rem + var(--kz-header-name)); }

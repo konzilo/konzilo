@@ -1,46 +1,40 @@
-// What the design's directives may hold, beyond their attributes, which components.json declares and the core checks by
-// its patterns: the module a site names under `componentChecks` in its site description (the core's ADR 0060), as
-//
-//   "componentChecks": "@kntnt/konzilo-design/directives/checks"
-//
-// The core's intake calls componentProblems(name, attributes, blocks) for each of the site's components it reads, and
-// refuses the post for each reason given. `blocks` is the core's body model of a container's blocks (its
-// src/format/body.js): `paragraph`, `heading { level, anchor }`, `list { ordered, items }`, `image`, `gallery`,
+// What Konzilo's components may hold, beyond their attributes, which konzilo-components.json declares and the format's
+// reader checks. check(name, attributes, blocks) gives the reasons a component cannot be drawn as it is written, and the
+// intake refuses a post for each, as it does for those of a site's own check. `blocks` is the body model of a container's
+// blocks (format/body.js): `paragraph`, `heading { level, anchor }`, `list { ordered, items }`, `image`, `gallery`,
 // `directive { element, name, attributes, children | label }`, `embed`, `table`, `quote`, `code` and `block-math`,
-// inline nodes as `text`, `strong`, `em`, `link { href }`, `footnote`, `image { alt, src }` and the like. A component of
-// a site's own, which this package does not know, passes; a site with components of its own names a module of its own,
-// which may ask this.
+// inline nodes as `text`, `strong`, `em`, `link { href }`, `footnote`, `image { alt, src }` and the like. A component
+// that is not Konzilo's has no reason here.
 //
-// A reason is given by name, in the shape the core takes one (its content-format.md, What a component's check gives):
+// A reason is given by name, in the shape a component's check gives one (content-format.md, What a component's check
+// gives):
 //
 //   { name, attribute?, block?, acts? }
 //
-// `name` is the reason's, by which components.json gives its texts under the component's `reasons`, a short name, what
-// is wrong and what to do, in British English and Swedish; `attribute` the setting it is about, where it is about one;
-// `block` the block within the component it is about, where it is about one, by its place among `blocks`, from 1, a
+// `name` is the reason's, by which konzilo-components.json gives its texts under the component's `reasons`, a short name,
+// what is wrong and what to do, in British English and Swedish; `attribute` the setting it is about, where it is about
+// one; `block` the block within the component it is about, where it is about one, by its place among `blocks`, from 1, a
 // list's item as `2.1`; and `acts` what would put it right where there is one plain way to: a setting taken out or set,
 // a block added, the links taken out of a text. The core gives each place as the body's own path, so nothing here
-// counts one. An act is given only where doing it brings no reason the directive did not have, nor any directive it
-// holds (componentProblems()).
+// counts one. An act is given only where doing it brings no reason the component did not have, nor any component it
+// holds.
 //
-// A reason stays for what would otherwise be dropped or drawn wrong, and its texts say which: a setting the component
-// has no use for, and a block or a part of one it would leave out or draw elsewhere than written. Three kinds stay
-// beyond that, which the owner may strike (directives.md, The checks, Reasons that stay against the letter of the
-// rule): a form with no heading and a styled list with no list, which draw nothing of themselves, and a section in
-// columns that holds anything but the one pair they draw. What is merely unusual, a heading in an opening, a call to
-// action with no actions, a list of figures whose figure has no value, is drawn as written and has no reason.
+// A reason stands for what would otherwise be dropped or drawn wrong, and its texts say which: a setting the component
+// has no use for, and a block or a part of one it would leave out or draw elsewhere than written. Three go beyond that: a
+// form with no heading and a styled list with no list, which draw nothing of themselves, and a section in columns that
+// holds anything but the one pair they draw. What is merely unusual, a heading in an opening, a call to action with no
+// actions, a list of figures whose figure has no value, is drawn as written and has no reason.
 //
 // A list under a value or a description of a styled list is drawn there, under the value's or the description's own
-// words, so it has no reason (render.js, withLists()).
+// words, so it has no reason.
 //
 // What stands where the label of tabs, of cards that lead on or of a list of logos is written is drawn as written, a
-// line of text first as the label and every other block as what it is, so it has no reason (render.js, introParts()).
-// A table of contents keeps its two, since its menu has room for one line.
+// line of text first as the label and every other block as what it is, so it has no reason. A table of contents keeps
+// its two, since its menu has room for one line.
 //
 // A post list, a form and a component of a site's own stand anywhere: a part takes each through its block's slot, as
-// the core draws it (render.js, throughSlot()). What the core draws there is in no tree, so one thing drawn wrong has
-// no reason: a link in it, within a card that leads on, is seen neither here nor by the card, which is drawn as a link
-// as a whole over it (directives.md, Not seen by a card that leads on).
+// the core draws it. What the core draws there is in no tree, so one thing drawn wrong has no reason: a link in it,
+// within a card that leads on, is seen neither here nor by the card, which is drawn as a link as a whole over it.
 import { seriesItems } from './items.js';
 import { markerAttributes } from './markers.js';
 import { afterActions, sectionParts } from './section.js';
@@ -339,7 +333,7 @@ const reasonsWithin = (blocks) => blocks.flatMap((block) => (block.type === 'dir
  * @param {object[]} blocks Its blocks, as the core's body model holds them; none for a leaf.
  * @returns {{ name: string, attribute?: string, block?: string, acts?: object[] }[]}
  */
-export function componentProblems(name, attributes = {}, blocks = []) {
+export function check(name, attributes = {}, blocks = []) {
   const own = Array.isArray(blocks) ? blocks : [];
   const written = attributes ?? {};
   const reasons = reasonsOf(name, written, own);

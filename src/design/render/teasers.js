@@ -7,16 +7,17 @@
 // Plain JavaScript with no import of Astro's or the core's: the presentation's component hands it Astro's getEntry() and
 // getImage() (Cards.astro, Featured.astro, Filtered.astro, Rows.astro), and the tests their own.
 import { isPlace, masterWidths, ratioFrom, teaserPictures } from '../images.js';
-import { DESIGN_PRESENTATIONS } from '../../format/konzilo-components/presentations.json';
+import presentations from '../../format/konzilo-components/presentations.json' with { type: 'json' };
 import { iconHtml } from '../directives/icons.js';
 import { surfaceOf } from '../directives/surfaces.js';
+import { countText } from '../words.js';
 import { FILTER_GROUPS, FILTER_VALUES, filterKeys, itemMatches } from './visitor-filters.js';
 import { fileWords } from './content-loop.js';
 import { escapeText, tag, voidTag } from './html.js';
 import { withMark } from './render.js';
 
-// The presentations this package draws, by the names a site registers them under (DESIGN_PRESENTATIONS).
-export const PRESENTATIONS = Object.freeze(Object.keys(DESIGN_PRESENTATIONS));
+// The presentations Konzilo draws, by their names.
+export const PRESENTATIONS = Object.freeze(Object.keys(presentations));
 
 // A post's own words for a teaser, as the core's ownSummary() reads them: its excerpt, else its teaser's text, else its
 // standfirst, its white space collapsed.
@@ -195,9 +196,10 @@ const metaLine = (place, item) => tag('p', { class: 'kz-content-meta', 'data-kon
  * none; then its label, its headline as the row's link, its date in the site's words and its text. A post with no
  * address is a row with no link.
  * @param {object} teaser As teaserOf() gives it.
- * @param {{ date?: Date | null, pictures?: boolean, words: { date: (date: Date) => string } }} options
+ * @param {{ date?: Date | null, pictures?: boolean, dateText: (date: Date) => string }} options `dateText` writes a date
+ *   as a visitor reads it.
  */
-export function teaserRow(teaser, { date = null, pictures = false, words }) {
+export function teaserRow(teaser, { date = null, pictures = false, dateText }) {
   const linked = typeof teaser.href === 'string';
   const image = teaser.picture ? voidTag('img', { src: teaser.picture.src, srcset: teaser.picture.srcset, sizes: teaser.picture.sizes, width: teaser.picture.width, height: teaser.picture.height, alt: '', loading: teaser.picture.loading ?? 'lazy', decoding: teaser.picture.decoding }) : '';
   // A document's cover is drawn whole, at its own proportions (issue #45).
@@ -209,7 +211,7 @@ export function teaserRow(teaser, { date = null, pictures = false, words }) {
     tag('div', { class: 'kz-content-body' },
       teaser.label ? metaLine(1, tag('span', { class: 'kz-content-meta-item' }, escapeText(teaser.label))) : '',
       tag('h3', { class: 'kz-content-heading', 'data-konzilo-type': 'heading-5' }, linked ? tag('a', { class: 'kz-content-link', href: teaser.href }, escapeText(teaser.headline)) : escapeText(teaser.headline)),
-      date ? metaLine(2, tag('span', { class: 'kz-content-meta-item', 'data-konzilo-meta-kind': 'date' }, tag('time', { datetime: date.toISOString() }, escapeText(words.date(date))))) : '',
+      date ? metaLine(2, tag('span', { class: 'kz-content-meta-item', 'data-konzilo-meta-kind': 'date' }, tag('time', { datetime: date.toISOString() }, escapeText(dateText(date))))) : '',
       teaser.text ? tag('p', { class: 'kz-content-text', 'data-konzilo-type': 'small' }, escapeText(teaser.text)) : '',
       documentsHtml(teaser.documents)));
 }
@@ -224,7 +226,7 @@ export function teaserRow(teaser, { date = null, pictures = false, words }) {
  * @param {object[]} teasers As teaserOf() gives them.
  * @param {{ dates: (Date | null)[], pictures?: boolean, words: object, group?: 'year', timeZone?: string }} options
  */
-export function rowsHtml(teasers, { dates, pictures = false, words, group, timeZone = 'UTC' }) {
+export function rowsHtml(teasers, { dates, pictures = false, dateText, group, timeZone = 'UTC' }) {
   const yearOf = yearIn(timeZone);
   let last;
   return tag('ul', { class: 'kz-content-items kz-content-rows', role: 'list' }, teasers.map((teaser, at) => {
@@ -232,7 +234,7 @@ export function rowsHtml(teasers, { dates, pictures = false, words, group, timeZ
     const label = year && year !== last ? tag('li', { class: 'kz-content-group', 'data-konzilo-content-group': year, 'data-konzilo-type': 'small' }, tag('span', {}, year)) : '';
     // A post with no date leaves the year before it open, so the next post of that year takes no second label.
     if (year) last = year;
-    return label + tag('li', { class: 'kz-content-item' }, teaserRow(teaser, { date: dates[at], pictures, words }));
+    return label + tag('li', { class: 'kz-content-item' }, teaserRow(teaser, { date: dates[at], pictures, dateText }));
   }));
 }
 
@@ -362,7 +364,7 @@ async function filtered(posts, teasers, { ctx, options, list, settled }) {
         tag('label', { class: 'kz-field-label', for: `${id}-search` }, escapeText(words.search)),
         tag('div', { class: 'kz-visitor-filter-input' }, iconHtml('search'), voidTag('input', { class: 'kz-field-control', id: `${id}-search`, name: 'q', type: 'search' }))) : '',
       tag('button', { class: 'kz-button kz-visitor-filter-submit', type: 'submit', 'data-konzilo-variant': 'outline' }, escapeText(search ? words.search : words.show))),
-    tag('p', { class: 'kz-visitor-filter-count', 'data-konzilo-type': 'small' }, escapeText(words.count(teasers.length, total, nouns))))
+    tag('p', { class: 'kz-visitor-filter-count', 'data-konzilo-type': 'small' }, escapeText(countText(words, teasers.length, total, nouns))))
     + tag('div', { class: 'kz-card-grid kz-cards', id }, teasers.map((teaser) => teaserCard(teaser, {
       ground: ctx.ground,
       values: { 'data-konzilo-item': '', 'data-konzilo-matches': itemMatches(keys, teaser.terms) || undefined },
@@ -418,7 +420,7 @@ export function foundOne({ list, pager } = {}) {
  * @returns {Promise<string>}
  */
 export async function presentationHtml(name, props, ctx, { getEntry, getImage } = {}) {
-  if (!PRESENTATIONS.includes(name)) throw new Error(`@kntnt/konzilo-design has no presentation ${name}; it has ${PRESENTATIONS.join(', ')}.`);
+  if (!PRESENTATIONS.includes(name)) throw new Error(`Konzilo has no presentation ${name}; it has ${PRESENTATIONS.join(', ')}.`);
   const { posts = [], options = {}, empty, pager, list, settled, place: given } = props;
   const block = props['data-konzilo-block'];
   // A list that asked for one post, or found one, in `cards` or `featured`, says so, and draws its teaser across its row,
@@ -440,7 +442,7 @@ export async function presentationHtml(name, props, ctx, { getEntry, getImage } 
     // Each row's picture, its teaser picture or else its first document's cover, read only where the list asks for
     // pictures (issue #45).
     const shown = pictures ? posts.map(rowImageOf) : [];
-    const drawn = pictures ? teaserPictures(ctx.design.resolved, name, posts.length, shown.map(({ image }) => ratioOf(image)), { place, covers: shown.map(({ cover }) => cover) }) : [];
+    const drawn = pictures ? teaserPictures(ctx.design, name, posts.length, shown.map(({ image }) => ratioOf(image)), { place, covers: shown.map(({ cover }) => cover) }) : [];
     const teasers = await Promise.all(posts.map((post, at) => teaserOf(post, { list, getEntry, getImage, picture: drawn[at], pictured: pictures, image: shown[at] })));
     const asked = options.group;
     const dates = posts.map((post) => dateOf(post.entry));
@@ -450,10 +452,10 @@ export async function presentationHtml(name, props, ctx, { getEntry, getImage } 
       ctx.warn('a list of rows with group="year" groups its rows only where it is ordered by date, so that each year stands together, and this one is not: it draws them ungrouped');
       group = undefined;
     }
-    return root(rowsHtml(teasers, { dates, pictures, words: ctx.words, group, timeZone: ctx.timeZone }), pagerHtml(pager));
+    return root(rowsHtml(teasers, { dates, pictures, dateText: ctx.date, group, timeZone: ctx.timeZone }), pagerHtml(pager));
   }
   const taxonomies = name === 'filtered' ? filterRowsOf(options.filters, settled).taxonomies : [];
-  const pictures = teaserPictures(ctx.design.resolved, name, posts.length, ratiosOf(), { place, number: one ? 1 : undefined });
+  const pictures = teaserPictures(ctx.design, name, posts.length, ratiosOf(), { place, number: one ? 1 : undefined });
   const teasers = await Promise.all(posts.map((post, at) => teaserOf(post, { list, getEntry, getImage, taxonomies, picture: pictures[at] })));
   if (one) {
     const card = teaserCard(teasers[0], { ground: ctx.ground, type: 'heading-3', body: true });

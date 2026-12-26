@@ -2,14 +2,15 @@
 // in the page's language: the language switcher's label, the text
 // of a post list that matches nothing, a form's texts, search's and the
 // plain text of a page not found, which the site template's 404 page shows
-// where the site settings choose no page of its own; and the site template's
-// own words, its frame's, which name its menus and label the publisher's
-// details, and the heading over the recommended reading under an article. The core
+// where the site settings choose no page of its own; the frame's, which name its
+// menus, its buttons and the publisher's details; the components', such as a
+// trail's name and a filtered list's count; and the heading over the recommended
+// reading under an article. The core
 // gives each in the catalogues (ADR 0066), under `site.`, in the content's
 // language, never the editor's interface language; a site gives its own per
 // language in `konzilo({ texts })`, by locale:
 //
-//   texts: { de_DE: { languageSwitcher: 'Sprachen', emptyList: 'Noch nichts.', recommendedReading: 'Empfohlene Lektüre', forms: { send: 'Senden' }, search: { label: 'Suche' }, notFound: { title: 'Seite nicht gefunden' }, frame: { mainMenu: 'Hauptmenü' } } }
+//   texts: { de_DE: { languageSwitcher: 'Sprachen', emptyList: 'Noch nichts.', recommendedReading: 'Empfohlene Lektüre', forms: { send: 'Senden' }, search: { label: 'Suche' }, notFound: { title: 'Seite nicht gefunden' }, frame: { mainMenu: 'Hauptmenü' }, components: { contents: 'Inhalt' } } }
 //
 // and its main language's, as before languages, in `konzilo({ emptyList,
 // formTexts })`. A page takes the site's text in its language, else the
@@ -35,24 +36,27 @@ const hasCatalogue = (locale) => locale === null || catalogueFor(locale) === lan
 // The names of the texts a site may give per language: each a text, or an
 // object of texts.
 const TEXT_NAMES = ['languageSwitcher', 'emptyList', 'recommendedReading'];
-const NAMES = [...TEXT_NAMES, 'forms', 'search', 'notFound', 'frame'];
+const NAMES = [...TEXT_NAMES, 'forms', 'search', 'notFound', 'frame', 'components'];
 
 // The texts of an area of the catalogues a site may give by their names in it,
 // each area by the name of its object in `texts`, with what a problem calls it:
 // the plain text of a page not found, its title and heading, its sentence and
-// its link to the start page; and the site template's frame's.
+// its link to the start page; the page's frame's; and the components'
+// (../design/words.js).
 const AREAS = {
   notFound: { prefix: 'site.notFound.', called: 'the texts of a page not found' },
-  frame: { prefix: 'site.frame.', called: 'the texts of the site template\'s frame' },
+  frame: { prefix: 'site.frame.', called: 'the texts of the page\'s frame' },
+  components: { prefix: 'site.components.', called: 'the texts of the components' },
 };
 const namesIn = (area) => Object.keys(textsOf(SOURCE_LANGUAGE, AREAS[area].prefix));
 
 // The texts a site gives in `konzilo({ texts })`, checked as konzilo() is
 // called: an object of each language's, by its locale, each an
-// object of texts by the names above, `forms`, `search` and `notFound`
-// objects of their texts by the keys the core gives them, a text of the 404
-// page's or the frame's placing each value the core's places, such as the
-// trade register's `{register}`. Throws, naming what is wrong.
+// object of texts by the names above, `forms`, `search`, `notFound`,
+// `frame` and `components` objects of their texts by the keys the core gives
+// them, a text of the 404 page's, the frame's or the components' placing each
+// value the core's places, such as the trade register's `{register}`. Throws,
+// naming what is wrong.
 export function givenTexts(given = {}) {
   const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!object(given)) throw new Error('Konzilo: texts must be an object of each language\'s texts, by its locale, such as { de_DE: { languageSwitcher: \'Sprachen\' } }');
@@ -105,10 +109,9 @@ function rename(check, from, to) {
 // site's per language, as givenTexts() checked them, over `main`, the
 // site's in its main language, { emptyList, forms }, over the core's in
 // each language. Returns { texts, warnings }: the texts, each language's
-// { languageSwitcher, emptyList, recommendedReading, forms, search, notFound, frame },
-// and a warning
-// for each language the core has no catalogue for, naming the texts the
-// site has not given in it.
+// { languageSwitcher, emptyList, recommendedReading, forms, search, notFound, frame,
+// components }, and a warning for each language the core has no catalogue for,
+// naming the texts the site has not given in it.
 export function siteTexts(languages, given = {}, main = {}) {
   const locales = languages.length === 0 ? [null] : languages.map((language) => language.locale);
   const texts = {};

@@ -1,11 +1,7 @@
 ---
-import type { HTMLAttributes } from 'astro/types';
+// An icon as large as the text, `name` one of the icons (../../design/directives/icon-set.js), hidden from a screen reader
+// unless it is given a `label`.
 import { icons } from '../../design/directives/icon-set.js';
-// A text-sized icon, decorative unless given an accessible label.
-interface Props extends Omit<HTMLAttributes<'svg'>, 'name'> {
-  name: keyof typeof icons;
-  label?: string;
-}
 const { name, label, class: className, ...attributes } = Astro.props;
 if (!Object.hasOwn(icons, name)) throw new TypeError(`Unknown icon: ${name}`);
 ---

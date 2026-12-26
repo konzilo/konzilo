@@ -1,12 +1,7 @@
 ---
-import type { HTMLAttributes } from 'astro/types';
-// Place immediately after the flow element to which this note belongs.
-interface Props extends HTMLAttributes<'aside'> {
-  heading?: string;
-  level?: 1 | 2 | 3 | 4 | 5 | 6;
-}
+// A note beside the text: place it right after the element it belongs to. `heading` with its `level`, 3 by default.
 const { heading, level = 3, class: className, ...attributes } = Astro.props;
-const Heading = `h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+const Heading = `h${level}`;
 ---
 <aside {...attributes} class:list={['kz-sidenote', className]} data-konzilo-type="small">
   {heading && <Heading data-konzilo-type="heading-6">{heading}</Heading>}

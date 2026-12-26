@@ -4,8 +4,6 @@
   [data-konzilo-mode="light"] { --kz-page-light-opacity: 1; --kz-page-dark-opacity: 0; }
   [data-konzilo-mode="dark"] { --kz-page-light-opacity: 0; --kz-page-dark-opacity: 1; }
   .kz-page {
-    --kz-page-fill-light: var(--kz-background);
-    --kz-page-fill-dark: var(--kz-background);
     position: relative;
     isolation: isolate;
     display: flex;

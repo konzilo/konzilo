@@ -1,7 +1,5 @@
 ---
-import type { HTMLAttributes } from 'astro/types';
-// Running-text typography, independent of any reading layout or width.
-interface Props extends HTMLAttributes<'div'> {}
+// Running text's typography, whatever the layout and the width around it.
 const { class: className, ...attributes } = Astro.props;
 ---
 <div {...attributes} class:list={['kz-body-text', className]}><slot /></div>

@@ -25,12 +25,11 @@ import { markerAttributes } from '../../format/konzilo-components/markers.js';
 import { panelParts } from '../directives/panels.js';
 import { afterActions, sectionLayout, sectionParts } from '../../format/konzilo-components/section.js';
 import { surfaceOf } from '../directives/surfaces.js';
-import { RANK_KINDS } from '../../generator/surface.js';
 import { breadcrumbProps } from '../frame/design-props.js';
 import { heroAttributes } from './hero-attributes.js';
 import { narrowestVersion, oneColor } from './one-color.js';
 import { LOGO, LOGOS, SERIES_ROWS, cornerToCorner, imageSizes, ratioFrom, teaserPictures } from '../images.js';
-import { DESIGN_PRESENTATIONS } from '../../format/konzilo-components/presentations.json';
+import presentations from '../../format/konzilo-components/presentations.json' with { type: 'json' };
 import {
   BLOCK, attributesFrom, attributesOf, blocksOf, directiveOf, escapeAttribute, escapeText, inner, isElement, isHeading,
   levelOf, markOf, outer, tag, textOf, voidTag, walk,
@@ -46,7 +45,7 @@ const within = (ctx, ground) => ({ ...ctx, ground });
 // name, or `{ series: count }` for a card's, a step's or a reason's words, by which the pictures in it take their sizes.
 const placed = (ctx, part) => ({ ...ctx, parts: [...(ctx.parts ?? []), part] });
 // The sizes of a picture the package draws, by its attributes, where the design draws it, `within` the parts it stands in.
-const drawnSizes = (image, ctx, picture, options = {}) => imageSizes(image, ctx.design.resolved, picture, { within: ctx.parts ?? [], ...options });
+const drawnSizes = (image, ctx, picture, options = {}) => imageSizes(image, ctx.design, picture, { within: ctx.parts ?? [], ...options });
 
 // ---------- Reading blocks ----------
 
@@ -158,7 +157,7 @@ function seriesAt(html, element) {
   let number;
   if (element.name === 'div' && hasClass(element, 'kz-card-grid') && hasClass(element, 'kz-cards')) series = element;
   else if (element.name === 'nav' && hasClass(element, 'kz-cards-nav')) series = childElements(html, element).find((one) => hasClass(one, 'kz-cards')) ?? null;
-  else if (element.name === 'div' && hasClass(element, 'kz-post-list') && Object.hasOwn(DESIGN_PRESENTATIONS, element.attributes['data-konzilo-presentation'])) {
+  else if (element.name === 'div' && hasClass(element, 'kz-post-list') && Object.hasOwn(presentations, element.attributes['data-konzilo-presentation'])) {
     list = element.attributes['data-konzilo-presentation'];
     number = element.attributes['data-konzilo-number'] === '1' ? 1 : undefined;
     if (list === 'rows') return rowsAt(html, element);
@@ -208,10 +207,10 @@ function seriesSizes({ list, number, behind, person, pictures, covers }, r, plac
  *   SERIES_ROWS in src/konzilo/images.js, or undefined where it is not known.
  */
 export function withSeriesSizes(html, ctx, { series, accordion } = {}) {
-  const r = ctx.design.resolved;
+  const { design } = ctx;
   const edits = [];
   const write = (found, place) => {
-    if (found) seriesSizes(found, r, place).forEach((sizes, at) => sizes !== undefined && edits.push({ image: found.pictures[at], sizes }));
+    if (found) seriesSizes(found, design, place).forEach((sizes, at) => sizes !== undefined && edits.push({ image: found.pictures[at], sizes }));
   };
   for (const element of topElements(html)) {
     if (series !== undefined) write(seriesAt(html, element), series);
@@ -418,7 +417,7 @@ function shownAlone(html, element) {
  * @param {string} html @param {object} ctx The page's context, its parts those the slot stands in.
  */
 export function withRoom(html, ctx) {
-  const r = ctx.design.resolved;
+  const { design } = ctx;
   const elements = allElements(html);
   const edits = [];
   for (const element of elements) {
@@ -426,7 +425,7 @@ export function withRoom(html, ctx) {
     if (image) {
       const parent = around(elements, element).at(-1);
       if (parent && ![...PLACES].some((name) => hasClass(parent, name))) continue;
-      const { sizes } = imageSizes(image.attributes, r, 'figure', { within: [...ctx.parts, ...partsAround(html, elements, element)] });
+      const { sizes } = imageSizes(image.attributes, design, 'figure', { within: [...ctx.parts, ...partsAround(html, elements, element)] });
       if (sizes !== undefined) edits.push({ image, sizes });
       continue;
     }
@@ -434,7 +433,7 @@ export function withRoom(html, ctx) {
     if (!found || found.list || around(elements, element).some((one) => hasClass(one, 'kz-post-list'))) continue;
     const within = [...ctx.parts, ...partsAround(html, elements, element)];
     found.pictures.forEach((picture) => {
-      const { sizes } = picture ? imageSizes(picture.attributes, r, 'series', { count: found.pictures.length, behind: found.behind, person: found.person, within }) : {};
+      const { sizes } = picture ? imageSizes(picture.attributes, design, 'series', { count: found.pictures.length, behind: found.behind, person: found.person, within }) : {};
       if (sizes !== undefined) edits.push({ image: picture, sizes });
     });
   }
@@ -564,7 +563,7 @@ const logoColors = (value, values) => (values.includes(value) ? value : undefine
 const HERO_HEIGHTS = components.hero.attributes.height.values;
 
 function hero(attrs, blocks, ctx) {
-  const settings = ctx.design.resolved.hero ?? {};
+  const settings = ctx.design.settings.hero;
   if (typeof ctx.title !== 'string' || ctx.title === '') throw new Error('A hero draws the post\'s title as its heading: give it to designPage(Astro, { title }).');
   const trail = blocks.find((node) => directiveOf(node) === 'breadcrumbs') ?? null;
   const firstText = blocks.findIndex((node) => !pictureOf(node) && directiveOf(node) !== 'breadcrumbs');
@@ -576,7 +575,7 @@ function hero(attrs, blocks, ctx) {
   const deck = blocks.find((node) => isElement(node, 'p') && !pictureOf(node)) ?? null;
   const rest = blocks.filter((node) => node !== trail && node !== logo && node !== main && !eyebrows.includes(node) && node !== deck && directiveOf(node) !== 'breadcrumbs');
   const behind = settings.picture === 'behind' && !!main;
-  const chosen = attrs.surface ? bandSurface(attrs.surface, ctx, 'hero') : settings.surface === 'none' ? undefined : settings.surface;
+  const chosen = attrs.surface || (settings.surface === 'none' ? undefined : settings.surface);
   const surface = behind ? `picture-${settings.overlay ?? 'dark'}` : chosen;
   const side = main && !behind ? (['start', 'end', 'start-bleed', 'end-bleed'].includes(settings.picture) ? settings.picture : 'end') : undefined;
   const below = settings.h1 === 'below';
@@ -637,16 +636,6 @@ export function groupEyebrows(html) {
   return out + html.slice(from);
 }
 
-// A band's Surface as its directive names it, where the design has it. A kind of a brand colour the design does not have,
-// such as `tint-secondary` with one colour, stands on the primary's kind it repeats, as the accent and the focus take the
-// primary where there is no secondary (plates.md, Every brand colour's plates).
-function bandSurface(kind, ctx, name) {
-  const rank = RANK_KINDS[kind];
-  if (!rank || ctx.design.resolved.surfaces?.[kind]) return kind;
-  ctx.warn(`a :::${name} on ${kind}, a Surface of the ${rank.rank} brand colour, which the design does not have; it stands on ${rank.base}`);
-  return rank.base;
-}
-
 // A call to action, `type="cta"` (directives.md, A call to action): CTA Band's markup, on the section's Surface and with
 // its anchor. Its text is what it holds but its actions, in the order written: an eyebrow right before its first heading
 // with it in a heading group, as CTA Band's HeadingGroup writes them, a paragraph as it is, and any other block as any
@@ -682,13 +671,12 @@ function callToAction(attrs, blocks, ctx, surface) {
 }
 
 function section(attrs, blocks, ctx) {
-  const named = attrs.surface && attrs.surface !== 'page' ? attrs.surface : undefined;
-  const surface = named && bandSurface(named, ctx, 'section');
+  const surface = attrs.surface && attrs.surface !== 'page' ? attrs.surface : undefined;
   if (attrs.type === 'cta') return callToAction(attrs, blocks, ctx, surface);
   const band = within(ctx, surface);
   const kinds = blocks.map((node) => ({ kind: kindOf(node), text: isElement(node, 'p') ? textOf(node) : undefined }));
   const parts = sectionParts(kinds);
-  const layout = sectionLayout(kinds, parts, { align: attrs.align, body: attrs.body, corners: cornerToCorner(ctx.design.resolved) });
+  const layout = sectionLayout(kinds, parts, { align: attrs.align, body: attrs.body, corners: cornerToCorner(ctx.design) });
   const out = [];
   if (parts.media.length) {
     const [first, ...badges] = parts.media.map((at) => blocks[at]);
@@ -1034,14 +1022,14 @@ export function breadcrumbsHtml(ctx) {
   const [home, ...rest] = ctx.breadcrumbs ?? [];
   if (!home) return '';
   const trail = rest.map((level, at) => (at === rest.length - 1 ? { label: level.name } : { label: level.name, href: level.href }));
-  const props = breadcrumbProps(ctx.design.resolved.breadcrumbs ?? {}, ctx.design.project, { trail, home: home.href, homeWord: home.name });
+  const props = breadcrumbProps(ctx.design.settings.breadcrumbs, ctx.siteName, { trail, home: home.href, homeWord: home.name });
   // The design's `current` says whether the page itself ends the trail, whatever the core's setting for its type, which
   // marks the level `hidden` for the core's own Breadcrumbs (directives.md, ::breadcrumbs).
   const current = props.current !== false;
   const shown = props.items.length - (current ? 0 : 1);
   if (shown < 2) return '';
   return tag('nav', {
-    class: 'kz-breadcrumbs', 'aria-label': ctx.words.breadcrumb, 'data-konzilo-type': 'small', 'data-konzilo-separator': props.separator ?? 'slash',
+    class: 'kz-breadcrumbs', 'aria-label': ctx.words.breadcrumbs, 'data-konzilo-type': 'small', 'data-konzilo-separator': props.separator ?? 'slash',
     'data-konzilo-home': props.home ?? 'word', 'data-konzilo-current': String(current), 'data-konzilo-narrow': props.narrow ?? 'trail',
   }, tag('ol', { role: 'list' }, props.items.map((item, index) => tag('li', {},
     index > 0 ? '<span class="kz-breadcrumbs-separator" aria-hidden="true"></span>' : '',
@@ -1062,7 +1050,7 @@ const CONTAINERS = new Set(Object.entries(components).filter(([, one]) => one.bo
 
 // A directive drawn with `slotOf(node)`, the HTML a block at the top of its body has through its slot, or undefined.
 function draw(name, attributes, content, ctx, slotOf, { loader } = {}) {
-  if (!Object.hasOwn(RENDERERS, name)) throw new Error(`@kntnt/konzilo-design draws no directive ${name}; it draws ${DIRECTIVES.join(', ')}.`);
+  if (!Object.hasOwn(RENDERERS, name)) throw new Error(`Konzilo draws no component ${name}; it draws ${DIRECTIVES.join(', ')}.`);
   const nodes = content?.children ?? [];
   const children = name === 'eyebrow' || name === 'small' ? nodes : blocksOf(nodes);
   return RENDERERS[name](attributes ?? {}, children, { ...ctx, slotOf }, { loader });

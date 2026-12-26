@@ -1,20 +1,10 @@
 ---
-import type { HTMLAttributes } from 'astro/types';
-// The opaque sheet, with a growing main between the header and footer slots.
-interface Props extends HTMLAttributes<'div'> {
-  fillLight?: string;
-  fillDark?: string;
-  shadow?: boolean;
-  edgeLine?: boolean;
-  mainId?: string;
-}
-const { fillLight, fillDark, shadow = false, edgeLine = false, mainId = 'content', class: className, style, ...attributes } = Astro.props;
-const fills = { '--kz-page-fill-light': fillLight, '--kz-page-fill-dark': fillDark };
-const pageStyle = typeof style === 'string'
-  ? `${Object.entries(fills).filter(([, value]) => value !== undefined).map(([key, value]) => `${key}:${value}`).join(';')};${style}`
-  : { ...fills, ...style };
+// The sheet a page's header, content and footer stand on, with a main that takes the room the other two leave. Its props
+// are pageProps()'s of the design's settings, and `mainId`, the main's id, which the header's first link skips to. It
+// writes what pageHtml() of ../../design/frame/page-html.js writes, but streams the page's content.
+const { shadow = false, edgeLine = false, mainId = 'content', class: className, ...attributes } = Astro.props;
 ---
-<div {...attributes} class:list={['kz-page', className]} data-konzilo-surface="page" style={pageStyle}>
+<div {...attributes} class:list={['kz-page', className]} data-konzilo-surface="page">
   <slot name="header" />
   <main id={mainId} tabindex="-1" class="kz-page-main" data-konzilo-shadow={shadow ? 'true' : undefined} data-konzilo-edge-line={edgeLine ? 'true' : undefined}><slot /></main>
   <slot name="footer" />

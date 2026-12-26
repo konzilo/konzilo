@@ -46,7 +46,7 @@ export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, trai
   if (typeof title !== 'string' || title === '') throw new Error('A title band shows the page\'s title: give it to designPage(Astro, { title }), or as `title`.');
   const grouped = groupEyebrows(String(body ?? '')).trim();
   // Its head is the title and the deck, and everything given it its body.
-  const layout = headedLayout(blocksOfHtml(grouped), { deck: Boolean(deck), corners: cornerToCorner(ctx.design.resolved) });
+  const layout = headedLayout(blocksOfHtml(grouped), { deck: Boolean(deck), corners: cornerToCorner(ctx.design) });
   const rest = grouped === '' ? '' : withBodySizes(grouped, ctx, layout);
   return tag('section', { class: 'kz-band kz-section', 'data-konzilo-surface': surface && surface !== 'page' ? surface : undefined },
     tag('div', { class: 'kz-band-content' },
@@ -112,7 +112,7 @@ function portraitAsGiven(image) {
  */
 export async function portraitPicture(image, ctx, place, getImage) {
   if (!image?.src) return null;
-  const made = await postPicture(image, portraitPictureOf(ctx.design.resolved, place, { ratio: ratioOf(image) }), getImage);
+  const made = await postPicture(image, portraitPictureOf(ctx.design, place, { ratio: ratioOf(image) }), getImage);
   return { ...made, loading: 'eager', decoding: 'async', ...focalAttributes(image.focalPoint) };
 }
 
@@ -166,8 +166,8 @@ function photoFrom(html, element, sizesFor) {
 // Images).
 function sectionFrom(blocks, { surface, anchor, align, ctx } = {}) {
   const parts = sectionParts(blocks);
-  const layout = sectionLayout(blocks, parts, { align, corners: ctx ? cornerToCorner(ctx.design.resolved) : false });
-  const sizesFor = (picture, options) => (image) => (ctx ? imageSizes(image, ctx.design.resolved, picture, options) : {});
+  const layout = sectionLayout(blocks, parts, { align, corners: ctx ? cornerToCorner(ctx.design) : false });
+  const sizesFor = (picture, options) => (image) => (ctx ? imageSizes(image, ctx.design, picture, options) : {});
   const out = [];
   if (parts.media.length) {
     const [first, ...badges] = parts.media.map((at) => blocks[at]);
@@ -370,7 +370,7 @@ export function pageBody(html, ctx, { title = true } = {}) {
   const first = topElements(out[0] ?? '')[0];
   if (title && !(first && isHero(first))) out.unshift(titleBand(ctx));
   const bands = out.join('\n');
-  return ctx.design.resolved.hero?.h1 === 'below' ? headingBelow(bands, ctx) : bands;
+  return ctx.design.settings.hero.h1 === 'below' ? headingBelow(bands, ctx) : bands;
 }
 
 // ---------- An article ----------
@@ -428,7 +428,7 @@ export function metaLineHtml(pieces = [], topics = [], authors = []) {
  * @param {object} ctx The page's context.
  * @param {Function} [getImage] Astro's getImage().
  */
-export const openingPicture = (image, ctx, getImage) => postPicture(image, heroPictureOf(ctx.design.resolved, { ratio: ratioOf(image) }), getImage);
+export const openingPicture = (image, ctx, getImage) => postPicture(image, heroPictureOf(ctx.design, { ratio: ratioOf(image) }), getImage);
 
 /**
  * An article's opening (directives.md, An article, The opening): a Hero, its picture the article's main image, behind
@@ -446,7 +446,7 @@ export const openingPicture = (image, ctx, getImage) => postPicture(image, heroP
  * @param {string} [options.surface] The hero's Surface where no picture stands behind it, the design's by default.
  */
 export function articleOpening(ctx, { data = {}, eyebrow, picture, metaLine = [], topics = [], authors = [], after = '', surface } = {}) {
-  const settings = ctx.design.resolved.hero ?? {};
+  const settings = ctx.design.settings.hero;
   const behind = settings.picture === 'behind' && !!picture;
   const chosen = surface ?? (settings.surface === 'none' ? undefined : settings.surface);
   const ground = behind ? `picture-${settings.overlay ?? 'dark'}` : chosen;
@@ -528,7 +528,7 @@ export function articleBody(html, ctx, { label = ctx.words.articleMenu, menu = t
  * @param {number} count The number of posts "Read more" shows.
  * @param {{ src?: object | string } | undefined} image The post's teaser image.
  */
-export const readMorePicture = (ctx, count, image) => seriesPicture(ctx.design.resolved, count, { list: true, place: 'across', ratio: ratioOf(image) });
+export const readMorePicture = (ctx, count, image) => seriesPicture(ctx.design, count, { list: true, place: 'across', ratio: ratioOf(image) });
 
 /**
  * "Read more" (directives.md, An article, "Read more"): a section of teaser cards under a heading, and a lone main

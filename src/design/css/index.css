@@ -1,4 +1,7 @@
-@layer kz-core, kz-base, kz-components;
+/* Every style of the components and of the page's frame, and what the core writes in a body, a form and a dialog, for a
+   page of the site. The values they read are the design's, in the stylesheet designCss() writes, and what Konzilo makes
+   of them is in surfaces.css. */
+@layer kz-core, kz-base, kz-components, kz-konzilo;
 @import "./base.css";
 @import "./body-text.css";
 @import "./heading-group.css";
@@ -45,3 +48,4 @@
 @import "./value-list.css";
 @import "./logos.css";
 @import "./actions.css";
+@import "./core.css";

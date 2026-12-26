@@ -1,15 +1,6 @@
 ---
-import type { HTMLAttributes } from 'astro/types';
-import type { Surface } from './frame-types';
-// The Surface stays on the media panel; the caption inherits the page context.
-interface Props extends HTMLAttributes<'figure'> {
-  src?: string;
-  alt?: string;
-  caption?: string;
-  width?: 'narrow' | 'wide' | 'full' | 'bleed-start' | 'bleed-end';
-  loading?: 'lazy' | 'eager';
-  surface?: Surface;
-}
+// A picture with its caption: `src` with its `alt`, or whatever stands in its slot; `width`, `narrow`, `wide`, `full`,
+// `bleed-start` or `bleed-end`; `surface`, the Surface the picture stands on, while the caption keeps the page's.
 const { src, alt, caption, width = 'narrow', loading = 'lazy', surface, class: className, ...attributes } = Astro.props;
 if (src !== undefined && alt === undefined) throw new TypeError('Figure requires alternative text when src is supplied');
 ---

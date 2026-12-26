@@ -1,8 +1,5 @@
 ---
-import type { HTMLAttributes } from 'astro/types';
-interface Props extends HTMLAttributes<'dl'> {
-  figures: { value: string; label: string; note?: string }[];
-}
+// Key figures: `figures`, each `{ value, label, note }`.
 const { figures, class: className, ...attributes } = Astro.props;
 ---
 <dl {...attributes} class:list={['kz-key-figures', className]}>

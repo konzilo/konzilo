@@ -33,7 +33,7 @@
      fill looks cut; a hovered row's fill passes and does not count. A table with a cell that spans rows in its first or
      last column keeps it on that side too, since the rows under that cell start or end in another column (the
      assistant's choices). */
-  .kz-body-text table :is(th, td) { padding-block: 0.75em; padding-inline: var(--kz-space-2); border-block-end: 1px solid var(--kz-border); text-align: start; vertical-align: top; }
+  .kz-body-text table :is(th, td) { padding-block: 0.75em; padding-inline: var(--kz-space-table-cell); border-block-end: 1px solid var(--kz-border); text-align: start; vertical-align: top; }
   .kz-body-text table:not(:has(> * > tr > [rowspan]:first-child)) > * > tr > :first-child { padding-inline-start: 0; }
   .kz-body-text table:not(:has(> * > tr > [rowspan]:last-child)) > * > tr > :last-child { padding-inline-end: 0; }
   /* A column is at least 6rem wide, so that a table in a narrow column or on a phone scrolls rather than squeezing its
