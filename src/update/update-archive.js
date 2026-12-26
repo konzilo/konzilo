@@ -3,8 +3,9 @@
 // site's data moves, which is made after the first, while that is there. Each holds every secret of
 // the site, so none is to lie there that nobody knows of: `updates/unfinished` names each, a line for
 // one, from before it is written until the update's mark does, or the update has let it go, and one
-// still named there at the next start or update was left by an update that was stopped, and goes. Any
-// other stays: a person put it there, or has been told that it is what the site is brought back from.
+// still named there at the next start, update or tick of the update timer was left by an update that
+// was stopped, and goes. Any other stays: a person put it there, or has been told that it is what the
+// site is brought back from.
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -44,6 +45,9 @@ export function strikeOwnArchive(folder, file) {
   if (left.length > 0) writeWhole(noteOf(folder), [...left, ''].join('\n'));
   else rmSync(noteOf(folder), { force: true });
 }
+
+// Whether the note names any, as it does while an update has one of its own there too.
+export const namesArchives = (folder) => namedIn(folder).length > 0;
 
 // Removes each archive the note in the site's folder `folder` names, but where it is `named`, that of
 // an update's mark, and strikes the note: gives the files it removed.

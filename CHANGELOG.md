@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - An update that is undone no longer loses what was saved while it was tried, on a site with two or more backup destinations. An update that moves the site's data takes a second backup, once what people save waits, and it is that one the site is brought back from if the new version does not come up. In 0.44.0, where the destination did not take the second backup but another held the first, the update went on with the first as if it were the second. If it was then undone after the data had moved, what editors had saved and visitors had sent in the minutes between the two backups was gone, and all the command had said was that one destination had not taken the backup. Now the update goes no further: it lets the saves go through, leaves the site as it was, and says which destination did not take the backup, and why. This holds for updates made from this version on, and so not for the one that installs it. (ADR 0013)
+- The archive that an update takes of a site with no backup destination, which holds every secret of the site, no longer waits for the next `konzilo start` or `konzilo update` to be removed, where the update was killed or the server restarted. The update timer removes it within five minutes, unless it is switched off. An archive you have put in the same folder stays. (ADR 0013)
 
 ## [0.44.0] – 2026-12-24
 

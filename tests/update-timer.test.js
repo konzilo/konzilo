@@ -69,6 +69,11 @@ function given(t, start = {}) {
     backup: () => site.backup,
     units: () => site.units,
     node: () => site.node,
+    leavesArchive: () => site.left,
+    removeLeftArchive: () => {
+      did.push('removed what was left');
+      site.left = false;
+    },
     tidy: () => {
       did.push('tidied');
       site.onTidy?.();
@@ -135,6 +140,18 @@ test('asks for the releases at a tick with nothing newer, and does and says noth
   const { at, notes } = given(t);
   assert.deepEqual(await at('14:20'), QUIET);
   assert.equal(existsSync(notes), false);
+});
+
+test('removes at its next tick the archives an update that was killed left, with nothing newer to take, and leaves them while another command holds the site', async (t) => {
+  const { at, site } = given(t);
+  // The one that runs has archives of its own noted too.
+  Object.assign(site, { left: true, held: 'konzilo update, since 14:18, holds the site' });
+  assert.deepEqual((await at('14:20')).did, ['asked']);
+  assert.equal(site.left, true);
+  site.held = null;
+  const { status, did, told } = await at('14:25');
+  assert.deepEqual([status, did, told], [0, ['asked', 'held', 'removed what was left'], []]);
+  assert.deepEqual(await at('14:30'), QUIET);
 });
 
 test('takes a patch, the site\'s files left as they are, and tells the Admins at the next tick, by the release it took', async (t) => {

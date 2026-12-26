@@ -81,7 +81,7 @@ import { isFull } from '../trial/room.js';
 import { stepTimes, trialOn } from './trial.js';
 import { containersIn, hasFailed, stateSaid, untilUp } from './up.js';
 import { twoBackups } from './two-backups.js';
-import { ownArchive, removeLeftArchives, strikeOwnArchive } from './update-archive.js';
+import { namesArchives, ownArchive, removeLeftArchives, strikeOwnArchive } from './update-archive.js';
 import { forgetUnfinishedUpdate, markUpdate, unfinishedUpdate } from './update-mark.js';
 import { endOf } from './whole-again.js';
 import { cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
@@ -448,6 +448,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       rmSync(backup.file, { force: true });
       strikeOwnArchive(folder, backup.file);
     },
+    // Whether an update has an archive there that no mark names, one that runs or one that was stopped.
+    leavesArchive: () => namesArchives(folder),
     // Lets go of the archive an update left that was stopped before its mark named it, and says so.
     removeLeftArchive(log) {
       for (const file of removeLeftArchives(folder, { named: unfinishedUpdate(folder)?.backup?.file })) log(`removed ${file}, the archive of the site an update that was stopped had left, which held every secret of it`);
@@ -459,7 +461,7 @@ const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
 // Lets go of the archive an update left that was stopped before its mark named it, on the server of
 // `server`, which goes on where that fails.
-const letGoOfLeft = (server, log) => noteDown(() => server.removeLeftArchive(log), 'the archive of the site an update that was stopped left could not be removed, and holds every secret of the site', log);
+export const letGoOfLeft = (server, log) => noteDown(() => server.removeLeftArchive(log), 'the archive of the site an update that was stopped left could not be removed, and holds every secret of the site', log);
 
 // The major the site's files at `commit` name, as engines.konzilo in their package.json, by
 // `server`'s Git, or a refusal that says why none is.

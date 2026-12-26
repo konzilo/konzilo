@@ -87,9 +87,12 @@ test('lets go of both archives of an update that was killed as it made the secon
     assert.equal(signal, 'SIGKILL', stderr);
     assert.equal(archives().length, 3, when);
     const said = [];
-    siteIn(folder).removeLeftArchive((line) => said.push(line));
+    const next = siteIn(folder);
+    assert.equal(next.leavesArchive(), true, 'which the update timer looks for at each tick');
+    next.removeLeftArchive((line) => said.push(line));
     assert.deepEqual(archives(), [OWN], when);
     assert.equal(said.length, 2, said.join('\n'));
+    assert.equal(next.leavesArchive(), false);
   }
 }));
 
