@@ -45,7 +45,7 @@ test('the plain text of a page not found is the core\'s in each language, and th
 test('the frame\'s texts and the heading of related posts are the core\'s in each language, and the site\'s where it gives its own', () => {
   const given = givenTexts({ en_GB: { frame: { mainMenu: 'Menu' }, recommendedReading: 'More like this' } });
   const { texts } = siteTexts(swedishAndEnglish, given);
-  assert.deepEqual(texts.sv_SE.frame, { mainMenu: 'Huvudmeny', legalPages: 'Juridiska sidor', organisationNumber: 'Organisationsnummer', vatNumber: 'Momsregistreringsnummer', tradeRegister: 'Registrerad i {register}', supervisoryAuthority: 'Tillsynsmyndighet', skip: 'Hoppa till innehållet', menu: 'Meny', linkMenu: 'Huvudmeny', openSearch: 'Sök', closeSearch: 'Stäng sökrutan', language: 'Språk' });
+  assert.deepEqual(texts.sv_SE.frame, { mainMenu: 'Huvudmeny', legalPages: 'Juridiska sidor', organisationNumber: 'Organisationsnummer', vatNumber: 'Momsregistreringsnummer', tradeRegister: 'Registrerad i {register}', supervisoryAuthority: 'Tillsynsmyndighet', skip: 'Hoppa till innehållet', menu: 'Meny', linkMenu: 'Huvudlänkar', openSearch: 'Sök', closeSearch: 'Stäng sökrutan', language: 'Språk' });
   assert.deepEqual(texts.en_GB.frame, { mainMenu: 'Menu', legalPages: 'Legal pages', organisationNumber: 'Organisation number', vatNumber: 'VAT number', tradeRegister: 'Registered in {register}', supervisoryAuthority: 'Supervisory authority', skip: 'Skip to content', menu: 'Menu', linkMenu: 'Main', openSearch: 'Search', closeSearch: 'Close search', language: 'Language' });
   assert.equal(texts.sv_SE.recommendedReading, 'Rekommenderad läsning');
   assert.equal(texts.en_GB.recommendedReading, 'More like this');

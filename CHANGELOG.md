@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - A site's look has a file format of its own, a design file, which can be written by hand: a CSS value for each colour, typeface, size and space, which Konzilo writes into the site's stylesheet as it stands, formulas included, the settings of the components, and the typefaces, logo and icon that come with it. Its JSON Schema says what each is for. What a design leaves out is the default design's, which Konzilo now has, with its typefaces and a logo without words. Konzilo finds what is wrong in a design and says each fault in words, in English and Swedish. (ADR 0100)
+- A tool that shows a design can draw it on Konzilo's own HTML with no site: `draw()` of `@konzilo/core/design/draw` takes a design and a body in Markdown, a post list or a page's header, menus and footer, and gives the HTML and the stylesheet it needs. (ADR 0100)
 
 ### Changed
 
