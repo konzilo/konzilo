@@ -55,7 +55,7 @@ import { dockerOf } from '../archive/compose-project.js';
 import { exportSite } from '../archive/export.js';
 import { importSite } from '../archive/import.js';
 import { restoreSite } from '../archive/restore.js';
-import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
+import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS, BACKUP_WAITS } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
 import { holdsOwnTemplates } from '../built-in-templates.js';
 import { momentOf } from '../format/moment.js';
@@ -351,7 +351,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
         chmodSync(file, 0o600);
         return { file, withoutRelease };
       }
-      return backupTaken(await current.done('compose', 'exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep', ...(to === null ? [] : [String(to)])));
+      const waits = (line) => line.startsWith(BACKUP_WAITS) && log(line.slice(BACKUP_SAYS.length));
+      return backupTaken(await current.heard(waits, 'compose', 'exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep', ...(to === null ? [] : [String(to)])));
     },
     // Takes `backup` in again, over the data the project holds, by the release in use, marked until
     // it has finished (restore-mark.js), which takes the mark of any that broke before it away.

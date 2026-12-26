@@ -3,11 +3,12 @@
 // collection of the site's parts, and an update's trial, for what holds the live site's builds too.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
+import { dockerOf } from '../src/archive/compose-project.js';
 import { collectParts, FOLDERS } from '../src/backup/collect.js';
 import { backupMarks, collectionFor, collectionMark } from '../src/backup/marks.js';
 import { waitTeller } from '../src/backup/waiting.js';
@@ -71,4 +72,18 @@ test('the copy an update\'s trial takes says what it waits for, each once: a pur
     'waiting for the export that runs to end, for 30 minutes at the most',
     'waiting for the build that runs to end, for 15 minutes at the most',
   ]);
+});
+
+test('what a program in the site\'s project says is heard as it says it, and given whole once it has ended', async () => {
+  const bin = mkdtempSync(join(root, 'bin-'));
+  const go = join(bin, 'go');
+  writeFileSync(join(bin, 'docker'), `#!/bin/sh\necho 'konzilo-backup: waiting' >&2\nwhile [ ! -e ${go} ]; do sleep 0.05; done\necho '{}'\nexit 1\n`, { mode: 0o755 });
+  const docker = dockerOf({ folder: bin, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: bin, KONZILO_CORE: bin } });
+  const heard = [];
+  const { status, stdout, stderr } = await docker.heard((line) => {
+    heard.push([line, existsSync(go)]);
+    writeFileSync(go, '');
+  }, 'exec', 'backup');
+  assert.deepEqual(heard, [['konzilo-backup: waiting', false]]);
+  assert.deepEqual([status, stdout, stderr], [1, '{}\n', 'konzilo-backup: waiting\n']);
 });

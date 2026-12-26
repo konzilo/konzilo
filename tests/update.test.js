@@ -1406,7 +1406,7 @@ function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', don
   const site = join(folder, 'site');
   mkdirSync(site);
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
-  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), done: async (...args) => done(args), project: () => ({ site: 'site' }) };
+  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), heard: async (onLine, ...args) => done(args, onLine), project: () => ({ site: 'site' }) };
   const exportArchive = async ({ file }) => {
     writeFileSync(file, 'the whole site', { mode: 0o644 });
     return { file, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
@@ -1658,13 +1658,16 @@ test('takes the backup by the backup\'s own program through Compose, and reads w
     const asked = [];
     const server = siteIn(folder, {
       environment: 'KONZILO_BACKUP_1=sftp:backup@example.net:/site\nKONZILO_BACKUP_2=s3:s3.example.net/site\n',
-      done: (args) => {
+      done: (args, onLine) => {
         asked.push(args.join(' '));
+        for (const line of ['backing up to KONZILO_BACKUP_1, KONZILO_BACKUP_2', 'waiting for the export that runs to end, for 30 minutes at the most']) onLine(`konzilo-backup: ${line}`);
         return { status: 1, signal: null, stdout: Buffer.from(`${JSON.stringify(state)}\n`), stderr: Buffer.from('konzilo-backup: warning: the backup to KONZILO_BACKUP_1, sftp:backup@example.net:/site, failed\n') };
       },
     });
-    assert.deepEqual(await server.backup(() => {}), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'], withoutRelease: null });
+    const said = [];
+    assert.deepEqual(await server.backup((line) => said.push(line)), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'], withoutRelease: null });
     assert.deepEqual(asked, ['compose exec -T backup node /konzilo/bin/konzilo-backup.js now --keep']);
+    assert.deepEqual(said, ['waiting for the export that runs to end, for 30 minutes at the most'], 'as the backup begins to wait, what it waits for alone');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
