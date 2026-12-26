@@ -14,6 +14,7 @@ import { lstat, mkdir, readdir, rename, rm, stat as statOf } from 'node:fs/promi
 import { basename, dirname, join } from 'node:path';
 
 import { copyTo } from './copy-file.js';
+import { sumOf } from './demo-laid.js';
 import { asideOf, filesOf, nameAside, NEVER, partOf, stampOf } from './follow.js';
 import { putBack, putNew, putRenamed } from './into-place.js';
 
@@ -113,39 +114,50 @@ const SAID_AFTER = 1000;
 // meanwhile, has its size and its time of writing as before.
 const isAsItStood = (there, was) => ['stamp', 'moment', 'node'].every((what) => there?.[what] === was?.[what]);
 
+// The same of one that has been moved since, which counts as a touch.
+const isStill = async (path, was) => {
+  const there = await standsAt(path);
+  return there?.stamp === was.stamp && there.node === was.node;
+};
+
 // Gives back to `site` what a script did in `copy` since `before`, the copy's entries as entriesOf() gave
 // them, the site's then standing as `stood`, by standingOf(). `laid`: the entries the copy holds that
 // are not the site's, such as the built-in templates; `demo`: the files of the demo content laid in there
-// (demo-in-copy.js), which are not either, though what is written beside them is; `id`: the run's own;
-// `sole()`: whether nothing but this run's script has written in the copy; `still`: whether no command
-// makes the copy now, so that what is gone from it was removed; `followed`: whether a `konzilo dev` has
+// (demo-in-copy.js), which are not either, though what is written beside them is, each path to what
+// sumOf() gave of it then. Where the script took some of them away and left none of the rest as it was,
+// it put content of its own in their place, and that is the site's by whatever names. `id`: the run's
+// own; `sole()`: whether nothing but this run's script has written in the copy; `still`: whether no
+// command makes the copy now, so that what is gone from it was removed; `followed`: whether a `konzilo dev` has
 // kept the copy following the site's folder since, which takes files out of it too, so that none is
 // taken out of the site's folder; `lasts(count)`: called with how many files it is about, where that takes more than
-// `saidAfter`, in ms; `linkFile`: what gives a file a second name, link() but for a test. Gives:
+// `saidAfter`, in ms; `linkFile`: what gives a file a second name, link() but for a test, and
+// `moveAside` as putRenamed() takes it. Gives:
 //
 // - `given`, the paths given back;
 // - `left`, those the script did something to that is not, the site's folder left as it is;
 // - `kept`, those it removed that are kept there for `followed` alone;
 // - `links`, those it made, changed or removed, or put something in the place of, not given back either;
 // - `failed`, { path, why } for each that could not be, a folder that cannot be read among them;
-// - `fictions`, those of `demo` that it changed;
+// - `fictions`, those of `demo` that hold something else now, whosever script did it;
 // - `twins`, { path, as } for each new file that is not, since the site's folder takes its name for that of
 //   another file, `as`, which it holds or was given before;
 // - `stands`, { path, is } for each file that is not, nor the removal of what it took the place of, since a
 //   folder stands there, `is` 'folder', and for each folder whose files are not, since a file does, 'file';
 // - `names`, { path, is } for each file or folder it gave another name, `path`, that is still named `is`
 //   there, since the site's folder takes the two for one.
-export async function giveBack({ copy, site, before, stood, laid = [], demo = [], id, sole = () => true, still = true, followed = false, lasts = () => {}, saidAfter = SAID_AFTER, linkFile }) {
+export async function giveBack({ copy, site, before, stood, laid = [], demo = new Map(), id, sole = () => true, still = true, followed = false, lasts = () => {}, saidAfter = SAID_AFTER, linkFile, moveAside }) {
   const trusted = sole();
   const now = entriesOf(copy);
   const whole = trusted && sole();
   const within = (entries) => (path) => entries.some((entry) => path === entry || path.startsWith(`${entry}/`));
-  const isDemo = new Set(demo);
   const isTheirs = within(laid);
-  const isLaid = (path) => isDemo.has(path) || isTheirs(path);
+  const shown = [...before].filter(([path]) => demo.has(path));
+  const isReplaced = whole && shown.some(([path]) => !now.has(path)) && shown.every(([path, stamp]) => now.get(path) !== stamp);
+  const isDemo = (path) => demo.has(path) && !(isReplaced && now.has(path));
+  const isLaid = (path) => isDemo(path) || isTheirs(path);
   const changed = [...now].filter(([path, stamp]) => !isLaid(path) && before.get(path) !== stamp);
   const missing = [...before].filter(([path]) => !isLaid(path) && !now.has(path));
-  const fictions = whole ? [...now].filter(([path, stamp]) => isDemo.has(path) && before.get(path) !== stamp).map(([path]) => path).sort() : [];
+  const fictions = [...now].filter(([path, stamp]) => isDemo(path) && before.get(path) !== stamp && sumOf(join(copy, path)) !== demo.get(path)).map(([path]) => path).sort();
   const links = [
     ...changed.filter(([path, stamp]) => isLink(stamp) || isLink(before.get(path))),
     // Of a link missing it may be known no more than of a file: see take().
@@ -197,7 +209,7 @@ export async function giveBack({ copy, site, before, stood, laid = [], demo = []
     const beside = join(site, dirname(old), asideOf(id, parts += 1, basename(old)));
     aside.add(beside);
     try {
-      return await putRenamed(part, join(site, old), to, { aside: beside, node: there.node });
+      return await putRenamed(part, join(site, old), to, { aside: beside, was: there, isStill, moves: moveAside });
     } catch (error) {
       if (existsSync(beside)) putBack(beside, basename(old));
       throw error;

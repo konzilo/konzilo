@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { holdsOwnTemplates, templateEntries } from '../built-in-templates.js';
 import { openFolder, openFolders } from '../open-folders.js';
 import { prepareSiteCode } from '../site-code.js';
-import { demoIn, isContent, layDemoContent } from './demo-in-copy.js';
+import { isContent, layDemoContent } from './demo-in-copy.js';
+import { demoIn, sumOf } from './demo-laid.js';
 import { runRequest } from './develop.js';
 import { askedToEnd, statusBy } from './ending.js';
 import { clearParts, entriesOf, giveBack, standingOf } from './give-back.js';
@@ -83,6 +84,7 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   const copy = copyIn(work);
   const shared = sharedCopy(work, { what: `konzilo run ${script}`, writes: true, log });
   const { stood, laid, demo, before } = await makeCopy(work, site, shared, { gives: true, origin: env.KONZILO_ORIGIN });
+  const shown = new Map(demo.files.map((path) => [path, sumOf(join(copy, path))]));
   if (demo.said.length > 0) log(`the site's folder has no content/, so ${script} finds the demo content there, which is not given back`);
   if (demo.why !== null) log(`the site's folder has no content/, and ${script} finds no demo content there either: ${demo.why}`);
   const asked = askedToEnd({
@@ -99,7 +101,7 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   // Whose script may be in the middle of a file that is new there.
   const working = alone(shared.met()) ? [] : shared.working();
   // Another command may have laid in more of the demo content since, as from a site's own that has changed.
-  const { given, left, kept, links, failed, fictions, ...names } = await giveBack({ copy, site, before, stood, laid, demo: [...demo.files, ...demoIn(work)], id: shared.id, sole: () => alone(shared.met()), still, followed: shared.met().followed, lasts, saidAfter });
+  const { given, left, kept, links, failed, fictions, ...names } = await giveBack({ copy, site, before, stood, laid, demo: new Map([...demoIn(work).map((path) => [path, null]), ...shown]), id: shared.id, sole: () => alone(shared.met()), still, followed: shared.met().followed, lasts, saidAfter });
   if (given.length > 0) {
     log(working.length === 0
       ? `gave back to the site's folder what ${script} wrote, changed or removed: ${given.join(', ')}`
@@ -114,15 +116,26 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   inTheWay.forEach(log);
   if (links.length > 0) log(`did not give back these links, which ${script} made, changed or removed, since konzilo run gives back files alone: ${links.join(', ')}`);
   for (const { path, why } of failed) log(`could not give back ${path}: ${why}`);
-  // Where the script has given the site content of its own, what it wrote in the place of a demo post was
-  // to be a part of that.
-  const lacks = fictions.length > 0 && given.some(isContent);
-  if (fictions.length > 0) log(`did not give back what ${script} changed of the demo content, which is none of the site's${lacks ? `; the site has content of its own now, so run ${script} again to have these too` : ''}: ${fictions.join(', ')}`);
+  // A demo post it changed cannot be told from a post of the site's own by the same name, so that whoever
+  // ran it says which. The copy that another command has made since tells nothing of either.
+  const lacks = met.since === null && fictions.length > 0;
+  if (lacks) log(fictionsSaid(script, met, fictions, given.some(isContent)));
   shared.leaves();
   return status === 0 && (met.since !== null || lacks || left.length + kept.length + inTheWay.length + links.length + failed.length > 0) ? 1 : status;
 }
 
 const alone = ({ beside, since }) => beside.length === 0 && since === null;
+
+// What is said of the files `fictions` of the demo content, which `script`, or another it `met` in the copy,
+// has changed; `starts`: whether the site has got content of its own by the run, of which they may be a
+// part that is missing.
+function fictionsSaid(script, met, fictions, starts) {
+  const whose = [script, ...met.beside].join(' or ');
+  const helps = starts
+    ? `the site has content of its own now, so run ${script} again to have these too`
+    : `if ${script} is to write the site's first content, make an empty folder content/ in the site's folder, and run ${script} again`;
+  return `did not give back what ${whose} changed of the demo content, which is none of the site's; ${helps}: ${fictions.join(', ')}`;
+}
 
 // What is said of the files `left`, which `script` did something to that is not given back, and why,
 // where the commands it `met` in the copy have not been said to have made it again.

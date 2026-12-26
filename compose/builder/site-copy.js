@@ -7,7 +7,7 @@
 //   node_modules npm keeps in a workspace's folder;
 // - what the program that has the copy leaves out of it, its content, which it writes there itself;
 // - the demo content laid in a developer's copy of a site with no content of its own, whose files whoever
-//   lays it in notes in <work>/demo-laid, and brings up to date itself (src/developer/demo-in-copy.js);
+//   lays it in notes, and brings up to date itself (src/developer/demo-in-copy.js);
 // - what an install made among the code, wherever it made it: the lock npm writes for a site that has
 //   none, and what the install scripts of the site, of its workspaces and of its packages wrote.
 //
@@ -42,6 +42,7 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { demoIn, hasContent } from '../../src/developer/demo-laid.js';
 import { openFolder, openFolders } from '../../src/open-folders.js';
 import { workspacesOf } from '../../src/site-workspaces.js';
 
@@ -210,21 +211,12 @@ function take() {
   put('node_modules');
 }
 
-// The files of the demo content that stand in the copy for the content the site's folder has none of.
-function demo() {
-  try {
-    return there(join(site, 'content')) ? [] : JSON.parse(readFileSync(join(work, 'demo-laid'), 'utf8'));
-  } catch {
-    return [];
-  }
-}
-
 function clear() {
   const note = noted();
   const keeps = Object.entries(note?.stood ?? {}).filter(([path, stood]) => stood !== null && stood === stands(path) && there(join(copy, path)));
   writeFileSync(join(work, 'left-out'), keeps.filter(([path]) => !path.includes('\n')).map(([path]) => `./${path.replace(/[\\*?[\]]/g, '\\$&')}\n`).join(''));
   if (note === null) return;
-  const laid = new Set(demo());
+  const laid = new Set(hasContent(site) ? [] : demoIn(work));
   const files = new Set(note.files);
   const written = new Set(note.written);
   walk(copy, (path, kind, given) => {

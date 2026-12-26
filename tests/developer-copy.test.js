@@ -498,12 +498,47 @@ describe('several commands in the one copy of a site\'s code', () => {
       assert.deepEqual(held(), ['content/notes/first.md', 'content/posts/c.md']);
     });
 
+    // As a migration from another system does, whose first files may have names the demo has too.
+    test('a script that puts content of its own in the place of the demo content has all of it given back, by whatever names', async () => {
+      const before = files();
+      script('migrate', "import { mkdirSync, rmSync, writeFileSync } from 'node:fs';\nrmSync('content', { recursive: true, force: true });\nmkdirSync('content/pages', { recursive: true });\nwriteFileSync('content/pages/about.md', 'the site\\'s own');\n");
+      const one = run(['migrate']);
+      assert.equal(await one.ended, 0, one.said());
+      assert.deepEqual(changes(before), { gone: [], more: ['content/pages/about.md', 'migrate.mjs'] });
+      assert.equal(text('content/pages/about.md'), 'the site\'s own');
+      const next = run(['quick']);
+      assert.equal(await next.ended, 0, next.said());
+      assert.deepEqual(held(), ['content/pages/about.md']);
+    });
+
+    // It cannot be told whether it changed the demo's or wrote the site's, so the person says which.
+    test('a script that writes content by names the demo has, and leaves the rest of that, is told how to have it given back', async () => {
+      const before = files();
+      script('writes', "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('content/pages', { recursive: true });\nwriteFileSync('content/pages/about.md', 'the site\\'s own');\n");
+      const one = run(['writes']);
+      assert.equal(await one.ended, 1, one.said());
+      assert.match(one.said(), /did not give back what writes changed of the demo content, .* if writes is to write the site's first content, make an empty folder content\/ in the site's folder, and run writes again: content\/pages\/about\.md\n/);
+      assert.deepEqual(changes(before).more, ['writes.mjs']);
+      mkdirSync(join(site, 'content'));
+      const again = run(['writes']);
+      assert.equal(await again.ended, 0, again.said());
+      assert.doesNotMatch(again.said(), /demo content/);
+      assert.deepEqual(changes(before).more, ['content/pages/about.md', 'writes.mjs']);
+    });
+
+    test('a script that writes a demo post as it was is told nothing, as one that formats every file', async () => {
+      script('formats', "import { readFileSync, rmSync, writeFileSync } from 'node:fs';\nfor (const path of ['posts/a.md', 'posts/b.md', 'pages/about.md']) {\n  const words = readFileSync(`content/${path}`);\n  rmSync(`content/${path}`);\n  writeFileSync(`content/${path}`, words);\n}\n");
+      const one = run(['formats']);
+      assert.equal(await one.ended, 0, one.said());
+      assert.doesNotMatch(one.said(), /gave back|give back/);
+    });
+
     test('what a script changes in a demo post is not given back, and is said', async () => {
       const before = files();
       script('edit', "import { writeFileSync } from 'node:fs';\nwriteFileSync('content/posts/a.md', 'changed');\nif (process.argv[2]) writeFileSync('content/posts/new.md', 'new');\n");
       const alone = run(['edit']);
-      assert.equal(await alone.ended, 0, alone.said());
-      assert.match(alone.said(), /did not give back what edit changed of the demo content, which is none of the site's: content\/posts\/a\.md\n/);
+      assert.equal(await alone.ended, 1, alone.said());
+      assert.match(alone.said(), /did not give back what edit changed of the demo content, .*: content\/posts\/a\.md\n/);
       const beside = run(['edit', 'more']);
       assert.equal(await beside.ended, 1, 'as a part of the site\'s own content is not there');
       assert.match(beside.said(), /did not give back what edit changed of the demo content, .* the site has content of its own now, so run edit again to have these too: content\/posts\/a\.md\n/);

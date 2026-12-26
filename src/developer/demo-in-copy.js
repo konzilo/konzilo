@@ -1,44 +1,27 @@
 // The demo content in a developer's copy of the site's code (ADR 0011, ADR 0025), which stands there
 // for the content of a site whose folder has no `content/`. Whoever makes the copy lays it in, as it
 // lays in the built-in templates, whichever command it makes the copy for, and notes it beside the
-// copy, in `demo-laid`: a run thus tells it from what its script wrote, and gives none of it to the
+// copy (demo-laid.js): a run thus tells it from what its script wrote, and gives none of it to the
 // site's folder. A file of it that is there already stays as it is, so that a dev server beside, whose
 // copy it is too, goes on showing it (compose/builder/site-copy.js leaves it there meanwhile).
 
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 import { copyDemoContent } from '../demo-content.js';
 import { saidOfDemoContent } from '../demo-content-said.js';
 import { isLocalOrigin } from '../local-names.js';
+import { CONTENT, demoIn, hasContent, noteDemo } from './demo-laid.js';
 import { alike } from './give-back.js';
 
-const CONTENT = 'content';
 // Whether `path`, in the site's folder or its copy, is of the site's content.
 export const isContent = (path) => path === CONTENT || path.startsWith(`${CONTENT}/`);
 
-function read(file) {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-// The files of the demo content laid in the copy in the work folder `work`, by their paths in it; none
-// where the site has content of its own.
-export const demoIn = (work) => read(join(work, 'demo-laid')) ?? [];
-
 // Whether an install made content in the copy `copy`, as a script of the site's own that fetches it
 // does (compose/builder/site-copy.js).
-const isInstalled = (copy) => (read(join(copy, 'node_modules/.konzilo-made-by-install'))?.files ?? []).some(isContent);
-
-// Whether the site's folder `site` has content of its own, a link to it among them, which leads out of
-// the folder and nowhere in the image.
-function hasContent(site) {
+function isInstalled(copy) {
   try {
-    lstatSync(join(site, CONTENT));
-    return true;
+    return JSON.parse(readFileSync(join(copy, 'node_modules/.konzilo-made-by-install'), 'utf8')).files.some(isContent);
   } catch {
     return false;
   }
@@ -65,8 +48,7 @@ export function layDemoContent(work, site, { origin } = {}) {
   const now = new Set(files);
   for (const path of demoIn(work)) if (!now.has(path) && !existsSync(join(site, path))) rmSync(join(copy, path), { force: true });
   // Noted before it is laid in, so that nothing is there that is not noted, however this ends.
-  writeFileSync(join(work, 'demo-laid.new'), JSON.stringify(files.sort()));
-  renameSync(join(work, 'demo-laid.new'), join(work, 'demo-laid'));
+  noteDemo(work, files);
   for (const path of files) {
     const to = join(copy, path);
     if (alike(join(fresh, path), to)) continue;

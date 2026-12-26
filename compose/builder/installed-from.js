@@ -6,9 +6,9 @@
 // node_modules and what a dot hides; and the Node and the platform it was installed for. For each
 // npm workspace of the site's own it is the workspace's source, its package.json among it, and what
 // that pins by a path, but nothing that is made there: a node_modules, a dist, what a dot hides and what
-// the site's .gitignore files name (src/site-workspaces.js). A site with none has the hash it always
-// had. What a pinned folder holds beside what its package ships, a test's or a build's output, counts
-// for nothing, and a file it ships that cannot be read is named.
+// the site's .gitignore files name (src/site-workspaces.js); a site with no workspaces adds nothing to
+// the hash. What a pinned folder holds beside what its package ships, a test's or a build's output,
+// counts for nothing, and a file it ships that cannot be read is named.
 //
 //   node installed-from.js <the site's folder>
 

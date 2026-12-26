@@ -126,9 +126,9 @@ test('installs at the first preparation, and not at the next when nothing has ch
   assert.equal(installs(), 1);
 });
 
-// So that a new release installs nothing anew for such a site, and spends no time on it: the parts
-// written out here, each ended by a zero byte, are what its record has always been made of.
-test('reckons what a site with no workspaces is installed from as it always has, and asks Git nothing', () => {
+// Were a part more in it, each such site would be installed anew by the release that brought it. The parts
+// written out here, each ended by a zero byte, are all that its record is made of.
+test('reckons a site with no workspaces by its package.json, lock, .npmrc, Node and platform alone, and asks Git nothing', () => {
   const { site, work, bin, prepare, installs } = fixture();
   writeFileSync(join(bin, 'git'), '#!/bin/sh\ntouch "$(dirname "$0")/asked"\n');
   chmodSync(join(bin, 'git'), 0o755);

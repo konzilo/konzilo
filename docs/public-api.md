@@ -172,7 +172,7 @@ Each is `@kntnt/konzilo/astro/<name>`, with the props the comment at its top giv
 | Command | What it does | Detail |
 |---|---|---|
 | `konzilo` | Makes a site, runs its local copy and a developer's commands, and moves, restores, starts and updates a site, in its folder | [The konzilo command](#the-konzilo-command) |
-| `konzilo-demo-content` | Copies the demo content into a site that has no content, before `konzilo dev` and `konzilo build`, which run it in Konzilo's image | [konzilo-demo-content.js](../bin/konzilo-demo-content.js), [A site's own demo content](../site-template/README.md#a-sites-own-demo-content) |
+| `konzilo-demo-content` | Copies the demo content into a site that has no content, as `konzilo dev`, `konzilo build` and `konzilo run` lay it in the copy they work in | [konzilo-demo-content.js](../bin/konzilo-demo-content.js), [A site's own demo content](../site-template/README.md#a-sites-own-demo-content) |
 | `konzilo-intake` | Writes the content folder from a checkout of the source, as the builder does | [konzilo-intake.js](../bin/konzilo-intake.js), [ADR 0027](adr/0027-let-the-intake-read-source-files-and-write-content-files-or-refusals.md) |
 | `konzilo-search` | Makes the site's search documents, and indexes them | [konzilo-search.js](../bin/konzilo-search.js), [ADR 0053](adr/0053-search-with-typesense-indexed-from-the-published-files.md) |
 
@@ -252,7 +252,7 @@ What `konzilo` does in a site's folder, and `new-site` where the site's folder g
 | `konzilo code` | | Prints the second-factor code of the account, or of a person, for the local copy's editor | [A developer's day](../compose/README.md#a-developers-day) |
 | `konzilo dev` | Astro's own | Runs Astro's dev server on the site's code in Konzilo's image, at `KONZILO_PORT_DEV`, reloading as the site's files change | [A developer's day](../compose/README.md#a-developers-day) |
 | `konzilo build` | Astro's own | Builds the site's pages in Konzilo's image into its `dist/` | [A developer's day](../compose/README.md#a-developers-day) |
-| `konzilo run` | | Runs a script of the site's own `package.json` in Konzilo's image, where the core and Astro resolve, giving back what it wrote | [A developer's day](../compose/README.md#a-developers-day) |
+| `konzilo run` | | Runs a script of the site's own `package.json` in Konzilo's image, where the core and Astro resolve, giving back what it wrote; where the site has no `content/`, the script finds the demo content there, of which nothing is given back | [A developer's day](../compose/README.md#a-developers-day) |
 | `konzilo compose` | | Runs any of Compose's own commands on the local copy, with the release's Compose file and the site's settings | [A developer's day](../compose/README.md#a-developers-day) |
 
 ### The install line and the computer's script

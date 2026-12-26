@@ -250,6 +250,21 @@ test('takes away no file that a script gave such a name, where the new one canno
   assert.equal(read(site, 'content/posts/a.md'), 'by the person\n');
 });
 
+// An editor saves by a rename of its own, which may come in the very instant before the file is moved
+// aside.
+test('puts back what a person saved right before a file is moved aside to be given another name', async (t) => {
+  if (!existsSync(join(site, 'NOTES.TXT'))) return t.skip('the two names are two files here');
+  renameSync(join(copy, 'content/posts/a.md'), join(copy, 'content/posts/A.md'));
+  const movesAside = async (from, to) => {
+    write(site, 'content/posts/saved', 'by the person\n');
+    renameSync(join(site, 'content/posts/saved'), from);
+    renameSync(from, to);
+  };
+  assert.deepEqual(await back({ moveAside: movesAside }), { ...NOTHING, left: ['content/posts/A.md'] });
+  assert.equal(read(site, 'content/posts/a.md'), 'by the person\n');
+  assert.deepEqual(files(site).filter((path) => path.startsWith('content/')), ['content/posts/a.md', 'content/posts/b.md']);
+});
+
 // Renaming a folder there would take a person's own files in it along.
 test('says that a folder keeps its name where a script gave it another that the site\'s folder takes for the same', async () => {
   renameSync(join(copy, 'content/posts'), join(copy, 'content/Posts'));
