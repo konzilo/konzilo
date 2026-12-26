@@ -10,9 +10,9 @@
 // another too; no container that sends an archive has a log, and none mounts Docker's socket; a hold of the
 // saves whose holder is stopped lets them go at once, and one whose holder is killed within
 // seconds; and a restore of the second of an update's two, taken before a purge of a passage, made
-// after it, gives what was saved between the two, makes the
-// purge again before the site opens, says so, and leaves the passage nowhere in either repository's
-// history nor on the site.
+// after it, gives what was saved between the two, makes the purge again before the site opens, says so,
+// and leaves the passage nowhere in either repository's history nor on the site; that purge comes
+// between two backups of another update, whose second takes nothing of the first.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { dockerOf } from '../src/archive/compose-project.js';
 import { exportSite } from '../src/archive/export.js';
 import { readArchive } from '../src/archive/index.js';
+import { BACKUP_SAYS, NONE_KEPT } from '../src/backup/diagnostics.js';
 import { HELD_AHEAD } from '../src/backup/marks.js';
 import { NO_DESTINATION } from '../src/backup/program.js';
 import { partsOf, UTC } from '../src/format/time-zone.js';
@@ -230,11 +231,11 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.ok(second.added < size / 10, `the second added ${second.added} bytes of an archive of ${size}, the first ${first.added}`);
   }, { timeout: 600_000 });
 
-  // As `konzilo update` asks for its two (src/update/two-backups.js).
+  // As `konzilo update` asks for its two (src/update/two-backups.js), and what the runs of the program
+  // keep on the disk.
+  const asking = () => dockerOf({ folder: site.directory, env: site.env }).startIn('backup', ['node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep', '--twice']);
+  const kept = () => inBackup('find', '/backup-work/runs', '-type', 'f').trim().split('\n').filter(Boolean).map((path) => path.split('/').at(-1));
   test('takes the two backups of an update in one run, the second made after the first, of what has changed since, and lets the first go with it, or as soon as whoever asked has gone', async () => {
-    const docker = dockerOf({ folder: site.directory, env: site.env });
-    const asking = () => docker.startIn('backup', ['node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep', '--twice']);
-    const kept = () => inBackup('find', '/backup-work/runs', '-type', 'f').trim().split('\n').filter(Boolean).map((path) => path.split('/').at(-1));
     const said = [];
     const child = asking();
     const ended = new Promise((go) => child.on('close', go));
@@ -246,7 +247,7 @@ describe('a backup taken from within the project, and a restore that makes every
     await api(`${repository()}/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: 'An original uploaded between the two backups', files: [{ operation: 'create', path: 'media/between.bin', content: UPLOADED.toString('base64') }] }) });
     said.length = 0;
     program.ask(first.destination);
-    const second = backupTaken(await program.answer());
+    const second = backupTaken(await program.answer(), first.destination);
     assert.equal(await ended, 0);
     assert.notEqual(second.snapshot, first.snapshot);
     assert.deepEqual(kept(), []);
@@ -350,6 +351,16 @@ describe('a backup taken from within the project, and a restore that makes every
     const { text } = await fileOf(post);
     await save(post, text.replace(`Ask ${PASSAGE} about it.`, 'Ask the office about it.'), 'Leave the contact out');
     await until('the build of the save without it', () => site.compose('exec', '-T', 'builder', 'sh', '-c', `grep -rl "${PASSAGE}" /public/current/pages || true`).trim() === '');
+    // An update's first backup, taken before the purge, and its second after it: the purge waits for
+    // neither, and nothing of the first is then taken, which goes before the second is collected.
+    const said = [];
+    const child = asking();
+    const ended = new Promise((go) => child.on('close', go));
+    const program = twoBackups(child, { heard(line) {
+      if (line === `${BACKUP_SAYS}${NONE_KEPT}`) said.push(line);
+    } });
+    const first = backupTaken(await program.answer());
+    assert.deepEqual(kept(), ['earlier.konzilo']);
     const asked = await service('/_konzilo/purge', { method: 'POST', body: JSON.stringify({ passage: PASSAGE, course: 'anyway' }) });
     assert.equal(asked.status, 202, JSON.stringify(asked.body));
     const purged = await until('the purge', async () => {
@@ -362,6 +373,12 @@ describe('a backup taken from within the project, and a restore that makes every
     const noted = JSON.parse(execFileSync('docker', siteCompose(site.directory, ['run', '--rm', '--no-deps', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'purges', '1']), { cwd: site.directory, env: site.env, encoding: 'utf8' }));
     assert.equal(noted.purges.length, 1);
     assert.equal(noted.purges[0].request.passage, PASSAGE);
+    program.ask(first.destination);
+    const second = backupTaken(await program.answer(), first.destination);
+    assert.equal(await ended, 0);
+    assert.notEqual(second.snapshot, first.snapshot);
+    assert.equal(said.length, 1);
+    assert.deepEqual(kept(), []);
 
     // The restore removes the site's volumes, what the sources' container keeps its records in
     // among them, which are read first where the run records its reach (reach.js).
