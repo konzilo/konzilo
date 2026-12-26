@@ -1,0 +1,71 @@
+// How a value of a design is read, as a browser's own tokenizer reads it (CSS Syntax 3), before
+// Konzilo writes it into the site's stylesheet: what could end the declaration or the rule it
+// stands in, or would leave them open, is found, and so is every address and every other value it
+// leads to, however it is written.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { readValue } from '../src/design/css-value.js';
+
+const faultOf = (text) => readValue(text).fault;
+
+test('takes a value as it is written: colours, lengths, formulas, families and features', () => {
+  for (const text of [
+    '#0F5C4D', 'rgb(from var(--kz-page-text-light) r g b / 0.5)', '1.55', '-0.01em', '90%',
+    'clamp(1rem, 0.4286rem + 2.8571vw, 3rem)',
+    'max(0.75rem, calc(var(--kz-type-body-size) * pow(var(--kz-type-base), -2)))',
+    '0 1px 2px rgb(34 34 34 / 0.06), 0 4px 12px -2px rgb(34 34 34 / 0.1)',
+    'Mona Sans, "Liberation Mono", monospace', '"ss05", "ss07"', '"wdth" 90, "opsz" 0',
+    'cubic-bezier(0.2, 0, 0, 1)', 'linear-gradient(to right, #fff, #eee 50%)', '[full-start] 1fr [full-end]',
+    'red /* as the brand has it */', '"a; b } c \\" d"', '\n  1rem\n', 'U+26', '1e3px', '\\66 oo',
+  ]) assert.equal(faultOf(text), null, text);
+});
+
+test('finds what could end the declaration or the rule', () => {
+  for (const [text, mark] of [
+    ['red; } body { display: none', ';'], ['red}', '}'], ['{}', '{'], ['red !important', '!'], ['@import "x"', '@'],
+    ['1px <!-- 2px', '<'], ['"</style>"', '<'], ['1px /* </style> */', '<'], ['url(</style>)', '<'],
+    // One within brackets ends no declaration in a browser, but is none a value needs.
+    ['if(style(--a: b): red; else: blue)', ';'], ['a)', ')'], ['(a]', ']'], ['calc(1px + 2px))', ')'],
+  ]) assert.deepEqual(faultOf(text), { kind: 'mark', mark }, text);
+});
+
+test('finds what is left open, and would take in what follows it', () => {
+  assert.deepEqual(faultOf('calc(1px + 2px'), { kind: 'open', what: 'bracket' });
+  assert.deepEqual(faultOf('[a'), { kind: 'open', what: 'bracket' });
+  assert.deepEqual(faultOf('"Mona Sans'), { kind: 'open', what: 'string' });
+  assert.deepEqual(faultOf('\'Mona Sans'), { kind: 'open', what: 'string' });
+  assert.deepEqual(faultOf('"Mona Sans\\'), { kind: 'open', what: 'string' });
+  assert.deepEqual(faultOf('red /* the brand'), { kind: 'open', what: 'comment' });
+  assert.deepEqual(faultOf('url(a.svg'), { kind: 'open', what: 'bracket' });
+  // A backslash last would take the semicolon Konzilo writes after it.
+  assert.deepEqual(faultOf('red\\'), { kind: 'open', what: 'escape' });
+});
+
+test('finds what no browser reads as one value', () => {
+  for (const text of ['"Mona\nSans"', 'a \\\n b', 'url(a b.svg)', 'url(a"b.svg)', 'url(var(--kz-a))', 'a\0b', 'a\ud800b']) assert.deepEqual(faultOf(text), { kind: 'unreadable' }, JSON.stringify(text));
+  for (const text of ['', '  ', '/* nothing */']) assert.deepEqual(faultOf(text), { kind: 'empty' }, JSON.stringify(text));
+  // A custom property that is one of these has no value.
+  for (const text of ['initial', ' INHERIT ', 'unset', 'revert', 'revert-layer', '\\69nitial']) assert.deepEqual(faultOf(text), { kind: 'empty' }, text);
+  assert.equal(faultOf('"initial"'), null);
+});
+
+test('gives each other property a value is written over, a fallback\'s among them', () => {
+  assert.deepEqual(readValue('min(calc(100% - 2 * var(--kz-a)), VAR( --kz-b , var(--kz-c)))').properties, ['--kz-a', '--kz-b', '--kz-c']);
+  assert.deepEqual(readValue('v\\61r(--kz-a) var(/* here */ --kz-\\62)').properties, ['--kz-a', '--kz-b']);
+  assert.deepEqual(readValue('"var(--kz-a)" /* var(--kz-b) */').properties, []);
+  for (const text of ['var()', 'var(red)', 'var("--kz-a")', 'var(1px)']) assert.deepEqual(faultOf(text), { kind: 'unreadable' }, text);
+});
+
+test('gives each address a value leads to, however it is written', () => {
+  for (const [text, addresses] of [
+    ['url(grain.svg)', ['grain.svg']], ['url( "grain.svg" )', ['grain.svg']], ['URL(\'a/grain.svg\') repeat', ['a/grain.svg']],
+    ['u\\72l(//elsewhere.example/a.png)', ['//elsewhere.example/a.png']], ['url("\\68ttps://elsewhere.example/a")', ['https://elsewhere.example/a']],
+    ['src("a.svg")', ['a.svg']], ['image-set("a.png" 1x, "b.png" 2x type("image/png"))', ['a.png', 'b.png']],
+    ['-webkit-image-set(url(a.png) 1x)', ['a.png']], ['image("a.png", red)', ['a.png']], ['url()', ['']],
+    ['linear-gradient(red, blue)', []], ['"url(a.png)"', []],
+  ]) assert.deepEqual(readValue(text), { fault: null, properties: [], addresses }, text);
+  // An address nobody can read before the page is drawn.
+  for (const text of ['src(var(--kz-a))', 'src(attr(href))', 'image-set(var(--kz-a) 1x)']) assert.deepEqual(faultOf(text), { kind: 'unreadable' }, text);
+});

@@ -37,10 +37,10 @@ export const [SHADOWS] = listsTitled('A shadow').map((words) => Object.freeze(wo
 export const [TEXT_STYLES] = listsTitled('A text style\'s type').map((words) => Object.freeze(words));
 
 // The rule a part of the schema gives, one it refers to written out.
-const written = ({ $ref: reference, ...rule }) => (reference === undefined ? rule : { ...schema.$defs[reference.slice('#/$defs/'.length)], ...rule });
+export const ruleOf = ({ $ref: reference, ...rule }) => (reference === undefined ? rule : { ...schema.$defs[reference.slice('#/$defs/'.length)], ...rule });
 
 const settingsOf = (group, at) => Object.entries(group.properties).flatMap(([key, given]) => {
-  const rule = written(given);
+  const rule = ruleOf(given);
   return rule.type === 'object' ? settingsOf(rule, [...at, key]) : [[[...at, key].join('.'), rule]];
 });
 
