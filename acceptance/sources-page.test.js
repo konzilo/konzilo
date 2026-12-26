@@ -175,12 +175,12 @@ describe('the Sources page', () => {
     };
     await ranAs('ahead');
     const [third, ...others] = await held.getByRole('listitem').allTextContents();
-    assert.equal(third, '‘Third report’ has been withdrawn.');
-    assert.deepEqual(others.map((words) => words.replace(/at \d\d:\d\d/, 'at a time')), ['First report', 'Second report'].map((title) => `‘${title}’ has been dated 1 January 2099 at a time, and would leave the site until then.`));
+    assert.equal(third, 'The source has withdrawn ‘Third report’.');
+    assert.deepEqual(others.map((words) => words.replace(/at \d\d:\d\d/, 'at a time')), ['First report', 'Second report'].map((title) => `The source has given ‘${title}’ the date 1 January 2099 at a time, and it would leave the site until then.`));
 
     await ranAs('withdraw');
     await held.getByRole('listitem').filter({ hasText: 'Prices' }).waitFor();
-    assert.deepEqual(await held.getByRole('listitem').allTextContents(), [...TITLES.map((title) => `‘${title}’ has been withdrawn.`), 'Prices: it would remove 3 of the dataset’s 3 rows.']);
+    assert.deepEqual(await held.getByRole('listitem').allTextContents(), [...TITLES.map((title) => `The source has withdrawn ‘${title}’.`), 'Prices: it would remove 3 of the dataset’s 3 rows.']);
     assert.equal((await reports()).length, 3, 'nothing of it is written');
 
     await held.getByRole('button', { name: 'Confirm and write it' }).click();

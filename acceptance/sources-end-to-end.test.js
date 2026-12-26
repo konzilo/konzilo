@@ -253,7 +253,7 @@ describe('a data source from its settings to a published page', () => {
     await distributor.getByText('The run is held back. What it would remove is said below.').waitFor({ timeout: 180_000 });
     const held = distributor.getByRole('region', { name: 'Held back' });
     await held.getByText('It would take 2 of the source’s 3 posts off the site:').waitFor();
-    assert.deepEqual((await held.getByRole('list').first().getByRole('listitem').allTextContents()).sort(), ['‘Dividend proposal’ has been withdrawn.', '‘Interim report Q3’ has been withdrawn.']);
+    assert.deepEqual((await held.getByRole('list').first().getByRole('listitem').allTextContents()).sort(), ['The source has withdrawn ‘Dividend proposal’.', 'The source has withdrawn ‘Interim report Q3’.']);
     await held.getByText('Share price: it would remove 2 of the dataset’s 3 rows.').waitFor();
     assert.ok(await sourceFileOf('r2'), 'nothing of it is written');
 
