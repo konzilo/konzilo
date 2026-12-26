@@ -2,8 +2,8 @@
 // systemd runs every five minutes (compose/konzilo-install.sh): it asks the release address what is
 // out, takes what timer-choice.js chooses by updateSite(), the site's files left as they are, so
 // through the trial beside the site, and tells the site's Admins what came of it. It holds the site
-// only once there is something to take or to tell (site-hold.js), and goes away where a person's
-// command holds it; it leaves a site that is stopped alone, but for one an update left half way,
+// only once there is something to take or to tell, or an archive to remove that a killed update left
+// (update-archive.js), and goes away where a person's command holds it (site-hold.js); it leaves a site that is stopped alone, but for one an update left half way,
 // which it takes as it is where it is whole all the same (whole-again.js), and else finishes, or brings
 // the version before back to, until timer-standing.js gives it up to a person.
 //

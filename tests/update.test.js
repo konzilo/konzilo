@@ -1750,6 +1750,9 @@ test('archives a site with no backup destination into a folder only its owner re
     assert.match(said[0], /^the site names no backup destination, so the backup is a whole archive of it, unlocked, in .*\/updates, which only the account reads, and which goes once the update has passed$/);
     server.forget(backup);
     assert.equal(existsSync(backup.file), false);
+    const first = await server.backup((line) => said.push(line), { more: true });
+    assert.match(said.at(-1), /, and which goes once the next one is made$/, 'the first of two');
+    server.forget(first);
     // The account that owns the site's folder, by its name.
     assert.deepEqual(server.owner(), { uid: userInfo().uid, name: userInfo().username });
   } finally {

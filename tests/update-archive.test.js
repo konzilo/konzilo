@@ -1,6 +1,6 @@
 // The archive an update writes of a site with no backup destination (ADR 0013), unlocked, which holds
 // every secret of the site: that one which an update left behind as it was stopped before its mark
-// goes at the next start or update, and no other archive does, both where it was stopped as it made
+// goes at the next start or update, or at the update timer's next tick, and no other archive does, both where it was stopped as it made
 // the second of two, for which the first is kept until the second is whole. In folders of the test's own, with
 // stand-ins for Compose and the export. That a start and an update ask for it is tests/update.test.js's.
 
