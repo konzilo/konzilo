@@ -7,8 +7,10 @@ import fit from '../../design/frame/header-fit.js?raw';
 import scrollTimeline from '../../design/frame/scroll-timeline-polyfill.js?url&no-inline';
 import scrollState from '../../design/frame/scroll-state-polyfill.js?url&no-inline';
 
+// Astro hands a component placed in a slot the slot's name too, which is no attribute of the header's.
+const { slot: placed, ...props } = Astro.props;
 const slot = async (name) => (Astro.slots.has(name) ? String((await Astro.slots.render(name)) ?? '') : '');
 const above = await slot('menu-above');
 const below = await slot('menu-below');
 ---
-<Fragment set:html={headerHtml(Astro.props, { above, below, fit, scrollTimeline, scrollState })} />
+<Fragment set:html={headerHtml(props, { above, below, fit, scrollTimeline, scrollState })} />

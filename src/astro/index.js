@@ -107,6 +107,7 @@ import { contentFolder } from './collections.js';
 import { consentClient, cookieDeclaration, datawrapperHeights, embedPanels, matomoTracker } from '../consent/client.js';
 import { CONSENT_RECORDS, CONSENT_SCRIPT_HEADERS, consentDomain, devConsentScripts, writeConsentRevision, writeConsentScripts } from './consent.js';
 import { pagesWithBareEmbeds } from './embeds.js';
+import { DESIGN_TOKENS, designModule, devDesign, drawnDesign, DRAWING, servedDesign, writeDesign } from './drawn-design.js';
 import { imageContexts, versionsInBody } from './image-versions.js';
 import { lightboxClient } from './lightbox.js';
 import { resolvedColors, tokensOf } from './theme-tokens.js';
@@ -144,6 +145,7 @@ import { themeColors, writeThemeColors } from './theme-colors.js';
 import { devHeaders, HEADER_LIMIT, HEADERS_FILE, headersFile, securityHeaders } from './security-headers.js';
 import { contentSecurityPolicy, readRegistry, releaseCode } from './content-security-policy.js';
 import { INTEGRATION_NAME } from './integration-name.js';
+import { KONZILO_COMPONENTS, KONZILO_PRESENTATIONS } from '../format/konzilo-components.js';
 
 export { bodyTree } from './body-tree.js';
 export { collections } from './collections.js';
@@ -241,7 +243,7 @@ function ownAddresses() {
 }
 
 // The module images.js and Body.astro take the widths and sizes of each context
-// the site draws images in from (image-versions.js).
+// the site draws images in from (drawn-design.js).
 const IMAGES = 'virtual:konzilo/images';
 
 function imagesModule(contexts) {
@@ -250,19 +252,6 @@ function imagesModule(contexts) {
     name: 'konzilo-images',
     resolveId: (id) => (id === IMAGES ? `\0${IMAGES}` : undefined),
     load: (id) => (id === `\0${IMAGES}` ? code : undefined),
-  };
-}
-
-// The module the live preview's page of an insert takes the class the site's
-// templates wrap a body in from (InsertPreview.astro): the class, or null.
-const BODY_CLASS = 'virtual:konzilo/body-class';
-
-function bodyClassModule(styles) {
-  const code = `export default ${JSON.stringify(styles?.bodyClass ?? null)};\n`;
-  return {
-    name: 'konzilo-body-class',
-    resolveId: (id) => (id === BODY_CLASS ? `\0${BODY_CLASS}` : undefined),
-    load: (id) => (id === `\0${BODY_CLASS}` ? code : undefined),
   };
 }
 
@@ -287,8 +276,14 @@ function formsModule(described) {
 // A component as a site names it: a path from its root, or a package's by its name.
 const componentAt = (root, name) => (name.startsWith('.') ? resolve(root, name) : name);
 
-// The module Body.astro takes the site's components from: each component
-// the site gives a directive, by the directive's name.
+// Konzilo's own components (ADR 0100): the ones a body may hold, a form's among them, by their
+// directives' names, and the presentations of a post list. A site has them all without a word in
+// its configuration, and one it gives a component of its own is drawn by that instead.
+const drawnBy = (folder, declared) => Object.fromEntries(Object.keys(declared).map((name) => [name, fileURLToPath(new URL(`./${folder}/${name[0].toUpperCase()}${name.slice(1)}.astro`, import.meta.url))]));
+const OWN_DIRECTIVES = { ...drawnBy('directives', KONZILO_COMPONENTS), form: fileURLToPath(new URL('./Form.astro', import.meta.url)) };
+const OWN_PRESENTATIONS = drawnBy('presentations', KONZILO_PRESENTATIONS);
+
+// The module Body.astro takes the components from: each directive's, by the directive's name.
 const COMPONENTS = 'virtual:konzilo/directives';
 
 function directiveComponents(root, directives) {
@@ -358,6 +353,14 @@ function postListModule(root, components, described) {
   };
 }
 
+// The presentations of a site: each its description declares, by the site's own component or else
+// Konzilo's, and, for a site without a description, Konzilo's and those it gives.
+function presentationsOf(described, components) {
+  const all = { ...OWN_PRESENTATIONS, ...components };
+  if (!described) return all;
+  return Object.fromEntries(Object.keys(described.presentations ?? {}).map((name) => [name, all[name]]));
+}
+
 // What a directive with an attribute that names what the site description
 // declares (`declared` in the rule data, a form's name) is checked against,
 // by the directive's name. A content file that names a form the site does not
@@ -418,25 +421,32 @@ function checkPresentations(described, components) {
 // site's icons and manifest, and fails a site with a file of its own at any
 // of their addresses. It gives Astro Konzilo's image service.
 //
+// It draws the site in its design (drawn-design.js, ADR 0100): every page loads the
+// design's stylesheet, by Head.astro, the fixed stylesheets that draw Konzilo's
+// components, and then the site's own. The site's options add to that, and none
+// is needed for a site drawn whole.
+//
 // Its options are INTEGRATION_OPTIONS, which it reads alone, each described below:
 // Konzilo's public API lists them (docs/public-api.md), held to this list.
 //
-// `directives`: the site's own component for a directive the rule data
-// registers, by the directive's name, as a path from the site's
-// root (`{ form: './src/components/Form.astro' }`), or a package's by its
-// name, as every component of a site's may be. The site's templates
-// render a post's body as `<Body><Content /></Body>` (Body.astro), which
-// puts each in place of the directive's plain rendering.
-// `presentations`: the site's component for each presentation its site
+// `directives`: the site's own component for a directive, by the directive's name,
+// as a path from the site's root (`{ 'site-map': './src/components/Map.astro' }`),
+// or a package's by its name, as every component of a site's may be: each
+// component the site declares, and any of Konzilo's the site draws itself, in
+// place of Konzilo's. The site's templates render a post's body as
+// `<Body><Content /></Body>` (Body.astro), which puts each in place of the
+// directive's plain rendering.
+// `presentations`: the site's own component for a presentation its site
 // description declares, by the presentation's name, as a path
-// from the site's root (`{ cards: './src/components/Cards.astro' }`). Body
+// from the site's root (`{ map: './src/components/MapOfPosts.astro' }`); one of
+// Konzilo's, which the site declares by its name, needs none. Body
 // renders each post list with its presentation's component, given `posts`,
 // the posts the list shows, each { entry, url, documents }, the post's entry,
 // its address below the site's base, or null for a type without one, and its
 // documents (documentsOf() of documents.js); `options`,
 // the presentation's options as the list sets them; and `empty`, the text
-// for a list that matches nothing. A declared presentation without a
-// component fails Astro's start and every build, naming it.
+// for a list that matches nothing. A declared presentation that is none of
+// Konzilo's and has no component fails Astro's start and every build, naming it.
 // `emptyList`: the site's text for a list that matches nothing and gives
 // no text of its own, in the site's language, its main language on a site
 // in several; by default the core's (site-texts.js).
@@ -464,21 +474,23 @@ function checkPresentations(described, components) {
 // `@konzilo/core/astro/post-lists` gives for its route: each term of the
 // taxonomy, with its posts and its later pages. A taxonomy with an address
 // without it fails Astro's start and every build, naming it.
-// `bodyStyles`: the site's body styles, a list of stylesheets, each a path
+// `bodyStyles`: the site's own body styles, a list of stylesheets, each a path
 // from the root of the site repository (`./src/styles/body.css`) or a
-// package's stylesheet by its name; none by default.
-// `bodyClass`: the class the site's templates wrap a body in, which the body
+// package's stylesheet by its name, which every page loads after the design's;
+// none by default.
+// `bodyClass`: the class the site's own templates wrap a body in, which the body
 // styles' selectors are written for, and which the Crepe field puts on its
-// text, so that they match there too (ADR 0030); it takes `bodyStyles`.
+// text beside the design's, so that they match there too (ADR 0030); it takes
+// `bodyStyles`.
 // `tokens`: the custom properties that hold the site's colours, by the role each
 // takes, `primary` and `base`, which every build resolves as the site's theme
-// colours (theme-colors.js); none by default.
-// `images`: the widths and sizes in which the site's design draws an image, by
+// colours (theme-colors.js); a role left out has the design's.
+// `images`: the widths and sizes in which the site's own templates draw an image, by
 // the context it is drawn in, `body`, `gallery`, `lightbox`, `hero` and `card`,
 // each `{ widths, sizes }`, its widths whole numbers of pixels up to the widest
 // version the core makes, and its sizes the text of a sizes attribute
 // (`{ body: { widths: [480, 960], sizes: '(min-width: 40rem) 40rem, 100vw' } }`);
-// a context or a part of one left out has the core's (image-versions.js).
+// a context or a part of one left out has the design's (src/design/images.js).
 // `linkNotes`: whether a printed page gives the addresses of its main
 // content's links as numbered notes (link-notes.js, ADR 0085), in its
 // published pages, the live preview and share links alike; on by default.
@@ -488,7 +500,8 @@ export default function konzilo(given = {}) {
   const { directives = {}, presentations = {}, emptyList, formTexts = {}, texts = {}, searchPage, termPage, bodyStyles, bodyClass, tokens, images, linkNotes = true } = Object.fromEntries(INTEGRATION_OPTIONS.map((name) => [name, given?.[name]]));
   if (typeof linkNotes !== 'boolean') throw new Error('Konzilo: linkNotes must be true or false');
   const siteBodyStyles = bodyStylesOf({ bodyStyles, bodyClass });
-  const contexts = imageContexts(images);
+  // What is wrong with the site's contexts is said at once, before its design is read.
+  imageContexts(images);
   const ownFormTexts = siteFormTexts(formTexts);
   const ownTexts = givenTexts(texts);
   if (emptyList !== undefined && (typeof emptyList !== 'string' || emptyList.trim() === '')) throw new Error('Konzilo: emptyList must be a text');
@@ -496,14 +509,16 @@ export default function konzilo(given = {}) {
     if (name === LIST.name) throw new Error(`Konzilo: the integration renders the directive ${name} itself, through the presentations the site registers in konzilo({ presentations })`);
     if (name === OBJECTION.name) throw new Error(`Konzilo: the integration renders the directive ${name} itself, as the consent's right to object, where the site counts visits without storage before consent`);
   }
-  const named = tokensOf(tokens);
+  const named = { colors: { ...DESIGN_TOKENS, ...tokensOf(tokens).colors } };
   let root;
   let base = '/';
   let search = [];
   let pages = new Set();
   let resolved = false;
   let middleware;
-  let bodyStylesheets = null;
+  // The design the site is drawn in, and what its pages are served of it.
+  let drawn;
+  let served;
   let language = null;
   let languages = [];
   // The shared domain the consent choice is kept on, on this build, or null.
@@ -523,15 +538,13 @@ export default function konzilo(given = {}) {
   const formNotSent = () => siteFormNotSentPage(root, { locale: language, languageTag: languageTag(language), texts: ownFormTexts, folder: contentFolder(), languages });
   return {
     name: INTEGRATION_NAME,
-    // The contexts the site draws images in, with the widths, sizes and aspect ratios its design
-    // gives, which the editor's configuration reads for its frames (src/design-ratios.js).
-    imageContexts: contexts,
-    // The site's body styles and the class its templates wrap a body in, which the editor's
-    // configuration builds for the field (src/field-body-styles.js).
-    bodyStyles: siteBodyStyles,
+    // What the site at a folder is drawn in, its design with what the site adds to it
+    // (drawnDesign() in drawn-design.js), which the editor's configuration takes the frames of its
+    // images (src/design-ratios.js) and the field's body styles (src/field-body-styles.js) from.
+    drawn: (folder) => drawnDesign(folder, { images, bodyStyles: siteBodyStyles }),
     hooks: {
-      'astro:config:setup': ({ config, command, injectRoute, injectScript, updateConfig, addMiddleware, logger }) => {
-        bodyStylesheets = siteBodyStyles && stylesheetsAt(siteBodyStyles, config.root);
+      'astro:config:setup': ({ config, command, injectRoute, injectScript, updateConfig, addMiddleware, addWatchFile, logger }) => {
+        drawn = drawnDesign(fileURLToPath(config.root), { images, bodyStyles: siteBodyStyles });
         const { processor } = config.markdown;
         if (processor.name !== 'satteri') {
           throw new Error(`Konzilo reads Markdown with Sätteri, but the site sets markdown.processor to ${processor.name}`);
@@ -554,6 +567,7 @@ export default function konzilo(given = {}) {
         addMiddleware({ entrypoint: PAGE_MIDDLEWARE, order: 'pre' });
         parallel = Boolean(config.experimental?.parallelPrerender);
         assets = config.build?.assets ?? assets;
+        served = servedDesign(drawn, assets);
         // The workers the builder gives a build to draw its pages in, on a server with the
         // processors and the memory for them (src/processors.js, ADR 0005), where the site sets
         // none of its own.
@@ -607,7 +621,7 @@ export default function konzilo(given = {}) {
         // in several, that the site's script has not run, until it runs.
         processor.options.hastPlugins.push(...markdownHastPluginsIn(described?.language ?? null, languages));
         // Each image of a body in the widths and sizes of the context it is drawn in.
-        processor.options.hastPlugins.push(versionsInBody(contexts));
+        processor.options.hastPlugins.push(versionsInBody(drawn.images));
         // In the live preview, each block of a body says which it is, so that a click on it leads
         // to the field.
         if (isLivePreview()) processor.options.hastPlugins.push(blockMarks);
@@ -617,7 +631,7 @@ export default function konzilo(given = {}) {
         for (const locale of Object.keys(ownTexts).filter((given) => !languages.some((one) => one.locale === given))) {
           logger.warn(`konzilo({ texts }) gives texts in ${locale}, which the site description does not declare`);
         }
-        updateConfig({ vite: { plugins: [ownAddresses(), directiveComponents(fileURLToPath(config.root), directives), postListModule(fileURLToPath(config.root), presentations, described), formsModule(described), textsModule(shown.texts), imagesModule(contexts), bodyClassModule(siteBodyStyles)] } });
+        updateConfig({ vite: { plugins: [ownAddresses(), directiveComponents(fileURLToPath(config.root), { ...OWN_DIRECTIVES, ...directives }), postListModule(fileURLToPath(config.root), presentationsOf(described, presentations), described), formsModule(described), textsModule(shown.texts), imagesModule(drawn.images), designModule(drawn, served)] } });
         // A content file links to a page by its path on the site, as the
         // public site has it. A build below a base of its own, as a preview
         // and a share's preview are, leads each such
@@ -658,8 +672,9 @@ export default function konzilo(given = {}) {
         // still loads, which the pane waits for.
         if (isLivePreview()) injectScript('head-inline', `(${previewDrawn})(${JSON.stringify(DRAWN_MESSAGE)});`);
 
-        // Every page loads the body styles.
-        if (bodyStylesheets !== null) injectScript('page-ssr', pageImports(bodyStylesheets));
+        // Every page loads what draws Konzilo's components in the design, and the site's own body
+        // styles after it.
+        injectScript('page-ssr', pageImports([...DRAWING.page, ...(siteBodyStyles ? stylesheetsAt(siteBodyStyles, config.root) : [])]));
 
         root = fileURLToPath(config.root);
         // A build below a base of its own, as the preview is, answers each
@@ -705,6 +720,7 @@ export default function konzilo(given = {}) {
         if (!isLivePreview()) server.middlewares.use(devNotFoundLog());
         // The security headers first, on every answer.
         server.middlewares.use(devHeaders(root));
+        server.middlewares.use(devDesign(served, base));
         server.middlewares.use(searchProxy(root));
         // The consent scripts for pages the site does not build, which the
         // public host serves as files below the endpoint's prefix.
@@ -732,6 +748,8 @@ export default function konzilo(given = {}) {
       },
       'astro:build:done': async ({ dir, pages: built, logger }) => {
         refuseReservedPages(dir);
+        // The design's stylesheet, as the design has it, and its assets, which every page links.
+        writeDesign(fileURLToPath(dir), served);
         const bare = pagesWithBareEmbeds(dir);
         if (bare.length > 0) logger.warn(`${bare.length} page(s) with an embed, such as ${bare[0]}, have no ConsentBanner in their layout, so a visitor gets the embed's bare address: place Konzilo's ConsentBanner.astro in the layout`);
         // Each language's 404 page where the web server, the preview and
@@ -765,7 +783,7 @@ export default function konzilo(given = {}) {
         // The site's theme colours, as the start page's root resolves the
         // tokens, written into the pages, the manifest and the Apple touch
         // icon now that they are made.
-        const resolved = resolvedColors(dir, { root, base, tokens: named, warn: (message) => logger.warn(message) });
+        const resolved = resolvedColors(dir, { root, base, design: drawn.css, tokens: named, warn: (message) => logger.warn(message) });
         const colors = await themeColors(resolved, named.colors, (message) => logger.warn(message));
         await writeThemeColors(dir, { base, colors });
         // Each published office that no page's graph holds, for the site's developer, by what each

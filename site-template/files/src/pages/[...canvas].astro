@@ -1,16 +1,12 @@
 ---
-// A canvas, the core's blank page, at its address: /landing/<slug>/, as the
-// type's address in site-description.json has it, under its language's prefix
-// on a site in several languages. The layout gives it neither header nor
-// footer, so its body, built of what the type's elements allow, is the whole
-// page, wrapped in the class the body styles name (astro.config.mjs). Its body
-// goes through Konzilo's Body, which renders each post list in it with its
-// presentation, and a form with the site's form component.
-//
-// A canvas whose post list has pages of its own has them at <address>page/2/
-// and on, as a page has.
+// A canvas, the core's blank page, at its address: /landing/<slug>/, as the type's address in
+// site-description.json has it, under its language's prefix on a site in several languages. The layout
+// gives it neither header nor footer, and it has no title of its own above its body, so that what its
+// body holds is the whole page: a hero that opens it draws its title.
 import Body from '@konzilo/core/astro/Body.astro';
+import { designPage } from '@konzilo/core/astro/design';
 import { entryPages } from '@konzilo/core/astro/languages';
+import PageBody from '@konzilo/core/astro/page-parts/PageBody.astro';
 import { render } from 'astro:content';
 import Site from '../layouts/Site.astro';
 
@@ -20,9 +16,8 @@ export function getStaticPaths() {
 
 const { entry: canvas, page } = Astro.props;
 const { Content } = await render(canvas);
+await designPage(Astro, { entry: canvas });
 ---
 <Site entry={canvas} page={page}>
-  <main class="body-text">
-    <Body post={canvas} page={page}><Content /></Body>
-  </main>
+  <PageBody title={false}><Body post={canvas} page={page}><Content /></Body></PageBody>
 </Site>

@@ -6,36 +6,19 @@ import konzilo from '@konzilo/core/astro';
 process.env.KONZILO_ORIGIN ??= 'http://localhost:4321';
 
 export default defineConfig({
-  // Konzilo's integration sets the Markdown reader and loads the site's body
-  // styles on every page; the templates wrap a post's body in the class
-  // `body-text`, which `bodyClass` names, so that the editor's body field shows
-  // its text in the same styles. It renders each post list with the component of the
-  // presentation it names, one for each that site-description.json declares,
-  // and a list that matches nothing and has no text of its own with Konzilo's
-  // text in the page's language, which `emptyList`, or `texts` per language,
-  // would give the site's own of, and a form a post's body places with the
-  // site's form component, as a template places one. It puts the search page at
-  // the address site-description.json declares, and the term page at the
-  // address of each taxonomy that declares one. The tokens name the custom
-  // properties that hold the site's colours: `primary` and `base` are the web
-  // app manifest's colours and each page's theme-color. Each image is served in
-  // the widths and sizes of the context it is drawn in, the core's, which fit
-  // these styles, unless `images` gives the site's own.
+  // Konzilo's integration sets the Markdown reader and draws the site in its
+  // design: every component a post's body may hold, every presentation of a post
+  // list and every form with Konzilo's own, in the design's colours, typefaces
+  // and spacing. It puts the search page at the address site-description.json
+  // declares, and the term page at the address of each taxonomy that declares
+  // one. A site adds to that here: `directives` for a component of its own,
+  // `presentations` for a presentation of its own, `bodyStyles` for styles of
+  // its own, and `texts` for its own words in place of Konzilo's.
   integrations: [konzilo({
-    bodyStyles: ['./src/styles/body.css'],
-    bodyClass: 'body-text',
-    presentations: { list: './src/components/List.astro', cards: './src/components/Cards.astro' },
-    directives: { form: './src/components/Form.astro' },
     searchPage: './src/components/SearchPage.astro',
     termPage: './src/components/TermPage.astro',
-    tokens: {
-      colors: {
-        base: '--body-background',
-        primary: '--body-link',
-      },
-    },
   })],
-  // Code blocks take their colours from the body styles' custom properties.
+  // Code blocks take their colours from the design.
   markdown: {
     shikiConfig: { theme: 'css-variables' },
   },

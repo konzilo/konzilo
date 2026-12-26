@@ -758,6 +758,9 @@ const cases = {
 
 // What the seam says, which a test of its own holds (intake-images.test.js).
 const inSeam = new Set(['image-moving', 'image-kind', 'image-large', 'image-pointer', 'svg']);
+// What a design is refused by, which is about no post or file of the intake's: a test of its own has
+// a case for each (design-refusals.test.js).
+const ofDesign = (name) => name.startsWith('refusal.design-');
 
 // The refusals and warnings the catalogues name, by the words' key in each area: each text that
 // is no part of another, as `refusal.heading-level.short` is of `refusal.heading-level`.
@@ -767,7 +770,7 @@ const nameOf = (key, kind) => `${kind}.${key}`;
 
 test('every refusal and warning of the catalogues has its case', () => {
   const covered = Object.entries(cases).map(([key, [, , kind = 'refusal']]) => nameOf(key, kind));
-  assert.deepEqual(named.filter((name) => !covered.includes(name) && !inSeam.has(name.replace(/^\w+\./, ''))), []);
+  assert.deepEqual(named.filter((name) => !covered.includes(name) && !inSeam.has(name.replace(/^\w+\./, '')) && !ofDesign(name)), []);
   assert.deepEqual(covered.filter((name) => !named.includes(name)), []);
 });
 

@@ -2,9 +2,10 @@
 // `page` and `breadcrumbs`, and the site's name, slogan and logo, into the props of the header, the footer, the page and
 // the trail. A setting that is off leaves out what the site gave for it.
 //
-// `site` is `{ name, slogan, logo: { light, dark, placeholder } }`: `light` and `dark` the addresses the logos are served
-// at, `dark` left out where the site has one logo for both, and `placeholder` true where the logo is the default
-// design's, not the site's own.
+// `site` is `{ name, slogan, logo: { light, dark, alt, placeholder } }`: `light` and `dark` the addresses the logos are
+// served at, `dark` left out where the site has one logo for both, `alt` the logo's text alternative, where it has one,
+// which names the link where the logo stands without the site's name, and `placeholder` true where the logo is the
+// default design's, not the site's own.
 
 import { brandParts } from './brand.js';
 
@@ -16,7 +17,7 @@ export function identityProps(settings, site, { href = '/' } = {}) {
   const { light, dark } = site.logo ?? {};
   const show = brandParts(settings.identity, site.logo);
   return {
-    label: site.name,
+    label: show.name ? site.name : site.logo?.alt || site.name,
     href,
     name: show.name ? site.name : undefined,
     slogan: site.slogan || undefined,

@@ -1,28 +1,19 @@
 ---
-// A page, at its address: /pages/<path>/, the slugs of its parents and its
-// own, as /pages/about-us/team/ for Team under About us, as the type's
-// address in site-description.json has it, under its language's prefix on a
-// site in several languages, wrapped in the class the
-// body styles name (astro.config.mjs). Konzilo's Breadcrumbs above its
-// heading show where it sits: its language's start page, each page above it
-// and the page itself, each by its name in breadcrumbs, else by the label of
-// the menu entry that leads to it, else by its title, the same levels its
-// structured data holds. Its meta line follows its heading where
-// an Admin gives pages a format, with Konzilo's helpers. Its body goes
-// through Konzilo's Body, which renders each post list in it with its
-// presentation. The cookie declaration follows the body of the page chosen
-// as the cookie policy, and of no other.
+// A page, at its address: /pages/<path>/, the slugs of its parents and its own, as
+// /pages/about-us/team/ for Team under About us, as the type's address in site-description.json has it,
+// under its language's prefix on a site in several languages.
 //
-// A page whose post list has pages of its own has them at
-// <address>page/2/ and on: Konzilo's entryPages() gives each page's pages,
-// and the page goes to Body, which shows the list's slice for it, and
-// through the layout to Head, which makes a later page noindex.
+// PageBody draws its body as bands across the page: a hero and a section each as it is, and what stands
+// between them in a section of its own. A body that opens with no hero has the page's title first, with
+// its breadcrumbs and, where an Admin gives pages a format, its meta line. The cookie declaration follows
+// the body of the page chosen as the cookie policy, and of no other.
 import Body from '@konzilo/core/astro/Body.astro';
-import Breadcrumbs from '@konzilo/core/astro/Breadcrumbs.astro';
 import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';
+import { designPage } from '@konzilo/core/astro/design';
+import { metaLine } from '@konzilo/core/astro/helpers';
 import { entryPages } from '@konzilo/core/astro/languages';
+import PageBody from '@konzilo/core/astro/page-parts/PageBody.astro';
 import { render } from 'astro:content';
-import MetaLine from '../components/MetaLine.astro';
 import Site from '../layouts/Site.astro';
 
 export function getStaticPaths() {
@@ -31,13 +22,11 @@ export function getStaticPaths() {
 
 const { entry: page, page: number } = Astro.props;
 const { Content } = await render(page);
+await designPage(Astro, { entry: page });
 ---
 <Site entry={page} page={number}>
-  <main class="body-text">
-    <Breadcrumbs entry={page} />
-    <h1>{page.data.title}</h1>
-    <MetaLine entry={page} />
+  <PageBody metaLine={await metaLine(page, Astro.url)}>
     <Body post={page} page={number}><Content /></Body>
     <CookieDeclaration />
-  </main>
+  </PageBody>
 </Site>

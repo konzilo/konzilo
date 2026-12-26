@@ -1,41 +1,26 @@
 ---
-// An article, at its address: its slug, as the type's address in
-// site-description.json has it, under its language's prefix on a site in
-// several languages. It shows its headline, its eyebrow above the main
-// headline and its subheadline below it where it has them, its standfirst, its
-// meta line, written by the format an Admin sets for articles in the page's
-// language, with Konzilo's helpers: by default its date, its category and its
-// byline, its authors in the order the editor gave them, each linked to its
-// page where its taxonomy declares an address. Then its topics
-// and its main image, in the widths and sizes of a body's image, since it
-// stands in the body's column, wrapped in the class the body styles
-// name (astro.config.mjs), in the page's <main>, which its Markdown alternate is
-// made from. Its body goes through Konzilo's Body, which renders each post list
-// in it with its presentation. The cookie declaration follows the body of the
-// article chosen as the cookie policy, if one is, and of no other.
+// An article, at its address: its slug, as the type's address in site-description.json has it, under
+// its language's prefix on a site in several languages.
 //
-// The recommended reading follows the article, outside its <main>: Konzilo's
-// relatedPosts() ranks up to three articles that share its topics or its
-// category, and they show as cards, one a column's width, two in two columns
-// and three in three, under a heading in the page's language, Konzilo's
-// texts' `recommendedReading`. With none, neither the heading nor the list is
-// there.
+// ArticleOpening draws its headline in up to three parts, its standfirst, its meta line by the format an
+// Admin sets for articles, its topics and its main image; ArticleBody its body, with a menu of its
+// headings beside it; and ReadMore up to three articles that share its topics or its category, and
+// nothing where none does. The cookie declaration follows the body of the article chosen as the cookie
+// policy, if one is, and of no other.
 //
-// The route takes a rest parameter, the article's whole address, so that an
-// article whose post list has pages of its own has them at
-// <address>page/2/ and on: Konzilo's entryPages() gives each article's
-// pages, and the page goes to Body, which shows the list's slice for it,
-// and through the layout to Head, which makes a later page noindex
-//.
+// The route takes a rest parameter, the article's whole address, so that an article whose post list has
+// pages of its own has them at <address>page/2/ and on: entryPages() gives each article's pages, and the
+// page goes to Body, which shows the list's part of it, and through the layout to Head, which keeps a
+// later page from search engines. The other types' routes work the same way.
 import Body from '@konzilo/core/astro/Body.astro';
 import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';
-import { entryPages, pageTexts } from '@konzilo/core/astro/languages';
-import { imageVersions } from '@konzilo/core/astro/images';
+import { designPage } from '@konzilo/core/astro/design';
+import { entryPages } from '@konzilo/core/astro/languages';
+import ArticleBody from '@konzilo/core/astro/page-parts/ArticleBody.astro';
+import ArticleOpening from '@konzilo/core/astro/page-parts/ArticleOpening.astro';
+import ReadMore from '@konzilo/core/astro/page-parts/ReadMore.astro';
 import { relatedPosts } from '@konzilo/core/astro/post-lists';
-import { Image } from 'astro:assets';
-import { getEntries, render } from 'astro:content';
-import Cards from '../components/Cards.astro';
-import MetaLine from '../components/MetaLine.astro';
+import { render } from 'astro:content';
 import Site from '../layouts/Site.astro';
 
 export function getStaticPaths() {
@@ -44,33 +29,13 @@ export function getStaticPaths() {
 
 const { entry: article, page } = Astro.props;
 const { Content } = await render(article);
-const { eyebrow, headline, subheadline, standfirst } = article.data;
-const topics = await getEntries(article.data.topics);
-const related = await relatedPosts(article);
-const { recommendedReading } = pageTexts(Astro.url);
+await designPage(Astro, { entry: article, title: article.data.headline });
 ---
 <Site entry={article} page={page}>
-  <main>
-    <article class="body-text">
-      {eyebrow && <p class="eyebrow">{eyebrow}</p>}
-      <h1>{headline}</h1>
-      {subheadline && <p class="subheadline">{subheadline}</p>}
-      {standfirst && <p class="standfirst">{standfirst}</p>}
-      <MetaLine entry={article} />
-      {topics.length > 0 && (
-        <div class="terms">
-          <ul class="topics">{topics.map((topic) => <li>{topic.data.name}</li>)}</ul>
-        </div>
-      )}
-      {article.data.image && <Image class="featured-image" src={article.data.image.src} alt={article.data.image.alt} {...imageVersions('body', article.data.image)} />}
-      <Body post={article} page={page}><Content /></Body>
-      <CookieDeclaration />
-    </article>
-  </main>
-  {related.length > 0 && (
-    <aside class="recommended-reading" aria-labelledby="recommended-reading">
-      <h2 id="recommended-reading">{recommendedReading}</h2>
-      <Cards posts={related} options={{ columns: related.length === 2 ? '2' : '3' }} empty="" />
-    </aside>
-  )}
+  <ArticleOpening entry={article} />
+  <ArticleBody>
+    <Body post={article} page={page}><Content /></Body>
+    <CookieDeclaration />
+  </ArticleBody>
+  <ReadMore posts={await relatedPosts(article)} surface="raised" />
 </Site>

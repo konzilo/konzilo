@@ -1,23 +1,16 @@
 ---
-// The site's 404 page, which Astro builds as 404.html: the web
-// server shows it at every address the site has nothing at, with 404, and
-// where a redirect rule answers 404 or 410, with that status; the dev server
-// and a preview do the same. It is the page an Admin chose in the Site
-// settings page, its title and its body, in the site's frame with its menu
-// and footer, or, where none is chosen or the chosen one cannot be
-// published, the core's plain text in the site's language. On a site
-// in several languages every build also writes it for
-// each language, below its prefix, as `<prefix>/404.html`, which the web
-// server shows at an address below that prefix: in that language's frame,
-// with the chosen page's translation in that language, or, without one, the
-// plain text in that language, never another language's page; the root's
-// is the main language's. The chosen page's body goes through Konzilo's
-// Body, as every other page's does, which renders each post list in it with
-// its presentation and each directive the site gives a component with it.
-// Its links start at the site's base, so that they stay in a preview, which
-// is served below a base of its own.
+// The site's 404 page, which Astro builds as 404.html and the web server shows at every address the site
+// has nothing at, and where a redirect rule answers 404 or 410.
+//
+// It is the page an Admin chose in the Site settings, drawn as any page is, or, where none is chosen or
+// the chosen one cannot be published, Konzilo's plain text in the page's language. On a site in several
+// languages every build writes it for each language too, as `<prefix>/404.html`, with the chosen page's
+// translation in that language or the plain text in it, never another language's page. It has no
+// breadcrumbs, since it stands at no address of its own.
 import Body from '@konzilo/core/astro/Body.astro';
+import { designPage } from '@konzilo/core/astro/design';
 import { pageLanguage, pageTexts, startPage } from '@konzilo/core/astro/languages';
+import PageBody from '@konzilo/core/astro/page-parts/PageBody.astro';
 import { notFoundPage } from '@konzilo/core/astro/site-settings';
 import { render } from 'astro:content';
 import Site from '../layouts/Site.astro';
@@ -25,16 +18,16 @@ import Site from '../layouts/Site.astro';
 const plain = pageTexts(Astro.url).notFound;
 const page = await notFoundPage(Astro.url);
 const Content = page ? (await render(page)).Content : null;
-const heading = page?.data.title ?? plain.title;
+const title = page?.data.title ?? plain.title;
+await designPage(Astro, { title, trail: false });
 ---
-<Site title={heading}>
-  <main class="body-text">
-    <h1>{heading}</h1>
+<Site title={title}>
+  <PageBody>
     {Content ? <Body post={page}><Content /></Body> : (
       <>
         <p>{plain.text}</p>
         <p><a href={startPage(pageLanguage(Astro.url))}>{plain.start}</a></p>
       </>
     )}
-  </main>
+  </PageBody>
 </Site>

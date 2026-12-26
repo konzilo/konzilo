@@ -1,7 +1,9 @@
-// The site template's own design (site-template/files/), built by Astro as a
-// new site repository has it, from content files the intake's command
-// writes: its header shows the site's logo, linking to the start page, with
-// the logo's alt text, or the site's title where there is no logo, and each
+// The site template (site-template/files/), drawn with Konzilo's components in
+// the default design and built by Astro as a new site repository has it, from
+// content files the intake's command
+// writes: its header shows the site's logo, linking to the start page, named by
+// the logo's alt text, or a placeholder with the site's title beside it where
+// there is no logo, and each
 // page's <title> takes the title, among Konzilo's search and
 // sharing tags in its head, with the links to the site's icons;
 // its footer shows the publisher's details after the footer text, or none of
@@ -97,16 +99,26 @@ function build(repository, identity, { given = posts, settings: own = {}, menu =
   return page;
 }
 
-const header = (html) => /<header>(.*?)<\/header>/s.exec(html)?.[1];
-const main = (html) => /<(?:main|article) class="body-text"[^>]*>(.*?)<\/(?:main|article)>/s.exec(html)?.[1];
+const header = (html) => /<header [^>]*class="kz-header"[^>]*>(.*?)<\/header>/s.exec(html)?.[1];
+// A page's main content, without what stands beside it in the page's <main>, the related posts.
+const main = (html) => /<main [^>]*class="kz-page-main"[^>]*>(.*?)<\/main>/s.exec(html)?.[1].replace(/<section [^>]*data-konzilo-beside.*$/s, '');
+// "Recommended reading", the section beside an article's main content.
+const recommended = (html) => /<section [^>]*data-konzilo-beside[^>]*>(.*?)<\/section>/s.exec(html ?? '')?.[1] ?? null;
 // The publisher the site template's demo content gives, whose details its footer shows.
 const demoPublisher = JSON.parse(readFileSync(new URL('../site-template/demo-content/settings.json', import.meta.url), 'utf8')).search.publisher;
 
-const footer = (html) => /<footer>(.*?)<\/footer>/s.exec(html)?.[1];
+const footer = (html) => /<footer [^>]*class="kz-footer"[^>]*>(.*?)<\/footer>/s.exec(html)?.[1];
 const head = (html) => /<head>(.*?)<\/head>/s.exec(html)?.[1];
 const title = (html) => /<title>(.*?)<\/title>/s.exec(html)?.[1];
-// A meta line's markup, without Astro's own attributes.
-const metaLine = (html) => /<p class="meta-line"[^>]*>(.*?)<\/p>/s.exec(html ?? '')?.[1].replace(/ data-astro-[^=]+="[^"]*"/g, '');
+// A meta line's markup, without what the design marks its parts by.
+const metaLine = (html) => /<p class="kz-article-meta"[^>]*><span class="kz-article-line">(.*?)<\/span>(?:<span class="kz-article-topics">.*?)?<\/p>/s.exec(html ?? '')?.[1].replace(/<\/?span[^>]*>| class="[^"]*"/g, '');
+// A page's title, its <h1>.
+const heading = (html) => /<h1 [^>]*>(.*?)<\/h1>/s.exec(html ?? '')?.[1];
+// The posts a list links, each by its address and its headline.
+const listed = (html) => [...(html ?? '').matchAll(/<a class="kz-(?:card|content)-link" href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, name]) => [href, name]);
+
+// The links of the main menu in the header, each its address and its words.
+const menuLinks = (html) => [...(/<ul class="kz-megamenu-links">.*?<\/ul>/s.exec(header(html) ?? '')?.[0] ?? '').matchAll(/<a href="([^"]*)"[^>]*><span [^>]*>([^<]*)<\/span>/g)].map(([, href, words]) => `${href} ${words}`);
 
 // A page of the test's own at `path` under src/pages/, which writes what siteMenu() gives the
 // main menu of its language as JSON, read back from the built page at `built` by `menuOf`.
@@ -127,7 +139,15 @@ function menuPage(repository, path) {
 const menuOf = (html) => JSON.parse(/<pre id="menu"[^>]*>(.*?)<\/pre>/s.exec(html)[1]);
 
 // The publisher's details in a footer, each line as a visitor reads it.
-const details = (html) => /<address\b[^>]*>(.*?)<\/address>/s.exec(html)?.[1].match(/<p\b[^>]*>.*?<\/p>/gs).map((line) => line.replace(/<[^>]+>/g, '').replaceAll('&#39;', "'").trim());
+const details = (html) => /<address\b[^>]*>(.*?)<\/address>/s.exec(html)?.[1].split('<br>').map((line) => line.replace(/<[^>]+>/g, '').replaceAll('&#39;', "'").trim());
+// The link the header leads to the start page by: where it leads, its name, and what it shows.
+const identity = (html) => {
+  const [, attributes, shown] = /<a ([^>]*class="kz-header-identity"[^>]*)>(.*?)<\/a>/s.exec(header(html) ?? '') ?? [];
+  const given = (name, text = attributes) => new RegExp(`(?:^| )${name}="([^"]*)"`).exec(text ?? '')?.[1];
+  return { href: given('href'), name: given('aria-label'), logos: [...(shown ?? '').matchAll(/<img ([^>]*)>/g)].map(([, image]) => given('src', image)), title: /<span class="kz-brand-name"><span>(.*?)<\/span>/s.exec(shown ?? '')?.[1] };
+};
+// The default design's logos, as a build serves them.
+const PLACEHOLDER = /^\/_astro\/design\.[0-9a-f]+\/logo(?:-dark)?\.svg$/;
 
 // A privacy policy is a page, which may place the right to object beside what it says of the
 // counting (ADR 0049); an article and a canvas have no need of it.
@@ -158,11 +178,14 @@ describe('the site template, built by Astro', () => {
     rmSync(repository, { recursive: true, force: true });
   });
 
-  test('shows the logo in the header, linking to the start page, with its alt text, and the title in each page\'s <title>', () => {
+  test('shows the logo in the header, linking to the start page, named by its alt text, and the title in each page\'s <title>', () => {
     const page = build(repository, { title: 'Lantern &amp; Co', logo: { id: 12, original: logo, alt: 'A lantern by the harbour' }, icon: null });
 
-    const link = /<a [^>]*href="\/"[^>]*>(.*?)<\/a>/s.exec(header(page('index.html')))?.[1];
-    assert.match(link, new RegExp(`^<img src="/_astro/logo-${shortHash(drawing({ width: 240, height: 60 }))}\\.[^"]+\\.svg" alt="A lantern by the harbour"[^>]* width="240" height="60"[^>]*>$`));
+    const { href, name, logos, title: beside } = identity(page('index.html'));
+    assert.deepEqual([href, name, beside], ['/', 'A lantern by the harbour', undefined]);
+    assert.match(logos[0], new RegExp(`^/_astro/logo-${shortHash(drawing({ width: 240, height: 60 }))}\\.[^"]+\\.svg$`));
+    assert.equal(new Set(logos).size, 1, 'one logo, on light grounds and on dark');
+    assert.doesNotMatch(page('index.html'), /design\.[0-9a-f]+\/logo/, 'and the placeholder nowhere');
     assert.equal(title(page('index.html')), 'Lantern &amp; Co');
     // An article's title tag is what its teaser shows, its main headline, with the site's
     // separator and its name, and a page's what its teaser shows, its title.
@@ -170,25 +193,42 @@ describe('the site template, built by Astro', () => {
     assert.equal(title(page('pages/about/index.html')), 'About – Lantern &amp; Co');
   });
 
-  test('takes the title as the logo\'s alt text where the logo has none, and shows the title in the header where there is no logo', () => {
+  test('names the link by the title where the logo has no alt text, and shows a placeholder with the title beside it where there is no logo', () => {
     const plain = build(repository, { title: 'Lantern', logo: { id: 12, original: logo, alt: '' }, icon: null });
-    assert.match(header(plain('index.html')), /<img [^>]*alt="Lantern"/);
+    assert.equal(identity(plain('index.html')).name, 'Lantern');
 
     const without = build(repository, { title: 'Lantern', logo: null, icon: null });
-    assert.match(header(without('index.html')), /<a [^>]*href="\/"[^>]*>Lantern<\/a>/);
-    assert.doesNotMatch(header(without('index.html')), /<img/);
+    const shown = identity(without('index.html'));
+    assert.deepEqual([shown.href, shown.name, shown.title], ['/', 'Lantern', 'Lantern']);
+    assert.equal(shown.logos.length, 2, 'for light grounds and for dark');
+    for (const address of shown.logos) {
+      assert.match(address, PLACEHOLDER);
+      assert.doesNotMatch(without(address.slice(1)), /<text|<title|<desc|aria-label/, 'it holds no words');
+    }
+  });
+
+  // What tells a machine whose the site is knows of no placeholder: its structured data and icons.
+  test('keeps the placeholder in the frame, out of the structured data and the icons', () => {
+    const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { settings: { search: { publisher: { name: 'Lantern Bay AB' } } } });
+    for (const path of ['index.html', 'harbour-lights/index.html']) {
+      const graph = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(page(path))[1])['@graph'];
+      assert.equal(graph.some((node) => 'logo' in node), false, path);
+      assert.doesNotMatch(head(page(path)), /logo(?:-dark)?\.svg|rel="(?:icon|apple-touch-icon|manifest)"/, path);
+    }
+    assert.equal(page('icon.svg'), null);
+    assert.equal(page('site.webmanifest'), null);
   });
 
   // The site's name is its title alone: the template keeps no name of
   // its own, such as the one `new-site` gave its repository.
   test('shows no name of its own while the site has no title, and an empty link to the start page nowhere', () => {
     const untitled = build(repository, { title: '', logo: null, icon: null });
-    assert.doesNotMatch(untitled('index.html'), /lantern|@NAME@/i);
-    assert.doesNotMatch(header(untitled('index.html')), /<a [^>]*href="\/"[^>]*>\s*<\/a>/);
+    assert.doesNotMatch(untitled('index.html').replaceAll('/harbour-lights/', ''), /lantern(?! keeps the harbour)|@NAME@/i);
+    assert.deepEqual([identity(untitled('index.html')).name, identity(untitled('index.html')).title], ['Home', undefined]);
 
     const logoAlone = build(repository, { title: '', logo: { id: 12, original: logo, alt: '' }, icon: null });
     assert.doesNotMatch(header(logoAlone('index.html')), /lantern|@NAME@/i);
-    assert.match(header(logoAlone('index.html')), /<a [^>]*href="\/"[^>]*><img [^>]*\balt(?:="")?[ >]/);
+    assert.deepEqual([identity(logoAlone('index.html')).href, identity(logoAlone('index.html')).name], ['/', 'Home']);
   });
 
   test('shows the cookie declaration after the body of the post chosen as the cookie policy, a page or an article, and of no other', () => {
@@ -202,33 +242,32 @@ describe('the site template, built by Astro', () => {
     assert.doesNotMatch(article('pages/about/index.html'), /kz-declaration"/);
   });
 
-  // The frame's styles are no body styles: every page has them.
-  test('loads the frame\'s styles on every page, the start page\'s list among what they reach', () => {
+  test('loads the design and what draws the components on every page, the start page\'s list among what they reach', () => {
     const page = build(repository, { title: 'Lantern', logo: null, icon: null });
     const styles = (html) => [
       ...[...html.matchAll(/<link [^>]*rel="stylesheet"[^>]*href="\/([^"]+)"/g)].map(([, file]) => page(file)),
       ...[...html.matchAll(/<style[^>]*>(.*?)<\/style>/gs)].map(([, css]) => css),
     ].join('');
     for (const path of ['index.html', 'harbour-lights/index.html', 'pages/about/index.html', '404.html']) {
-      assert.match(styles(page(path)), /\.site-name\{/, path);
+      assert.match(styles(page(path)), /--kz-theme-primary: #0F5C4D;/, path);
+      assert.match(styles(page(path)), /\.kz-header-identity\{/, path);
     }
-    assert.match(page('index.html'), /<main[^>]*>\s*<ul class="post-list"/);
+    assert.match(main(page('index.html')), /<div class="kz-post-list" data-konzilo-presentation="cards">/);
   });
 
   test('shows an article\'s headline and its topics, outside its body text\'s own lists', () => {
     const page = build(repository, { title: 'Lantern', logo: null, icon: null })('harbour-lights/index.html');
-    const list = (name) => [...page.matchAll(new RegExp(`<ul class="${name}"[^>]*>(.*?)</ul>`, 'gs'))]
-      .flatMap(([, items]) => [...items.matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, item]) => item));
-    assert.deepEqual(list('topics'), ['Harbours', 'Lanterns']);
-    assert.match(page, /<div class="terms"[^>]*>\s*<ul class="topics"/);
-    assert.match(page, /<h1[^>]*>Harbour lights<\/h1>/);
+    const topics = /<span class="kz-article-topics">(.*?)<\/p>/s.exec(page)?.[1];
+    assert.deepEqual([...topics.matchAll(/<span class="kz-pill">(.*?)<\/span>/g)].map(([, topic]) => topic), ['Harbours', 'Lanterns']);
+    assert.ok(page.indexOf(topics) < page.indexOf('kz-body-text'), 'above the body text');
+    assert.equal(heading(page), 'Harbour lights');
   });
 
   test('shows an article\'s meta line by the article\'s format after its headline, its authors in the order the editor gave them, as its structured data names them', () => {
     const page = build(repository, { title: 'Lantern', logo: null, icon: null })('harbour-lights/index.html');
     const line = metaLine(main(page));
     assert.equal(line, 'Published on <time datetime="2026-10-01T08:00:00.000Z">1 October 2026</time> in Local news by Rafael Berg, Ines Holm', 'no links while the taxonomies have no pages');
-    assert.match(main(page), /<\/h1>\s*<p class="meta-line"/, 'after the headline');
+    assert.match(main(page), /<\/h1><\/hgroup><p class="kz-article-meta"/, 'after the headline');
     const graph = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(page)[1])['@graph'];
     const people = graph.find((node) => node['@type'] === 'Article').author.map(({ '@id': id }) => graph.find((node) => node['@id'] === id));
     assert.deepEqual(people, [
@@ -245,9 +284,10 @@ describe('the site template, built by Astro', () => {
       writeFileSync(description, JSON.stringify({ ...read, taxonomies: { ...read.taxonomies, authors: { address: '/authors/{slug}/' } } }));
       const page = build(repository, { title: 'Lantern', logo: null, icon: null });
       assert.match(metaLine(main(page('harbour-lights/index.html'))), / by <a href="\/authors\/rafael-berg\/">Rafael Berg<\/a>, <a href="\/authors\/ines-holm\/">Ines Holm<\/a>$/);
-      const author = /<main class="term-page"[^>]*>(.*?)<\/main>/s.exec(page('authors/ines-holm/index.html'))?.[1];
-      assert.match(author, /<h1>Ines Holm<\/h1>\s*<p class="term-description">Writes of the northern harbours\.<\/p>/);
-      assert.match(author, /<li><a href="\/harbour-lights\/">Harbour lights<\/a>/);
+      const author = main(page('authors/ines-holm/index.html'));
+      assert.equal(heading(author), 'Ines Holm');
+      assert.match(author, /<\/h1>.*?Writes of the northern harbours\./s);
+      assert.deepEqual(listed(author), [['/harbour-lights/', 'Harbour lights']]);
       const graph = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(page('harbour-lights/index.html'))[1])['@graph'];
       assert.equal(graph.find((node) => node['@id'] === 'https://www.example.com/#author-ines-holm').url, 'https://www.example.com/authors/ines-holm/');
     } finally {
@@ -260,7 +300,7 @@ describe('the site template, built by Astro', () => {
     assert.equal(metaLine(main(build(repository, identity)('pages/about/index.html'))), undefined);
     const page = build(repository, identity, { settings: { metaLine: { types: { page: { format: 'Kept by the friends of the harbour' } } } } })('pages/about/index.html');
     assert.equal(metaLine(main(page)), 'Kept by the friends of the harbour');
-    assert.match(main(page), /<\/h1>\s*<p class="meta-line"/);
+    assert.match(main(page), /<\/h1><\/hgroup><p class="kz-article-meta"/);
   });
 
   test('draws a canvas without the header and the footer, which an article and a page have', () => {
@@ -303,15 +343,15 @@ describe('the site template, built by Astro', () => {
     assert.equal(JSON.parse(page('site.webmanifest')).name, 'Lantern');
   });
 
-  test('gives the manifest and each page\'s theme-color the starter styles\' link colour and page background, the tokens it names primary and base', () => {
+  test('gives the manifest and each page\'s theme-color the design\'s primary and base colours', () => {
     const icon = join(repository, 'icon.svg');
     writeFileSync(icon, drawing({ width: 100, height: 100 }));
     const page = build(repository, { title: 'Lantern', logo: null, icon: { id: 13, original: icon } });
 
     const manifest = JSON.parse(page('site.webmanifest'));
-    assert.deepEqual([manifest.theme_color, manifest.background_color], ['#0b57d0', '#ffffff']);
+    assert.deepEqual([manifest.theme_color, manifest.background_color], ['#0f5c4d', '#ffffff']);
     for (const path of ['index.html', 'harbour-lights/index.html', 'pages/about/index.html']) {
-      assert.deepEqual([...head(page(path)).matchAll(/<meta name="theme-color" content="([^"]*)">/g)].map(([, colour]) => colour), ['#0b57d0'], path);
+      assert.deepEqual([...head(page(path)).matchAll(/<meta name="theme-color" content="([^"]*)">/g)].map(([, colour]) => colour), ['#0f5c4d'], path);
     }
   });
 
@@ -344,8 +384,8 @@ describe('the site template, built by Astro', () => {
     assert.deepEqual(details(footer(titled('index.html'))), ['Lantern', 'Lantern Bay']);
   });
 
-  // What names the frame's menus and labels the details is in the site's language.
-  test('labels the publisher\'s details and names the menus in the site\'s language', () => {
+  // What names the frame's menu and labels the details is in the site's language.
+  test('labels the publisher\'s details and names the menu in the site\'s language', () => {
     const description = join(repository, 'site-description.json');
     const declared = readFileSync(description, 'utf8');
     // The register's name in Swedish, as the setting's help gives it.
@@ -355,8 +395,8 @@ describe('the site template, built by Astro', () => {
       const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { settings: { search: { publisher }, legalPages: { privacyPolicy: '2' } }, menu: [{ ID: 11, type: 'custom', url: '/pages/about/', title: 'Om oss', menu_item_parent: '0', menu_order: '1' }] });
       const shown = page('index.html');
       assert.deepEqual(details(footer(shown)), ['Lantern Bay AB', 'Organisationsnummer 556677-8899', 'Momsregistreringsnummer SE556677889901', 'Registrerad i Bolagsverkets handelsregister', 'Tillsynsmyndighet Finansinspektionen']);
-      assert.match(header(shown), /<nav aria-label="Huvudmeny"/);
-      assert.match(footer(shown), /<nav aria-label="Juridiska sidor"/);
+      assert.match(header(shown), /<nav [^>]*aria-label="Huvudmeny"/);
+      assert.match(footer(shown), /<a href="\/pages\/about\/">About<\/a>/, 'the legal page');
     } finally {
       writeFileSync(description, declared);
     }
@@ -399,10 +439,10 @@ describe('the site template, built by Astro', () => {
 
     const html = page('404.html');
     assert.equal(title(html), 'Not found – Lantern');
-    assert.match(html, /<h1>Not found<\/h1>/);
+    assert.equal(heading(html), 'Not found');
     assert.match(html, /<h2[^>]*>Nothing here<\/h2>/);
     assert.match(html, /<li>Try the menu<\/li>/);
-    assert.match(header(html), /<nav aria-label="Main menu"[^>]*>.*<a href="\/pages\/about\/">About us<\/a>/s);
+    assert.match(header(html), /<nav [^>]*aria-label="Main menu"[^>]*>.*<a href="\/pages\/about\/"><span [^>]*>About us<\/span><\/a>/s);
     assert.equal(page('pages/not-found/index.html'), null);
     // Nor is it in the sitemap, which lists the types' collections.
     assert.match(page('sitemap.xml'), /\/pages\/about\//);
@@ -418,12 +458,12 @@ describe('the site template, built by Astro', () => {
       slug: 'not-found',
       title: 'Not found',
       modified: '2026-10-02 09:00:00',
-      body: 'Read the latest instead.\n\n::post-list{type="article" number="3" presentation="list"}\n\n::form{name="contact"}',
+      body: 'Read the latest instead.\n\n::post-list{type="article" number="3" presentation="rows"}\n\n::form{name="contact"}',
     });
     const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, notFound], settings: { notFound: { page: '3' } } });
 
     const shown = main(page('404.html'));
-    assert.match(shown, /<li><a href="\/harbour-lights\/">Harbour lights<\/a>/);
+    assert.deepEqual(listed(shown), [['/harbour-lights/', 'Harbour lights']]);
     assert.match(shown, /<form class="kz-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact"/);
     assert.doesNotMatch(shown, /data-directive/);
   });
@@ -443,7 +483,7 @@ describe('the site template, built by Astro', () => {
       const swedish = build(repository, { title: 'Lantern', logo: null, icon: null })('404.html');
       assert.equal(title(swedish), 'Sidan finns inte – Lantern');
       assert.match(swedish, /<p>Det finns ingen sida på den här adressen\./);
-      assert.match(swedish, /<label for="konzilo-search-box-query">Sök<\/label>/, 'search');
+      assert.match(header(swedish), /<input [^>]*type="search"[^>]*aria-label="Sök"/, 'search');
       assert.match(swedish, /"name":"Startsida"/, 'the breadcrumbs');
     } finally {
       writeFileSync(description, declared);
@@ -461,7 +501,7 @@ describe('the site template, built by Astro', () => {
       slug: 'welcome',
       title: 'Welcome',
       modified: '2026-10-05 09:00:00',
-      body: 'Read the latest.\n\n::post-list{type="article" number="3" presentation="list"}\n\n::form{name="contact"}',
+      body: 'Read the latest.\n\n::post-list{type="article" number="3" presentation="rows"}\n\n::form{name="contact"}',
       meta: { breadcrumb: ['Front'], seo_description: ['The lantern by the harbour.'] },
     });
     const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, welcome], settings: { startPage: { page: '4' } } });
@@ -470,11 +510,11 @@ describe('the site template, built by Astro', () => {
     assert.equal(title(home), 'Lantern', 'the start page\'s title tag, its template\'s');
     assert.match(home, /<meta name="description" content="The lantern by the harbour\.">/, 'the page\'s own over the template');
     assert.match(home, /<link rel="canonical" href="https:\/\/www\.example\.com\/">/);
-    assert.match(header(home), /class="site-name"/);
-    assert.match(main(home), /<h1>Welcome<\/h1>/);
-    assert.match(main(home), /<li><a href="\/harbour-lights\/">Harbour lights<\/a>/);
+    assert.equal(identity(home).title, 'Lantern');
+    assert.equal(heading(main(home)), 'Welcome');
+    assert.deepEqual(listed(main(home)), [['/harbour-lights/', 'Harbour lights']]);
     assert.match(main(home), /<form class="kz-form" id="konzilo-form-contact"/);
-    assert.doesNotMatch(main(home), /<nav aria-label="Breadcrumbs"/);
+    assert.doesNotMatch(main(home), /aria-label="Breadcrumbs"/);
     // Its own address leads to /, a redirect page there for a host that reads no rules.
     assert.match(page('_redirects'), /^\/pages\/welcome\/ \/ 301$/m);
     assert.match(page('pages/welcome/index.html'), /<meta http-equiv="refresh" content="0;url=\/">/);
@@ -494,7 +534,7 @@ describe('the site template, built by Astro', () => {
   // feed reader sees no new item.
   test('keeps an article chosen as the start page in its feed, at / and by its ID', () => {
     const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { settings: { startPage: { page: '1' } } });
-    assert.match(main(page('index.html')), /<h1>Harbour lights<\/h1>/);
+    assert.equal(heading(main(page('index.html'))), 'Harbour lights');
     assert.match(page('feed/index.rss'), /<link>https:\/\/www\.example\.com\/<\/link>\s*<pubDate>[^<]+<\/pubDate>\s*<guid isPermaLink="false">https:\/\/www\.example\.com\/\?p=1<\/guid>/);
   });
 
@@ -502,13 +542,13 @@ describe('the site template, built by Astro', () => {
   // its later pages below /page/, as a post's has below its address.
   test('draws a canvas chosen as the start page without header and footer, and its list\'s later pages at /page/2/ and on', () => {
     const older = post({ ID: 6, slug: 'older-lights', title: 'Older lights', date: '2026-09-01 08:00:00', modified: '2026-09-01 08:00:00', body: paragraphs('An older story.') });
-    const landing = post({ ID: 5, type: 'canvas', slug: 'landing', title: 'Landing', modified: '2026-10-05 09:00:00', body: '::post-list{type="article" number="1" pages="true" presentation="list"}' });
+    const landing = post({ ID: 5, type: 'canvas', slug: 'landing', title: 'Landing', modified: '2026-10-05 09:00:00', body: '::post-list{type="article" number="1" pages="true" presentation="rows"}' });
     const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, older, landing], settings: { startPage: { page: '5' } } });
 
-    const titles = (html) => [...main(html).matchAll(/<li><a href="\/[^"]+\/">([^<]*)<\/a>/g)].map(([, one]) => one);
+    const titles = (html) => listed(main(html)).map(([, one]) => one);
     assert.equal(header(page('index.html')), undefined);
     assert.equal(footer(page('index.html')), undefined);
-    assert.doesNotMatch(main(page('index.html')), /<h1>/);
+    assert.doesNotMatch(main(page('index.html')), /<h1/);
     assert.deepEqual(titles(page('index.html')), ['Harbour lights']);
     assert.deepEqual(titles(page('page/2/index.html')), ['Older lights']);
     assert.match(page('page/2/index.html'), /<link rel="canonical" href="https:\/\/www\.example\.com\/page\/2\/">/);
@@ -519,7 +559,8 @@ describe('the site template, built by Astro', () => {
 
   test('builds its own start page again once no page is chosen', () => {
     const page = build(repository, { title: 'Lantern', logo: null, icon: null });
-    assert.match(page('index.html'), /<ul class="post-list">\s*<li><a href="\/harbour-lights\/">Harbour lights<\/a>/);
+    assert.equal(heading(main(page('index.html'))), 'Lantern');
+    assert.deepEqual(listed(main(page('index.html'))), [['/harbour-lights/', 'Harbour lights']]);
     assert.equal(page('page/2/index.html'), null);
     assert.equal([...page('sitemap.xml').matchAll(/<loc>https:\/\/www\.example\.com\/<\/loc>\n {2}<\/url>/g)].length, 1, 'with no last change');
   });
@@ -545,11 +586,11 @@ describe('the site template, built by Astro', () => {
       slug: 'news',
       title: 'News',
       modified: modified,
-      body: '::post-list{type="article" number="5" pages="true" presentation="list"}',
+      body: '::post-list{type="article" number="5" pages="true" presentation="rows"}',
     });
     const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, ...articles, news] });
 
-    const titles = (path) => [...main(page(path)).matchAll(/<li><a href="\/[^"]+\/">([^<]*)<\/a>/g)].map(([, one]) => one);
+    const titles = (path) => listed(main(page(path))).map(([, one]) => one);
     assert.deepEqual(titles('pages/news/index.html'), ['Harbour lights', 'Story 12', 'Story 11', 'Story 10', 'Story 9']);
     assert.deepEqual(titles('pages/news/page/2/index.html'), ['Story 8', 'Story 7', 'Story 6', 'Story 5', 'Story 4']);
     assert.deepEqual(titles('pages/news/page/3/index.html'), ['Story 3', 'Story 2', 'Story 1']);
@@ -584,22 +625,18 @@ describe('the site template, built by Astro', () => {
       story(64, 'apart', 'Apart', '2026-09-28 08:00:00', [topic('meadows', 'Meadows')]),
     ];
     const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { given });
-    const recommended = (html) => /<aside class="recommended-reading"[^>]*>(.*?)<\/aside>/s.exec(html)?.[1] ?? null;
-    const cards = (html) => [...recommended(html).matchAll(/<p class="post-card-title"[^>]*><a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, name]) => [href, name]);
-
     const shown = recommended(page('harbour-lights/index.html'));
-    assert.match(shown, /<h2 id="recommended-reading"[^>]*>Recommended reading<\/h2>/);
-    assert.match(shown, /<ul class="post-cards post-cards-3"/);
-    assert.deepEqual(cards(page('harbour-lights/index.html')), [['/two-topics/', 'Two topics'], ['/one-topic/', 'One topic'], ['/older-one-topic/', 'An older one']]);
-    assert.doesNotMatch(main(page('harbour-lights/index.html')), /recommended-reading/, 'outside the article\'s main content');
-    assert.match(recommended(page('older-one-topic/index.html')), /<ul class="post-cards post-cards-3"/);
+    assert.match(shown, /<h2 [^>]*>Recommended reading<\/h2>/);
+    assert.match(shown, /<div class="kz-card-grid kz-cards">/);
+    assert.deepEqual(listed(shown), [['/two-topics/', 'Two topics'], ['/one-topic/', 'One topic'], ['/older-one-topic/', 'An older one']]);
+    assert.doesNotMatch(page('harbour-lights.md'), /Two topics/, 'beside the article\'s main content, which its Markdown alternate holds alone');
     assert.equal(recommended(page('apart/index.html')), null, 'none shares its terms');
     assert.doesNotMatch(page('apart/index.html'), /Recommended reading/);
   });
 
-  // The main image in the article's column, as a body's image is, and a card's, each in the core's
+  // The main image across the page, as a hero's is, and a card's, each in the default design's
   // widths for its context, no wider than its master, with the context's sizes (ADR 0022).
-  test('serves an article\'s main image in the widths of a body and a card\'s in a card\'s, each with its sizes', async () => {
+  test('serves an article\'s main image in the widths of a hero and a card\'s in a card\'s, each with its sizes', async () => {
     const disk = join(repository, 'originals');
     mkdirSync(disk, { recursive: true });
     writeFileSync(join(disk, 'lantern.webp'), await plainImage(sharp, { width: 2000, height: 1250, format: 'webp' }));
@@ -611,13 +648,14 @@ describe('the site template, built by Astro', () => {
     const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([a-z-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
     const widths = (image) => image.srcset.split(', ').map((candidate) => Number(candidate.split(' ')[1].replace('w', '')));
 
-    const featured = attributes(/<img[^>]*class="featured-image"[^>]*>/.exec(main(page('lantern/index.html')))[0]);
-    assert.deepEqual(widths(featured), [480, 800, 1200, 1600]);
-    assert.equal(featured.sizes, '(min-width: 46rem) 46rem, 100vw');
+    const featured = attributes(/<section class="[^"]*kz-article-opening.*?(<img[^>]*>)/s.exec(main(page('lantern/index.html')))[1]);
+    assert.deepEqual(widths(featured), [360, 509, 720, 1018, 1440, 2000]);
+    // The opening is two thirds of the window high, which a picture of 1.6:1 covers at 106.7vh across.
+    assert.equal(featured.sizes, 'max(100vw, 106.6667vh)');
     assert.equal(featured.alt, 'The lantern');
-    const card = attributes(/<img[^>]*class="post-card-image"[^>]*>/.exec(page('lantern/index.html'))[0]);
-    assert.deepEqual(widths(card), [480, 800, 1000]);
-    assert.equal(card.sizes, '(min-width: 40rem) 23rem, 100vw');
+    const card = attributes(/<img[^>]*>/.exec(recommended(page('lantern/index.html')))[0]);
+    assert.deepEqual(widths(card), [360, 509, 720, 1000]);
+    assert.match(card.sizes, /^\(min-width: 89\.9983rem\) 35\.9375rem, /);
     assert.equal(card.alt, 'The pier');
   });
 
@@ -633,18 +671,18 @@ describe('the site template, built by Astro', () => {
         'reports/quiet.md': report('A quiet year'),
       },
     });
-    const list = /<ul class="documents"[^>]*>(.*?)<\/ul>/s.exec(main(page('reports/annual/index.html')))?.[1].replace(/ data-astro-[^=]+="[^"]*"/g, '');
+    const list = /<ul>(.*?)<\/ul>/s.exec(main(page('reports/annual/index.html')))?.[1];
     assert.deepEqual(list?.match(/<li>.*?<\/li>/gs), [
       '<li><a href="/documents/annual-report-2026.pdf">Annual report 2026</a> <span class="kz-content-file">PDF, 2.4\u00a0MB</span></li>',
       '<li><a href="/documents/annex.pdf">Annex</a> <span class="kz-content-file">PDF, 48\u00a0kB</span></li>',
     ]);
-    assert.match(main(page('reports/quiet/index.html')), /<h1>A quiet year<\/h1>/);
-    assert.doesNotMatch(main(page('reports/quiet/index.html')), /class="documents"/);
+    assert.equal(heading(main(page('reports/quiet/index.html'))), 'A quiet year');
+    assert.doesNotMatch(main(page('reports/quiet/index.html')), /<ul>/);
   });
 
   // Term pages: with the categories at /category/{slug}/, News
   // has its page, with its description, Harbour lights from its child Local
-  // news, and eleven stories of its own, newest first, ten a page; the topics
+  // news, and eleven stories of its own, newest first, nine a page; the topics
   // still have none.
   test('builds a page for each category once the categories declare an address, its posts newest first with pages, and none for a topic', () => {
     const description = join(repository, 'site-description.json');
@@ -664,11 +702,11 @@ describe('the site template, built by Astro', () => {
       writeFileSync(description, JSON.stringify({ ...read, taxonomies: { ...read.taxonomies, category: { ...read.taxonomies.category, address: '/category/{slug}/' } } }));
       const page = build(repository, { title: 'Lantern', logo: null, icon: null }, { given: [...posts, ...stories] });
 
-      const termMain = (html) => /<main class="term-page"[^>]*>(.*?)<\/main>/s.exec(html)?.[1];
-      const titles = (path) => [...termMain(page(path)).matchAll(/<li><a href="\/[^"]+\/">([^<]*)<\/a>/g)].map(([, one]) => one);
-      assert.match(termMain(page('category/news/index.html')), /<h1>News<\/h1>\s*<p class="term-description">What happened\.<\/p>/);
-      assert.deepEqual(titles('category/news/index.html'), ['Harbour lights', ...Array.from({ length: 9 }, (_, i) => `Story ${11 - i}`)]);
-      assert.deepEqual(titles('category/news/page/2/index.html'), ['Story 2', 'Story 1']);
+      const titles = (path) => listed(main(page(path))).map(([, one]) => one);
+      assert.equal(heading(main(page('category/news/index.html'))), 'News');
+      assert.match(main(page('category/news/index.html')), /<\/h1>.*?What happened\./s);
+      assert.deepEqual(titles('category/news/index.html'), ['Harbour lights', ...Array.from({ length: 8 }, (_, i) => `Story ${11 - i}`)]);
+      assert.deepEqual(titles('category/news/page/2/index.html'), ['Story 3', 'Story 2', 'Story 1']);
       assert.deepEqual(titles('category/local/index.html'), ['Harbour lights']);
       assert.equal(title(page('category/news/index.html')), 'News – Lantern');
       assert.equal(page('topic/lanterns/index.html'), null);
@@ -805,12 +843,12 @@ describe('the live preview\'s page of an insert', () => {
     rmSync(`${repository}.config.mjs`, { force: true });
   });
 
-  test('draws the insert\'s body alone, with its links and lists, in the body class, with its blocks marked for the pane', async () => {
+  test('draws the insert\'s body alone, with its links and lists, in the class of a body\'s text, with its blocks marked for the pane', async () => {
     const answer = await fetch(`${origin}/_konzilo/preview/insert/callouts/join-us/`);
     assert.equal(answer.status, 200);
     const html = unprinted(await answer.text());
     assert.match(html, /<title>Join us<\/title>/);
-    const body = main(html);
+    const body = /<main class="kz-body-text">(.*?)<\/main>/s.exec(html)?.[1];
     assert.match(body, /<p data-konzilo-block="0">Read <a href="\/pages\/about\/">about us<\/a>\.<\/p>/);
     assert.match(body, /<li data-konzilo-block="1\.0">Lanterns<\/li>\s*<li data-konzilo-block="1\.1">Harbours<\/li>/);
   });
@@ -829,7 +867,7 @@ describe('the live preview\'s page of an insert', () => {
   });
 });
 
-describe('the site template\'s form component, placed by a template and by a post\'s body', () => {
+describe('Konzilo\'s form component, placed by a template and by a post\'s body', () => {
   let repository;
   let page;
   let placed;
@@ -845,9 +883,9 @@ describe('the site template\'s form component, placed by a template and by a pos
     writeFileSync(join(repository, 'src/pages/contact.astro'), [
       '---',
       "import Site from '../layouts/Site.astro';",
-      "import Form from '../components/Form.astro';",
+      "import Form from '@konzilo/core/astro/Form.astro';",
       '---',
-      '<Site title="Contact"><main><h1>Contact</h1><Form name="contact" /></main></Site>',
+      '<Site title="Contact"><h1>Contact</h1><Form name="contact" /></Site>',
       '',
     ].join('\n'));
     const built = build(repository, { title: 'Lantern', logo: null, icon: null }, {
@@ -877,7 +915,7 @@ describe('the site template\'s form component, placed by a template and by a pos
       .join('\n');
     assert.match(css, /\.kz-form-outcome:target\s*\{[^}]*display:\s*block/);
     assert.match(css, /\.kz-form-trap\s*\{[^}]*position:\s*absolute/);
-    assert.match(css, /\.kz-form \[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
+    assert.match(css, /\.kz-form[^{]*\) \[hidden\][^{]*\{[^}]*display:\s*none\s*!important/);
   });
 });
 
@@ -940,8 +978,9 @@ describe('the site template in Swedish and English, built by Astro', () => {
 
   const languageTag = (html) => /<html lang="([^"]*)"/.exec(html)?.[1];
   const hreflang = (html) => [...head(html).matchAll(/<link rel="alternate" hreflang="([^"]*)" href="([^"]*)">/g)].map(([, tag, href]) => [tag, href]);
-  const switcher = (html) => /<nav class="language-switcher" aria-label="([^"]*)"[^>]*>(.*?)<\/nav>/s.exec(html);
-  const choices = (html) => [...(switcher(html)?.[2] ?? '').matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, item]) => item.replace(/ data-astro-[^=]+="[^"]*"/g, '').trim());
+  // The language button's name and the languages it offers, in the header's bar.
+  const switcher = (html) => /<button aria-label="([^"]*)"[^>]*data-konzilo-trigger="language".*?<ul [^>]*data-konzilo-panel="language"[^>]*>(.*?)<\/ul>/s.exec(header(html) ?? '');
+  const choices = (html) => [...(switcher(html)?.[2] ?? '').matchAll(/<li>(.*?)<\/li>/gs)].map(([, item]) => item);
 
   test('succeeds', () => {
     assert.equal(built.status, 0, built.stderr + built.stdout);
@@ -949,9 +988,9 @@ describe('the site template in Swedish and English, built by Astro', () => {
 
   test('builds each post under its language\'s prefix, in its language, and no page for a translation it has not got', () => {
     assert.equal(languageTag(page('sv/hamnljus/index.html')), 'sv-SE');
-    assert.match(main(page('sv/hamnljus/index.html')), /<h1>Hamnljus<\/h1>/);
+    assert.equal(heading(main(page('sv/hamnljus/index.html'))), 'Hamnljus');
     assert.equal(languageTag(page('en/harbour-lights/index.html')), 'en-GB');
-    assert.match(main(page('en/harbour-lights/index.html')), /<h1>Harbour lights<\/h1>/);
+    assert.equal(heading(main(page('en/harbour-lights/index.html'))), 'Harbour lights');
     assert.equal(languageTag(page('sv/pages/om-oss/index.html')), 'sv-SE');
     assert.equal(page('en/bara-svenska/index.html'), null);
     assert.equal(page('en/hamnljus/index.html'), null);
@@ -971,11 +1010,10 @@ describe('the site template in Swedish and English, built by Astro', () => {
     const english = page('en/index.html');
     assert.equal(languageTag(swedish), 'sv-SE');
     assert.equal(languageTag(english), 'en-GB');
-    const listed = (html) => [...(/<main>(.*?)<\/main>/s.exec(html)?.[1] ?? '').matchAll(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, href, text]) => [href, text]);
-    assert.deepEqual(listed(swedish), [['/sv/hamnljus/', 'Hamnljus'], ['/sv/bara-svenska/', 'Bara på svenska']]);
-    assert.deepEqual(listed(english), [['/en/english-only/', 'English only'], ['/en/harbour-lights/', 'Harbour lights']]);
-    assert.match(header(swedish), /<a class="site-name" href="\/sv\/"/);
-    assert.match(header(english), /<a class="site-name" href="\/en\/"/);
+    assert.deepEqual(listed(main(swedish)), [['/sv/hamnljus/', 'Hamnljus'], ['/sv/bara-svenska/', 'Bara på svenska']]);
+    assert.deepEqual(listed(main(english)), [['/en/english-only/', 'English only'], ['/en/harbour-lights/', 'Harbour lights']]);
+    assert.equal(identity(swedish).href, '/sv/');
+    assert.equal(identity(english).href, '/en/');
   });
 
   test('leads the site\'s root to the main language\'s start page, and each Swedish post\'s address without the prefix to the post, in _redirects and as pages that send a browser on', () => {
@@ -989,19 +1027,19 @@ describe('the site template in Swedish and English, built by Astro', () => {
   });
 
   test('links a post and its translation to each other in the language switcher, each language by its own name, and the start pages to each other', () => {
-    assert.equal(switcher(page('sv/hamnljus/index.html'))?.[1], 'Språk');
+    assert.equal(switcher(page('sv/hamnljus/index.html'))?.[1], 'Språk: Svenska');
     assert.deepEqual(choices(page('sv/hamnljus/index.html')), [
-      '<span aria-current="page" lang="sv-SE">Svenska</span>',
-      '<a href="/en/harbour-lights/" hreflang="en-GB" lang="en-GB">English</a>',
+      '<a href="/sv/hamnljus/" lang="sv-SE" hreflang="sv-SE" aria-current="true">Svenska</a>',
+      '<a href="/en/harbour-lights/" lang="en-GB" hreflang="en-GB">English</a>',
     ]);
-    assert.equal(switcher(page('en/harbour-lights/index.html'))?.[1], 'Languages');
+    assert.equal(switcher(page('en/harbour-lights/index.html'))?.[1], 'Language: English');
     assert.deepEqual(choices(page('en/harbour-lights/index.html')), [
-      '<a href="/sv/hamnljus/" hreflang="sv-SE" lang="sv-SE">Svenska</a>',
-      '<span aria-current="page" lang="en-GB">English</span>',
+      '<a href="/sv/hamnljus/" lang="sv-SE" hreflang="sv-SE">Svenska</a>',
+      '<a href="/en/harbour-lights/" lang="en-GB" hreflang="en-GB" aria-current="true">English</a>',
     ]);
     assert.deepEqual(choices(page('en/index.html')), [
-      '<a href="/sv/" hreflang="sv-SE" lang="sv-SE">Svenska</a>',
-      '<span aria-current="page" lang="en-GB">English</span>',
+      '<a href="/sv/" lang="sv-SE" hreflang="sv-SE">Svenska</a>',
+      '<a href="/en/" lang="en-GB" hreflang="en-GB" aria-current="true">English</a>',
     ]);
     assert.equal(switcher(page('sv/bara-svenska/index.html')), null);
     assert.equal(switcher(page('sv/pages/om-oss/index.html')), null);
@@ -1034,14 +1072,14 @@ describe('the site template in Swedish and English, built by Astro', () => {
 
   test('shows each page\'s frame in its language: the main menu, its name, the footer text and the title, and the 404 page the main language\'s', () => {
     for (const [path, shown] of [
-      ['sv/index.html', { link: '<a href="/sv/verkstaden/">Verkstaden</a>', footer: 'Öppet varje dag.', title: 'Lyktan', menu: 'Huvudmeny' }],
-      ['en/index.html', { link: '<a href="/en/workshop/">The workshop</a>', footer: 'Open every day.', title: 'The Lantern', menu: 'Main menu' }],
-      ['en/harbour-lights/index.html', { link: '<a href="/en/workshop/">The workshop</a>', footer: 'Open every day.', title: 'Harbour lights – The Lantern', menu: 'Main menu' }],
-      ['404.html', { link: '<a href="/sv/verkstaden/">Verkstaden</a>', footer: 'Öppet varje dag.', title: 'Sidan finns inte – Lyktan', menu: 'Huvudmeny' }],
+      ['sv/index.html', { link: '/sv/verkstaden/ Verkstaden', footer: 'Öppet varje dag.', title: 'Lyktan', menu: 'Huvudmeny' }],
+      ['en/index.html', { link: '/en/workshop/ The workshop', footer: 'Open every day.', title: 'The Lantern', menu: 'Main menu' }],
+      ['en/harbour-lights/index.html', { link: '/en/workshop/ The workshop', footer: 'Open every day.', title: 'Harbour lights – The Lantern', menu: 'Main menu' }],
+      ['404.html', { link: '/sv/verkstaden/ Verkstaden', footer: 'Öppet varje dag.', title: 'Sidan finns inte – Lyktan', menu: 'Huvudmeny' }],
     ]) {
-      assert.ok(header(page(path)).includes(shown.link), `${path}: ${header(page(path))}`);
-      assert.match(header(page(path)), new RegExp(`<nav aria-label="${shown.menu}"`), path);
-      assert.match(footer(page(path)), new RegExp(`<p class="footer-text"[^>]*>${shown.footer}</p>`), path);
+      assert.ok(menuLinks(page(path)).includes(shown.link), `${path}: ${header(page(path))}`);
+      assert.match(header(page(path)), new RegExp(`<nav [^>]*aria-label="${shown.menu}"`), path);
+      assert.match(footer(page(path)), new RegExp(`<p [^>]*>${shown.footer}</p>`), path);
       assert.equal(title(page(path)), shown.title, path);
     }
     assert.equal(languageTag(page('404.html')), 'sv-SE');
@@ -1049,11 +1087,10 @@ describe('the site template in Swedish and English, built by Astro', () => {
 
   // Each article's related articles are those of its language, under a heading in it.
   test('shows the related articles under an article in its language, under a heading in it', () => {
-    const recommended = (html) => /<aside class="recommended-reading"[^>]*>(.*?)<\/aside>/s.exec(html)?.[1] ?? '';
-    assert.match(recommended(page('sv/hamnljus/index.html')), /<h2 id="recommended-reading"[^>]*>Rekommenderad läsning<\/h2>/);
+    assert.match(recommended(page('sv/hamnljus/index.html')), /<h2 [^>]*>Rekommenderad läsning<\/h2>/);
     assert.match(recommended(page('sv/hamnljus/index.html')), /href="\/sv\/bara-svenska\/"/);
     assert.doesNotMatch(recommended(page('sv/hamnljus/index.html')), /english-only|harbour-lights/);
-    assert.match(recommended(page('en/harbour-lights/index.html')), /<h2 id="recommended-reading"[^>]*>Recommended reading<\/h2>/);
+    assert.match(recommended(page('en/harbour-lights/index.html')), /<h2 [^>]*>Recommended reading<\/h2>/);
     assert.match(recommended(page('en/harbour-lights/index.html')), /href="\/en\/english-only\/"/);
     assert.doesNotMatch(recommended(page('en/harbour-lights/index.html')), /bara-svenska|hamnljus/);
   });
@@ -1064,7 +1101,7 @@ describe('the site template in Swedish and English, built by Astro', () => {
   });
 
   test('takes the theme colour from the main language\'s start page', () => {
-    assert.match(head(page('en/harbour-lights/index.html')), /<meta name="theme-color" content="#0b57d0">/);
+    assert.match(head(page('en/harbour-lights/index.html')), /<meta name="theme-color" content="#0f5c4d">/);
   });
 
   test('lists each language\'s start page and each post at its address in the sitemap, and not the root, which leads on', () => {
@@ -1098,8 +1135,8 @@ describe('the site template in Swedish and English, built by Astro', () => {
     assert.deepEqual(hreflang(page('en/pages/the-harbour/index.html')), []);
     // Visitors still switch to it.
     assert.deepEqual(choices(page('sv/pages/hamnen/index.html')), [
-      '<span aria-current="page" lang="sv-SE">Svenska</span>',
-      '<a href="/en/pages/the-harbour/" hreflang="en-GB" lang="en-GB">English</a>',
+      '<a href="/sv/pages/hamnen/" lang="sv-SE" hreflang="sv-SE" aria-current="true">Svenska</a>',
+      '<a href="/en/pages/the-harbour/" lang="en-GB" hreflang="en-GB">English</a>',
     ]);
     assert.match(head(page('en/pages/the-harbour/index.html')), /<meta name="robots" content="noindex">/);
   });
@@ -1142,13 +1179,13 @@ describe('the site template in Swedish and English, built by Astro', () => {
   // in that language, as the root's is in the main language.
   test('builds a 404 page for each language below its prefix, in its language and its frame, beside the root\'s in the main language', () => {
     assert.equal(languageTag(page('sv/404.html')), 'sv-SE');
-    assert.match(main(page('sv/404.html')), /<h1>Sidan finns inte<\/h1>/);
+    assert.equal(heading(main(page('sv/404.html'))), 'Sidan finns inte');
     assert.equal(languageTag(page('en/404.html')), 'en-GB');
-    assert.match(main(page('en/404.html')), /<h1>Page not found<\/h1>/);
+    assert.equal(heading(main(page('en/404.html'))), 'Page not found');
     assert.match(main(page('en/404.html')), /<a href="\/en\/">Go to the start page<\/a>/);
-    assert.ok(header(page('en/404.html')).includes('<a href="/en/workshop/">The workshop</a>'));
+    assert.ok(menuLinks(page('en/404.html')).includes('/en/workshop/ The workshop'));
     assert.equal(title(page('en/404.html')), 'Page not found – The Lantern');
-    assert.match(main(page('404.html')), /<h1>Sidan finns inte<\/h1>/);
+    assert.equal(heading(main(page('404.html'))), 'Sidan finns inte');
     assert.equal(page('sv/404/index.html'), null);
     assert.equal(page('en/404/index.html'), null);
   });
@@ -1159,18 +1196,18 @@ describe('the site template in Swedish and English, built by Astro', () => {
     const swedish = page('sv/search/index.html');
     const english = page('en/search/index.html');
     assert.equal(languageTag(swedish), 'sv-SE');
-    assert.match(page('sv/search/index.html').match(/<main>(.*?)<\/main>/s)?.[1] ?? '', /<h1>Sök<\/h1>/);
-    assert.match(page('sv/search/index.html').match(/<main>(.*?)<\/main>/s)?.[1] ?? '', /data-language="sv_SE"/);
-    assert.match(page('sv/search/index.html').match(/<main>(.*?)<\/main>/s)?.[1] ?? '', /<form role="search" method="get" action="\/sv\/search\/">/);
+    assert.equal(heading(main(swedish)), 'Sök');
+    assert.match(main(swedish), /data-language="sv_SE"/);
+    assert.match(main(swedish), /<form role="search" method="get" action="\/sv\/search\/">/);
     assert.equal(languageTag(english), 'en-GB');
-    assert.match(page('en/search/index.html').match(/<main>(.*?)<\/main>/s)?.[1] ?? '', /<h1>Search<\/h1>/);
-    assert.match(page('en/search/index.html').match(/<main>(.*?)<\/main>/s)?.[1] ?? '', /data-language="en_GB"/);
+    assert.equal(heading(main(english)), 'Search');
+    assert.match(main(english), /data-language="en_GB"/);
     for (const html of [swedish, english]) assert.match(head(html), /<meta name="robots" content="noindex">/);
-    assert.match(header(page('en/harbour-lights/index.html')), /<form class="kz-search-box" role="search" method="get" action="\/en\/search\/">/);
-    assert.match(header(page('sv/hamnljus/index.html')), /<form class="kz-search-box" role="search" method="get" action="\/sv\/search\/">/);
+    assert.match(header(page('en/harbour-lights/index.html')), /<form role="search" action="\/en\/search\/" method="get"/);
+    assert.match(header(page('sv/hamnljus/index.html')), /<form role="search" action="\/sv\/search\/" method="get"/);
     assert.deepEqual(choices(english), [
-      '<a href="/sv/search/" hreflang="sv-SE" lang="sv-SE">Svenska</a>',
-      '<span aria-current="page" lang="en-GB">English</span>',
+      '<a href="/sv/search/" lang="sv-SE" hreflang="sv-SE">Svenska</a>',
+      '<a href="/en/search/" lang="en-GB" hreflang="en-GB" aria-current="true">English</a>',
     ]);
     assert.deepEqual(hreflang(english), []);
     assert.equal(page('search/index.html')?.includes('url=/sv/search/'), true);
@@ -1187,13 +1224,14 @@ describe('the site template in Swedish and English, built by Astro', () => {
   });
 
   test('keeps a page\'s breadcrumbs within its language, from its language\'s start page, named in its language, and by default ends a page\'s with the page itself', () => {
-    assert.match(main(page('sv/pages/om-oss/index.html')), /<nav aria-label="Brödsmulor"><ol><li><a href="\/sv\/">Startsida<\/a><\/li><li aria-current="page">Om oss<\/li><\/ol><\/nav>/);
+    const trail = /<nav [^>]*aria-label="Brödsmulor"[^>]*>(.*?)<\/nav>/s.exec(main(page('sv/pages/om-oss/index.html')))?.[1];
+    assert.match(trail, /^<ol role="list"><li><a href="\/sv\/">.*?Startsida<\/span><\/a><\/li><li>.*?<span aria-current="page">Om oss<\/span><\/li><\/ol>$/s);
     assert.match(page('sv/pages/om-oss/index.html'), /"@type":"BreadcrumbList".*?"item":"https:\/\/www\.example\.com\/sv\/".*?"name":"Om oss"/s);
   });
 
   test('writes dates in the page\'s language', () => {
-    assert.match(page('sv/hamnljus/index.html'), /<time datetime="2026-10-01T08:00:00\.000Z">1 oktober 2026<\/time>/);
-    assert.match(page('en/harbour-lights/index.html'), /<time datetime="2026-10-01T08:00:00\.000Z">1 October 2026<\/time>/);
+    assert.match(page('sv/hamnljus/index.html'), /<time [^>]*datetime="2026-10-01T08:00:00\.000Z">1 oktober 2026<\/time>/);
+    assert.match(page('en/harbour-lights/index.html'), /<time [^>]*datetime="2026-10-01T08:00:00\.000Z">1 October 2026<\/time>/);
   });
 
   test('asks for consent to an embed in the page\'s language', () => {
@@ -1211,14 +1249,15 @@ describe('the site template in Swedish and English, built by Astro', () => {
     const icon = join(repository, 'icon.svg');
     writeFileSync(logo, drawing({ width: 240, height: 60 }));
     writeFileSync(icon, drawing({ width: 100, height: 100 }));
-    const identity = { title: 'Lyktan', logo: { id: 12, original: logo, alt: 'En lykta' }, icon: { id: 13, original: icon } };
-    writeFileSync(file, JSON.stringify({ menus: {}, settings: {}, redirects: [], identity, languages: { en_GB: { title: 'The Lantern' } } }));
+    const own = { title: 'Lyktan', logo: { id: 12, original: logo, alt: 'En lykta' }, icon: { id: 13, original: icon } };
+    writeFileSync(file, JSON.stringify({ menus: {}, settings: {}, redirects: [], identity: own, languages: { en_GB: { title: 'The Lantern' } } }));
     const again = writeContent(repository, given);
     assert.equal(again.status, 0, again.stderr);
     const rebuilt = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
     assert.equal(rebuilt.status, 0, rebuilt.stderr + rebuilt.stdout);
     for (const path of ['sv/index.html', 'en/index.html']) {
-      assert.match(header(page(path)), /<img src="\/_astro\/logo-[^"]+\.svg" alt="En lykta"/, path);
+      assert.match(identity(page(path)).logos[0], /^\/_astro\/logo-[^"]+\.svg$/, path);
+      assert.equal(identity(page(path)).name, 'En lykta', path);
       assert.match(head(page(path)), /<link rel="icon" href="\/icon\.svg" type="image\/svg\+xml">/, path);
     }
     assert.equal(JSON.parse(page('site.webmanifest')).name, 'Lyktan');
@@ -1237,10 +1276,12 @@ describe('the site template in Swedish and English, built by Astro', () => {
     const rebuilt = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
     assert.equal(rebuilt.status, 0, rebuilt.stderr + rebuilt.stdout);
     for (const path of ['404.html', 'sv/404.html']) {
-      assert.match(main(page(path)), /<h1>Hamnen<\/h1>\s*<p>Hamnen\.<\/p>/, path);
+      assert.equal(heading(main(page(path))), 'Hamnen', path);
+      assert.match(main(page(path)), /<p>Hamnen\.<\/p>/, path);
       assert.equal(languageTag(page(path)), 'sv-SE', path);
     }
-    assert.match(main(page('en/404.html')), /<h1>The harbour<\/h1>\s*<p>The harbour\.<\/p>/);
+    assert.equal(heading(main(page('en/404.html'))), 'The harbour');
+    assert.match(main(page('en/404.html')), /<p>The harbour\.<\/p>/);
     assert.equal(languageTag(page('en/404.html')), 'en-GB');
     assert.equal(page('sv/pages/hamnen/index.html'), null);
     assert.equal(page('en/pages/the-harbour/index.html'), null);
