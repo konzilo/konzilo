@@ -171,12 +171,12 @@ describe('the Sources page', () => {
       await exchange.getByText('Saved.').waitFor({ timeout: 30_000 });
       await exchange.getByRole('button', { name: 'Run now' }).click();
       await exchange.getByText('The run is held back. What it would remove is said below.').waitFor({ timeout: 180_000 });
-      await held.getByText('It would take 3 of the source’s 3 posts off the site:').waitFor();
+      await held.getByText('The source has withdrawn 3 of its 3 posts, or dated them ahead:').waitFor();
     };
     await ranAs('ahead');
     const [third, ...others] = await held.getByRole('listitem').allTextContents();
     assert.equal(third, 'The source has withdrawn ‘Third report’.');
-    assert.deepEqual(others.map((words) => words.replace(/at \d\d:\d\d/, 'at a time')), ['First report', 'Second report'].map((title) => `The source has given ‘${title}’ the date 1 January 2099 at a time, and it would leave the site until then.`));
+    assert.deepEqual(others.map((words) => words.replace(/at \d\d:\d\d/, 'at a time')), ['First report', 'Second report'].map((title) => `The source has given ‘${title}’ the date 1 January 2099 at a time, and it would be off the site until then.`));
 
     await ranAs('withdraw');
     await held.getByRole('listitem').filter({ hasText: 'Prices' }).waitFor();
@@ -186,7 +186,7 @@ describe('the Sources page', () => {
     await held.getByRole('button', { name: 'Confirm and write it' }).click();
     await anna.page.getByText('Written. The next build publishes it.').waitFor({ timeout: 60_000 });
     assert.equal(await anna.page.evaluate(() => document.activeElement?.textContent), 'Written. The next build publishes it.', 'the focus on what the page says of it');
-    assert.match(anna.dialogs.at(-1), /^Write the held run of Exchange\?/);
+    assert.equal(anna.dialogs.at(-1), 'Write the held run of Exchange? The next build then takes what is named under ‘Held back’ off the site, as it says there.');
     await until('the reports withdrawn', async () => (await reports()).length === 0, 60_000);
     assert.equal((await shownOf('exchange')).held, null);
     assert.equal(await exchange.getByRole('region', { name: 'Held back' }).count(), 0);

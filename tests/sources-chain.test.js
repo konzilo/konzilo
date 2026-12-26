@@ -818,6 +818,19 @@ describe('a data source\'s removal, also one made while an earlier one has not r
     assert.deepEqual([stopped, site.published().length, site.control.grants()], [null, 2, []]);
   }));
 
+  // The Admin is told which is a legal page, since their yes takes it off the site too.
+  test('of a legal page, withdrawn with most of the others, tells the Admin that it is one, and is made once they say yes', () => settled(async (site) => {
+    site.admins.push('anna');
+    const id = site.records.items('exchange').get('r1').path.split('/').at(-1).replace('.md', '');
+    site.save({ 'settings.json': JSON.stringify({ legalPages: { privacyPolicy: id } }) }, 'anna');
+    await site.build();
+    const { held, wrote } = await site.run(withdrawing('r1', 'r2', 'r3', 'r4'));
+    assert.deepEqual([wrote, held.posts], [false, { count: 4, total: 6, titles: ['Release r2', 'Release r3', 'Release r4'], legalTitles: ['Release r1'] }]);
+    await confirmedOnly(site);
+    const { stopped, refusals } = await site.build();
+    assert.deepEqual([stopped, refusals, site.published().length, site.control.grants()], [null, [], 2, []]);
+  }));
+
   // The yes was given to a date, after which the page comes back by itself, not to its removal for good.
   for (const { who, refusal, takes } of [
     { who: 'the source withdraws it alone', refusal: 'refusal.admin-legal-gone', takes: async (site) => small(site, withdrawing('r1')) },
