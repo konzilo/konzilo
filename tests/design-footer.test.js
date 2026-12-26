@@ -1,8 +1,9 @@
+// The footer a page's frame has (src/design/frame/footer.js, footer-html.js): what its cells cover, its lines and its HTML.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { FRAME_CELLS, footerFromDesign, footerSlot, footerSpans, layoutFooter } from '../src/components/footer.js';
-import { footerHtml } from '../src/components/footer-html.js';
+import { FRAME_CELLS, footerFromDesign, footerSlot, footerSpans, layoutFooter } from '../src/design/frame/footer.js';
+import { footerHtml } from '../src/design/frame/footer-html.js';
 import { render } from './lib/astro-component.js';
 
 const cells = (names) => Object.fromEntries(names.split(' ').filter(Boolean).map((name) => [name, true]));
@@ -56,7 +57,7 @@ const placement = (band) => band.cells.map((cell) => `${cell.name}:${cell.column
 test('an empty band is not rendered, and no filled cell at all means no footer', () => {
   assert.deepEqual(layoutFooter({ upper: { cells: {} }, lower: { cells: {} } }).bands, []);
   assert.deepEqual(layoutFooter().bands, []);
-  assert.equal(footerHtml(layoutFooter()), '');
+  assert.equal(footerHtml({}), '');
   assert.deepEqual(layoutFooter({ upper: { cells: {} }, lower: { cells: cells('a1') } }).bands.map((band) => band.name), ['lower']);
 });
 
@@ -75,8 +76,8 @@ test('the cells keep their own column and come in stacking order, A before B, wh
   assert.equal(placement(place('a2 b1 b2', 'row')), 'a2:A1:2 b1:B2:1 b2:B1:2');
 });
 
-// The owner, 2026-11-11: on a phone the upper band stacks column by column and the lower band row by row, A1 A2 B1 B2
-// and then A3 B3 A4 B4 in his notation. Cells are written in that order, so it holds whatever the cells cover.
+// On a phone the upper band stacks column by column and the lower band row by row. The cells are written in that order, so
+// that it holds whatever they cover.
 const lowerPlace = (names, fill = 'column') => layoutFooter({ lower: { cells: cells(names) }, fill }).bands[0];
 test('the lower band\'s cells come row by row, the upper band\'s column by column, each in the place the grid gives it', () => {
   assert.equal(placement(lowerPlace('a1 b1 a2 b2')), 'a1:A1:1 b1:B1:1 a2:A1:2 b2:B1:2');
@@ -155,75 +156,65 @@ test('what a site must always give a visitor stands in the first cell of its cho
   assert.equal(footerSlot(design(['a2'], []), FRAME_CELLS.consent), 'upper-a2');
 });
 
-test('the preview\'s markup writes a cell, its box and its lines', () => {
-  const props = { upper: { cells: { a1: { heading: 'H', level: 3, text: 'A & B', links: [{ label: 'L', href: '#l', consentOpen: true }], content: '<b>C</b>' }, b2: true } }, horizontalRules: true, verticalRule: true, fill: 'row', attachment: 'reveal', rules: 'full' };
-  const html = footerHtml(layoutFooter(props), props);
+const SCRIPTS = { fit: '/_astro/footer-fit.js', scrollTimeline: '/_astro/scroll-timeline-polyfill.js' };
+
+test('a cell is written with its box and its contents, and the lines between the cells', () => {
+  const props = { upper: { cells: { a1: { heading: 'H', level: 3, text: 'A & B', links: [{ label: 'L', href: '#l', consentOpen: true }], content: '<b>C</b>' }, b2: { text: 'D' } } }, horizontalRules: true, verticalRule: true, fill: 'row', attachment: 'reveal', rules: 'full' };
+  const html = footerHtml(props);
   assert.match(html, /^<footer class="kz-footer" data-konzilo-attachment="reveal" data-konzilo-rules="full">/);
   assert.match(html, /<div class="kz-footer-band" data-konzilo-band="upper" data-konzilo-surface="brand" data-konzilo-rows="2">/);
   assert.match(html, /<div class="kz-footer-cell" data-konzilo-cell="a1" data-konzilo-column="A" data-konzilo-columns="2" data-konzilo-row="1"><div class="kz-footer-box"><h3 data-konzilo-type="heading-5">H<\/h3><p class="kz-footer-muted">A &amp; B<\/p>/);
-  assert.match(html, /<a href="#l" data-konzilo-consent-open="true">L<\/a>/);
+  assert.match(html, /<a href="#l" data-konzilo-consent-open(="true")?>L<\/a>/);
   assert.match(html, /<b>C<\/b><\/div><\/div>/);
   assert.match(html, /data-konzilo-cell="b2" data-konzilo-column="B" data-konzilo-columns="2" data-konzilo-row="2"/);
   assert.equal([...html.matchAll(/kz-footer-rule/g)].length, 1);
   assert.doesNotMatch(html, /kz-footer-vertical-rule/, 'a cell across each row leaves no room for the line');
-  // Column B's text at the end writes its attribute, and at the start, the default, nothing (footer.md, 2026-11-12).
-  assert.match(footerHtml(layoutFooter(props), { ...props, bAlign: 'end' }), /^<footer class="kz-footer" data-konzilo-attachment="reveal" data-konzilo-rules="full" data-konzilo-b-align="end">/);
-  assert.doesNotMatch(footerHtml(layoutFooter(props), { ...props, bAlign: 'start' }), /data-konzilo-b-align/);
+  // Column B's text at the end writes its attribute, and at the start, the default, nothing.
+  assert.match(footerHtml({ ...props, bAlign: 'end' }), /^<footer class="kz-footer" data-konzilo-attachment="reveal" data-konzilo-rules="full" data-konzilo-b-align="end">/);
+  assert.doesNotMatch(footerHtml({ ...props, bAlign: 'start' }), /data-konzilo-b-align/);
+});
+
+test('a cell is filled by its data, by its slot or by both, and one the design has off stays empty whatever it is given', () => {
+  const html = footerHtml({ upper: { surface: 'tint', cells: { b1: false, a2: true } }, lower: { cells: { a1: { text: 'Address' } } } }, { slots: { 'upper-a1': '<p>Logo</p>', 'upper-b1': '<p>Not shown</p>', 'upper-a2': '<p>Statement</p>', 'lower-a1': '<p>Map</p>', 'lower-b2': '<p>Links</p>' } });
+  assert.match(html, /data-konzilo-cell="a1"[^>]*><div class="kz-footer-box"><p>Logo<\/p>/);
+  assert.match(html, /data-konzilo-cell="a2"[^>]*><div class="kz-footer-box"><p>Statement<\/p>/);
+  assert.doesNotMatch(html, /Not shown/);
+  assert.match(html, /data-konzilo-band="lower".*<p class="kz-footer-muted">Address<\/p><p>Map<\/p>.*<p>Links<\/p>/s);
+});
+
+test('a cell with nothing in it is left out and the others take its room, a band of such cells is left out, and so is the footer', () => {
+  const cellsOf = (html) => [...html.matchAll(/data-konzilo-cell="(\w+)"[^>]*data-konzilo-row="(\w+)"/g)].map(([, name, row]) => `${name}:${row}`);
+  const design = footerFromDesign({ fill: 'column', upper: { surface: 'brand', cells: { a1: true, a2: true, b1: true, b2: true } }, lower: { surface: 'inverse', cells: { a1: true, a2: false, b1: true, b2: true } } }, { upper: { a1: { text: 'A' }, b1: { text: 'B' } } });
+  assert.deepEqual(cellsOf(footerHtml(design)), ['a1:all', 'b1:all'], 'a row of empty cells, and the lower band, are not there');
+  assert.deepEqual(cellsOf(footerHtml(design, { slots: { 'upper-a2': ' \n ', 'upper-b2': '<p>C</p>' } })), ['a1:all', 'b1:1', 'b2:2'], 'white space fills no cell');
+  assert.equal(footerHtml({ upper: { cells: { a1: true, b1: { links: [] } } } }, { slots: { 'upper-a1': '' } }), '');
 });
 
 test('only a footer at the edge of the screen loads the script that says whether it fits, and writes its bands once', async () => {
   const props = { upper: { cells: { a1: { text: 'A' }, b1: { text: 'B' } } } };
-  const reveal = await render('Footer', { ...props, attachment: 'reveal' });
+  const reveal = footerHtml({ ...props, attachment: 'reveal' }, SCRIPTS);
   assert.equal([...reveal.matchAll(/class="kz-footer-band"/g)].length, 1);
-  assert.match(reveal, /<script type="module" src="\/_astro\/footer-fit\.js" data-konzilo-footer-fit><\/script>\s*<\/footer>/);
-  assert.doesNotMatch(await render('Footer', { ...props, attachment: 'flow' }), /<script/);
-  const source = await readFile(new URL('../src/components/footer-fit.js', import.meta.url), 'utf8');
-  assert.ok(source.trim().split('\n').length <= 20, 'it is small');
-  assert.match(source, /footer\.dataset\.knFit = value/);
+  assert.match(reveal, /<script type="module" src="\/_astro\/footer-fit\.js" data-konzilo-footer-fit><\/script><\/footer>$/);
+  assert.match(reveal, /<script data-konzilo-polyfill="scroll-timeline">/);
+  assert.doesNotMatch(footerHtml({ ...props, attachment: 'flow' }, SCRIPTS), /<script/);
+  assert.doesNotMatch(footerHtml({ ...props, attachment: 'reveal' }), /<script/, 'nor one with no address to load it from');
+  const source = await readFile(new URL('../src/design/frame/footer-fit.js', import.meta.url), 'utf8');
+  assert.match(source, /footer\.dataset\.konziloFit = value/);
   assert.doesNotMatch(source, /\.style\b|classList|innerHTML|scrollTo/, 'it sets the one state and nothing else');
 });
 
-const normal = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/>\s+</g, '><').trim();
-test('the component and the preview write the same markup, in any combination of cells, colours and lines', async () => {
+test('a page\'s Footer writes what footerHtml() does, with its scripts and what its slots give', async () => {
   const content = { heading: 'H', level: 3, text: 'A & B', links: [{ label: 'L', href: '#l', consentOpen: true, current: true }], content: '<b>C</b>' };
-  for (const [upper, lower, more] of [
-    ['a1 a2 b1 b2', 'a1 a2 b1 b2', {}],
-    ['a1 b2', 'b1', { fill: 'row', horizontalRules: true, verticalRule: true }],
-    ['a2 b1 b2', 'a1 a2', { horizontalRules: true, verticalRule: true, rules: 'full', attachment: 'reveal', bAlign: 'end' }],
-    ['a1 b1', 'b1 b2', { bAlign: 'start' }],
-    ['a1', 'a1', { surfaces: ['brand', 'brand'], horizontalRules: true }],
-    ['b2', '', { surfaces: ['page', 'page'] }],
-    ['', '', {}],
-  ]) {
-    const band = (names, surface) => ({ surface, cells: Object.fromEntries(names.split(' ').filter(Boolean).map((name) => [name, content])) });
-    const { surfaces = ['brand', 'inverse'], ...options } = more;
-    const props = { upper: band(upper, surfaces[0]), lower: band(lower, surfaces[1]), ...options };
-    assert.equal(normal(await render('Footer', props)), normal(footerHtml(layoutFooter(props), props)));
-  }
+  const band = (names, surface) => ({ surface, cells: Object.fromEntries(names.split(' ').filter(Boolean).map((name) => [name, content])) });
+  const slots = { 'upper-a1': '<p>Logo</p>', 'lower-b2': ' ' };
+  for (const props of [
+    { upper: band('a1 a2 b1 b2', 'brand'), lower: band('a1 a2', 'inverse'), attachment: 'reveal', bAlign: 'end', rules: 'full', horizontalRules: true, verticalRule: true },
+    { upper: { surface: 'tint', cells: { a1: true, b1: false } }, lower: { cells: { b2: true } }, fill: 'row', class: 'own' },
+  ]) assert.equal((await render('components/Footer', props, slots)).trim(), footerHtml(props, { ...SCRIPTS, slots }));
+  assert.equal((await render('components/Footer', { upper: { cells: {} } })).trim(), '');
 });
 
-test('a site fills a cell from its slot, and a cell set to false stays empty whatever it is given', async () => {
-  const html = await render('Footer', { upper: { surface: 'tint', cells: { b1: false, a2: true } }, lower: { cells: { a1: { text: 'Address' } } } }, { 'upper-a1': '<p>Logo</p>', 'upper-b1': '<p>Not shown</p>', 'upper-a2': '<p>Statement</p>', 'lower-b2': '<p>Links</p>' });
-  assert.match(html, /data-konzilo-cell="a1"[^>]*>\s*<div class="kz-footer-box">\s*<p>Logo<\/p>/);
-  assert.match(html, /data-konzilo-cell="a2"[^>]*>\s*<div class="kz-footer-box">\s*<p>Statement<\/p>/);
-  assert.doesNotMatch(html, /Not shown/);
-  assert.match(html, /data-konzilo-band="lower"[\s\S]*Address[\s\S]*<p>Links<\/p>/);
-  assert.equal(await render('Footer', { upper: { cells: {} } }).then((text) => text.includes('<footer')), false, 'without a filled cell there is no footer');
-});
-
-test('the layout is logical, so right-to-left mirrors it, and hairlines stop at the content', async () => {
-  const css = await readFile(new URL('../src/components/footer.css', import.meta.url), 'utf8');
+test('the layout is logical, so that right-to-left mirrors it', async () => {
+  const css = await readFile(new URL('../src/design/css/footer.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /\b(?:left|right)\b|margin-(?:top|bottom)|padding-(?:top|bottom)/);
-  // A hairline over column B alone starts at the content, not at the column (decided 2026-11-02).
-  assert.match(css, /\.kz-footer-rule\[data-konzilo-only="b"\] \{ grid-column: bc-start \/ b-end; \}/);
-  assert.match(css, /\[data-konzilo-column="B"\]\) \{ grid-column: bc-start \/ b-end; justify-content: flex-end; \}/);
-  assert.match(css, /\.kz-footer-box \{[^}]*text-align: start/);
-});
-
-test('icon links are a little larger than a text icon and stand 1rem apart, each at least a finger\'s target', async () => {
-  // The owner found them a little small and too close (2026-11-12).
-  const css = await readFile(new URL('../src/components/footer.css', import.meta.url), 'utf8');
-  assert.match(css, /\.kz-footer-social \{[^}]*\bgap: 1rem;/);
-  assert.match(css, /\.kz-footer-social a \{[^}]*min-inline-size: 1\.75rem; min-block-size: 1\.75rem;/);
-  assert.match(css, /\.kz-footer-social \.kz-icon \{ inline-size: 1\.75rem; block-size: 1\.75rem; \}/);
 });

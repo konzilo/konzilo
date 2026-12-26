@@ -13,7 +13,7 @@ test('the words are the core\'s in the page\'s language, and British English whe
   assert.equal(componentWords().contents, 'Contents');
   assert.deepEqual(componentWords({}, 'sv_SE').taxonomies, { category: 'Kategori', topics: 'Ämne', authors: 'Skribent' });
   assert.deepEqual(headerWords({}, 'sv-SE'), {
-    skip: 'Hoppa till innehållet', menu: 'Meny', mainMenu: 'Huvudmeny', linkMenu: 'Huvudmeny', openSearch: 'Sök', closeSearch: 'Stäng sökrutan', language: 'Språk',
+    skip: 'Hoppa till innehållet', menu: 'Meny', mainMenu: 'Huvudmeny', linkMenu: 'Huvudlänkar', openSearch: 'Sök', closeSearch: 'Stäng sökrutan', language: 'Språk',
     search: 'Sök', searchHeading: 'Sök', searchLabel: 'Sök', languages: 'Språk',
   });
 });

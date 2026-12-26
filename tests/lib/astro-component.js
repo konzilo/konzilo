@@ -31,8 +31,9 @@ async function componentAt(entry) {
         if (id === 'virtual:component') return id;
         if (id === 'astro:assets' || id === 'astro:content') return `virtual:${id}`;
         if (/\?url\b/.test(id)) return `virtual:url:${id.split('?')[0].split('/').pop()}`;
+        // The file itself, without what the address asks a bundler for, such as `?raw`.
         const path = () => fileURLToPath(id.startsWith('file:') ? id : new URL(id, pathToFileURL(importer)));
-        if (id.endsWith('?raw')) return `virtual:raw:${path().slice(0, -'?raw'.length)}`;
+        if (id.endsWith('?raw')) return `virtual:raw:${path()}`;
         // The loader imports an address of a file's, which only a build resolves.
         if (id.endsWith('.astro') || id.endsWith('/scroll-markers-loader.js')) return path();
         return { id: id.startsWith('.') ? new URL(id, pathToFileURL(importer)).href : import.meta.resolve(id), external: true };
