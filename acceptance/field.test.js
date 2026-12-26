@@ -5103,7 +5103,7 @@ describe('a container of the site\'s own in Sveltia', () => {
   for (const [name, engine] of Object.entries(ENGINES)) {
     test(`is written, moved with what it holds and saved, and tells the preview its blocks, in ${name}`, async () => {
       const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
-      declared.components = { 'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } };
+      declared.components = { 'site-section': { label: 'Panel', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } };
       declared.types.page.elements = [...declared.types.page.elements, 'site-section'];
       const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
       const site = await openFieldPage({ engine, config: { ...config, backend: { name: 'test-repo' } } });
@@ -5119,8 +5119,8 @@ describe('a container of the site\'s own in Sveltia', () => {
         await editor.click();
         await typed('One');
         await page.keyboard.press('Enter');
-        await typed('/Section');
-        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Section' }).waitFor();
+        await typed('/Panel');
+        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Panel' }).waitFor();
         await page.keyboard.press('Enter');
         await typed('Inside');
         await page.keyboard.press('Enter');
