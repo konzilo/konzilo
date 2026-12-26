@@ -10,7 +10,9 @@ import { dirname, join, relative } from 'node:path';
 
 // What is never the site's own code or content: what a program installs, makes or keeps, and the
 // local copy's settings and secrets, as the copy is made without them (compose/builder/prepare-site.sh).
-export const NEVER = ['node_modules', '.git', 'dist', '.astro', '.env', 'server.env', 'local-secrets'];
+// node_modules is so in any folder, since npm makes one in a workspace's too, and the others at the top.
+const INSTALLED = 'node_modules';
+export const NEVER = [INSTALLED, '.git', 'dist', '.astro', '.env', 'server.env', 'local-secrets'];
 
 // The file a run writes beside the place of one it gives back, before it stands there, by the run's
 // `id` and a number of its own: never the site's.
@@ -38,7 +40,7 @@ export function filesOf(folder, { never = NEVER, tells = stampOf, link = null, u
     }
     for (const entry of entries) {
       const path = join(at, entry.name);
-      if ((at === folder && never.includes(entry.name)) || PART.test(entry.name)) continue;
+      if (entry.name === INSTALLED || (at === folder && never.includes(entry.name)) || PART.test(entry.name)) continue;
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile() || (link !== null && entry.isSymbolicLink())) {
         try {

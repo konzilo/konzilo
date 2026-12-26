@@ -20,20 +20,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { UsageError } from '../src/archive/command.js';
-import { CONFIG_FILES } from '../src/astro/site-config.js';
 import { DEV_PORT } from '../src/developer/develop.js';
 import { followSite } from '../src/developer/follow.js';
 import { buildInCopy, copyIn, CopyNotReady, makeCopy, runInCopy } from '../src/developer/in-copy.js';
 import { workFolderOf } from '../src/developer/person.js';
+import { remakesOf } from '../src/developer/remakes.js';
 import { sharedCopy } from '../src/developer/shared-copy.js';
 
 const SITE = '/site';
 const WORK = workFolderOf(process.getuid());
 const COPY = copyIn(WORK);
 const DEMO_CONTENT = fileURLToPath(new URL('./konzilo-demo-content.js', import.meta.url));
-// Of the site's files, those whose change makes the copy again: what it installs, and what says
-// whether it has templates of its own.
-const REMAKES = new Set(['package.json', 'package-lock.json', ...CONFIG_FILES]);
 
 const log = (line) => console.error(`konzilo: ${line}`);
 const env = { ...process.env, HOME: join(WORK, 'home'), ASTRO_TELEMETRY_DISABLED: '1' };
@@ -94,12 +91,13 @@ const remake = async (paths) => {
 };
 
 start();
+const remakesFor = remakesOf(SITE);
 const stop = followSite({
   site: SITE,
   copy: COPY,
   paused: () => remaking !== null,
   changed: (paths) => {
-    const remakes = paths.filter((path) => REMAKES.has(path));
+    const remakes = remakesFor(paths);
     if (remakes.length === 0 || remaking) return;
     remaking = remake(remakes).finally(() => {
       remaking = null;
