@@ -169,7 +169,7 @@ test('asks before it brings the design before back, naming it, when and by whom,
   } });
   await press('Use the previous design');
   assert.equal(question.title, 'Use the previous design?');
-  assert.match(question.words, /^This brings back teal\.zip\. Chosen 1 March 2027 at [\d:]+ by Anna Admin\. It replaces plum\.zip whole, and the logo and icon that came with plum\.zip are changed back too\. You can change your mind the same way\.$/);
+  assert.match(question.words, /^This brings back teal\.zip\. Chosen 1 March 2027 at [\d:]+ by Anna Admin\. It replaces plum\.zip whole, and a logo or an icon that came with plum\.zip is changed back too\. You can change your mind the same way\.$/);
   assert.deepEqual(question.answers.map(({ words }) => words), ['Cancel', 'Use the previous design']);
   assert.deepEqual(asked, [], 'and does nothing at a no');
   yes = true;

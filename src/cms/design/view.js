@@ -30,7 +30,7 @@ const sizeShown = (bytes) => documentSizeText(bytes, languageTag());
 // The colour of what the design's way to visitors says, as a post's publish status has it.
 const TONES = { live: 'good', building: 'busy', unconfirmed: 'busy', refused: 'bad', failed: 'bad' };
 
-const Reasons = ({ refusals }) => react().createElement('ul', { style: { ...TEXT, margin: 0, paddingInlineStart: 20, display: 'grid', gap: 4 } }, refusals.map((refusal, at) => react().createElement('li', { key: at }, reasonShown(refusal))));
+const Reasons = ({ refusals }) => react().createElement('ul', { className: 'kz-design-reasons', style: TEXT }, refusals.map((refusal, at) => react().createElement('li', { key: at }, reasonShown(refusal))));
 
 // What a part of the page says of what it has just done, `told`: null, { words, alert }, or
 // { words, refusals }, the reasons of a refusal under what was refused. It takes the focus as it
@@ -59,7 +59,7 @@ function Way({ build }) {
     if (known === 'failed') return [say('design.failed', { reason: wordsShown(build.reason) }), say(['failure.not-built', 'failure.took-too-long'].includes(build.reason?.name) ? 'design.failedWhat' : 'design.failedMore')].join(' ');
     return say({ live: 'design.live', building: 'design.building', unconfirmed: 'design.unconfirmed', refused: 'design.refused' }[known]);
   };
-  return h('div', { 'data-konzilo-design-state': known ?? undefined },
+  return h('div', { className: 'kz-design-way', 'data-konzilo-design-state': known ?? undefined },
     h('p', { role: 'status', style: { ...PLAIN, color: known ? `var(--kz-tone-${TONES[known]})` : undefined } }, known ? words() : ''),
     known === 'refused' ? h(Reasons, { refusals: build.refusals ?? [] }) : null);
 }
@@ -123,7 +123,7 @@ function Ready({ file, now, busy, onImport, onCancel }) {
   useEffect(() => place.current?.focus(), [file]);
   return h('div', { ref: place, tabIndex: -1, role: 'group', 'aria-labelledby': 'konzilo-design-ready', 'aria-describedby': 'konzilo-design-replaces', className: 'kz-design-ready' },
     h('h3', { id: 'konzilo-design-ready' }, say('design.ready', { file: file.name })),
-    h('div', { id: 'konzilo-design-replaces' },
+    h('div', { id: 'konzilo-design-replaces', className: 'kz-design-replaces' },
       h('p', { style: PLAIN }, say('design.replaces', { now: designNamed(now) })),
       h('p', { style: PLAIN }, say('design.replacesImages'))),
     h('div', { className: 'kz-design-ways' },

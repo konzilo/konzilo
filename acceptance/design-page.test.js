@@ -158,6 +158,10 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
       test('a design with faults shows each of them and changes nothing', async () => {
         const { sha } = await latest();
         const { page } = anna;
+        // On the page before there is anything to say, so that a screen reader hears the first words.
+        const lines = page.locator('.kz-design-told [role]');
+        assert.ok(await lines.count() >= 4);
+        for (const line of await lines.all()) assert.notEqual(await line.evaluate((one) => getComputedStyle(one).display), 'none');
         await choose(page, 'broken.zip', BROKEN);
         await replace(page);
         const refused = importing(page).getByRole('group', { name: 'broken.zip was not imported, and nothing was changed:' });

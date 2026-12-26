@@ -1245,7 +1245,7 @@
   "design.usePrevious": "Använd den förra designen",
   "design.useQuestion": "Använda den förra designen?",
   "design.useBrings": "Det här tar tillbaka {before}.",
-  "design.useWords": "Den ersätter {now} helt, och logotypen och ikonen som kom med {now} ändras också tillbaka. Du kan ångra dig på samma sätt.",
+  "design.useWords": "Den ersätter {now} helt, och en logotyp eller ikon som kom med {now} ändras också tillbaka. Du kan ångra dig på samma sätt.",
   "design.bringing": "Tar tillbaka {file}…",
   "design.broughtBack": "{file} är webbplatsens design igen.",
   "design.notBroughtBack": "Den förra designen togs inte tillbaka, och ingenting ändrades:",

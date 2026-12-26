@@ -1245,7 +1245,7 @@
   "design.usePrevious": "Use the previous design",
   "design.useQuestion": "Use the previous design?",
   "design.useBrings": "This brings back {before}.",
-  "design.useWords": "It replaces {now} whole, and the logo and icon that came with {now} are changed back too. You can change your mind the same way.",
+  "design.useWords": "It replaces {now} whole, and a logo or an icon that came with {now} is changed back too. You can change your mind the same way.",
   "design.bringing": "Bringing back {file}…",
   "design.broughtBack": "{file} is the site’s design again.",
   "design.notBroughtBack": "The previous design was not brought back, and nothing was changed:",
