@@ -446,8 +446,8 @@ function seriesDrawn(design, count, { list = false, within = [], place } = {}) {
 // How wide a part drawn within others, `within` them from the outermost in, may draw what it holds,
 // at the most: a part stands within the content area; an accordion's answer stands 1.5em in from
 // its edges; a card's, a step's or a reason's words in an item of its series, `{ series: count }`;
-// and a tab, a choice's panel, a fact box, a hero's text, a list's intro and a table of contents'
-// flow in the room they stand in (accordion.css, cards.css).
+// and a tab, a choice's panel, a fact box, a callout, a hero's text, a list's intro and a table of
+// contents' flow in the room they stand in (accordion.css, cards.css).
 function roomOf(design, within = []) {
   const { contentArea, body } = measuresOf(design);
   return within.reduce((room, part, at) => {

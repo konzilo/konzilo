@@ -28,7 +28,7 @@ const COLOURED = ['tint', 'brand', 'accent'].flatMap((kind) => [kind, `${kind}-s
 // not stand out, and the plate it then takes.
 const PLATES = [
   { grounds: ['raised', ...COLOURED], written: 'raised', taken: 'page', parts: ['.kz-card:has(> .kz-card-heading .kz-card-link)', '.kz-choice-answer', '.kz-choice-panel'] },
-  { grounds: ['tint'], written: 'tint', taken: 'raised', parts: ['.kz-card:has(.kz-actions)', '.kz-fact-box'] },
+  { grounds: ['tint'], written: 'tint', taken: 'raised', parts: ['.kz-card:has(.kz-actions)', '.kz-fact-box', '.kz-sidenote'] },
 ];
 
 const block = (selector, lines) => `${selector} {\n${lines.map((line) => `  ${line}`).join('\n')}\n}`;

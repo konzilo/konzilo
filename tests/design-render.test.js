@@ -11,7 +11,7 @@ import { DIRECTIVES, blockSlots, groupEyebrows, raisedHtml, renderDirective, wit
 import { toHtml } from '../src/design/render/html.js';
 import { topElements } from '../src/design/render/scan.js';
 import { iconHtml } from '../src/design/directives/icons.js';
-import { seriesPicture } from '../src/design/images.js';
+import { isPlace, seriesPicture } from '../src/design/images.js';
 import components from '../src/format/konzilo-components.json' with { type: 'json' };
 
 const md = String.raw;
@@ -722,6 +722,14 @@ Words.
   assert.match(html, /<div class="test-post-list" data-presentation="rows"><\/div>/);
   assert.match(html, /<div class="kz-card-grid kz-cards">/);
   assert.match(html, /<p class="test-own" data-component="note">/);
+});
+
+test('a post list in a callout is told that it stands in one, which its presentation takes as a place', () => {
+  const places = [];
+  const ctx = pageContext({ design: testDesign(), title: 'T' });
+  renderBody(bodyHtml(':::callout\n\n### Read on\n\n::post-list{type="article" presentation="cards"}\n\n:::'), ctx, { dialogs: 0, postList: (attributes, place) => { places.push(place); return ''; } });
+  assert.deepEqual(places, [{ within: ['callout'] }]);
+  assert.equal(isPlace(places[0]), true);
 });
 
 test('a sidenote is a note after the block before it, its heading small, its paragraphs as written, on a fact box\'s plate', () => {

@@ -1,4 +1,8 @@
 @layer kz-components {
+  /* Sidenote: a few lines in small type after the block they belong to. Beside the text, where the reading area has two
+     columns (reading-area.css), it stands on the page behind a rule. In the text it stands on the Surface the site
+     writes, a plate as a fact box's: in one column, in a column that is centred, in a section, and within another
+     part. One with no Surface has the rule in both places. */
   .kz-sidenote {
     margin-block: var(--kz-space-component-gap);
     margin-inline: 0;
@@ -10,4 +14,63 @@
   .kz-sidenote :is(h1, h2, h3, h4, h5, h6) { margin-block: 0 0.35em; color: var(--kz-text); }
   .kz-sidenote > :first-child { margin-block-start: 0; }
   .kz-sidenote > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
+  .kz-sidenote[data-konzilo-surface] {
+    display: flow-root;
+    margin-block: calc(1.5 * var(--kz-type-body-size));
+    padding: var(--kz-space-plate);
+    border-inline-start: 0;
+    border-radius: var(--kz-radius-card);
+    color: var(--kz-text);
+  }
+
+  /* Beside the text the plate goes: the note takes every role, the scheme and the shadows of what it stands on,
+     everything a Surface declares (surfaces.css) but what reads those, as a band whose picture is printed does
+     (band.css). */
+  @container style(--kz-reading-columns: 2) {
+    .kz-reading-area:not([data-konzilo-side="none"]) :where(.kz-reading-area-flow, .kz-reading-area-flow > .kz-body-text) > .kz-sidenote[data-konzilo-surface] {
+      color-scheme: inherit;
+      --kz-surface-kind: inherit;
+      --kz-polarity: inherit;
+      --kz-follows-mode: inherit;
+      --kz-always-light: inherit;
+      --kz-always-dark: inherit;
+      --kz-on-light: inherit;
+      --kz-on-dark: inherit;
+      --kz-background-translucent: inherit;
+      --kz-background: inherit;
+      --kz-background-alt: inherit;
+      --kz-background-hover: inherit;
+      --kz-text: inherit;
+      --kz-text-muted: inherit;
+      --kz-border: inherit;
+      --kz-border-strong: inherit;
+      --kz-link: inherit;
+      --kz-accent: inherit;
+      --kz-focus: inherit;
+      --kz-info: inherit;
+      --kz-success: inherit;
+      --kz-warning: inherit;
+      --kz-error: inherit;
+      --kz-button-background: inherit;
+      --kz-button-text: inherit;
+      --kz-button-background-hover: inherit;
+      --kz-frame-color: inherit;
+      --kz-shadow-header: inherit;
+      --kz-shadow-header-panel: inherit;
+      --kz-shadow-panel: inherit;
+      --kz-shadow-page: inherit;
+      --kz-shadow-box: inherit;
+      --kz-shadow-box-lifted: inherit;
+      padding: 0;
+      padding-inline-start: var(--kz-space-component-gap);
+      border-inline-start: 1px solid var(--kz-border-strong);
+      border-radius: 0;
+      background: none;
+      color: var(--kz-text-muted);
+    }
+  }
+  @media print {
+    .kz-sidenote { break-inside: avoid; }
+    .kz-sidenote[data-konzilo-surface] { border: 1px solid var(--kz-border); }
+  }
 }

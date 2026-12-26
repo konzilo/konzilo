@@ -73,7 +73,7 @@ const body = [
   'Inside at 10\\:30',
   '::badge{label="In"}',
   ':::',
-  '::callout[Read **this**]{tone="warning"}',
+  '::tip[Read **this**]{tone="warning"}',
 ].join('\n\n');
 
 // A site repository with `files`, built; { status, output, html(slug) }.
@@ -113,7 +113,7 @@ describe('Astro', () => {
       '<p>Before</p>',
       '<mark class="site-badge">New, number, false, info</mark>',
       '<aside class="site-note"><b>Mind the gap</b><p>Inside at 10:30</p><mark class="site-badge">In, undefined, false, info</mark></aside>',
-      '<div data-directive="callout" data-tone="warning">Read <strong>this</strong></div>',
+      '<div data-directive="tip" data-tone="warning">Read <strong>this</strong></div>',
     ].join(''));
   });
 
@@ -158,7 +158,7 @@ describe('Astro', () => {
       '<p>Before</p>',
       '<div data-directive="badge" data-label="New" data-count="3" data-wide="false" data-tone="info"></div>',
       '<div data-directive="note" data-title="Mind the gap"><p>Inside at 10:30</p><div data-directive="badge" data-label="In" data-wide="false" data-tone="info"></div></div>',
-      '<div data-directive="callout" data-tone="warning">Read <strong>this</strong></div>',
+      '<div data-directive="tip" data-tone="warning">Read <strong>this</strong></div>',
     ].join(''));
   });
 
