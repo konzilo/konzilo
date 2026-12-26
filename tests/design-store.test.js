@@ -261,6 +261,27 @@ test('saves nothing while an Admin purges the history', async () => {
   assert.equal(forgejo.log().length, 1);
 });
 
+// A design may be 50 MB, and its files in one text of JSON would take several times that at once.
+test('sends a large design to Forgejo a piece at a time', async () => {
+  const forgejo = siteWith();
+  const large = Buffer.concat([FONT, Buffer.alloc(1_000_001, 7)]);
+  large.writeUInt32BE(large.length, 8);
+  let longest = 0;
+  const get = async (address, init) => {
+    if (init?.method !== 'POST') return forgejo.get(address, init);
+    const pieces = [];
+    for await (const piece of typeof init.body === 'string' ? [init.body] : init.body) {
+      longest = Math.max(longest, piece.length);
+      pieces.push(piece);
+    }
+    return forgejo.get(address, { ...init, body: pieces.join('') });
+  };
+  const { saved } = await storeOf(forgejo, { get }).importDesign(design('teal', { ...typeface, files: { ...typeface.files, 'typefaces/quay.woff2': large } }));
+  assert.ok(saved, 'taken');
+  assert.ok(forgejo.bytes('design/typefaces/quay.woff2').equals(large));
+  assert.ok(longest < 200_000, `${longest} at once`);
+});
+
 test('gives up, saying why, where Forgejo will not take the save', async () => {
   const forgejo = siteWith();
   const get = (address, init) => (init?.method === 'POST' ? new Response('{}', { status: 403 }) : forgejo.get(address, init));

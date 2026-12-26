@@ -4,6 +4,7 @@
 // pointer unless it is asked for as media.
 
 import { createHash } from 'node:crypto';
+import { text } from 'node:stream/consumers';
 
 const blob = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 const pointer = (bytes) => Buffer.from(`version https://git-lfs.github.com/spec/v1\noid sha256:${createHash('sha256').update(bytes).digest('hex')}\nsize ${bytes.length}\n`);
@@ -86,7 +87,7 @@ export function sourceForgejo(files = {}) {
         if (between.times === 0) between = null;
         await act();
       }
-      return save(JSON.parse(body));
+      return save(JSON.parse(typeof body === 'string' ? body : await text(body)));
     }
     if (method !== 'GET') return answer(405);
     if (path === '/branches/main') return answer(200, { commit: { id: head().sha } });

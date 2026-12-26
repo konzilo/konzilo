@@ -13,6 +13,7 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 
 import { filesAt } from '../forgejo.js';
 import { saveAgain } from '../forgejo-saves.js';
@@ -140,6 +141,23 @@ function withImages(settings, images, before = {}) {
   return Object.fromEntries([...first, ...Object.keys(next).filter((name) => !IDENTITY.includes(name))].map((name) => [name, next[name]]));
 }
 
+// The body of a save of `files` with the message `about`, as Forgejo takes several files, written a
+// piece at a time: in one text, the files of a large design would take several times their size.
+const PIECE = 96 * 1024; // Whole threes of bytes, which base64 writes without padding.
+async function* savedAs(files, about) {
+  yield `{"branch":${JSON.stringify(BRANCH)},"message":${JSON.stringify(about)},"files":[`;
+  for (const [index, { bytes, ...file }] of files.entries()) {
+    yield (index === 0 ? '' : ',') + JSON.stringify(file).slice(0, -1);
+    if (bytes !== undefined) {
+      yield ',"content":"';
+      for (let at = 0; at < bytes.length; at += PIECE) yield bytes.toString('base64', at, at + PIECE);
+      yield '"';
+    }
+    yield '}';
+  }
+  yield ']}';
+}
+
 // ---------- The store ----------
 
 /**
@@ -238,11 +256,11 @@ export function designStore({ forgejo, repository, token, images: widths = null,
       const sha = versions.get(path) ?? null;
       if (bytes === null) {
         if (sha !== null) files.push({ operation: 'delete', path, sha });
-      } else if (sha === null) files.push({ operation: 'create', path, content: bytes.toString('base64') });
-      else if (sha !== versionOf(bytes)) files.push({ operation: 'update', path, sha, content: bytes.toString('base64') });
+      } else if (sha === null) files.push({ operation: 'create', path, bytes });
+      else if (sha !== versionOf(bytes)) files.push({ operation: 'update', path, sha, bytes });
     }
     if (files.length === 0) return { commit: null };
-    const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ branch: BRANCH, message: about, files }) });
+    const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: Readable.from(savedAs(files, about), { objectMode: false }), duplex: 'half' });
     if (answer.ok) return { commit: (await answer.json().catch(() => null))?.commit?.sha ?? null };
     await answer.arrayBuffer().catch(() => {});
     return { status: answer.status };
@@ -300,6 +318,8 @@ export function designStore({ forgejo, repository, token, images: widths = null,
      */
     importDesign: (bytes, { by, file } = {}) => answered(async () => {
       const read = await readDesign(bytes, reading);
+      // Let go of before the save, which has the files: both together are twice a large design.
+      bytes = null;
       if (read.refusals) return { refusals: read.refusals };
       const files = filesOf(read.design, read.files);
       const { images, originals } = await imagesOf(read.design, read.files);
