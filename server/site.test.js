@@ -73,7 +73,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,6 +87,7 @@ import { openEditor, openNew, signIn, usedCode } from '../acceptance/lib/editor.
 import { handIn, serviceRuns, shellWords, sourceProbe, standInMail, version } from '../acceptance/lib/own-server.js';
 import { freePort } from '../acceptance/lib/site.js';
 import { givenRun } from '../scripts/gate-report.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { majorOf } from '../src/launcher/pick.js';
@@ -96,7 +97,7 @@ import { siteNames } from './lib/certificates.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, start } from './lib/prepare.js';
-import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
+import { certificateCount, certificateJournal, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, refused, removedOnce, until } from './lib/run.js';
@@ -139,7 +140,7 @@ const PRIVATE_HOST = 'source-stand-in';
 const TAG_MANAGER = { manager: 'Matomo Tag Manager', address: 'https://matomo.example.com/', container: 'aBcD1234' };
 
 describe('a site on a server of its own', { skip: outside(focus, 'site', 'install') }, () => {
-  const keys = mkdtempSync(join(tmpdir(), 'konzilo-server-test-'));
+  const keys = runFolder('server-test');
   const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-server-test-${process.pid}.log`);
   const say = (line) => {
     appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);
@@ -283,6 +284,12 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     return server.reverse({ [releases.port]: releases.port, [address.port]: address.port, ...(repository ? { [repository.port]: repository.port } : {}) });
   };
 
+  // Each certificate a web server obtained, from its server's journal, by the server: the first's,
+  // and the second's after the restore.
+  const counts = [['', () => remote], ['-b', () => (second?.ready ? second.remote : null)]].map(([which, on]) => {
+    const server = () => `${lab.label}${which}`;
+    return { server, on, count: certificateCount({ file: 'site', server, read: () => on().run(certificateJournal(SITE), { quiet: true }), note: (mark) => run?.mark(mark) }) };
+  });
   // Whatever happened, the server and its names go, by their IDs.
   const removeAll = removedOnce(async () => {
     tunnel?.close();
@@ -296,7 +303,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
       releases?.remove();
     }
     rmSync(keys, { recursive: true, force: true });
-  });
+  }, { first: () => Promise.all(counts.map(({ count }) => count.look())) });
 
   before(async () => {
     lab = labFrom(process.env, 'site');
@@ -369,15 +376,11 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
         if (remote) await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
         if (second?.ready) await compose(second.remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs on the second server\n${said}`), () => {});
       });
-      // Each certificate a web server obtained, from its server's journal, which keeps a
-      // container's log across its making again: the first server's, and the second's after the
-      // restore.
       await cleanup('certificates counted', async () => {
-        for (const [server, on] of [[lab?.label, remote], [`${lab?.label}-b`, second?.ready ? second.remote : null]]) {
-          if (!on) continue;
-          const found = certificatesIn(await on.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
-          run?.mark({ mark: 'certificates', file: 'site', server, found });
-          say(`certificates on ${server}: ${certificatesLine(found)}`);
+        for (const { server, on, count } of counts) {
+          if (!on()) continue;
+          await count.look();
+          say(`certificates on ${server()}: ${certificatesLine(count.found())}`);
         }
       });
     } finally {

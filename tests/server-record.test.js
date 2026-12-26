@@ -4,9 +4,14 @@
 // sample of every measure does, on a commit with nothing beside it.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { certificatesIn, certificatesLine, summaryOf, timedEach, timerOf, verdictOf } from '../server/lib/record.js';
+import { certificateCount, certificatesIn, certificatesLine, summaryOf, timedEach, timerOf, verdictOf } from '../server/lib/record.js';
 
 // A clock that moves `by` ms at each reading.
 const clock = (...by) => {
@@ -137,6 +142,61 @@ test('counts the certificates a site obtained, by name and issuer, from its web 
   ]);
   assert.equal(certificatesLine(certificatesIn(log)), '3 certificates obtained: 2 from Let\'s Encrypt\'s staging CA, 1 from its production CA');
   assert.equal(certificatesLine([]), 'no certificate obtained');
+});
+
+// The count of a server's certificates from `logs`, what its log answers at each look: { count, marks }.
+const countOf = (logs, given = {}) => {
+  const marks = [];
+  return { marks, count: certificateCount({ file: 'budgets', server: () => 'kst-1', read: () => logs.shift()(), note: (mark) => marks.push(mark), ...given }) };
+};
+const names = (found) => found.map(({ name }) => name);
+
+test("counts a server's certificates from its log read more than once, each once, also where the log has let the first go by the last, and marks what is new at each look", async () => {
+  const line = (name, ts) => OBTAINED(name).replace('1797509652.34', ts);
+  const first = [line('a.example.org', '1.1'), line('b.example.org', '1.2')];
+  const again = line('a.example.org', '9.9');
+  const { count, marks } = countOf([async () => `${first.join('\n')}\n`, async () => `${first[1]}\n${again}\n`, async () => '']);
+  await count.look();
+  assert.deepEqual(names(count.found()), ['a.example.org', 'b.example.org']);
+  assert.deepEqual(marks, [{ mark: 'certificates', file: 'budgets', server: 'kst-1', found: count.found() }], 'in the record before anything stops the file');
+  await count.look();
+  await count.look();
+  assert.deepEqual(names(count.found()), ['a.example.org', 'b.example.org', 'a.example.org'], 'the second of a name is a certificate of its own');
+  assert.deepEqual(marks.map(({ found }) => names(found)), [['a.example.org', 'b.example.org'], ['a.example.org']], 'and what the marks hold together is what was obtained');
+});
+
+test('keeps what it counted where a later look at the log fails, is made of no server yet, or has no answer', async () => {
+  const { count, marks } = countOf([async () => `${OBTAINED('a.example.org')}\n`, async () => { throw new Error('the server is gone'); }, () => { throw new TypeError('no server was made'); }, () => new Promise(() => {})], { within: 50 });
+  for (let look = 0; look < 4; look += 1) await count.look();
+  assert.equal(count.found().length, 1);
+  assert.equal(marks.length, 1);
+});
+
+// A file that is stopped looks once more before its server goes, as each that counts does.
+test('has in the record the certificates a file obtained before a signal stopped it', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-record-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const href = (path) => JSON.stringify(new URL(`../server/lib/${path}`, import.meta.url).href);
+  const run = spawn(process.execPath, ['--input-type=module', '--eval', `import { appendFileSync } from 'node:fs';
+import { certificateCount } from ${href('record.js')};
+import { removedOnce } from ${href('run.js')};
+let standing = true;
+const count = certificateCount({ file: 'site', server: () => 'kst-1', read: async () => (standing ? ${JSON.stringify(OBTAINED('a.example.org'))} : ''), note: (mark) => appendFileSync(${JSON.stringify(join(folder, 'marks'))}, JSON.stringify(mark) + '\\n') });
+removedOnce(async () => { standing = false; }, { first: () => count.look() });
+setTimeout(() => {}, 30_000);
+console.log('ready');`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => run.kill('SIGKILL'));
+  await once(run.stdout, 'data');
+  run.kill('SIGTERM');
+  assert.deepEqual(await once(run, 'exit'), [1, null]);
+  assert.deepEqual(readFileSync(join(folder, 'marks'), 'utf8').trim().split('\n').map((line) => names(JSON.parse(line).found)), [['a.example.org']]);
+});
+
+test('has each file of the server test that counts its certificates look once more before its servers go', () => {
+  const server = new URL('../server/', import.meta.url);
+  const texts = readdirSync(server).filter((name) => name.endsWith('.test.js')).map((name) => [name, readFileSync(new URL(name, server), 'utf8')]).filter(([, text]) => /certificatesLine\(/.test(text));
+  assert.deepEqual(texts.map(([name]) => name), ['budgets.test.js', 'site.test.js', 'timer.test.js']);
+  for (const [name, text] of texts) assert.match(text, /removedOnce\(async \(\) => \{[^]*?\n {2}\}, \{ first: /, name);
 });
 
 const whole = { focus: null, production: true, articles: 1000, clean: true, version: '0.42.0', commit: 'abcdef1234', passed: true, skipped: 0, measures: 4 };

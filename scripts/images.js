@@ -60,7 +60,6 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -70,6 +69,7 @@ import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS,
 import { askMakers, makersImages } from './makers-images.js';
 import { onPinnedNode } from './pinned-node.js';
 import { pinsNow } from './pins.js';
+import { runFolder, sweepFolders } from './run-folders.js';
 import { takeTurn } from './turn.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -335,22 +335,13 @@ export function contentsOf({ spdx, syft }) {
 
 // --- What runs Docker. ---
 
-// The folders this run keeps for itself while it works, each made by temporary(), which a run
-// stopped by a signal takes with it.
-const folders = new Set();
-const temporary = (name) => {
-  const folder = mkdtempSync(join(tmpdir(), name));
-  folders.add(folder);
-  return folder;
-};
-
-// Has this run, stopped by a signal, take its own registry, the container `stageName`, and its own
-// `folders` with it, and end as the signal would have ended it.
-export function endedBySignal(stageName, folders, { once = (signal, end) => process.once(signal, end), exit = (status) => process.exit(status), removeContainer = (name) => spawnSync('docker', ['rm', '--force', '--volumes', name], { stdio: 'ignore' }) } = {}) {
-  for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15]]) {
+// Has this run, stopped by a signal, take its own registry, the container `stageName`, with it, and
+// end as the signal would have ended it; the folders it keeps for itself while it works, each made
+// by runFolder(), go as it exits (run-folders.js).
+export function endedBySignal(stageName, { once = (signal, end) => process.once(signal, end), exit = (status) => process.exit(status), removeContainer = (name) => spawnSync('docker', ['rm', '--force', '--volumes', name], { stdio: 'ignore' }) } = {}) {
+  for (const [signal, number] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) {
     once(signal, () => {
       removeContainer(stageName);
-      for (const folder of folders) rmSync(folder, { recursive: true, force: true });
       exit(128 + number);
     });
   }
@@ -418,7 +409,7 @@ function build({ stage: { registry }, version, day }) {
   const built = {};
   for (const image of imagesOf(readFileSync(join(ROOT, 'compose/compose.yaml'), 'utf8'), pins())) {
     const staged = `${registry}/${image.name}:${version}`;
-    const metadata = join(temporary('konzilo-images-'), 'metadata.json');
+    const metadata = join(runFolder('images'), 'metadata.json');
     run('docker', ['buildx', 'build', '--platform', PLATFORMS.join(','), '--provenance=false', '--sbom=false', '--file', image.dockerfile,
       ...Object.entries({ ...image.args, UPDATED: day }).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]),
       '--label', `org.opencontainers.image.version=${version}`, '--tag', staged, '--push', '--metadata-file', metadata, '.'], { what: `docker buildx, building ${image.name}` });
@@ -488,15 +479,15 @@ function signingConfig(folder) {
   return file;
 }
 
-// Runs `then` with the folder of a copy of the key `key` and a signing configuration of cosign's,
-// which goes after.
+// Runs `then` with the folder of a signing configuration of cosign's and a copy of the key `key`,
+// made last, which goes as soon as `then` is done or fails.
 function withKey(key, then) {
   if (!existsSync(key)) throw new Error(`no signing key at ${key}`);
   if (!process.env.COSIGN_PASSWORD) throw new Error('COSIGN_PASSWORD holds the signing key\'s password');
-  const work = temporary('konzilo-signing-');
+  const work = runFolder('signing');
   try {
-    copyFileSync(key, join(work, 'cosign.key'));
     signingConfig(work);
+    copyFileSync(key, join(work, 'cosign.key'));
     return then(work);
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -548,7 +539,7 @@ export function signFiles({ files, key }) {
 export function writeComposeAsset({ out, version, references }) {
   const texts = Object.fromEntries(Object.entries(COMPOSE_FILES).map(([name, path]) => [name, readFileSync(join(ROOT, path), 'utf8')]));
   const made = releaseCompose({ ...texts, references, version });
-  const folder = temporary('konzilo-compose-');
+  const folder = runFolder('compose');
   try {
     const files = releaseFiles(ROOT);
     for (const file of files) {
@@ -661,7 +652,7 @@ const dockerHost = () => process.env.DOCKER_HOST || run('docker', ['context', 'i
 export async function check({ out, key, network, files = [], say = saying }) {
   const { version, images } = record(out);
   const references = Object.values(images).map(({ reference }) => reference);
-  const config = temporary('konzilo-signed-out-');
+  const config = runFolder('signed-out');
   const env = { ...process.env, DOCKER_CONFIG: config, DOCKER_HOST: dockerHost() };
   const byDigest = (reference) => reference.replace(/:[^:/@]+@/, '@');
   try {
@@ -710,7 +701,9 @@ const need = (given, ...names) => {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await onPinnedNode();
   const stageName = stageOf();
-  endedBySignal(stageName, folders);
+  // What an earlier run that was killed outright left goes first, a copy of the key among it.
+  sweepFolders();
+  endedBySignal(stageName);
   try {
     const [step, ...rest] = process.argv.slice(2);
     const given = options(rest);
@@ -728,7 +721,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const { unknown, text } = await askMakers(makersImages(pins()));
       process.stdout.write(text);
       await takeTurn({ command: 'node scripts/images.js scan' });
-      const out = given.out ?? temporary('konzilo-scan-');
+      const out = given.out ?? runFolder('scan');
       try {
         const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
         const said = await scanAlone({ version, out, stageName });

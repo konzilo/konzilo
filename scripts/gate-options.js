@@ -24,6 +24,16 @@ export function optionsOf(given) {
   return { short, linux: short ? null : asked.includes('--linux-by-workflow') ? 'workflow' : 'here', usage: null };
 }
 
+// What a gate given `given` is, on a commit whose message begins with `subject`: { mode, release }.
+// `mode` is 'short', 'checks', 'whole', 'release' or 'gate', by which it chooses its files, what it
+// was asked for going before what the commit is, so that `--whole` keeps no pass on a release's
+// commit either; `release` says whether it is a release's gate, by that message or by `--release`.
+export function modeOf(given, subject) {
+  const release = given.includes('--release') || /^Release \d+\.\d+\.\d+/.test(subject);
+  const asked = ['short', 'checks', 'whole'].find((mode) => given.includes(`--${mode}`));
+  return { mode: asked ?? (release ? 'release' : 'gate'), release };
+}
+
 // Where a gate's Linux part ran, as its last line says it, `commit` the commit gated.
 export const linuxSaid = (linux, commit) => (linux === 'here'
   ? 'in Linux here, as the workflow `Linux` runs it'

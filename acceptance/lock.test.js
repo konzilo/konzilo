@@ -243,13 +243,8 @@ describe('a form locked to the tab that has it open', () => {
           for (const { page } of [anna, ebba]) await errorDialog(page).or(page.getByRole('button', { name: 'Save', exact: true, disabled: true })).first().waitFor({ timeout: 30_000 });
           assert.equal(await errorDialog(anna.page).count(), 0);
           assert.equal(await errorDialog(ebba.page).count(), 0);
-          // Forgejo may turn away the save that comes second, which the editor then sends again:
-          // each such answer is told with its words, and nothing else is told.
-          for (const { seen } of [anna, ebba]) {
-            const met = errorsMet(seen);
-            const turnedAway = met.filter((one) => one.startsWith('{status: 403, message: PushRejected '));
-            assert.deepEqual(met.filter((one) => !turnedAway.includes(one)), turnedAway.map(() => `403 ${site.origin.git}/api/v1${repository()}/contents`));
-          }
+          // Forgejo may turn away the save that comes second, which the editor then sends again.
+          for (const { seen } of [anna, ebba]) assert.deepEqual(errorsMet(seen), []);
           await toList(anna.page);
           await toList(ebba.page);
         }
@@ -358,6 +353,31 @@ describe('a form locked to the tab that has it open', () => {
           await locks.off();
         }
         await toList(anna.page);
+      });
+
+      inChromium('sends a save again that Forgejo turned away since another came first, with no error dialog', async () => {
+        const name = article(0);
+        let posts = 0;
+        const moved = await routed(anna.page, (url) => url.pathname.endsWith('/contents'), (route) => {
+          if (route.request().method() !== 'POST') return route.fallback();
+          posts += 1;
+          if (posts > 1) return route.fallback();
+          return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'PushRejected Error: exit status 1 - remote: error: cannot lock ref \'refs/heads/main\'' }) });
+        });
+        try {
+          await openForm(anna.page, `articles/entries/${name}`);
+          const words = `Turned away once in ${engine}`;
+          await anna.page.getByRole('textbox', { name: 'Working name' }).fill(words);
+          await saveButton(anna.page).click();
+          assert.match(await fileHolding(`articles/${name}.md`, words), new RegExp(words));
+          await errorDialog(anna.page).or(anna.page.getByRole('button', { name: 'Save', exact: true, disabled: true })).first().waitFor({ timeout: 30_000 });
+          assert.equal(await errorDialog(anna.page).count(), 0);
+          assert.equal(posts, 2, 'turned away, and sent again');
+          assert.deepEqual(errorsMet(anna.seen), []);
+          await toList(anna.page);
+        } finally {
+          await moved.off();
+        }
       });
 
       inChromium('saves once where Forgejo answers an error after the commit is in, and tries no save again that Forgejo forbids', async () => {

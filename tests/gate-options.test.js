@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { linuxSaid, optionsOf } from '../scripts/gate-options.js';
+import { linuxSaid, modeOf, optionsOf } from '../scripts/gate-options.js';
 
 test('runs the Linux part here by default, with --linux or any mode, and leaves it to the workflow only by --linux-by-workflow', () => {
   for (const given of [[], ['--linux'], ['--whole'], ['--release'], ['--checks'], ['--checks', '--linux']]) assert.deepEqual(optionsOf(given), { short: null, linux: 'here', usage: null }, given.join(' '));
@@ -28,4 +28,17 @@ test('names an option it does not know, with those it does, and refuses both Lin
 test('says in the last line whether Linux ran here or the merge rests on the workflow green on the commit', () => {
   assert.equal(linuxSaid('here', 'abc1234'), 'in Linux here, as the workflow `Linux` runs it');
   assert.equal(linuxSaid('workflow', 'abc1234'), 'not in Linux here, by --linux-by-workflow: a merge rests on the workflow `Linux` green on abc1234');
+});
+
+test("takes a commit for a release's by its message or by --release, and by neither for a gate as any other", () => {
+  assert.deepEqual(modeOf([], 'Release 0.45.0: Mend'), { mode: 'release', release: true });
+  assert.deepEqual(modeOf(['--release', '--linux-by-workflow'], 'Mend a wait'), { mode: 'release', release: true });
+  for (const [given, subject] of [[['--release', '--whole'], 'Mend a wait'], [['--whole'], 'Release 0.45.0: Mend']]) assert.deepEqual(modeOf(given, subject), { mode: 'whole', release: true }, 'whole, and a release\'s gate in all else');
+  for (const subject of ['Release the turn at the exit', 'Say what Release 0.45.0: holds']) assert.deepEqual(modeOf([], subject), { mode: 'gate', release: false });
+  assert.deepEqual(modeOf(['--whole'], 'Mend a wait'), { mode: 'whole', release: false });
+});
+
+test('runs a short check and the checks alone as such, whatever the commit', () => {
+  assert.equal(modeOf(['--short', 'acceptance/field.test.js'], 'Release 0.45.0: Mend').mode, 'short');
+  assert.equal(modeOf(['--checks', '--whole'], 'Release 0.45.0: Mend').mode, 'checks');
 });

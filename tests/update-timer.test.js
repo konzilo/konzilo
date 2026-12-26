@@ -5,11 +5,11 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { runFolder } from '../scripts/run-folders.js';
 import { AddressSilence } from '../src/launcher/address.js';
 import { TrialFailure, UpdateFailure, UpdateRefusal } from '../src/update/refusals.js';
 import { SiteHeld } from '../src/update/site-hold.js';
@@ -25,7 +25,7 @@ const refusal = (what, message) => Object.assign(new UpdateRefusal(message), { w
 // came of it: `did`, each thing asked of the site in turn; `told`, each mail the Admins got; and
 // `said`, the journal's lines. `site`'s properties may change between two ticks.
 function given(t, start = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-timer-'));
+  const folder = runFolder('update-timer');
   t.after(() => {
     // Those a test let nothing be written in.
     for (const one of [folder, join(folder, 'run')]) chmodSync(one, 0o700);

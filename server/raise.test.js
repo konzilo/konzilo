@@ -53,6 +53,7 @@ import { handedBefore, releasesOf, takenBefore } from '../raise/lib/releases.js'
 import { runningIn } from '../raise/lib/running.js';
 import { settled } from '../raise/lib/settled.js';
 import { givenRun } from '../scripts/gate-report.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { majorOf } from '../src/launcher/pick.js';
 import { commandOf } from '../src/launcher/store.js';
 import { handedReleases, inputOf } from './lib/candidate.js';
@@ -83,7 +84,7 @@ const called = (design) => (design === 'own' ? 'the site on templates of its own
 const DESTINATION = `${PLACES.shared}/destination`;
 
 describe('sites on servers of their own, raised from the release before', { skip: outside(focus, 'raise'), concurrency: true }, () => {
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-raise-test-'));
+  const work = runFolder('raise-test');
   const log = process.env.KONZILO_TEST_LOG ? `${process.env.KONZILO_TEST_LOG}.raise` : join(tmpdir(), `konzilo-raise-test-${process.pid}.log`);
   const say = (line) => {
     appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);

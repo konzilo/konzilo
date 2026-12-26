@@ -26,21 +26,13 @@ import { gitOf } from '../src/update/site-git.js';
 import { stepTimes, trialOn } from '../src/update/trial.js';
 import { reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
+import { until } from './lib/waits.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const TITLE = 'Golden harbours and the harbour';
 const NOTICE = 'Konzilo is being updated.';
-const wait = (ms) => new Promise((go) => setTimeout(go, ms));
-
-async function until(what, look, within = 120_000) {
-  const deadline = Date.now() + within;
-  for (;;) {
-    const found = await look();
-    if (found) return found;
-    if (Date.now() > deadline) throw new Error(`no ${what} within ${within / 1000} s`);
-    await wait(300);
-  }
-}
+// How long the site is given for a build or a page, asked through its containers.
+const BUILD = { within: 120_000, every: 300 };
 
 describe('an update\'s trial beside a site in Compose', () => {
   let site;
@@ -73,6 +65,8 @@ describe('an update\'s trial beside a site in Compose', () => {
   const current = () => site.compose('exec', '-T', 'web', 'readlink', '/srv/site/current').trim();
   // Each container of the site that runs, by its service, and when it was started.
   const running = () => execFileSync('docker', ['ps', '--filter', `label=com.docker.compose.project=${site.project}`, '--format', '{{.Label "com.docker.compose.service"}} {{.ID}}'], { encoding: 'utf8' }).trim().split('\n').sort();
+  // Each second an update's hold of the saves stands through, as its files say them (ADR 0013).
+  const heldThrough = () => site.compose('exec', '-T', 'web', 'ls', '/srv/backup-control').split('\n').map((name) => /^update-held-(\d+)$/.exec(name)?.[1]).filter(Boolean).map(Number);
   // What of a trial Docker still has: its services' containers, and the one that holds the saves, which
   // is of no service; its volumes, and one by the name JavaScript gives a volume nobody named; and its
   // network.
@@ -126,7 +120,7 @@ ${script}`);
     token = site.state('instance-token');
     docker = dockerOf({ folder: site.directory, env: site.env });
     trial = trialOn({ folder: site.directory, current: docker, projectAt: () => docker, git: gitOf(site.directory) });
-    await until('first build', () => idle() && record().outcome === 'live', 300_000);
+    await until('the first build', () => idle() && record().outcome === 'live', { ...BUILD, within: 300_000 });
     [article] = Object.entries(record().posts).find(([, { title }]) => title === TITLE);
   }, { timeout: 1_200_000 });
 
@@ -168,21 +162,19 @@ ${script}`);
     let copied = 0;
     let watching = true;
     // What the trial takes most of, looked at as it runs.
-    const watched = (async () => {
-      while (watching) {
-        const id = trialContainer();
-        if (id) {
-          try {
-            const [disk, memory] = execFileSync('docker', ['exec', id, 'sh', '-c', 'du -sk /work | cut -f1; awk \'$1 == "anon" { print $2 }\' /sys/fs/cgroup/memory.stat'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').map(Number);
-            most.disk = Math.max(most.disk, disk * 1024);
-            most.memory = Math.max(most.memory, memory);
-          } catch {
-            // It ended meanwhile.
-          }
+    const watched = until('the trial\'s end', () => {
+      const id = trialContainer();
+      if (id) {
+        try {
+          const [disk, memory] = execFileSync('docker', ['exec', id, 'sh', '-c', 'du -sk /work | cut -f1; awk \'$1 == "anon" { print $2 }\' /sys/fs/cgroup/memory.stat'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').map(Number);
+          most.disk = Math.max(most.disk, disk * 1024);
+          most.memory = Math.max(most.memory, memory);
+        } catch {
+          // It ended meanwhile.
         }
-        await wait(1000);
       }
-    })();
+      return !watching;
+    }, { within: 1_200_000, every: 1000 });
     const line = 'A line saved while the trial runs.';
     let saved = null;
     try {
@@ -194,7 +186,7 @@ ${script}`);
         proven = result.proven;
         for (const [name, ms] of Object.entries(result.times)) times.add(`trial: ${name}`, ms);
         await saved;
-        await until('page with the save, published by the version in use', () => shows(line));
+        await until('the page with the save, published by the version in use', () => shows(line), BUILD);
         assert.deepEqual(running(), before.running, 'nothing of the live site was started again');
         await times.of('hand-over', () => trial.handOver(core));
       }, (words) => assert.fail(words));
@@ -209,7 +201,7 @@ ${script}`);
 
     // Saved since the copy was taken, so that the builder makes its own pages, and loses none.
     site.compose('restart', 'builder');
-    await until('build after the restart', () => idle() && record().outcome === 'live');
+    await until('the build after the restart', () => idle() && record().outcome === 'live', BUILD);
     assert.deepEqual(await trial.lost(core, proven), []);
     assert.equal(await shows(line), true);
 
@@ -230,7 +222,7 @@ ${script}`);
     assert.ok(inspected.Config.Env.includes('KONZILO_COMMAND_TIME_LIMIT=7m'), inspected.Config.Env.join(' '));
     git('reset', '--quiet', '--hard', change);
     site.compose('restart', 'builder');
-    const taken = await until('build of the trial\'s pages', () => site.compose('exec', '-T', 'builder', 'cat', '/control/build-log.jsonl').trim().split('\n').map((one) => JSON.parse(one)).find((one) => one.trial === 'taken'));
+    const taken = await until('the build of the trial\'s pages', () => site.compose('exec', '-T', 'builder', 'cat', '/control/build-log.jsonl').trim().split('\n').map((one) => JSON.parse(one)).find((one) => one.trial === 'taken'), BUILD);
     assert.equal(taken.outcome, 'live');
     assert.deepEqual(await trial.lost(core, proven), []);
     assert.equal(await shows(line), true);
@@ -277,12 +269,12 @@ ${script}`);
     await says(command, 'copied');
     assert.ok(left().some((one) => one.startsWith('trial ')), left().join(', '));
     command.kill('SIGKILL');
-    await until('end of the trial\'s container', () => !left().some((one) => one.startsWith('trial ')), 30_000);
+    await until('the end of the trial\'s container', () => !left().some((one) => one.startsWith('trial ')), { ...BUILD, within: 30_000 });
     trial.clear();
     assert.deepEqual(left(), []);
     const line = 'A line saved after the command was killed.';
     await addLine(line);
-    await until('page with the save', () => shows(line));
+    await until('the page with the save', () => shows(line), BUILD);
   });
 
   test('holds what people save and visitors send while an update moves the site\'s data, says so in the editor and to the visitor, and lets go once the command ends, killed or not', async (t) => {
@@ -310,6 +302,9 @@ ${script}`);
 
       done('sign-in');
       const hold = await trial.holdSaves();
+      // The last second the hold stands through as it was first written.
+      const first = Math.max(...heldThrough());
+      assert.ok(Number.isFinite(first), 'the web server sees the hold');
       done('hold');
       await notice.getByText(NOTICE).waitFor({ timeout: 15_000 });
       let went = false;
@@ -317,7 +312,7 @@ ${script}`);
       const saving = addLine(line).then(() => {
         went = true;
       });
-      await wait(3500);
+      await until('the hold to go on past the seconds it was first written for', () => Math.min(...heldThrough()) > first, { within: 15_000, every: 250 });
       const refused = await send('application/json', 'Sent while it is held');
       assert.equal(refused.status, 503);
       assert.equal(refused.headers.get('retry-after'), '60');
@@ -334,7 +329,7 @@ ${script}`);
       await hold.end();
       await saving;
       done('save let go');
-      await until('page with the save', () => shows(line));
+      await until('the page with the save', () => shows(line), BUILD);
       done('its page');
       await page.waitForFunction(() => document.querySelector('.konzilo-updating').textContent === '', null, { timeout: 15_000 });
       assert.equal((await send('application/json', 'Sent once it is let go')).status, 200);
@@ -351,7 +346,7 @@ ${script}`);
       const later = 'A line saved after the hold\'s command was killed.';
       await addLine(later);
       done('save');
-      await until('page with the save', () => shows(later));
+      await until('the page with the save', () => shows(later), BUILD);
       done('its page');
 
       // The hold's own container killed, the command is told that a save may have gone through.
@@ -387,7 +382,7 @@ ${script}`);
     assert.ok(stepped, `the step changes an article: ${JSON.stringify(marked.steps)}`);
     git('reset', '--quiet', '--hard', change);
     site.compose('restart', 'builder');
-    await until('build of what the step saved', () => idle() && record().outcome === 'live' && record().source !== marked.source, 300_000);
+    await until('the build of what the step saved', () => idle() && record().outcome === 'live' && record().source !== marked.source, { ...BUILD, within: 300_000 });
     const saved = await fileOf(stepped[0]);
     assert.match(saved.text, /^eyebrow: "?Marked/m);
     assert.equal(saved.sha, stepped[1], 'as the trial had it');
