@@ -20,9 +20,10 @@
 //      copy of the site with the files to be taken. One that leaves the site any worse than its
 //      last build did ends the update, the live site untouched, and is recorded as failed;
 //   5. a backup to each of the site's backup destinations (ADR 0099), or, where it names none, a
-//      whole archive of the site into the folder `updates` beside the site's: while the trial builds,
-//      or, where the release moves data, after it, with what people save held from then until the
-//      update is done, since bringing the previous version back would then take the backup in;
+//      whole archive of the site into the folder `updates` beside the site's, while the trial builds;
+//      and, where the release moves data, a second one, made after the first of what has changed
+//      since, with what people save held from before it until the update is done, since bringing the
+//      previous version back would then take it in;
 //   6. it takes the files, starts the site with the programs that read the site's files started
 //      again where they moved, and waits until each host that answered before answers again and the
 //      first build has lost no post the trial proved, which takes the trial's pages over where

@@ -290,6 +290,8 @@ function standIn(script = {}) {
   // The destination each backup was asked for, null where it may be any, and whether another was to
   // be made after it.
   const backups = [];
+  // The backup each bringing back took in again.
+  const restored = [];
   let versions = 0;
   // How the web server stood, by the mark, each time the site was asked whether it has run since.
   const asked = [];
@@ -300,6 +302,7 @@ function standIn(script = {}) {
     asked,
     failures,
     backups,
+    restored,
     get remote() {
       return remote;
     },
@@ -488,7 +491,10 @@ function standIn(script = {}) {
       },
       untilAnswering: async () => step('untilAnswering', script.unanswered ?? []),
       stop: () => step('stop'),
-      restore: async () => step('restore'),
+      restore: async (backup) => {
+        restored.push(backup);
+        return step('restore');
+      },
       forget: () => step('forget'),
       keepNoLonger: () => {
         assert.equal(marked, null, 'what the site may be brought back from stays');
@@ -1043,6 +1049,12 @@ test('holds the saves until the new version has been found to run where it moves
   assert.ok((await updated(failing.server)).error instanceof UpdateFailure);
   assert.deepEqual(failing.steps.filter((one) => ['stop', 'let go', 'restore', 'up'].includes(one)), ['up', 'stop', 'let go', 'restore', 'up']);
   assert.equal(failing.marked, null);
+  // Nothing saved before the hold is lost: it is the second backup that is taken in again, which
+  // holds all of it (tests/backup-beyond.test.js), and nothing is saved while the hold stands.
+  let taken = 0;
+  const undone = standIn({ moves: ['service'], backup: () => ({ file: `/srv/konzilo/updates/${taken += 1}.konzilo` }), up: new Error('failed'), failing: [{ service: 'editors', said: 'editors stopped with status 1' }], after: { forgejo: FORGEJO, service: 24 } });
+  assert.ok((await updated(undone.server)).error instanceof UpdateFailure);
+  assert.deepEqual(undone.restored, [{ file: '/srv/konzilo/updates/2.konzilo' }]);
   const unbacked = standIn({ moves: ['service'], backup: new UpdateRefusal('no backup', { what: 'backup' }) });
   assert.equal((await updated(unbacked.server)).error.message, 'no backup');
   assert.deepEqual(unbacked.steps.slice(-3), ['try 0.43.1 with bbbbbbbb', 'backup', 'clear'], 'found before anything is held');
