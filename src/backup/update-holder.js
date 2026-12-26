@@ -9,6 +9,7 @@ import { backupStateIn } from '../service/backup-shown.js';
 import { backupMarks, STALE } from './marks.js';
 import { backingUp } from './under-way.js';
 import { updateHold } from './update-hold.js';
+import { waitTeller } from './waiting.js';
 
 // How often the hold is moved on, and how long it waits for the site's builds and backups to be at
 // rest, in ms.
@@ -19,17 +20,21 @@ const WITHIN = 15 * 60_000;
 // no build of the site's runs or is asked for, by the marks in the folder `builds`, no backup or export
 // collects, and no backup is sent to a destination or lets go of what is old there, which keeps
 // another from it by restic's lock, so that the backup taken under the hold waits for none of them,
-// `within` ms at the most, since builds may follow on each other; then says `held`. To each line it reads it answers
-// `whole` where it has held unbroken since, else `broken`. Throws where the hold cannot begin.
+// `within` ms at the most, since builds may follow on each other, a line saying each thing it waits for;
+// then says `held`. To each line it reads it answers `whole` where it has held unbroken since, else
+// `broken`. Throws where the hold cannot begin.
 export async function holdWhileAsked({ folder, builds, input, say, every = EVERY, within = WITHIN, now = Date.now }) {
   const hold = updateHold(folder, { now });
   const control = buildControl(builds);
   const marks = backupMarks(folder, { now });
-  const atRest = () => {
-    const { asked, building } = control.since();
+  // What is not at rest, by the name a wait gives it, or null.
+  const atWork = () => {
+    if (control.requested() || control.isBuilding()) return 'build';
     const collection = marks.collecting();
-    return asked === null && building === null && (collection === null || now() - Date.parse(collection.at) > STALE) && backingUp(backupStateIn(folder), now()) === null;
+    if (collection !== null && now() - Date.parse(collection.at) <= STALE) return collection.by;
+    return backingUp(backupStateIn(folder), now()) === null ? null : 'backup';
   };
+  const onWait = waitTeller(say);
   let ended = false;
   const lines = createInterface({ input });
   const end = new Promise((go) => {
@@ -39,7 +44,10 @@ export async function holdWhileAsked({ folder, builds, input, say, every = EVERY
     });
   });
   const until = Date.now() + within;
-  while (!ended && !atRest() && Date.now() < until) await Promise.race([end, new Promise((go) => setTimeout(go, every))]);
+  for (let holder = atWork(); !ended && holder !== null && Date.now() < until; holder = atWork()) {
+    onWait({ holder, atMost: within });
+    await Promise.race([end, new Promise((go) => setTimeout(go, every))]);
+  }
   if (ended) return;
   let moving = null;
   try {

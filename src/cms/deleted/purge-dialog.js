@@ -88,6 +88,18 @@ function entrySubject(row, service) {
 // what it is the service does not tell.
 const unfinishedSubject = () => ({ heading: say('deleted.purgeFinishTitle'), during: say('deleted.purgeFinishTitle'), failed: (purge) => failedWords(purge?.reason), doneWords: say('deleted.purgeDone') });
 
+// How the purge `purge` stands, as the service tells it, in words, `subject` what is purged, as below.
+// One that runs may wait for an update of the site first (service/purge.js).
+export const standingWords = (purge, subject) => ({
+  waiting: () => say('deleted.purgeWaiting'),
+  warning: () => say('deleted.purgeWarning'),
+  running: () => say(purge.waitsFor === 'update' ? 'deleted.purgeWaitsForUpdate' : 'deleted.purgeRunning'),
+  done: () => subject.doneWords,
+  stopped: () => say('deleted.purgeStopped'),
+  failed: () => subject.failed(purge),
+  unfinished: () => say('deleted.purgeUnfinished'),
+}[purge.state]());
+
 // `subject`: what is purged, as the dialog says it, { heading, during, what, noWayBack, write,
 // doneWords }, its words, `matches(written)`, whether what is written confirms it, `start(course)`,
 // which asks for it as purge.js answers and keeps what the page says of it once it loads again,
@@ -238,15 +250,7 @@ export function PurgeDialog({ row = null, subject: given = null, started = null,
       ];
   } else {
     const state = purge?.state ?? 'running';
-    const words = {
-      waiting: say('deleted.purgeWaiting'),
-      warning: say('deleted.purgeWarning'),
-      running: say('deleted.purgeRunning'),
-      done: subject.doneWords,
-      stopped: say('deleted.purgeStopped'),
-      failed: subject.failed(purge),
-      unfinished: say('deleted.purgeUnfinished'),
-    }[state];
+    const words = standingWords(purge ?? { state }, subject);
     body = [
       h('p', { key: 'state', role: ['failed', 'unfinished'].includes(state) ? 'alert' : 'status', className: 'konzilo-purge-state' }, words),
       state === 'failed' ? subject.failedFiles?.(purge) ?? null : null,

@@ -318,7 +318,7 @@ test('a run held back and confirmed through the duty passes a real build\'s dele
   }
 });
 
-describe('a removal made while an earlier one has not reached the site', () => {
+describe('a data source\'s removal, also one made while an earlier one has not reached the site,', () => {
   const KEYS = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'];
   const day = (at) => `2026-12-0${at}`;
   const file = (...days) => `date,close\n${days.map((at) => `${day(at)},${at}\n`).join('')}`;
@@ -808,14 +808,52 @@ describe('a removal made while an earlier one has not reached the site', () => {
     const id = site.records.items('exchange').get('r1').path.split('/').at(-1).replace('.md', '');
     site.save({ 'settings.json': JSON.stringify({ legalPages: { privacyPolicy: id } }) }, 'anna');
     await site.build();
-    assert.equal((await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'))).wrote, false);
+    const { held, wrote } = await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'));
+    assert.deepEqual([wrote, held.posts.dated.map(({ title, legal }) => [title, legal])], [false, [['Release r1', true], ['Release r2', undefined], ['Release r3', undefined], ['Release r4', undefined]]], 'the Admin is told which is a legal page');
     await confirmedOnly(site);
     const waits = await site.build();
-    assert.deepEqual([waits.stopped, Object.values(waits.posts).flatMap(({ refusals }) => refusals.map(({ name }) => name)), site.published().length, site.control.grants().map(({ posts }) => posts)], [null, ['refusal.admin-legal'], 3, [[id]]]);
+    assert.deepEqual([waits.stopped, Object.values(waits.posts).flatMap(({ refusals }) => refusals.map(({ name }) => name)), site.published().length, site.control.grants().map(({ posts, dated }) => ({ posts, dated }))], [null, ['refusal.admin-legal'], 3, [{ posts: [], dated: [id] }]]);
     site.save({ 'settings.json': '{}' }, 'anna');
     const { stopped } = await site.build();
     assert.deepEqual([stopped, site.published().length, site.control.grants()], [null, 2, []]);
   }));
+
+  // The yes was given to a date, after which the page comes back by itself, not to its removal for good.
+  for (const { who, refusal, takes } of [
+    { who: 'the source withdraws it alone', refusal: 'refusal.admin-legal-gone', takes: async (site) => small(site, withdrawing('r1')) },
+    { who: 'an Editor deletes its file', refusal: 'refusal.source-post-gone', takes: async (site) => { site.save({ [site.records.items('exchange').get('r1').path]: null }, 'edith'); } },
+  ]) {
+    test(`of a legal page an Admin said yes to dating ahead leaves it on the site where ${who} afterwards`, () => settled(async (site) => {
+      site.admins.push('anna');
+      const id = site.records.items('exchange').get('r1').path.split('/').at(-1).replace('.md', '');
+      site.save({ 'settings.json': JSON.stringify({ legalPages: { privacyPolicy: id } }) }, 'anna');
+      await site.build();
+      assert.equal((await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'))).wrote, false);
+      await confirmedOnly(site);
+      assert.deepEqual([(await site.build()).stopped, site.published().length], [null, 3]);
+      await takes(site);
+      const { stopped, refusals } = await site.build();
+      assert.deepEqual([stopped, refusals.map(({ name }) => name), site.published().length], [null, [refusal], 3]);
+    }));
+  }
+
+  // The yes stands until a build has read the run it was given to, and the run after it put the
+  // dates right, so that a third one takes the posts off anew.
+  for (const { how, again, told } of [
+    { how: 'withdraws them for good', again: withdrawing('r1', 'r2', 'r3', 'r4'), told: { count: 4, total: 6, titles: ['r1', 'r2', 'r3', 'r4'].map((key) => `Release ${key}`) } },
+    { how: 'dates them ahead anew', again: dating(FAR, 'r1', 'r2', 'r3', 'r4'), told: datedHeld(['r1', 'r2', 'r3', 'r4']) },
+  ]) {
+    test(`of posts an Admin said yes to dating ahead, whose dates were put right before any build, is asked about where it ${how}`, () => settled(async (site) => {
+      assert.equal((await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'))).wrote, false);
+      await confirmedOnly(site);
+      await small(site, dating('2026-12-01T09:00:00Z', 'r1', 'r2', 'r3', 'r4'));
+      const { held, wrote } = await site.run(again);
+      assert.deepEqual([wrote, held?.posts], [false, told]);
+      await confirmedOnly(site);
+      const { stopped } = await site.build();
+      assert.deepEqual([stopped, site.published().length, site.control.grants()], [null, 2, []]);
+    }));
+  }
 
   // The content repository holds what a build that fails at the site's pages has published there, and
   // the deletion guard counts by it, though visitors never saw it.
@@ -834,9 +872,9 @@ describe('a removal made while an earlier one has not reached the site', () => {
 
 // A source writes its posts in the site's main language, and an Editor their translations, which are
 // posts of their own that stay as they are.
-for (const { how, answer, kind } of [
-  { how: 'withdraws', answer: (key) => ({ key, withdrawn: true }), kind: ({ titles }) => titles.length },
-  { how: 'dates ahead', answer: (key) => ({ ...release(key), date: '2099-01-01T07:00:00Z' }), kind: ({ dated }) => dated?.length },
+for (const { how, part, answer, kind } of [
+  { how: 'withdraws', part: 'posts', answer: (key) => ({ key, withdrawn: true }), kind: ({ titles }) => titles.length },
+  { how: 'dates ahead', part: 'dated', answer: (key) => ({ ...release(key), date: '2099-01-01T07:00:00Z' }), kind: ({ dated }) => dated?.length },
 ]) {
   test(`on a site in several languages, a run that ${how} most of the source's posts is held by those the source wrote, and leaves their translations`, async () => {
     const site = newSite();
@@ -852,7 +890,7 @@ for (const { how, answer, kind } of [
       const { held, wrote } = await site.run({ posts: keys.slice(0, 4).map(answer) });
       assert.deepEqual([wrote, held?.posts.count, held?.posts.total, held && kind(held.posts)], [false, 4, 6, 4]);
       assert.deepEqual(await site.confirm(), { written: true });
-      assert.deepEqual(site.control.grants()[0].posts.sort(), keys.slice(0, 4).map((key) => items.get(key).path.replace(/^releases\/|\.md$/g, '')).sort());
+      assert.deepEqual(site.control.grants()[0][part].sort(), keys.slice(0, 4).map((key) => items.get(key).path.replace(/^releases\/|\.md$/g, '')).sort());
       const { stopped } = await site.build();
       assert.deepEqual([stopped, among('en-GB'), among('sv-SE'), site.control.grants()], [null, 2, 6, []]);
     } finally {

@@ -712,7 +712,7 @@ describe('konzilo-intake', () => {
   test('exits 2 for a --granted file that holds no yes of its shape, and writes nothing', () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     const granted = join(site.root, 'granted.json');
-    for (const text of ['{ "posts": "aaaaaaaaaaaa" }', '{ "posts": [], "rows": { "share-price": [1] } }', '[]', 'no JSON']) {
+    for (const text of ['{ "posts": "aaaaaaaaaaaa" }', '{ "dated": "aaaaaaaaaaaa" }', '{ "posts": [], "rows": { "share-price": [1] } }', '[]', 'no JSON']) {
       writeFileSync(granted, text);
       const { status, stderr } = intake(site, '--granted', granted);
       assert.equal(status, 2, text);
@@ -721,7 +721,7 @@ describe('konzilo-intake', () => {
     assert.equal(intake(site, '--granted', join(site.root, 'missing.json')).status, 2);
     assert.deepEqual(listing(site.content), []);
     writeFileSync(granted, '{ "posts": ["aaaaaaaaaaaa"] }');
-    assert.equal(intake(site, '--granted', granted).status, 0, 'one with its rows left out is a yes to no row');
+    assert.equal(intake(site, '--granted', granted).status, 0, 'one with a part left out is a yes to nothing of it');
   });
 
   test('exits 2 for a moment it cannot read', () => {

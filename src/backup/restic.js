@@ -34,9 +34,10 @@ export const ARCHIVE_TAG = 'konzilo-archive';
 export const PURGE_TAG = 'konzilo-purge';
 // The file a purge's snapshot holds, by the purge's identity.
 const purgeFile = (id) => `purge-${id}.json`;
-// How long a call waits for another's lock on the repository, as restic writes a duration: as long as
-// a lock nobody renews stands before restic counts it as left behind.
-const RETRY_LOCK = '30m';
+// How long a call waits for another's lock on the repository, in ms, and as restic writes a duration:
+// as long as a lock nobody renews stands before restic counts it as left behind.
+const LOCK_WAIT = 30 * 60_000;
+const RETRY_LOCK = `${LOCK_WAIT / 60_000}m`;
 // The status restic ends with where it waited for that long in vain.
 const LOCKED = 11;
 // How long a restic that is ended may take to let its lock go, in ms: within the ten seconds Docker
@@ -110,8 +111,9 @@ export function resticCalls() {
 // `variables`, its cache in `cache` and its home in `home`, for the site `site`. ssh reads its own
 // settings from the home folder its user has in the system's list of users, whatever `HOME` says,
 // so an SFTP destination's ssh is told readySsh()'s file. `running`: the calls, as resticCalls() gives
-// them, this one's are among. `command`: the program run as restic.
-export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), command = 'restic' }) {
+// them, this one's are among. `onWait({ atMost })`: told before a call waits for another's lock on the
+// repository, for how long at the most, in ms. `command`: the program run as restic.
+export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, command = 'restic' }) {
   const environment = {
     PATH: process.env.PATH,
     HOME: home,
@@ -128,12 +130,11 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
   // Runs restic with `args`, its standard input from the stream `input()` gives, where given, and its
   // standard output to `output`, a stream, where given; gives { status, out, said, fed }, `fed` the
   // error that cut its standard input off, or null.
-  // Every call waits for another's lock on the repository, as the backup at its time and one
-  // asked for by `konzilo-backup now` may send to it at once, and one prunes what the other reads.
-  const options = ['--retry-lock', RETRY_LOCK, ...(repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [])];
-  const once = (args, { input = null, output = null } = {}) => new Promise((resolve, reject) => {
+  // Where `waits`, it waits for another's lock on the repository.
+  const options = [...(repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [])];
+  const once = (args, { input = null, output = null, waits = true } = {}) => new Promise((resolve, reject) => {
     if (running.hasEnded()) return;
-    const child = spawn(command, [...options, ...args], { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, [...(waits ? ['--retry-lock', RETRY_LOCK] : []), ...options, ...args], { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     running.began(child);
     const out = [];
     const said = [];
@@ -146,9 +147,15 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
       if (!running.hasEnded()) resolve(done);
     });
   });
-  // The same, once more where a lock kept it waiting in vain, once the locks left behind are away.
+  // The same, and again where another has the repository locked, as the backup at its time and one
+  // asked for by `konzilo-backup now` may send to it at once, and one prunes what the other reads: it
+  // then waits, which restic itself says nothing of here, and tries once more where it waited in vain,
+  // once the locks left behind are away.
   const unlock = () => once(['unlock', '--quiet']);
   const restic = async (args, given) => {
+    const free = await once(args, { ...given, waits: false });
+    if (free.status !== LOCKED) return free;
+    onWait({ atMost: LOCK_WAIT });
     const done = await once(args, given);
     if (done.status !== LOCKED) return done;
     await unlock();

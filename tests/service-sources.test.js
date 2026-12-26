@@ -551,6 +551,61 @@ describe('the data sources\' duty', () => {
     assert.deepEqual(postsRead().sort(), ['r5', 'r6'].map(pathOf).sort(), 'and a run that takes nothing off reads none but those it writes');
   });
 
+  test('a date read from a post\'s file is read once for each version of it, whatever the last build\'s record says of the post', async () => {
+    const FAR = '2099-01-01T07:00:00Z';
+    const dating = (date, ...keys) => ({ posts: keys.map((key) => release(key, { date })) });
+    const withdrawing = (...keys) => ({ posts: keys.map((key) => ({ key, withdrawn: true })) });
+    const postsRead = () => asked.filter((url) => /\/releases\/[^/]+\.md/.test(url)).map((url) => decodeURIComponent(new URL(url).pathname).split('/contents/')[1]).sort();
+    const reading = async (answer) => {
+      asked.length = 0;
+      answers.push({ answer });
+      await later();
+      return postsRead();
+    };
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((key) => release(key)) } });
+    await duty.run();
+    const published = posts();
+    const held = Object.fromEntries(published.map((path) => [path, files[path].sha]));
+    answers.push({ answer: dating(FAR, 'r1', 'r2', 'r3') });
+    await later();
+    // The build refused the three as they are now, and the site shows them as they were.
+    const recorded = () => control.writeRecord({ source: 'commit-2', posts: Object.fromEntries(published.map((path) => [path, { source: 'exchange', state: files[path].sha === held[path] ? 'live' : 'refused', title: path, version: files[path].sha }])), release: { name: 'r', source: 'commit-2', held } });
+    recorded();
+    const three = ['r1', 'r2', 'r3'].map(pathOf).sort();
+    assert.deepEqual(await reading(withdrawing('r5', 'r6')), three, 'the record tells no date of a post refused');
+    assert.equal(records.of('exchange').held.posts.count, 5);
+    assert.deepEqual(await reading(withdrawing('r5', 'r6')), [], 'and at the next interval none is read again');
+    assert.equal(records.of('exchange').held.posts.count, 5);
+
+    await reading(dating('2099-02-01T07:00:00Z', 'r1'));
+    recorded();
+    assert.deepEqual(await reading(withdrawing('r5', 'r6')), [pathOf('r1')], 'but one of another version is');
+    assert.deepEqual(records.of('exchange').held.posts.dated.map(({ date }) => date).sort(), [FAR, FAR, '2099-02-01T07:00:00Z']);
+  });
+
+  test('a new post dated ahead that has changed since the commit a build under way has read is read twice at most, as it is and as it was then, and by the next run not at all', async () => {
+    const dating = (date, ...keys) => ({ posts: keys.map((key) => release(key, { date })) });
+    const datesAsked = () => asked.filter((url) => /\/releases\/[^/]+\.md/.test(url)).map((url) => [decodeURIComponent(new URL(url).pathname).split('/contents/')[1], new URL(url).searchParams.get('ref')]);
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((key) => release(key)) } });
+    await duty.run();
+    const published = posts();
+    control.writeRecord({ source: 'commit-1', posts: Object.fromEntries(published.map((path) => [path, { source: 'exchange', state: 'live', title: path, version: files[path].sha }])), release: { name: 'r', source: 'commit-1', held: Object.fromEntries(published.map((path) => [path, files[path].sha])) } });
+    answers.push({ answer: dating('2099-01-01T07:00:00Z', 'w1', 'w2') });
+    await later();
+    answers.push({ answer: dating('2099-02-01T07:00:00Z', 'w1', 'w2') });
+    await later();
+    const [w1, w2] = [pathOf('w1'), pathOf('w2')];
+    control.building(true);
+    control.buildingFrom('commit-2');
+    for (const [key, read] of [['r1', [[w1, 'commit-2'], [w1, 'main'], [w2, 'commit-2'], [w2, 'main']]], ['r2', []]]) {
+      asked.length = 0;
+      answers.push({ answer: { posts: [{ key, withdrawn: true }] } });
+      await later();
+      assert.equal(records.of('exchange').held, null);
+      assert.deepEqual(datesAsked().filter(([path]) => [w1, w2].includes(path)).sort(), read.sort());
+    }
+  });
+
   test('a run a purge comes in the middle of is no failure, and the source runs again as soon as it is over', async () => {
     answers.push((given) => {
       purging = true;

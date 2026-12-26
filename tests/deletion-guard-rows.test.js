@@ -110,11 +110,11 @@ describe('the deletion guard\'s rows', () => {
     const report = guard({ [PRICES]: priceFile(five) }, { [PRICES]: priceFile(five.slice(3)) }, { granted });
     assert.equal(report.stop, false);
     assert.deepEqual(report.datasets, []);
-    assert.deepEqual(report.granted, { posts: [], rows: { 'share-price': keys } }, 'it says what of the yes it removed');
+    assert.deepEqual(report.granted, { posts: [], dated: [], rows: { 'share-price': keys } }, 'it says what of the yes it removed');
     const more = guard({ [PRICES]: priceFile(five) }, { [PRICES]: priceFile(five.slice(4)) }, { granted });
     assert.deepEqual(more.datasets.map(({ count, total }) => ({ count, total })), [{ count: 1, total: 5 }], 'one row more, of five');
     const none = guard({ [PRICES]: priceFile(five) }, { [PRICES]: priceFile(five) }, { granted });
-    assert.deepEqual(none.granted, { posts: [], rows: {} }, 'a build that removes none of it uses none of it');
+    assert.deepEqual(none.granted, { posts: [], dated: [], rows: {} }, 'a build that removes none of it uses none of it');
   });
 
   // The service counts a data source's run against what is left once what the yes covers is gone, and
@@ -142,8 +142,19 @@ describe('the deletion guard\'s rows', () => {
     const report = deletion(present, result, { granted: { posts: ['a1', 'b1'] } });
     assert.equal(report.stop, false);
     assert.deepEqual(report.paths, ['pages/c.md']);
-    assert.deepEqual(report.granted, { posts: ['a1', 'b1'], rows: {} });
+    assert.deepEqual(report.granted, { posts: ['a1', 'b1'], dated: [], rows: {} });
     assert.equal(deletion(present, result, { granted: { posts: ['a1'] } }).stop, true, 'two of three left to say yes to');
+  });
+
+  test('a post a person has said yes to dating ahead is no deletion here while it waits for its date, and is one where it goes for good', () => {
+    const present = ['pages/a.md', 'pages/b.md', 'pages/c.md'];
+    const result = (state) => ({ files: [], keep: ['pages/c.md'], posts: [{ file: 'pages/a1.md', state }], ledger: { posts: { a1: { path: null, paths: ['pages/a.md'] }, b1: { path: null, paths: ['pages/b.md'] }, c1: { path: 'pages/c.md', paths: ['pages/c.md'] } } } });
+    const granted = { posts: ['b1'], dated: ['a1'] };
+    const waits = deletion(present, result('waiting'), { granted });
+    assert.deepEqual([waits.stop, waits.paths, waits.granted], [false, [], { posts: ['b1'], dated: ['a1'], rows: {} }]);
+    const goes = deletion(present, { ...result('waiting'), posts: [] }, { granted });
+    assert.deepEqual([goes.stop, goes.paths, goes.granted], [false, ['pages/a.md'], { posts: ['b1'], dated: [], rows: {} }]);
+    assert.equal(deletion(present, { ...result('waiting'), posts: [] }, { granted: { dated: ['a1', 'b1'] } }).stop, true, 'two of three withdrawn that the yes was given to dates for');
   });
 
   test('stops a build whose dataset\'s source file has gone missing', () => {

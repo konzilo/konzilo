@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 
 import { holdBuilds, releaseInUse } from '../archive/volumes.js';
 import { LOOK, RENEW, WAIT_FOR_OTHER } from '../backup/limits.js';
-import { collectionFor, collectionMark } from '../backup/marks.js';
+import { collectionFor, collectionMark, collectorOf } from '../backup/marks.js';
 import { shareWorkFolders } from '../build/build.js';
 import { buildControl } from '../build/record.js';
 import { RELEASE_PAGES } from '../build/release.js';
@@ -30,7 +30,9 @@ export class CopyRefused extends Error {}
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // Does `work` while the builds are held in the folder the live builder shares, `control`.
-export async function whileBuildsHeld(control, work, { now = Date.now, sleep = wait, renewEvery = RENEW, within = WAIT_FOR_OTHER } = {}) {
+// `onWait({ holder, atMost })`: told, each time it looks again, what it waits for, as waiting.js takes
+// it.
+export async function whileBuildsHeld(control, work, { now = Date.now, sleep = wait, renewEvery = RENEW, within = WAIT_FOR_OTHER, onWait = () => {} } = {}) {
   const marks = buildControl(control);
   const collection = collectionFor('update');
   let mark = collectionMark(collection, now());
@@ -41,10 +43,11 @@ export async function whileBuildsHeld(control, work, { now = Date.now, sleep = w
   }, renewEvery);
   try {
     for (const until = now() + within; ;) {
-      const held = await holdBuilds(control, { mark, sleep, now });
+      const held = await holdBuilds(control, { mark, sleep, now, onWait });
       if (held.building) throw new CopyRefused('a build of the live site has run for longer than an update waits for one');
       if (held.wroteMark) return await work();
       if (now() > until) throw new CopyRefused(`${held.purging ? 'a purge' : 'a backup or an export'} has held the live site's builds for longer than an update waits for one`);
+      onWait({ holder: held.purging ? 'purge' : collectorOf(marks.buildsHeldBy()), atMost: within });
       await sleep(LOOK);
     }
   } finally {

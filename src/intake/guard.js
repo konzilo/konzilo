@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 
 import { DATASETS_FOLDER, datasetNameOf, rowsOfFile } from '../format/datasets.js';
+import { keyOfPath } from '../format/write.js';
 import { grantedWithin, NOTHING_GRANTED } from '../granted.js';
 import { asText } from './source.js';
 import { failure } from './words.js';
@@ -59,8 +60,8 @@ function rowsLost(datasets, result, declared, granted) {
 // the rows together. `datasets`: the datasets' content files the content folder holds now, each
 // { path, contents }; `declared`: the site description's datasets, by name. `granted`: what a person
 // has said yes to removing in another way, such as an Admin's yes to a data source's run held back,
-// which this build then writes, { posts, rows }: `posts` the posts by the ledger's key for each, and
-// `rows` by their dataset's name, each as rowKey() gives it; neither counts nor enters the code.
+// which this build then writes, { posts, dated, rows } (src/granted.js): what it names neither counts
+// nor enters the code, a post of `dated` only where it goes since its date has not come.
 //
 // Returns { stop, count, total, paths, datasets, code, reason, granted }, its reason in British
 // English, as the command line writes it: what would go, the posts by path, not counting a post
@@ -78,7 +79,8 @@ export function deletion(present, result, { confirmed = null, datasets = [], dec
     for (const path of post.paths) if (path !== post.path) moved.add(path);
   }
   const removed = present.filter((path) => !stays.has(path) && !moved.has(path)).sort();
-  const grantedPosts = new Set(granted.posts ?? []);
+  const waiting = new Set((result.posts ?? []).filter(({ state, versionOf }) => state === 'waiting' && versionOf === undefined).map(({ file }) => keyOfPath(file)));
+  const grantedPosts = new Set([...(granted.posts ?? []), ...(granted.dated ?? []).filter((key) => waiting.has(key))]);
   const paths = removed.filter((path) => !grantedPosts.has(keyOf.get(path)));
   const lost = rowsLost(datasets, result, declared, granted.rows ?? {});
   const rows = lost.flatMap(({ file, keys }) => keys.map((key) => `${file}#${key}`)).sort();
@@ -86,8 +88,10 @@ export function deletion(present, result, { confirmed = null, datasets = [], dec
   const stop = (large(paths.length, present.length) || lost.some((dataset) => large(dataset.count, dataset.total))) && confirmed !== code;
   const shown = lost.filter(({ count }) => count > 0);
   const report = { count: paths.length, total: present.length, paths, datasets: shown.map(({ keys, granted: _, ...dataset }) => dataset), code };
+  const keys = removed.map((path) => keyOf.get(path)).filter((key) => key !== undefined);
   const used = grantedWithin(granted, {
-    posts: removed.map((path) => keyOf.get(path)).filter((key) => key !== undefined),
+    posts: keys,
+    dated: keys.filter((key) => waiting.has(key)),
     rows: Object.fromEntries(lost.map((dataset) => [dataset.name, dataset.granted])),
   });
   return { stop, ...report, reason: stop ? stopReason(report).reason : null, granted: used };

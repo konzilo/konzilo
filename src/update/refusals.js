@@ -16,6 +16,8 @@ import { Refusal } from '../archive/refusal.js';
 //   memory       too little of the server's memory free for a trial, which passes by itself
 //   packages     the site's own packages could not be fetched for the trial
 //   copy         the live site could not be copied for the trial, as while a purge holds its builds
+//   builds       a purge, a backup or an export held the site's builds, which the new version's first
+//                build would wait for, for as long as the update waits for one
 //   backup       no backup was taken
 //   address      the release address does not answer
 //   release      the release, its signatures or its images could not be taken

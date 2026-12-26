@@ -363,18 +363,12 @@ describe('a release\'s steps', () => {
   });
 });
 
-test('a scan stopped by a signal takes its registry and its folder with it', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-scan-'));
+test('a scan stopped by a signal takes its registry with it', () => {
   const said = [];
   const listeners = {};
-  const folders = new Set();
-  endedBySignal('konzilo-release-stage-1', folders, { once: (signal, run) => (listeners[signal] = run), exit: (status) => said.push(status), removeContainer: (name) => said.push(name) });
-  folders.add(folder);
-  listeners.SIGTERM();
-  assert.deepEqual(said, ['konzilo-release-stage-1', 143]);
-  assert.equal(existsSync(folder), false);
-  listeners.SIGINT();
-  assert.equal(said.at(-1), 130);
+  endedBySignal('konzilo-release-stage-1', { once: (signal, run) => (listeners[signal] = run), exit: (status) => said.push(status), removeContainer: (name) => said.push(name) });
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) listeners[signal]();
+  assert.deepEqual(said, ['konzilo-release-stage-1', 143, 'konzilo-release-stage-1', 130, 'konzilo-release-stage-1', 129]);
 });
 
 // A vendor's image a site on a server runs, such as Forgejo's, which the gate holds to its size
