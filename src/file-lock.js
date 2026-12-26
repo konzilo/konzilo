@@ -28,6 +28,23 @@ export function lockFile(file, { within = 5000 } = {}) {
   return { release: () => database.close() };
 }
 
+// Locks `file` as lockFile() does once whoever holds it has let go, however long that is, but for
+// `atMost` ms, after which it gives null; `onWait()` is told, once, where it has to wait. The
+// process goes on with all else meanwhile.
+export async function lockOnceFree(file, { atMost, onWait = () => {} }) {
+  const until = Date.now() + atMost;
+  for (let waits = false; ; waits = true) {
+    try {
+      return lockFile(file, { within: 0 });
+    } catch (error) {
+      if ((error.errcode & 0xff) !== BUSY) throw error;
+    }
+    if (Date.now() > until) return null;
+    if (!waits) onWait();
+    await new Promise((go) => setTimeout(go, 100));
+  }
+}
+
 // Whether a process that runs has `file` locked.
 export function isLocked(file) {
   if (!existsSync(file)) return false;

@@ -163,6 +163,7 @@ describe('a site on a computer, raised from the release before', () => {
     site = { origin: { site: at('SITE'), admin: at('ADMIN'), git: at('GIT') }, get: fetch, repository: `${name}/source` };
 
     say('filling it');
+    await backedUp(compose);
     const key = (await runs(['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'cat', 'code', '/state/account-totp'])).stdout.trim();
     known = await fill(site, { admin: { login: 'anna', password: PASSWORD, key }, mailbox: at('MAIL'), dataset: true });
     await backedUp(compose);

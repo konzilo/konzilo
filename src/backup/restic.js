@@ -16,6 +16,12 @@
 // vain. So a restic that runs as the program is stopped by a signal is ended by it too, and takes its
 // lock away; and one left all the same, as by a power cut, is taken away once it is half an hour old,
 // as restic's `unlock` does, a restic that runs renewing its own every few minutes.
+//
+// restic locks nothing while it makes a repository. Two that make one within the same few seconds,
+// as the backup's program noting a purge and a backup asked for by hand may, each find none, and
+// each say that they made it; but it then holds a key of each and the configuration of one, and does
+// not open where restic tries the other's key first. So the runs of the program make one each in
+// turn, by a lock of their own.
 
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
@@ -24,6 +30,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import { lockOnceFree } from '../file-lock.js';
 import { Unreadable } from './diagnostics.js';
 import { forgetArguments } from './levels.js';
 import { purgeMade, recordWith } from './purges.js';
@@ -38,6 +45,9 @@ const purgeFile = (id) => `purge-${id}.json`;
 // as long as a lock nobody renews stands before restic counts it as left behind.
 const LOCK_WAIT = 30 * 60_000;
 const RETRY_LOCK = `${LOCK_WAIT / 60_000}m`;
+// The file in restic's cache, which the program's runs on a server share, that one has locked while it
+// makes a repository.
+const MAKING = 'making-lock';
 // The status restic ends with where it waited for that long in vain.
 const LOCKED = 11;
 // How long a restic that is ended may take to let its lock go, in ms: within the ten seconds Docker
@@ -112,7 +122,8 @@ export function resticCalls() {
 // settings from the home folder its user has in the system's list of users, whatever `HOME` says,
 // so an SFTP destination's ssh is told readySsh()'s file. `running`: the calls, as resticCalls() gives
 // them, this one's are among. `onWait({ atMost })`: told before a call waits for another's lock on the
-// repository, for how long at the most, in ms. `command`: the program run as restic.
+// repository, or for another run that makes one, for how long at the most, in ms. `command`: the
+// program run as restic.
 export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, command = 'restic' }) {
   const environment = {
     PATH: process.env.PATH,
@@ -176,11 +187,23 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
     // Opens the repository, taking away any lock left behind, or makes it where there is none: gives
     // `opened` or `made`.
     async ready() {
-      const done = await unlock();
-      if (done.status === 0) return 'opened';
-      if (done.status !== 10) throw resticFailure(done.status, done.said);
-      await must(['init', '--quiet']);
-      return 'made';
+      const opens = async () => {
+        const done = await unlock();
+        if (done.status !== 0 && done.status !== 10) throw resticFailure(done.status, done.said);
+        return done.status === 0;
+      };
+      if (await opens()) return 'opened';
+      await mkdir(cache, { recursive: true });
+      const making = await lockOnceFree(join(cache, MAKING), { atMost: LOCK_WAIT, onWait: () => onWait({ atMost: LOCK_WAIT }) });
+      if (making === null) throw new ResticFailure(REASON.restic, `another run of the backup's program has been making a repository for ${LOCK_WAIT / 60_000} minutes`);
+      try {
+        // Another run may have made it meanwhile.
+        if (await opens()) return 'opened';
+        await must(['init', '--quiet']);
+        return 'made';
+      } finally {
+        making.release();
+      }
     },
     // Sends the archive in the file `file`, its snapshot taken at `time`, when its parts were
     // collected, so that a purge is told from it by that moment (purges.js), and gives { snapshot,

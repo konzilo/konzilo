@@ -191,6 +191,35 @@ describe('a backup taken from within the project, and a restore that makes every
     for (const id of objects) assert.equal(createHash('sha256').update(readFileSync(join(into, 'forgejo/lfs', id))).digest('hex'), id);
   }, { timeout: 600_000 });
 
+  // As a backup asked for by hand and the program noting a purge may come to one in the same seconds.
+  // Each round has processes of its own, by the program's own module, against the image's own restic,
+  // and a key of the test's.
+  test('makes a new destination once where two of its runs come to it at once, so that it opens again', async () => {
+    const said = JSON.parse(inBackup('node', '--input-type=module', '-e', `
+      import { spawn } from 'node:child_process';
+      import { readdirSync, rmSync, writeFileSync } from 'node:fs';
+      const RUN = "import { resticOf } from '/konzilo/src/backup/restic.js'; const [repository] = process.argv.slice(1);"
+        + "process.stdout.write(await resticOf({ repository, key: '/backup-work/made-at-once-key', cache: '/backup-work/cache', home: '/tmp', site: 'twice' }).ready());";
+      const run = (repository) => new Promise((resolve) => {
+        const child = spawn(process.execPath, ['--input-type=module', '-e', RUN, repository], { stdio: ['ignore', 'pipe', 'inherit'] });
+        let said = '';
+        child.stdout.on('data', (chunk) => (said += chunk));
+        child.on('close', (status) => resolve(status === 0 ? said : 'failed'));
+      });
+      const rounds = [];
+      writeFileSync('/backup-work/made-at-once-key', 'the key of this test alone');
+      for (const round of [1, 2, 3, 4]) {
+        const repository = '/backup-work/made-at-once-' + round;
+        const came = await Promise.all([run(repository), run(repository)]);
+        rounds.push({ came: came.sort(), keys: readdirSync(repository + '/keys').length, then: await run(repository) });
+        rmSync(repository, { recursive: true, force: true });
+      }
+      rmSync('/backup-work/made-at-once-key');
+      process.stdout.write(JSON.stringify(rounds));
+    `));
+    assert.deepEqual(said, Array.from({ length: 4 }, () => ({ came: ['made', 'opened'], keys: 1, then: 'opened' })));
+  }, { timeout: 120_000 });
+
   test('is to make up for a time that passed while its container was stopped, minutes after it starts again', async () => {
     // Stopped an hour ago, as far as what it last said goes, which its time, once each hour, has
     // passed since.

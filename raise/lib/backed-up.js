@@ -5,7 +5,10 @@
 const PROGRAM = 'exec -T backup node /konzilo/bin/konzilo-backup.js';
 const said = (text) => JSON.parse(text.trim().split('\n').at(-1));
 
-// Backs the site up now to each of its destinations. An error says which failed, and why.
+// Backs the site up now to each of its destinations. An error says which failed, and why. A raise does
+// it once before it fills the site too, so that the destinations are made before anything is purged:
+// the backup's program notes a purge at each within a minute, and up to 0.44.0 it could make one in the
+// same seconds as a backup asked for now did, after which that destination might never open.
 export async function backedUp(compose) {
   const { destinations } = said(await compose(`${PROGRAM} now`));
   const failed = destinations.filter(({ failing }) => failing);

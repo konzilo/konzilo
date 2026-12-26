@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The live preview beside a form shows the last good page of a post that cannot be published as the form holds it, and not one before it. It could go back to an older page where the post had been refused before, once the preview had shown another moment in between. (ADR 0032)
 - The live preview starts where an image it had prepared was left empty or cut by a power cut: it prepares that image again. It failed at each start until someone removed the file. (ADR 0032)
 - The live preview keeps the images it has prepared when it is stopped before its first run over the site is over, such as by an update or a restart of the server, and prepares only the rest at its next start. On a site with a thousand photographs that run takes minutes, and it began anew each time. (ADR 0032)
+- A new backup destination no longer becomes useless where a backup and the note of a purge come to it in the same few seconds. Both made the destination, each with a key of its own, and often it could then not be opened, so that every backup to it failed, with *config or key … is damaged* in the backup's log. Now one makes it, and the other waits. A destination that fails so already is not mended by this version: give its setting a new, empty place, and the next backup makes it. (ADR 0099)
 
 ### Security
 

@@ -6,7 +6,7 @@
 // that runs as the program is stopped ended so that it leaves none.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -86,7 +86,15 @@ if (command === 'dump' && purges().some(({ id }) => id === rest[0])) {
   process.stdout.write(fs.readFileSync(path.join(repository, rest[0])));
   process.exit(0);
 }
-if (command === 'init') { fs.mkdirSync(repository, { recursive: true }); fs.writeFileSync(path.join(repository, 'config'), ''); process.exit(0); }
+// As restic does, one that found no repository as it began makes one, a key of its own first and then
+// its configuration, whoever has made one meanwhile; it takes a while where the name says \`slowly\`.
+if (command === 'init') {
+  if (made) { process.stderr.write('Fatal: create repository failed: config file already exists\\n'); process.exit(1); }
+  fs.mkdirSync(path.join(repository, 'keys'), { recursive: true });
+  fs.writeFileSync(path.join(repository, 'keys', String(process.pid)), '');
+  setTimeout(() => fs.writeFileSync(path.join(repository, 'config'), ''), repository.endsWith('slowly') ? 400 : 0);
+  return;
+}
 if (command === 'backup') {
   const name = args[args.indexOf('--stdin-filename') + 1];
   const chunks = [];
@@ -166,6 +174,16 @@ test('waits for another\'s lock on the repository, as the backup at its time and
   assert.ok(!first.includes('--retry-lock'), 'met at once');
   assert.deepEqual([waiting.slice(0, 2), waiting.includes('forget'), more], [RETRY_LOCK, true, []]);
   assert.deepEqual(said, [{ atMost: 30 * 60_000, after: before + 1 }]);
+});
+
+test('makes a repository once, where several runs come to it as none is there, since two made at once may never open again', async () => {
+  const repository = join(folder, 'slowly');
+  const waited = [];
+  const run = () => resticOf({ repository, key: KEY, cache: join(folder, 'cache-of-several'), home: join(folder, 'home'), site: 'acme', command: RESTIC, onWait: (wait) => waited.push(wait) });
+  const came = await Promise.all([run().ready(), run().ready(), run().ready()]);
+  assert.deepEqual(came.sort(), ['made', 'opened', 'opened']);
+  assert.equal(readdirSync(join(repository, 'keys')).length, 1);
+  assert.deepEqual(waited, [{ atMost: 30 * 60_000 }, { atMost: 30 * 60_000 }], 'each that waits says so, once');
 });
 
 test('takes away the lock a restic that was killed left, at once where it is old, and else once a call has waited for it', async () => {
