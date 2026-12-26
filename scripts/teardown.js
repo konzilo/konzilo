@@ -15,10 +15,12 @@ const words = (text) => text.split('\n').filter(Boolean).map((line) => line.spli
 
 // Removes what a run made: `project`, its Compose project, { name, directory, env }, brought down
 // in its folder with its environment, as each Compose command of a site runs, its containers,
-// volumes and networks with it; `containers` and `images`, by their names; and `folders`. `docker`
+// volumes and networks with it; `containers` and `images`, by their names; the images that builds
+// by the Compose projects `untagged` made and that no name holds any more, since a later build took
+// it, each by its number, found by the label Compose gives it; and `folders`. `docker`
 // runs Docker's command, and `say` gets the lines that name what is left. What is left, each as
 // `<kind> <name>`, or as `unchecked: <command> failed: <why>` where Docker could not be asked.
-export function removeByName({ project, containers = [], images = [], folders = [] }, { docker = onThisMachine, say = (line) => process.stderr.write(`teardown: ${line}\n`) } = {}) {
+export function removeByName({ project, containers = [], images = [], untagged = [], folders = [] }, { docker = onThisMachine, say = (line) => process.stderr.write(`teardown: ${line}\n`) } = {}) {
   if (project) docker(siteCompose(project.directory, ['down', '--volumes', '--remove-orphans', '--timeout', '2']), { cwd: project.directory, env: project.env });
   if (containers.length > 0) docker(['rm', '--force', '--volumes', ...containers]);
   if (images.length > 0) docker(['image', 'rm', ...images]);
@@ -45,6 +47,9 @@ export function removeByName({ project, containers = [], images = [], folders = 
     }
     if (images.length > 0) {
       for (const [name] of listed(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...images.flatMap((image) => ['--filter', `reference=${image}`])])) found.push({ kind: 'image', name, again: () => docker(['image', 'rm', name]) });
+    }
+    for (const builder of untagged) {
+      for (const [id] of listed(['image', 'ls', '--filter', `label=com.docker.compose.project=${builder}`, '--filter', 'dangling=true', '--format', '{{.ID}}'])) found.push({ kind: 'image', name: `${id}, which a build by ${builder} left without a name`, again: () => docker(['image', 'rm', id]) });
     }
     for (const folder of folders.filter(existsSync)) found.push({ kind: 'folder', name: folder, again: () => rmSync(folder, { recursive: true, force: true, maxRetries: 3 }) });
     // Containers first, which hold volumes, networks and images.

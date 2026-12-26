@@ -152,15 +152,21 @@ export async function makeSite({ name = `accept-${process.pid}`, people, localHo
   return site;
 }
 
+// The Compose projects of each site's copies here, by the site's name, which its images go by.
+const projectsOf = new Map();
+
 // A site whose folder is there already, `directory`, in `folder`, which goes with it, such as a
 // clone of a site repository, in a Compose project named `project`, else the site's own name,
 // so that a second copy of one site runs beside the first. `images`: whether its images are its
 // own, built at its first start and taken at its removal, which a second copy shares with the first.
+// A copy that builds them anew takes their names from those there, which go with the first too, so
+// that the first is removed last.
 export async function siteIn({ folder, directory, name, project, localHost, images = true }) {
   await takeTurn();
   const set = (setting, value) => appendFileSync(join(directory, '.env'), `${setting}=${value}\n`);
   const host = localHost ?? 'localhost';
   const ports = { site: await freePort(), admin: await freePort(), git: await freePort(), preview: await freePort(), mail: await freePort(), dev: await freePort() };
+  projectsOf.set(name, (projectsOf.get(name) ?? new Set()).add(project ?? name));
   const env = {
     ...process.env,
     // As Konzilo's command names them for every Compose command of a site, whose folder holds no
@@ -296,7 +302,7 @@ export async function siteIn({ folder, directory, name, project, localHost, imag
       readReach(env);
       // A site's images go by its name, and Docker's cache keeps what they are made of.
       const named = images ? [`konzilo-web:${name}`, `konzilo-builder:${name}`, `konzilo-service:${name}`, `konzilo-typesense:${name}`, `konzilo-backup:${name}`] : [];
-      const left = timed(site, 'removal', () => removeByName({ project: { name: project ?? name, directory, env }, images: named, folders: [folder] }));
+      const left = timed(site, 'removal', () => removeByName({ project: { name: project ?? name, directory, env }, images: named, untagged: images ? [...projectsOf.get(name)] : [], folders: [folder] }));
       process.stderr.write(`${stepsSaid(site)}\n`);
       return left;
     },
