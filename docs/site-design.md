@@ -33,6 +33,17 @@ A component a site declares, whose name begins with `site-` (`content-format.md`
 
 Konzilo's components, `hero`, `section` and the rest (`content-format.md`, *Konzilo's components*), are drawn by Konzilo. A site draws one itself by naming it under `directives`, such as `directives: { hero: './src/components/Hero.astro' }`, and its component is given what a site's own is: the same props, the same tree, the same slots, and the same place and mark in the live preview. What the component may hold stays Konzilo's, so every post that holds one is as valid as before, and the component takes no later fix of Konzilo's drawing (ADR 0060, ADR 0100).
 
+A component in the hero's place says that it opens the page by the classes `kz-band` and `kz-hero` on its root. `PageBody` then lets it stand as a band across the page and writes no title band before it, so the component writes the page's `h1` itself, with the page's title from `designedPage()`. Without the classes it stands in the column as any other block, under the title band, which holds the `h1`. The opening of an article, made of the article's fields, is a part of the template's page and not the component.
+
+```astro
+---
+import { designedPage } from '@konzilo/core/astro/design';
+const { content, surface, height, logoColors, ...rest } = Astro.props;
+const { title } = await designedPage(Astro);
+---
+<header class="kz-band kz-hero my-hero" {...rest}><h1>{title}</h1><slot /></header>
+```
+
 The tree is a hast `root` of the body as the core renders it, a container's blocks or a leaf's label, with a component within as its plain rendering, holding its own body. No attribute is called `content`, and each component is given a tree of its own, which it may change. A component that lays itself out by what it holds, such as a list whose items begin at its headings, reads the tree, and a simple one places its slot. What a component draws from the tree it draws itself, a component within as its plain rendering and an image without the lightbox the core adds to the slots, so a design that wants them places the slot, or each block's own slot. A component that passes the props it does not take on to its root leaves the tree out of them, since Astro writes an object it is given there as an attribute, `content="[object Object]"`, on the public site too, and the core cannot stop it:
 
 ```astro
