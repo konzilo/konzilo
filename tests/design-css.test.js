@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
+import { written } from '../scripts/surfaces-css.js';
 import { SHADOWS, SURFACE_KINDS, SURFACE_ROLES, VALUE_NAMES } from '../src/design/format.js';
 import { checkDesign, designCss, siteDesign, wholeDesign } from '../src/design/index.js';
 
@@ -139,4 +140,16 @@ test('the fixed stylesheet ranks above the values, whichever is loaded first', (
   const statement = '@layer kz-core.values, kz-core.surfaces;';
   assert.ok(surfaces.includes(statement));
   assert.ok(designCss(siteDesign('/a/site')).includes(statement));
+});
+
+test('the fixed stylesheet is as its script writes it from the format', () => {
+  assert.equal(surfaces, written(), 'run node scripts/surfaces-css.js');
+});
+
+test('a value told by the mode or the ground is the design\'s own to the letter, so that a style query for none finds it', () => {
+  const own = cssOf({ settings: { frame: { color: 'own' } } }).split('\n').filter((line) => line.startsWith('  --kz-frame-'));
+  const lines = [...surfaces.split('\n').filter((line) => /^ *--kz-/.test(line)), ...own];
+  assert.ok(lines.some((line) => line.startsWith('  --kz-shadow-box: var(--kz-on-light, ')));
+  // A space between two switches would stay in the value, or in a switch that is off and so in the value it tells.
+  for (const line of lines) assert.doesNotMatch(line, /: var\(.*\)\s+var\(/);
 });

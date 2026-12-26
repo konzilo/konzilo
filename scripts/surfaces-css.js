@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SHADOWS, SURFACE_KINDS, SURFACE_ROLES, TEXT_STYLES } from '../src/design/format.js';
+import { MODES, SHADOWS, SURFACE_KINDS, SURFACE_ROLES, TEXT_STYLES } from '../src/design/format.js';
 
 export const SURFACES = fileURLToPath(new URL('../src/design/css/surfaces.css', import.meta.url));
 
@@ -35,27 +35,32 @@ const block = (selector, lines) => `${selector} {\n${lines.map((line) => `  ${li
 const at = (rule, blocks) => `${rule} {\n${blocks.join('\n')}\n}`;
 const surface = (kind) => `[data-konzilo-surface="${kind}"]`;
 
-// A value for each mode, of which the mode's stands.
-const byMode = (name) => `var(--kz-in-light, var(${name}-light)) var(--kz-in-dark, var(${name}-dark))`;
-const byGround = (name) => `var(--kz-on-light, var(${name}-light)) var(--kz-on-dark, var(${name}-dark))`;
+// Of two values the one whose switch is on. Nothing stands between them, since a space would be left
+// in the value, and a style query for `none` would no longer find it.
+const either = (switches, [light, dark]) => `var(--kz-${switches}-light, ${light})var(--kz-${switches}-dark, ${dark})`;
+const forBoth = (name) => MODES.map((mode) => `var(${name}-${mode})`);
 const LIGHT_MODE = ['--kz-mode: light;', '--kz-in-light: initial;', '--kz-in-dark: ;'];
 const DARK_MODE = ['--kz-mode: dark;', '--kz-in-light: ;', '--kz-in-dark: initial;'];
 const LIGHT_SCHEME = [...LIGHT_MODE, 'color-scheme: light;'];
 const DARK_SCHEME = [...DARK_MODE, 'color-scheme: dark;'];
 
+const translucent = (kind) => MODES.map((mode) => `rgb(from var(--kz-${kind}-background-${mode}) r g b / var(--kz-${kind}-opacity-${mode}))`);
+
 // What a kind of Surface is made of. A colour of a kind that follows the mode is told by
-// light-dark(), which goes by the colour scheme the kind has itself; one of a kind that keeps one
-// scheme in both modes by the mode.
+// light-dark(), which goes by the colour scheme of the element that reads it, so that a part of the
+// Surface in a mode of its own has that mode's; one of a kind that keeps one scheme in both modes by
+// the Surface's mode. A picture kind has no translucent ground, but a veil.
 function madeOf(kind) {
   const follows = FOLLOWS_MODE.test(kind);
-  const color = (name) => (follows ? `light-dark(var(${name}-light), var(${name}-dark))` : byMode(name));
-  const ground = follows ? ['var(--kz-mode)', 'var(--kz-in-light)', 'var(--kz-in-dark)'] : kind === ALWAYS_LIGHT ? ['light', 'initial', ''] : ['dark', '', 'initial'];
+  const color = (light, dark) => (follows ? `light-dark(${light}, ${dark})` : either('in', [light, dark]));
+  const [follow, light, dark] = [follows, kind === ALWAYS_LIGHT, DARK.includes(kind)].map((on) => (on ? 'initial' : ''));
   return [
-    ...SURFACE_ROLES.map((role) => `--kz-${role}: ${color(`--kz-${kind}-${role}`)};`),
-    `--kz-background-opacity: ${byMode(`--kz-${kind}-opacity`)};`,
-    `--kz-polarity: ${ground[0]};`,
-    `--kz-on-light: ${ground[1]};`,
-    `--kz-on-dark: ${ground[2]};`,
+    ...SURFACE_ROLES.map((name) => `--kz-${name}: ${color(...forBoth(`--kz-${kind}-${name}`))};`),
+    ...(PICTURES.includes(kind) ? [] : [`--kz-background-translucent: ${color(...translucent(kind))};`]),
+    `--kz-polarity: ${follows ? 'var(--kz-mode)' : light ? 'light' : 'dark'};`,
+    `--kz-follows-mode: ${follow};`,
+    `--kz-always-light: ${light};`,
+    `--kz-always-dark: ${dark};`,
   ];
 }
 // The kind itself comes first: it is inherited, so that a part within knows the ground it stands on.
@@ -95,25 +100,27 @@ ${block('[data-konzilo-mode="dark"]', DARK_SCHEME)}
 /* The widest a page's content is in a window. */
 ${block(':root', ['--kz-layout-content-area: min(calc(100% - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide));'])}
 
-/* What every Surface has, by the colours, the mode and the ground its kind gives it below. A shadow goes by the ground
-   it falls on, light or dark, whatever the mode. */
-${block(':root,\n[data-konzilo-surface]', [
-    'color-scheme: var(--kz-polarity);',
-    '--kz-background-translucent: rgb(from var(--kz-background) r g b / var(--kz-background-opacity));',
-    ...SHADOWS.map((shadow) => `--kz-shadow-${shadow}: ${byGround(`--kz-shadow-${shadow}`)};`),
-    'background: var(--kz-background);',
-    'color: var(--kz-text);',
+/* What every Surface has, by what its kind gives it below. */
+${block(':root,\n[data-konzilo-surface]', ['color-scheme: var(--kz-polarity);', 'background: var(--kz-background);', 'color: var(--kz-text);'])}
+
+/* A shadow goes by the ground it falls on, light or dark: the kind's own, or the mode's where the kind follows it, so it
+   is told anew wherever a mode is set. Each switch here is made as the mode's are, with no space within, which would
+   stay in what it tells. */
+${block(':root,\n[data-konzilo-surface],\n[data-konzilo-mode]', [
+    '--kz-on-light: var(--kz-follows-mode, var(--kz-in-light))var(--kz-always-light);',
+    '--kz-on-dark: var(--kz-follows-mode, var(--kz-in-dark))var(--kz-always-dark);',
+    ...SHADOWS.map((shadow) => `--kz-shadow-${shadow}: ${either('on', forBoth(`--kz-shadow-${shadow}`))};`),
   ])}
 
 /* The kinds. */
 ${SURFACE_KINDS.map((kind) => block(kind === 'page' ? `:root,\n${surface(kind)}` : surface(kind), kindOf(kind))).join('\n')}
 
-/* The veil between a picture and what is written on it, as strong as the design has it: over the whole Surface, or for a
+/* The veil between a picture and what is written on it, --kz-scrim, as strong as the design has it: over the whole Surface, or for a
    component whose text stands on part of the picture one layer in this colour, with these as its masks. Masks add up to
    at most the whole layer, so however they overlap it is never stronger than that. A component turns the fade round, to
    have it strongest at the top, by --kz-scrim-fade-direction. */
+${PICTURES.map((kind) => block(surface(kind), [`--kz-scrim: ${either('in', translucent(kind))};`])).join('\n')}
 ${block(PICTURES.map(surface).join(',\n'), [
-    '--kz-scrim: var(--kz-background-translucent);',
     `--kz-scrim-fade: linear-gradient(var(--kz-scrim-fade-direction, to bottom), ${share(0)} 0, ${share(0.16)} calc(${FADE} * 0.25), ${share(0.5)} calc(${FADE} * 0.5), ${share(0.84)} calc(${FADE} * 0.75), ${share(1)} ${FADE});`,
     `--kz-scrim-header: linear-gradient(to bottom, ${share(1)} var(--kz-header-height), ${share(0)} calc(var(--kz-header-height) + 6rem));`,
     'background-image: linear-gradient(var(--kz-scrim), var(--kz-scrim)), var(--kz-picture-image, none);',

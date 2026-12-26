@@ -19,6 +19,7 @@
     "acceptance/datasets.test.js": 80,
     "acceptance/deleted.test.js": 70,
     "acceptance/demo-coming-versions.test.js": 60,
+    "acceptance/design-lengths.test.js": 40,
     "acceptance/developer-commands.test.js": 170,
     "acceptance/document-upload.test.js": 40,
     "acceptance/documents.test.js": 540,

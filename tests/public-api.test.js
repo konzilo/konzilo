@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 import { INTEGRATION_OPTIONS } from '../src/astro/index.js';
 import { COLLECTION_GROUPS, PAGE_GROUPS } from '../src/cms/list-groups.js';
+import { DESIGN_SCHEMA, MODES, SETTINGS, SHADOWS, SURFACE_KINDS, SURFACE_ROLES, TEXT_STYLES, TYPE_PARTS } from '../src/design/format.js';
 import { COLUMN_TYPES } from '../src/format/column-types.js';
 import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
 import { CHECK_NAMES } from '../src/service/status-address.js';
@@ -66,6 +67,9 @@ const SOURCES = [
   { heading: 'A form\'s fields', what: 'kind of a form\'s field', names: () => Object.keys(FIELD_KINDS) },
   { heading: 'A dataset\'s columns', what: 'type of a dataset\'s column', names: () => [...COLUMN_TYPES] },
   { heading: 'The Astro integration\'s options', what: 'option the Astro integration takes', names: () => [...INTEGRATION_OPTIONS] },
+  { heading: 'A design\'s values', what: 'value a design may hold', names: () => [...Object.keys(DESIGN_SCHEMA.properties.values.properties), '--kz-<surface>-<role>-<mode>', '--kz-<surface>-opacity-<mode>', '--kz-shadow-<shadow>-<ground>', '--kz-type-<style>-<part>'] },
+  { heading: 'The words in a value\'s name', what: 'word a value\'s name is made of', names: () => [...SURFACE_KINDS, ...SURFACE_ROLES, ...MODES, ...SHADOWS, ...TEXT_STYLES, ...TYPE_PARTS] },
+  { heading: 'A design\'s settings', what: 'setting a design may make', names: () => [...SETTINGS.keys()] },
   { heading: 'The package\'s entry points', what: 'entry point of the package', names: () => Object.keys(pkg.exports).map((path) => `${pkg.name}${path.slice(1)}`) },
   { heading: 'The components', what: 'component the core gives a template', names: () => readdirSync(join(core, 'src/astro')).filter((name) => name.endsWith('.astro')) },
   { heading: 'The package\'s commands', what: 'command of the package', names: () => Object.keys(pkg.bin) },

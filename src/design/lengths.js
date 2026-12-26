@@ -18,9 +18,9 @@ const unreadable = (why) => {
   throw new UnreadableLength(why);
 };
 
-// The most pieces a value may come to once every var() in it is written out, so that values that
-// each name the one before it several times over do not grow without end. The type scale's longest
-// comes to about a hundred.
+// The most pieces read for one value, those of every value its var()s name among them, so that values
+// that each name the one before it several times over do not go on without end. The type scale's
+// longest takes about a hundred.
 const MOST_PIECES = 1000;
 
 // The pieces of a CSS value, as CSS's own tokenizer cuts them: a comment, which is none; a space; a
@@ -59,10 +59,11 @@ function endOfCall(pieces, from) {
 // `pieces` with each var() among them replaced by the pieces of the value it names, or by what it
 // holds after a comma where the design has no such value, as CSS does it before it works anything
 // out. `within` is the names these pieces are read for, so that a value that comes back to itself
-// stops.
-function writtenOut(values, pieces, within) {
+// stops, and `read` how many pieces are read so far.
+function writtenOut(values, pieces, within, read = { pieces: 0 }) {
   const out = [];
   for (let at = 0; at < pieces.length; at++) {
+    if (++read.pieces > MOST_PIECES) unreadable('is too long');
     if (pieces[at].call !== 'var') out.push(pieces[at]);
     else {
       const end = endOfCall(pieces, at + 1);
@@ -71,12 +72,11 @@ function writtenOut(values, pieces, within) {
       const [{ name } = {}, more] = (comma < 0 ? held : held.slice(0, comma)).filter(({ sign }) => sign !== ' ');
       if (!name?.startsWith('--') || more) unreadable('holds a var() that names no value');
       if (within.includes(name)) unreadable(`comes back to itself, by ${[...within.slice(within.indexOf(name)), name].join(', ')}`);
-      if (Object.hasOwn(values, name)) out.push(...writtenOut(values, piecesOf(values[name]), [...within, name]));
-      else if (comma >= 0) out.push(...writtenOut(values, held.slice(comma + 1), within));
+      if (Object.hasOwn(values, name)) out.push(...writtenOut(values, piecesOf(values[name]), [...within, name], read));
+      else if (comma >= 0) out.push(...writtenOut(values, held.slice(comma + 1), within, read));
       else unreadable(`names ${name}, which the design has no value for`);
       at = end;
     }
-    if (out.length > MOST_PIECES) unreadable('is too long');
   }
   return out;
 }
@@ -86,21 +86,19 @@ function writtenOut(values, pieces, within) {
 const LENGTHS = { rem: () => 1, px: () => 1 / 16, vw: (window) => window / 100 };
 const ANGLES = { rad: 1, deg: Math.PI / 180, grad: Math.PI / 200, turn: 2 * Math.PI };
 
-// What is read of a value is a term, { length, angle, at(window) }: its number in a window, and how
-// many lengths and angles are multiplied in it, none in a plain number, so that a length over a
-// length is a number, and a length added to one is a fault, as in a browser.
-const term = (at, length = 0, angle = 0) => ({ at, length, angle });
-const isAlike = (one, other) => one.length === other.length && one.angle === other.angle;
-const isNumber = ({ length, angle }) => length === 0 && angle === 0;
+// What is read of a value is a term, { kind, at(window) }: a length, an angle or a plain number, by
+// its name in KINDS, and what it comes to in a window.
+const term = (kind, at) => ({ kind, at });
+const KINDS = { length: 'a length', angle: 'an angle', number: 'a number' };
 
-// `terms`, all of one kind, as one term of that kind, by `work` on their numbers.
-function together(terms, work) {
-  if (!terms.every((one) => isAlike(one, terms[0]))) unreadable('puts together a length and a number');
-  return term((window) => work(...terms.map(({ at }) => at(window))), terms[0].length, terms[0].angle);
+// `terms`, all of one kind, as one term of that kind, or of `kind`, by `work` on what they come to.
+function together(terms, work, kind = terms[0].kind) {
+  if (terms.some((one) => one.kind !== terms[0].kind)) unreadable(`puts ${terms.map((one) => KINDS[one.kind]).join(' and ')} together`);
+  return term(kind, (window) => work(...terms.map(({ at }) => at(window))));
 }
 // `terms`, each a plain number, as a number.
 function numbered(terms, work) {
-  if (!terms.every(isNumber)) unreadable('puts a length where a number belongs');
+  if (terms.some(({ kind }) => kind !== 'number')) unreadable('puts a length where a number belongs');
   return together(terms, work);
 }
 
@@ -112,18 +110,28 @@ const FUNCTIONS = {
   // Where the least is more than the most, the least holds.
   clamp: { takes: 3, of: (terms) => together(terms, (least, wanted, most) => Math.max(least, Math.min(wanted, most))) },
   pow: { takes: 2, of: (terms) => numbered(terms, Math.pow) },
-  tan: { takes: 1, of: ([one]) => numbered([term(one.at, one.length, one.angle === 1 ? 0 : one.angle)], Math.tan) },
-  atan2: { takes: 2, of: (terms) => term(together(terms, Math.atan2).at, 0, 1) },
+  // Of an angle, or of a number of radians.
+  tan: { takes: 1, of: ([one]) => numbered([one.kind === 'angle' ? term('number', one.at) : one], Math.tan) },
+  atan2: { takes: 2, of: (terms) => together(terms, Math.atan2, 'angle') },
 };
+
+// One term times another, one of which is a number, and one over another, which is a number: Firefox
+// divides no length by a length, so a value that does is none there.
+function multiplied(one, other) {
+  if (one.kind !== 'number' && other.kind !== 'number') unreadable(`multiplies ${KINDS[one.kind]} by ${KINDS[other.kind]}`);
+  return term(one.kind === 'number' ? other.kind : one.kind, (window) => one.at(window) * other.at(window));
+}
+function divided(one, other) {
+  if (other.kind !== 'number') unreadable(`divides by ${KINDS[other.kind]}, which not every browser does`);
+  return term(one.kind, (window) => one.at(window) / other.at(window));
+}
 
 // The term `pieces` come to: one value, a formula in a function.
 function termOf(pieces) {
   let at = 0;
   const isSign = (...signs) => signs.includes(pieces[at]?.sign);
   const space = () => {
-    const from = at;
     while (isSign(' ')) at += 1;
-    return at > from;
   };
   const closed = () => {
     if (!isSign(')')) unreadable('is no formula Konzilo can follow');
@@ -136,9 +144,9 @@ function termOf(pieces) {
     const { number, unit, call, sign } = pieces[at] ?? {};
     at += 1;
     if (number !== undefined) {
-      if (unit === '') return term(() => number);
-      if (Object.hasOwn(LENGTHS, unit)) return term((window) => number * LENGTHS[unit](window), 1);
-      if (Object.hasOwn(ANGLES, unit)) return term(() => number * ANGLES[unit], 0, 1);
+      if (unit === '') return term('number', () => number);
+      if (Object.hasOwn(LENGTHS, unit)) return term('length', (window) => number * LENGTHS[unit](window));
+      if (Object.hasOwn(ANGLES, unit)) return term('angle', () => number * ANGLES[unit]);
       unreadable(`is given in ${unit}, which is no share of the window's width and no fixed length`);
     }
     if (sign === '(') {
@@ -161,10 +169,9 @@ function termOf(pieces) {
   const product = () => {
     let made = value();
     for (space(); isSign('*', '/'); space()) {
-      const share = pieces[at].sign === '/' ? -1 : 1;
+      const join = isSign('*') ? multiplied : divided;
       at += 1;
-      const [one, other] = [made, value()];
-      made = term(share < 0 ? (window) => one.at(window) / other.at(window) : (window) => one.at(window) * other.at(window), one.length + share * other.length, one.angle + share * other.angle);
+      made = join(made, value());
     }
     return made;
   };
@@ -192,8 +199,8 @@ export function lengthOf(values, name) {
   const pieces = writtenOut(values, piecesOf(values[name]), [name]);
   const made = termOf(pieces);
   // No length at all is written without its unit too.
-  if (isNumber(made) && pieces.every(({ number, sign }) => number === 0 || sign === ' ')) return () => 0;
-  if (made.length !== 1 || made.angle !== 0) unreadable('comes to no length');
+  if (made.kind === 'number' && pieces.every(({ number, sign }) => number === 0 || sign === ' ')) return () => 0;
+  if (made.kind !== 'length') unreadable(`comes to ${KINDS[made.kind]}, not to a length`);
   return made.at;
 }
 
@@ -219,6 +226,8 @@ const TRIED = [0.09, 0.27, 0.51, 0.74, 0.93];
 const EXACT = 1e-9;
 const CLOSE = 1 / 3200;
 const NARROW_STRETCH = 1e-6;
+// The most stretches of one length: a curve far steeper than any a type scale takes has about ten.
+const MOST_STRETCHES = 100;
 
 // The line between the points of `at` at the windows `from` and `to`.
 const chordOf = (at, from, to) => {
@@ -255,7 +264,7 @@ function stretchesOf(at) {
     if (goesOn) {
       joints.push(from);
       last.to = to;
-    } else found.push({ from, to, near });
+    } else if (found.push({ from, to, near }) > MOST_STRETCHES) unreadable('bends too often to follow');
   };
   const look = (from, to) => {
     const tried = triedIn(from, to);
@@ -278,15 +287,17 @@ function stretchesOf(at) {
 // Konzilo can read, or comes to none in a window, as one over nothing does.
 export function measured(values, name) {
   const at = lengthOf(values, name);
-  for (let window = 0; window <= WIDEST_TRIED; window += 1) if (!Number.isFinite(at(window))) unreadable(`comes to no length in a window of ${window}rem`);
-  const stretches = stretchesOf(at);
+  const stretches = stretchesOf((window) => {
+    const length = at(window);
+    return Number.isFinite(length) ? length : unreadable(`comes to no length in a window of ${window}rem`);
+  });
   const curves = stretches.filter(({ near }) => near === CLOSE).map(({ from, to }) => ({ from, to, chord: chordOf(at, from, to) }));
   return measure((window) => (curves.find(({ from, to }) => window > from && window < to)?.chord ?? at)(window), stretches.slice(1).map(({ from }) => from));
 }
 
 // ---------- Measures put together ----------
 
-export const measure = (at, bends = []) => ({ at, bends: [...new Set(bends)].filter(Number.isFinite).sort((one, other) => one - other) });
+const measure = (at, bends = []) => ({ at, bends: [...new Set(bends)].filter(Number.isFinite).sort((one, other) => one - other) });
 export const fixed = (length) => measure(() => length);
 // The window's own width.
 export const WINDOW = measure((window) => window);
@@ -338,10 +349,10 @@ const READ = new WeakMap();
 
 // The measures of `design`, a whole one, { values, settings }, by the names of MEASURED, and
 // `contentArea`, the window less a side margin on each side, at most Wide. A value Konzilo cannot
-// read is the default design's here, though the stylesheet has it as it is, and `warn` is told of
-// it once: a wrong guess costs a page some bytes, where a fault would stop the site's build. A
+// read is the default design's here, though the stylesheet has it as it is, and the build's
+// log says so once: a wrong guess costs a page some bytes, where a fault would stop the site's build. A
 // design's values are not changed once they are made, so their measures are worked out once.
-export function measuresOf(design, { warn = (message) => console.warn(message) } = {}) {
+export function measuresOf(design) {
   const known = READ.get(design.values);
   if (known) return known;
   const measures = {};
@@ -350,7 +361,7 @@ export function measuresOf(design, { warn = (message) => console.warn(message) }
       measures[name] = measured(design.values, value);
     } catch (error) {
       if (!(error instanceof UnreadableLength)) throw error;
-      warn(`The design's ${value} ${error.message}, so Konzilo works out the widths of images with its default design's in its place.`);
+      console.warn(`Konzilo: the design's ${value} ${error.message}, so Konzilo works out the widths of images with its default design's in its place.`);
       measures[name] = measured(defaultDesign.values, value);
     }
   }
@@ -366,8 +377,8 @@ export function measuresOf(design, { warn = (message) => console.warn(message) }
 // where Narrow, the column gap and the least an Aside is wide fit in the content area: from one
 // window on in most designs, on none where Wide leaves no room for them, and up to another where
 // the column gap grows past the room there is.
-export function readingColumnQueries(design, options) {
-  const { contentArea, narrow, columnGap, asideLeast } = measuresOf(design, options);
+export function readingColumnQueries(design) {
+  const { contentArea, narrow, columnGap, asideLeast } = measuresOf(design);
   const room = sum(contentArea, times(narrow, -1), times(columnGap, -1), times(asideLeast, -1));
   const fits = (window) => room.at(window) >= -EXACT;
   // Past its last bend the room goes on as it does there, so one window further on says the rest.

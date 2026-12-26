@@ -169,6 +169,8 @@ function read(text) {
       token('function');
       at += 1;
       const called = read.toLowerCase();
+      // A function of a stylesheet's own, which no design brings, would leave the property without a value.
+      if (called.startsWith('--')) unreadable();
       if (PUT_IN.has(called) && within(ADDRESSED)) unreadable();
       if (called === 'url') {
         const start = at;
