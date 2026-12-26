@@ -32,4 +32,4 @@ A site's design comes from the Konzilo Design System, a stand-alone repository (
 
 - The field's body styles and the theme colours are to come from the design file's finished values. A theme colour must be a value a build can read, so the package writes them as literal properties beside its `light-dark()` ones.
 - Until the design system has a first release, the site template styles everything around body text simply, in `src/styles/site.css`, so that a new site looks like a site (Thomas, 2026-11-01).
-- The site template stays plain, with its own simple styles and no design package, and a site that wants the design system's look takes its package as `site-template/README.md` says (Thomas, 2026-11-13).
+- The site template stayed plain, with its own simple styles and no design package (Thomas, 2026-11-13), until Konzilo drew the components itself. It draws with them since, in the site's design, and no site takes a package for its look (ADR 0100).
