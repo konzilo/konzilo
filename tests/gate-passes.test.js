@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { modeOf } from '../scripts/gate-options.js';
 import { historyOf, lineOf, outcomeOf, ranNothing, selectFiles, settlementOf, summaryOf } from '../scripts/gate-passes.js';
 
 const A = 'acceptance/archive.test.js';
@@ -152,6 +153,9 @@ test("a gate asked to runs whole, and a release's gate keeps passes as any gate 
   assert.deepEqual(run(selectFiles({ files: FILES, history, current, mode: 'whole', line: 'passed' })), FILES);
   assert.match(selectFiles({ files: FILES, history, current, mode: 'whole', line: 'passed' })[0].why, /the whole gate was asked for/);
   assert.deepEqual(run(selectFiles({ files: FILES, history, current, mode: 'release', line: 'passed' })), []);
+  // On a release's commit too, by its message.
+  const onRelease = (given) => run(selectFiles({ files: FILES, history, current, mode: modeOf(given, 'Release 0.45.0: Mend a wait').mode, line: 'passed' }));
+  assert.deepEqual([onRelease(['--whole']), onRelease([])], [FILES, []]);
 });
 
 test('after a red gate on its line a gate keeps the passes of the files that passed; with no gate on its line ended, it runs whole', () => {

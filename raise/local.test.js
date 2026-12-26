@@ -27,12 +27,12 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { after, before, describe, test as nodeTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { freePort } from '../acceptance/lib/taken-port.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { removeByName } from '../scripts/teardown.js';
 import { makeReleases } from '../server/lib/release.js';
 import { removedOnce } from '../server/lib/run.js';
@@ -60,7 +60,7 @@ const BACKUP = {
 };
 
 describe('a site on a computer, raised from the release before', () => {
-  const work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-raise-')));
+  const work = realpathSync(runFolder('raise'));
   const name = `raise-${process.pid}`;
   const folder = join(work, name);
   const store = join(work, 'store');

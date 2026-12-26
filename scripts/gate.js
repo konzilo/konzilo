@@ -8,10 +8,10 @@
 // the workflow runs on the commit, since a merge rests on it (ADR 0010).
 //
 //   gate            check the current commit; the working tree must be clean
-//   gate --whole    the same, keeping no pass
+//   gate --whole    the same, keeping no pass, on a release's commit too
 //   gate --release  a release's gate, as a gate is on a commit whose message begins
 //                   `Release X.Y.Z`, which runs what the release's changes reach and keeps
-//                   the other passes of the gate before it
+//                   the other passes of the gate before it, unless --whole is given too
 //   gate --checks   the checks alone, with no acceptance file, which earns no gate's green: what
 //                   the rule for a red gate settled in part asks of the commit that merges
 //   gate --short acceptance/<file>.test.js…
@@ -47,7 +47,7 @@ import { BUDGETS_FILE, OVERRUNS, overrunsOf, readBudgets, unbudgeted, withBudget
 import { parsersAt } from './gate-effect.js';
 import { runChild, runFiles } from './gate-files.js';
 import { dockerOf, identityOf, nodeEntry, treeOf } from './gate-identity.js';
-import { linuxSaid, optionsOf } from './gate-options.js';
+import { linuxSaid, modeOf, optionsOf } from './gate-options.js';
 import { driftOf, linesOf as machineLines, readMachine, readinessOf, toolchainOf } from './machine-check.js';
 import { lineOf, outcomeOf, ranNothing, selectFiles, summaryOf, took } from './gate-passes.js';
 import { collectReach, reachEnv, reachInputs, reachStore, storePath } from './gate-reach.js';
@@ -118,9 +118,9 @@ if (!readiness.ready) stop(`the machine is not ready: ${readiness.stops.map(({ w
 
 const full = read('git', ['rev-parse', 'HEAD'], root).stdout.trim();
 const commit = read('git', ['rev-parse', '--short', 'HEAD'], root).stdout.trim();
-// A release's commit runs what its changes reach, as any commit does, and is named so.
-const release = given.includes('--release') || /^Release \d+\.\d+\.\d+/.test(read('git', ['log', '-1', '--format=%s'], root).stdout);
-const mode = short ? 'short' : given.includes('--checks') ? 'checks' : release ? 'release' : given.includes('--whole') ? 'whole' : 'gate';
+// A release's commit runs what its changes reach, as any commit does, and is named so; asked to run
+// whole, it does.
+const { mode, release } = modeOf(given, read('git', ['log', '-1', '--format=%s'], root).stdout);
 // The machine before the gate's first clone, and samples of it until its end, in its report (ADR 0101).
 const sampler = startSampler({ commit, label: mode === 'short' ? 'short-check' : 'gate' });
 const folder = mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-gate-'));
@@ -311,7 +311,7 @@ if (overruns.length > 0 && !stoppedBy && !ended.interrupted && !ended.lost) {
 // so the gate gives its back first.
 if (mode !== 'short' && !stoppedBy && !ended.interrupted) {
   const owedNow = owedSince({ cwd: root, head: full, runs: record.events(), parsers: parsersAt(first) });
-  const { focus, called, owed, said } = serverRunFor({ owed: owedNow, environment: process.env, release: mode === 'release', red: outcomeOf(record.history(), gate).outcome !== 'passed' });
+  const { focus, called, owed, said } = serverRunFor({ owed: owedNow, environment: process.env, release, red: outcomeOf(record.history(), gate).outcome !== 'passed' });
   serverOwed = owed;
   console.log(`\ngate: ${said}`);
   if (focus) {

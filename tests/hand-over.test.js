@@ -11,12 +11,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir, userInfo } from 'node:os';
+import { userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { runFolder } from '../scripts/run-folders.js';
 import { writeArchive } from '../src/archive/index.js';
 import { coreVersion } from '../src/archive/version.js';
 import { listedReleases } from '../src/launcher/address.js';
@@ -33,7 +34,7 @@ let folder;
 let key;
 let address;
 before(async () => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-hand-over-')));
+  folder = realpathSync(runFolder('hand-over'));
   key = signingKey();
   const releases = join(folder, 'releases');
   for (const version of ['0.42.1', '0.42.3', '0.43.0']) makeRelease({ folder: releases, version, key });

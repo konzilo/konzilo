@@ -65,7 +65,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -77,6 +77,7 @@ import { freePort } from '../acceptance/lib/taken-port.js';
 import { fetchBy } from '../raise/lib/fetch-by.js';
 import { brokenBudget, budgetReport, readBudgets, serverBudgets } from '../scripts/budgets.js';
 import { givenRun } from '../scripts/gate-report.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { majorOf } from '../src/launcher/pick.js';
 import { releaseAddress } from '../tests/lib/launcher-releases.js';
 import { serverBrowsers } from './lib/browsers.js';
@@ -91,7 +92,7 @@ import { cameThrough, copyFor, leftOutLine, markThrowaway, outsideLines, PARTS, 
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
-import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
+import { certificateCount, certificateJournal, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
@@ -133,7 +134,7 @@ const PUBLIC_KEY = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process
 
 describe(`the budgets of a site on a server of its own, with ${wanted.content}`, { skip: outside(focus, 'budgets') }, () => {
   // The run's own folder here: the server's key, and the content pushed to it.
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-budgets-test-'));
+  const work = runFolder('budgets-test');
   const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-budgets-test-${process.pid}.log`);
   const say = (line) => {
     appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);
@@ -190,6 +191,10 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     `preview=$(${COMPOSE} ps -q preview)`,
     'docker logs --since "$(docker inspect --format \'{{.State.StartedAt}}\' "$preview")" "$preview" 2>&1 | grep -c "The preview made its first run over the site" || true',
   ].join('\n'), { quiet: true })).trim()) > 0;
+  // Each certificate the web server obtained, from the server's journal, which holds none of them any
+  // more after an update with its trial and 1,000 articles: so it is read as they are obtained, and
+  // at the end.
+  const certificates = certificateCount({ file: 'budgets', server: () => lab.label, read: () => remote.run(certificateJournal(SITE), { quiet: true }), note: (mark) => run?.mark(mark) });
   // The memory each of the site's containers holds, as `docker stats` says it, in MiB, but the test's
   // own stand-in SMTP server's: { total, each }.
   const memory = async () => {
@@ -223,7 +228,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       releases?.remove();
     }
     rmSync(work, { recursive: true, force: true });
-  });
+  }, { first: () => certificates.look() });
 
   before(async () => {
     lab = labFrom(process.env, 'budgets');
@@ -288,6 +293,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     say('waiting for the certificates');
     await setup('certificates', async () => {
       for (const name of Object.values(names)) await until(`a certificate for ${name}`, async () => (await ask({ name, path: name === names.git ? '/api/healthz' : '/' })).status > 0, 600_000, 5000);
+      await certificates.look();
     });
 
     say(`pushing ${wanted.content}, ${articles.length.toLocaleString('en-GB')} articles in all`);
@@ -311,12 +317,9 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       for (const line of unmeasured ? [] : budgetReport(measured, wanted.limits)) say(`${line}${server ? `, with ${wanted.content}, on ${server.type} at ${server.location}` : ''}`);
       if (remote) {
         await cleanup('logs', () => compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {}));
-        // Each certificate the web server obtained, from the server's journal, which keeps a
-        // container's log across its making again.
         await cleanup('certificates counted', async () => {
-          const found = certificatesIn(await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
-          run?.mark({ mark: 'certificates', file: 'budgets', server: lab.label, found });
-          say(`certificates: ${certificatesLine(found)}`);
+          await certificates.look();
+          say(`certificates: ${certificatesLine(certificates.found())}`);
         });
       }
     } finally {
