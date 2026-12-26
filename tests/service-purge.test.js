@@ -239,10 +239,10 @@ describe('an Admin\'s purge', () => {
   }));
 
   // An update's new version is up once it has built the site, which a purge holds back (ADR 0013).
-  test('waits, once the forms it waited for have closed, for an update that has its turn at the builds, tells an Admin so, and is not given up on meanwhile', withService({}, async ({ purge, shown, hold, release, step, control, builds, clock }) => {
+  test('waits, once the forms it waited for have closed, for an update that has a claim on the builds, tells an Admin so, and is not given up on meanwhile', withService({}, async ({ purge, shown, hold, release, step, control, builds, clock }) => {
     await hold(KEPT, 'ebba', TAB_B);
     assert.equal((await purge('anna', { path: ARTICLE, course: 'wait' })).body.purge.state, 'waiting');
-    const turn = builds.beginUpdate();
+    const claim = builds.beginUpdate();
     await release(KEPT, 'ebba', TAB_B);
     step();
     const made = [];
@@ -258,7 +258,7 @@ describe('an Admin\'s purge', () => {
     step();
     const { purge: waits } = (await shown('anna')).body;
     assert.deepEqual([made, waits.state, waits.waitsFor], [[], 'running', 'update']);
-    turn.release();
+    claim.release();
     await program(1);
     assert.deepEqual(made, [ARTICLE]);
     clock.at += 1000;

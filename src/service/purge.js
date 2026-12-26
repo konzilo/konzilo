@@ -21,7 +21,7 @@
 //   unfinished  its program pushed the source, and then stopped or broke
 // and then done, or failed, with its `reason`, which is kept to tell until the next. One that runs may
 // wait for an update first, whose new version is up once it has built the site, which a purge holds back
-// (ADR 0013): the program begins it once the update's turn at the builds has ended.
+// (ADR 0013): the program begins it once the update's claim on the builds has ended.
 
 import { randomUUID } from 'node:crypto';
 
@@ -34,7 +34,7 @@ const SEARCH_WITHIN = 60_000;
 const LOOK_EVERY = 250;
 
 // `table`: the locks, as locks.js gives them. `control`: what the service shares with the purge's
-// program, as purge/control.js gives it. `updating()`: whether an update has its turn at the builds, as
+// program, as purge/control.js gives it. `updating()`: whether an update has a claim on the builds, as
 // build/record.js knows it.
 // `onDone(addresses, renamed, entry)`: what else is to forget once a purge is done, `addresses`
 // those the entry had, and `renamed` the new identity of each save the purge rewrote, { [old]: new,
@@ -141,7 +141,7 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
     holds: () => current !== null,
     // What an Admin is told of the purge that runs, `path` its entry's, or `passage` where it is
     // of one, which is not told, and `waitsFor`, `update`, where it has not begun since an update has
-    // its turn; or of the last that ended, with what it `changed`, or why it failed and, where a
+    // its claim; or of the last that ended, with what it `changed`, or why it failed and, where a
     // current file holds its passage, which `paths` do; or null.
     forAdmin() {
       if (current === null) return last;

@@ -61,7 +61,7 @@ function given(t, { moves = false } = {}) {
     trial: { clear() {}, whole: async (work) => work(), room: async () => null, moves: async () => (moves ? ['forgejo'] : []), build: async (core, { onCopied }) => {
       await onCopied();
       return { worse: [], made: null, proven: null, times: {} };
-    }, handOver: async () => {}, lost: async () => [], turn: async () => ({ end: async () => {} }), holdSaves: async () => ({ broken: async () => false, end: async () => {} }) },
+    }, handOver: async () => {}, lost: async () => [], claim: async () => ({ end: async () => {} }), holdSaves: async () => ({ broken: async () => false, end: async () => {} }) },
     backup: async () => ({ destination: 1, snapshot: 'f'.repeat(64), said: [] }), forget() {}, keepNoLonger() {}, removeLeftArchive() {},
     startBuilder: () => {
       steps.push('builder');

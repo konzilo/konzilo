@@ -27,15 +27,15 @@
 //                  of the trial's own neither has nor answers, as JSON, a list
 //   lost           whether the site's last build shows every post the trial proved, given on the
 //                  standard input as JSON, as `build` gave it in `proven`: a JSON list of what it lost
-//   turn           has the update's turn at the site's builds for as long as it runs, once nothing holds
-//                  them (src/trial/turn.js), as a line of JSON for each thing it has to say: { waits }
-//                  for each thing it waits for, said, and then { taken: true }, or { refused }, why not
+//   claim          claims the site's builds for the update for as long as it runs (src/trial/claim.js), as
+//                  a line of JSON for each thing it has to say: { waits } for each thing that holds them
+//                  that it waits for, said, and then { taken: true }, or { refused }, why not
 //   hold           holds the saves for as long as it runs, once the site's builds and backups are at
 //                  rest (src/backup/update-holder.js): a line for each thing it waits for first, and
 //                  `held` once it does, and then answers each line it is given by `whole`, or
 //                  `broken` where the hold has not stood all the while
 //
-// `build`, `turn` and `hold` end once their standard input does, so that none outlives the command that
+// `build`, `claim` and `hold` end once their standard input does, so that none outlives the command that
 // started it, however that ended.
 
 import { execFile } from 'node:child_process';
@@ -60,7 +60,7 @@ import { handOver } from '../src/trial/hand-over.js';
 import { lostOn } from '../src/trial/lost.js';
 import { backupBeside, endedForRoom, freeOn, noRoom, sizeOf } from '../src/trial/room.js';
 import { unloadedSources } from '../src/trial/sources.js';
-import { turnWhileAsked } from '../src/trial/turn.js';
+import { claimWhileAsked } from '../src/trial/claim.js';
 
 const run = promisify(execFile);
 const LIVE = { work: '/live/work', control: '/live/control', public: '/live/public', forgejo: '/live/forgejo' };
@@ -196,8 +196,8 @@ const COMMANDS = {
     say(await lostOn(LIVE, JSON.parse(await text(process.stdin))));
   },
 
-  async turn() {
-    await turnWhileAsked({ folder: LIVE.control, input: untilStopped(), say });
+  async claim() {
+    await claimWhileAsked({ folder: LIVE.control, input: untilStopped(), say });
   },
 
   async hold() {
@@ -207,7 +207,7 @@ const COMMANDS = {
 
 const [command, ...args] = process.argv.slice(2);
 if (!Object.hasOwn(COMMANDS, command)) {
-  console.error('usage: konzilo-trial room | build | hand-over | loads | lacking | lost | turn | hold');
+  console.error('usage: konzilo-trial room | build | hand-over | loads | lacking | lost | claim | hold');
   process.exit(2);
 }
 try {

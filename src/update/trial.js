@@ -337,13 +337,13 @@ export function trialOn({ folder, current, projectAt, git }) {
       return answerIn(stdout);
     },
 
-    // The update's turn at the site's builds, had until `end()` is called, or this process is gone, once
-    // nothing holds them, which it waits for, saying by `log` for what (src/trial/turn.js): { end() }.
+    // Claims the site's builds for the update until `end()` is called, or this process is gone, and waits
+    // until nothing holds them, saying by `log` what does (src/trial/claim.js): { end() }.
     // Throws an UpdateRefusal where they are held for as long as it waits, by a name of its own, since
     // that passes by itself.
-    async turn(log) {
+    async claim(log) {
       const { name, volumes, images } = current.project();
-      const child = current.start({ name: `${name}-update-turn`, image: images.core, volumes: { [volumes['build-control']]: '/live/control' }, command: program('turn') });
+      const child = current.start({ name: `${name}-update-claim`, image: images.core, volumes: { [volumes['build-control']]: '/live/control' }, command: program('claim') });
       let ended;
       await stoppable(async () => {
         const first = await new Promise((resolve, reject) => {

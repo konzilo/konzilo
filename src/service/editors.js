@@ -425,7 +425,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // DELETE, each with the tab's name; a DELETE of them all ends the tab, as its page is closed.
   const table = lockTable({ now, ...(alive ? { alive } : {}) });
   // An Admin's purge (ADR 0078), which shuts the forms while it waits and runs, and is told to
-  // every tab with the locks, and which an update that has its turn at the builds keeps waiting (ADR
+  // every tab with the locks, and which an update that has a claim on the builds keeps waiting (ADR
   // 0013). Once it is done, the entry's addresses go from the counts of
   // addresses not found, and answer as any unknown address does (ADR 0040), each save it gave a new
   // identity keeps who pushed it (ADR 0074) and an Admin's yes to the data source's run it is (ADR

@@ -1,4 +1,4 @@
-// An update's turn at the site's builds (ADR 0013): from before it holds what people save until the new
+// An update's claim on the site's builds (ADR 0013): from before it holds what people save until the new
 // version's first build is made. It begins once nothing holds the builds, and no purge begins and no
 // collection of a person's holds them until it has ended (ADR 0078).
 
@@ -13,9 +13,9 @@ import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
 import { purgeOnRequest } from '../src/purge/program.js';
-import { turnWhileAsked } from '../src/trial/turn.js';
+import { claimWhileAsked } from '../src/trial/claim.js';
 
-const root = mkdtempSync(join(tmpdir(), 'konzilo-update-turn-'));
+const root = mkdtempSync(join(tmpdir(), 'konzilo-update-claim-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 const controlOf = () => {
   const folder = mkdtempSync(join(root, 'control-'));
@@ -23,14 +23,14 @@ const controlOf = () => {
 };
 const moment = (ms) => new Promise((go) => setTimeout(go, ms));
 
-// The turn's program over the folder `folder`, asked for until `end()`: what it `said`, and `answered`,
+// The claim's program over the folder `folder`, asked for until `end()`: what it `said`, and `answered`,
 // its first answer that is not that it waits.
-function turnIn(folder, { within = 5000 } = {}) {
+function claimIn(folder, { within = 5000 } = {}) {
   const input = new PassThrough();
   const said = [];
   let done;
   const answered = new Promise((answer) => {
-    done = turnWhileAsked({ folder, input, within, every: 5, say: (line) => {
+    done = claimWhileAsked({ folder, input, within, every: 5, say: (line) => {
       said.push(line);
       if (!line.waits) answer(line);
     } });
@@ -41,55 +41,55 @@ function turnIn(folder, { within = 5000 } = {}) {
   } };
 }
 
-test('takes its turn at once where nothing holds the builds, and has it until it is told to end', async () => {
+test('claims the builds at once where nothing holds them, until it is told to end', async () => {
   const { folder, control } = controlOf();
   assert.equal(control.isUpdating(), false);
-  const turn = turnIn(folder);
-  assert.deepEqual(await turn.answered, { taken: true });
-  assert.deepEqual(turn.said, [{ taken: true }]);
+  const claim = claimIn(folder);
+  assert.deepEqual(await claim.answered, { taken: true });
+  assert.deepEqual(claim.said, [{ taken: true }]);
   assert.equal(control.isUpdating(), true);
-  await turn.end();
+  await claim.end();
   assert.equal(control.isUpdating(), false);
 });
 
 test('waits for a purge and for a backup or an export that holds the builds, saying so once for each, and goes on once each has let go', async () => {
   const { folder, control } = controlOf();
   control.holdBuilds();
-  const turn = turnIn(folder, { within: 30 * 60_000 });
+  const claim = claimIn(folder, { within: 30 * 60_000 });
   await moment(40);
   assert.equal(control.isUpdating(), true, 'no other purge begins meanwhile');
   control.holdBuilds(collectionMark(collectionFor('export'), Date.now()));
   await moment(40);
-  assert.deepEqual(turn.said, [{ waits: 'waiting for the purge that runs to end, for 30 minutes at the most' }, { waits: 'waiting for the export that runs to end, for 30 minutes at the most' }]);
+  assert.deepEqual(claim.said, [{ waits: 'waiting for the purge that runs to end, for 30 minutes at the most' }, { waits: 'waiting for the export that runs to end, for 30 minutes at the most' }]);
   control.releaseBuilds();
-  assert.deepEqual(await turn.answered, { taken: true });
-  await turn.end();
+  assert.deepEqual(await claim.answered, { taken: true });
+  await claim.end();
 });
 
 test('takes away what a backup that was killed left, which the new version\'s builder would wait for', async () => {
   const { folder, control } = controlOf();
   control.holdBuilds(collectionMark(collectionFor('backup'), Date.now() - 10 * 60_000));
-  const turn = turnIn(folder);
-  assert.deepEqual(await turn.answered, { taken: true });
-  assert.deepEqual([turn.said.length, control.buildsHeld()], [1, false]);
-  await turn.end();
+  const claim = claimIn(folder);
+  assert.deepEqual(await claim.answered, { taken: true });
+  assert.deepEqual([claim.said.length, control.buildsHeld()], [1, false]);
+  await claim.end();
 });
 
-test('gives its turn up where the builds are held for longer than it waits, or where nobody asks for it any more, and leaves the hold as it is', async () => {
+test('gives its claim up where the builds are held for longer than it waits, or where nobody asks for it any more, and leaves the hold as it is', async () => {
   const { folder, control } = controlOf();
   control.holdBuilds();
-  const turn = turnIn(folder, { within: 30 });
-  assert.match((await turn.answered).refused, /^the purge that runs has held the site's builds back for/);
-  await turn.done;
+  const claim = claimIn(folder, { within: 30 });
+  assert.match((await claim.answered).refused, /^the purge that runs has held the site's builds back for/);
+  await claim.done;
   assert.deepEqual([control.isUpdating(), control.buildsHeldBy()], [false, '']);
-  const stopped = turnIn(folder);
+  const stopped = claimIn(folder);
   await moment(20);
   await stopped.end();
   assert.deepEqual([control.isUpdating(), control.buildsHeldBy(), stopped.said.some(({ taken }) => taken)], [false, '', false]);
 });
 
 // The purge's program over the builds' marks of `control`, until the test `t` has ended, which says in
-// `made` each purge it made, and whether it was during an update's turn.
+// `made` each purge it made, and whether it was during an update's claim.
 function purging(t, control) {
   const purges = purgeControl(mkdtempSync(join(root, 'purge-')));
   const made = [];
@@ -105,10 +105,10 @@ function purging(t, control) {
   return { purges, made };
 }
 
-test('lets no purge begin until its turn has ended, one asked for before it or after, and then has it made', async (t) => {
+test('lets no purge begin until its claim has ended, one asked for before it or after, and then has it made', async (t) => {
   const { folder, control } = controlOf();
-  const turn = turnIn(folder);
-  await turn.answered;
+  const claim = claimIn(folder);
+  await claim.answered;
   const { purges, made } = purging(t, control);
   purges.askPurge({ id: 'p1', path: 'articles/aaaaaaaaaaaa.md' });
   // As the new version's builder asks before its first build, each time it looks.
@@ -119,7 +119,7 @@ test('lets no purge begin until its turn has ended, one asked for before it or a
   }
   assert.deepEqual([made, held], [[], 0]);
   assert.equal(purges.purgeRequest().id, 'p1', 'it waits');
-  await turn.end();
+  await claim.end();
   await moment(40);
   assert.deepEqual(made, [{ path: 'articles/aaaaaaaaaaaa.md', updating: false }]);
 });
@@ -129,11 +129,11 @@ test('lets a purge that holds the builds already end first, as one that is unfin
   const { purges, made } = purging(t, control);
   purges.writeProgress({ id: 'p1', request: { id: 'p1', path: 'articles/aaaaaaaaaaaa.md' }, steps: ['source'] });
   control.holdBuilds();
-  const turn = turnIn(folder);
+  const claim = claimIn(folder);
   await moment(30);
-  assert.deepEqual([made, turn.said.length], [[], 1]);
+  assert.deepEqual([made, claim.said.length], [[], 1]);
   purges.askPurge({ id: 'p1', finish: true });
-  assert.deepEqual(await turn.answered, { taken: true });
+  assert.deepEqual(await claim.answered, { taken: true });
   assert.deepEqual(made, [{ path: 'articles/aaaaaaaaaaaa.md', updating: true }]);
-  await turn.end();
+  await claim.end();
 });

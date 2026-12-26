@@ -213,8 +213,8 @@ async function holdingSaves(marks, collection, { atMost, take }) {
 // are held before the copy begins, so that the web server has seen the mark and a save under way
 // has ended. `holdAtMost`: how long the saves are held at most. `onHeld()`: what runs while the
 // saves are held, before anything is copied. `ofUpdate`: whether an update takes it for itself, which
-// alone may while the update has its turn at the builds (src/trial/turn.js), also over a purge that
-// waits for that turn to end. `log`: a line for whoever runs it. Throws a CollectRefusal where it is
+// alone may while the update has a claim on the builds (src/trial/claim.js), also over a purge that
+// waits for that claim to end. `log`: a line for whoever runs it. Throws a CollectRefusal where it is
 // not made.
 export async function collectParts({ into, work, collection, ofUpdate = false, holds = ['site', 'release'], whole = true, folders = FOLDERS, settle = 3000, holdAtMost = HOLD_AT_MOST, onHeld = async () => {}, renewEvery = RENEW, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
   const marks = backupMarks(folders.backupControl, { now });

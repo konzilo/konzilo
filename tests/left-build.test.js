@@ -20,6 +20,7 @@ import { purgeControl } from '../src/purge/control.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 
 const BUILDER = fileURLToPath(new URL('lib/builder-at-work.mjs', import.meta.url));
+const RECORD = new URL('../src/build/record.js', import.meta.url).href;
 const root = mkdtempSync(join(tmpdir(), 'konzilo-left-build-'));
 const builders = new Set();
 after(() => {
@@ -146,4 +147,22 @@ test('says once, and at once, that it waits for the build that runs, and for how
   await holdBuilds(folder, waits);
   const once = [{ holder: 'build', atMost: 15 * 60_000 }];
   assert.deepEqual(looked, [once, once, once]);
+});
+
+test('begins a build, and is known to run it, where the disk has filled since the builder started', async () => {
+  const folder = mkdtempSync(join(root, 'control-'));
+  const control = buildControl(folder);
+  control.noteStart(60_000);
+  // A file may still be made, but no byte of one written.
+  const begins = `import { buildControl } from ${JSON.stringify(RECORD)}; buildControl(${JSON.stringify(folder)}).building(true); process.stdout.write('building'); setInterval(() => {}, 1000);`;
+  const builder = spawn('/bin/sh', ['-c', 'ulimit -f 0; exec "$@"', 'sh', process.execPath, '--input-type=module', '--eval', begins], { stdio: ['ignore', 'pipe', 'pipe'] });
+  builders.add(builder);
+  let broke = '';
+  builder.stderr.on('data', (chunk) => { broke += chunk; });
+  const [said] = await Promise.race([once(builder.stdout, 'data'), once(builder, 'close').then(() => [broke])]);
+  assert.equal(String(said), 'building');
+  assert.equal(control.isBuilding(), true);
+  builder.kill('SIGKILL');
+  await once(builder, 'close');
+  assert.equal(control.isBuilding(), false);
 });

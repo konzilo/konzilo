@@ -22,7 +22,7 @@
 //   5. a backup to each of the site's backup destinations (ADR 0099), or, where it names none, a
 //      whole archive of the site into the folder `updates` beside the site's, while the trial builds;
 //   6. it waits until no purge, backup or export holds the site's builds, half an hour at the most,
-//      and none begins from then until the new version has built the site (src/trial/turn.js), since
+//      and none begins from then until the new version has built the site (src/trial/claim.js), since
 //      the new version is up only then; where one holds them for longer, the update is refused and
 //      nothing is recorded as failed;
 //   7. where the release moves data, it holds what people save until the update is done, and takes
@@ -776,9 +776,9 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
   // that holds the builds keeps it from, so the update waits for them now, while the site is untouched,
   // and from here on none begins, until the new version's first build is made or the version before is
   // back.
-  let turn;
+  let claim;
   try {
-    turn = await times.of('wait for the builds', () => trial.turn(log));
+    claim = await times.of('wait for the builds', () => trial.claim(log));
   } catch (error) {
     letGo();
     throw error;
@@ -820,7 +820,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     return await switchOver();
   } finally {
     await letSave();
-    await turn.end();
+    await claim.end();
     log(`the update's steps took, in seconds: ${times.said()}`);
   }
 
@@ -894,7 +894,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
       await letSave();
       return stood;
     };
-    return bringBack(server, { ...state, unheld: !replace }, { log, opening, command, next, held, freeing: turn.end, closing: (text) => {
+    return bringBack(server, { ...state, unheld: !replace }, { log, opening, command, next, held, freeing: claim.end, closing: (text) => {
       throw new UpdateFailure(`${opening}. ${text}`, { broughtBack: true });
     } });
   }

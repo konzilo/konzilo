@@ -133,10 +133,10 @@ test('refuses while a purge waits, holding neither the builds nor the saves', as
 });
 
 // The new version an update starts is up once it has built the site, which a collection holds back.
-test('refuses while an update has its turn at the builds, letting them go again, but for the update\'s own backup, which a purge that waits for the update does not hold up', async () => {
+test('refuses while an update has a claim on the builds, letting them go again, but for the update\'s own backup, which a purge that waits for the update does not hold up', async () => {
   const purges = purgeControl(folders.purgeControl);
   const control = buildControl(folders.control);
-  const turn = control.beginUpdate();
+  const claim = control.beginUpdate();
   try {
     for (const by of ['export', 'backup']) {
       const into = fresh();
@@ -149,10 +149,10 @@ test('refuses while an update has its turn at the builds, letting them go again,
     const { parts } = await collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), ofUpdate: true, folders, sleep: async () => {} });
     assert.ok(parts.length > 0);
   } finally {
-    turn.release();
+    claim.release();
     purges.takePurgeRequest('waiting-2');
   }
-  // The backup it takes before its turn gives way to a purge as any does.
+  // The backup it takes before it claims the builds gives way to a purge as any does.
   purges.askPurge({ id: 'waiting-3', path: 'articles/a0c000000002.md', by: { login: 'anna' }, at: '2026-12-17T03:00:00Z' });
   try {
     const into = fresh();

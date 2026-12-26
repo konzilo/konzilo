@@ -289,8 +289,8 @@ function standIn(script = {}) {
   const failures = [];
   // The destination each backup was asked for, null where it may be any.
   const backups = [];
-  // Each turn it has had at the site's builds.
-  const turns = [];
+  // Each claim it has had on the site's builds.
+  const claims = [];
   let versions = 0;
   // How the web server stood, by the mark, each time the site was asked whether it has run since.
   const asked = [];
@@ -301,7 +301,7 @@ function standIn(script = {}) {
     asked,
     failures,
     backups,
-    turns,
+    claims,
     get remote() {
       return remote;
     },
@@ -427,17 +427,17 @@ function standIn(script = {}) {
           if (script.lost instanceof Error) throw script.lost;
           return script.lost ?? [];
         },
-        // Its turn at the site's builds, which `script.held`, a refusal, keeps from it: how many steps
+        // Its claim on the site's builds, which `script.held`, a refusal, keeps from it: how many steps
         // had been taken as it began, and as it ended.
-        turn: async (log) => {
+        claim: async (log) => {
           if (script.held) {
             log('waiting for the purge that runs to end, for 30 minutes at the most');
             throw script.held;
           }
-          const turn = { from: steps.length, to: null };
-          turns.push(turn);
+          const claim = { from: steps.length, to: null };
+          claims.push(claim);
           return { end: async () => {
-            turn.to ??= steps.length;
+            claim.to ??= steps.length;
           } };
         },
         // `script.broken`: the step after which the hold did not stand all the while.
@@ -1041,30 +1041,30 @@ test('tries nothing, and records nothing as failed, where the server has no room
   assert.deepEqual([(await updated(standIn({ runs: false }).server)).error.what, (await updated(standIn({ changes: [' M site-description.json'] }).server)).error.what, (await updated(standIn({ fetch: new Error('git fetch failed (128): fatal: unable to access') }).server)).error.what], ['down', 'files', 'repository']);
 });
 
-test('has its turn at the site\'s builds from before it holds the saves until the new version has built the site, or the one before is back, and lets it go before it takes the backup in again', async () => {
-  const turnOf = async (script) => {
+test('claims the site\'s builds from before it holds the saves until the new version has built the site, or the one before is back, and lets it go before it takes the backup in again', async () => {
+  const claimOf = async (script) => {
     const site = standIn(script);
     const { error, said } = await updated(site.server);
-    assert.equal(site.turns.length, 1);
-    const [{ from, to }] = site.turns;
+    assert.equal(site.claims.length, 1);
+    const [{ from, to }] = site.claims;
     assert.ok(to !== null, 'and has ended');
     return { error, said, before: site.steps.slice(0, from), during: site.steps.slice(from, to), after: site.steps.slice(to) };
   };
-  const plain = await turnOf({});
+  const plain = await claimOf({});
   assert.equal(plain.before.at(-1), 'clear');
   assert.deepEqual(plain.during, ['mark', 'forward', 'up', 'untilAnswering', 'lost', 'record 0.43.1', 'unmark', 'forget']);
   assert.match(plain.said.at(-1), /, wait for the builds \d+\.\d, switch /);
-  const moving = await turnOf({ moves: ['service'] });
+  const moving = await claimOf({ moves: ['service'] });
   assert.deepEqual([moving.before.at(-1), moving.during.slice(0, 3)], ['clear', ['hold', 'backup', 'mark']]);
   const down = { up: new Error('failed'), failing: [{ service: 'builder', said: 'builder is unhealthy' }] };
-  const back = await turnOf(down);
+  const back = await claimOf(down);
   assert.ok(back.error instanceof UpdateFailure);
   assert.deepEqual(back.during.filter((one) => one === 'up').length, 2, 'whose first build waits for a purge too');
   // The volume its lock lies in is made anew then.
-  const restored = await turnOf({ ...down, moves: ['service'], after: { forgejo: FORGEJO, service: 24 } });
+  const restored = await claimOf({ ...down, moves: ['service'], after: { forgejo: FORGEJO, service: 24 } });
   assert.deepEqual([restored.during.includes('restore'), restored.after[0]], [false, 'restore']);
-  assert.equal((await turnOf({ moves: ['service'], backupAgain: new UpdateRefusal('no backup', { what: 'backup' }) })).error.message, 'no backup');
-  assert.equal((await turnOf({ moves: ['service'], hold: new UpdateRefusal('not held', { what: 'trial' }) })).error.message, 'not held');
+  assert.equal((await claimOf({ moves: ['service'], backupAgain: new UpdateRefusal('no backup', { what: 'backup' }) })).error.message, 'no backup');
+  assert.equal((await claimOf({ moves: ['service'], hold: new UpdateRefusal('not held', { what: 'trial' }) })).error.message, 'not held');
 });
 
 test('leaves the live site as it is, and records nothing as failed, where something holds the site\'s builds for as long as it waits, or it is stopped as it waits', async () => {
@@ -1461,7 +1461,7 @@ function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', don
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
   const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), heard: async (onLine, ...args) => done(args, onLine), project: () => ({ site: 'site' }) };
   const exportArchive = async ({ file, ofUpdate }) => {
-    assert.equal(ofUpdate, true, 'which passes the update\'s own turn at the builds');
+    assert.equal(ofUpdate, true, 'which passes the update\'s own claim on the builds');
     writeFileSync(file, 'the whole site', { mode: 0o644 });
     return { file, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
   };

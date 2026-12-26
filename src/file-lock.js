@@ -5,7 +5,8 @@
 // containers of one machine that share the volume the file lies in.
 //
 // Node takes no such lock itself, but SQLite does, by fcntl(2), on the database it opens, and gives
-// it to one process at a time. The file is an empty database that nothing is ever written in. It
+// it to one process at a time. The file is an empty database that nothing is ever written in, nor
+// beside it, its journal being kept in memory, so that it can be locked where the disk is full. It
 // stays once it is there, since one taken away and made anew could be locked twice at once.
 
 import { existsSync } from 'node:fs';
@@ -19,7 +20,7 @@ const BUSY = 5;
 export function lockFile(file, { within = 5000 } = {}) {
   const database = new DatabaseSync(file, { timeout: within });
   try {
-    database.exec('BEGIN EXCLUSIVE');
+    database.exec('PRAGMA journal_mode = MEMORY; BEGIN EXCLUSIVE');
   } catch (error) {
     database.close();
     throw error;

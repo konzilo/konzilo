@@ -404,21 +404,21 @@ test('says what it waits for before it holds the saves, and is stopped by a sign
   await assert.rejects(trial.holdSaves({ log: () => {} }), (error) => error instanceof UpdateRefusal && error.message === 'the update was stopped by SIGTERM, so nothing is updated');
 });
 
-test('has its turn at the builds once nothing holds them, saying what it waits for, until it is told to end', async () => {
-  const { trial, asked } = trialWith({ turn: `${line({ waits: 'waiting for the purge that runs to end, for 30 minutes at the most' })}${line({ taken: true })}process.stdin.on("end", () => process.exit(0)); process.stdin.resume();` });
+test('claims the builds, saying what it waits for until nothing holds them, until it is told to end', async () => {
+  const { trial, asked } = trialWith({ claim: `${line({ waits: 'waiting for the purge that runs to end, for 30 minutes at the most' })}${line({ taken: true })}process.stdin.on("end", () => process.exit(0)); process.stdin.resume();` });
   const said = [];
   const listeners = process.listenerCount('SIGTERM');
-  const turn = await trial.turn((words) => said.push(words));
+  const claim = await trial.claim((words) => said.push(words));
   assert.deepEqual(said, ['waiting for the purge that runs to end, for 30 minutes at the most']);
-  assert.deepEqual([asked[0].release, asked[0].options.name, asked[0].options.volumes], ['now', 'site-update-turn', { 'site_build-control': '/live/control' }]);
+  assert.deepEqual([asked[0].release, asked[0].options.name, asked[0].options.volumes], ['now', 'site-update-claim', { 'site_build-control': '/live/control' }]);
   assert.equal(process.listenerCount('SIGTERM'), listeners);
-  await turn.end();
-  await turn.end();
+  await claim.end();
+  await claim.end();
 });
 
-test('refuses the update for now where the builds are held for as long as it waits, where its turn cannot be had, and where a signal stops it as it waits', async () => {
+test('refuses the update for now where the builds are held for as long as it waits, where they cannot be claimed, and where a signal stops it as it waits', async () => {
   const refused = async (script, matching, what) => {
-    await assert.rejects(trialWith({ turn: script }).trial.turn(() => {}), (error) => {
+    await assert.rejects(trialWith({ claim: script }).trial.claim(() => {}), (error) => {
       assert.ok(error instanceof UpdateRefusal, error.stack);
       assert.match(error.message, matching);
       assert.equal(error.what, what);

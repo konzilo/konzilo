@@ -150,8 +150,8 @@ if (compose) {
   else if (what === 'create') mkdirSync(join(volumes, name));
   else rmSync(join(volumes, name), { recursive: true });
 } else if ((command === 'ps' && has('--filter')) || command === 'network' || command === 'image') process.stdout.write('');
-else if (command === 'run' && trialOf >= 0 && args[trialOf + 1] === 'turn') {
-  // The update's turn at the builds, which nothing holds, for as long as the command that asked for it
+else if (command === 'run' && trialOf >= 0 && args[trialOf + 1] === 'claim') {
+  // The update's claim on the builds, which nothing holds, for as long as the command that asked for it
   // runs.
   process.stdout.write(`${JSON.stringify({ taken: true })}\n`);
   for await (const _ of process.stdin);
