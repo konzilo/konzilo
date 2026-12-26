@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.44.1] – 2026-12-26
+
 ### Fixed
 
 - A site brought to a new server by `konzilo import` or `konzilo restore` is the site that starts there. Where the server was installed with no repository, its folder takes the site's files, and with them the site's own name, but the data went to the name the folder had before, so that `konzilo start` opened an empty site beside it. The site now keeps its own name, which its backups go by, and nothing is left of the one that ran under the folder's name. `--replace` takes away only the site of the folder it is run in, and what a folder that is gone left under the brought site's name. Another folder's site is not replaced, whether it runs, is down in a folder the same account has run Konzilo in, or lies in one that account can no longer look into; nor is data under the brought site's name that nothing tells whose it is. The command changes nothing, and says what it met and what to run. On a computer, clones of one repository and their worktrees share the site's local copy, and `--replace` takes its place from any of them. (ADR 0006)
