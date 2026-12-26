@@ -12,12 +12,14 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { PassThrough } from 'node:stream';
 import { after, test } from 'node:test';
 
 import { archivesInHandSince, collectParts, CollectRefusal, holdArchive, letArchiveGo, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupMarks, collectionFor, HOLDER, holderOf, markOfCollection, STALE } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
+import { claimWhileAsked } from '../src/trial/claim.js';
 import { git, ORIGINAL, sha256, siteVolumes } from './lib/site-volumes.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-collect-'));
@@ -134,6 +136,35 @@ test('refuses while an update has a claim on the builds, letting them go again, 
     await assert.rejects(collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), ofUpdate: true, folders, sleep: async () => {} }), { reason: 'purge' });
   } finally {
     purges.takePurgeRequest('waiting-3');
+  }
+});
+
+// What began first goes first.
+test('is made where it held the builds before an update claims them, though it waits for a build that runs, and the update waits for it', async () => {
+  const control = buildControl(folders.control);
+  const input = new PassThrough();
+  const said = [];
+  let claiming = null;
+  let meanwhile;
+  control.building(true);
+  try {
+    const into = fresh();
+    const { parts } = await collectParts({ into, work: `${into}-work`, collection: collectionFor('export'), folders, sleep: async () => {
+      if (claiming === null) {
+        claiming = claimWhileAsked({ folder: folders.control, input, every: 5, say: (line) => said.push(line) });
+        return;
+      }
+      meanwhile ??= [...said];
+      control.building(false);
+    } });
+    assert.ok(parts.length > 0);
+    assert.deepEqual(meanwhile, [{ waits: 'waiting for the export that runs to end, for 30 minutes at the most' }]);
+    while (said.length < 2) await new Promise((go) => setTimeout(go, 5));
+    assert.deepEqual(said.slice(1), [{ taken: true }]);
+  } finally {
+    control.building(false);
+    input.end();
+    await claiming;
   }
 });
 

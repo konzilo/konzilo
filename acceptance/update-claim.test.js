@@ -85,11 +85,12 @@ describe('the site\'s builds, as an update, an export and a purge ask for them',
     t.diagnostic(`the export began ${((performance.now() - asked) / 1000).toFixed(1)} s after it was asked for`);
     assert.doesNotMatch(first.said(), /waiting/);
 
-    // As a stopped update is finished, which waits for no longer than it is told.
+    // As a stopped update is finished, which waits for an export also where the purge's program does not
+    // run, and for no longer than it is told.
     const despite = [];
-    const finishing = await trial.claim((words) => despite.push(words), { atMost: 0 });
+    const finishing = await trial.claim((words) => despite.push(words), { atMost: 1000, purges: false });
     await finishing.end();
-    assert.deepEqual(despite, ['the export that runs still holds the site\'s builds back, which the site\'s first build waits for']);
+    assert.deepEqual(despite, ['waiting for the export that runs to end, for 1 minute at the most', 'the export that runs still holds the site\'s builds back, which the site\'s first build waits for']);
 
     const said = [];
     let claim = null;
@@ -117,7 +118,7 @@ describe('the site\'s builds, as an update, an export and a purge ask for them',
     docker.compose('up', '--detach', '--wait', '--force-recreate', '--no-deps', 'builder');
     await until('the new version\'s first build', () => record().at !== at, BUILD);
     const { state, waitsFor } = await purge();
-    assert.deepEqual([state, waitsFor], ['running', 'update']);
+    assert.deepEqual([state, waitsFor], ['waiting', 'update']);
     await claim.end();
     await until('the purge to be done', async () => (await purge()).state === 'done', BUILD);
     await until('the build after the purge', atRest, BUILD);

@@ -264,8 +264,9 @@ export async function collectParts({ into, work, collection, ofUpdate = false, h
   const marks = backupMarks(folders.backupControl, { now });
   const onWait = waitTeller(log);
   const control = buildControl(folders.control);
-  // Asked before it takes or waits for anything, and again once it holds the builds, so that it and an
-  // update that claims them meanwhile never pass each other by.
+  // Asked before it takes or waits for anything, and again as soon as it holds the builds, so that it and
+  // an update that claims them meanwhile never pass each other by. Not once it has waited for a build:
+  // an update that claims them during that wait sees that it holds them, and waits for it.
   const refusedForUpdate = () => {
     if (!ofUpdate && control.isUpdating()) throw new CollectRefusal(REASON.busy, 'an update of the site is starting its new version, whose first build would wait for this. Try again once it is done');
   };
@@ -293,11 +294,10 @@ export async function collectParts({ into, work, collection, ofUpdate = false, h
     await mkdir(work, { recursive: true });
     const before = purgeStanding(folders.purgeControl);
     if (holds.includes('site') && before.standing && !(ofUpdate && before.standing === 'waits' && control.isUpdating())) throw new CollectRefusal(REASON.purge, purgeWords(before));
-    const held = await holdBuilds(folders.control, { mark: buildsMark, sleep, now, onWait });
+    const held = await holdBuilds(folders.control, { mark: buildsMark, sleep, now, onWait, onTaken: refusedForUpdate });
     if (held.purging) throw new CollectRefusal(REASON.purge, 'a purge holds the builds, and an archive made now could hold half of it. Try again once it is done, as the Purge page says');
     if (held.building) throw new CollectRefusal(REASON.building, 'a build has run for longer than a collection waits for one. Try again once it is done');
     if (held.collecting) throw new CollectRefusal(REASON.busy, 'another collection holds the builds. Try again once it is done');
-    refusedForUpdate();
     // The release in use, which no build changes while the builds are held, left out where there is
     // none yet, or where a purge done since it was built may have taken what it holds and the build
     // the purge asked for, which makes it anew, has not run yet, or keeps failing.

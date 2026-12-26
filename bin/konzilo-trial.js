@@ -31,7 +31,8 @@
 //                  a line of JSON for each thing it has to say: { waits } for each thing that holds them
 //                  that it waits for, said, and then { taken: true }, or { refused }, why not. `claim
 //                  <ms>`, as an update that was stopped is finished, waits that long at the most, and
-//                  goes on all the same, { taken: true, despite }, what holds them still, said
+//                  goes on all the same, { taken: true, despite }, what holds them still, said; and
+//                  `claim <ms> past-purge`, where the purge's program does not run, at once past a purge
 //   hold           holds the saves for as long as it runs, once the site's builds and backups are at
 //                  rest (src/backup/update-holder.js): a line for each thing it waits for first, and
 //                  `held` once it does, and then answers each line it is given by `whole`, or
@@ -198,8 +199,8 @@ const COMMANDS = {
     say(await lostOn(LIVE, JSON.parse(await text(process.stdin))));
   },
 
-  async claim([atMost]) {
-    await claimWhileAsked({ folder: LIVE.control, input: untilStopped(), say, ...(atMost === undefined ? {} : { within: Number(atMost), goesOn: true }) });
+  async claim([atMost, past]) {
+    await claimWhileAsked({ folder: LIVE.control, input: untilStopped(), say, ...(atMost === undefined ? {} : { within: Number(atMost), goesOn: true, purges: past !== 'past-purge' }) });
   },
 
   async hold() {
@@ -209,7 +210,7 @@ const COMMANDS = {
 
 const [command, ...args] = process.argv.slice(2);
 if (!Object.hasOwn(COMMANDS, command)) {
-  console.error('usage: konzilo-trial room | build | hand-over | loads | lacking | lost | claim [ms] | hold');
+  console.error('usage: konzilo-trial room | build | hand-over | loads | lacking | lost | claim [ms [past-purge]] | hold');
   process.exit(2);
 }
 try {
