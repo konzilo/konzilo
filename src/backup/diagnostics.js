@@ -5,6 +5,10 @@ import { getSystemErrorMessage } from 'node:util';
 // it, such as `konzilo update`, read what it said.
 export const BACKUP_SAYS = 'konzilo-backup: ';
 export const BACKUP_REFUSED = `${BACKUP_SAYS}refused: `;
+// What it writes as it begins to wait for something else, before what that is (waiting.js).
+export const BACKUP_WAITS = `${BACKUP_SAYS}waiting for `;
+// What hears the program's lines one by one and tells `log` those of them that say what it waits for.
+export const waitsToldTo = (log) => (line) => line.startsWith(BACKUP_WAITS) && log(line.slice(BACKUP_SAYS.length));
 // What a collection for an export says, before why, where it leaves out the release in use.
 export const WITHOUT_RELEASE = 'without the release in use: ';
 // What a backup says, before why, where the archive it sends leaves out the release in use: in its

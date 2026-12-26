@@ -55,7 +55,7 @@ const HELD = `${BACKUP_SAYS}held`;
 const LEFT_OUT = `${BACKUP_SAYS}${WITHOUT_RELEASE}`;
 
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
-// { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log }.
+// { folder, docker, parts, holds, kind, visitorsLeftOnServer, ofUpdate, onHeld, log }.
 export const steps = {
   // Every part, as the backup collects them, in a container of the `collect` service's own, which
   // says each step on its standard error, and `held` while it holds the saves, waiting then for a
@@ -64,8 +64,8 @@ export const steps = {
   // Gives { held, withoutRelease }: what of `holds` the parts hold, all, or the site without the
   // release in use, which the collection leaves out where it was built before the last purge or
   // there is none yet, and why, else null; an archive of the release alone is then refused.
-  async parts({ docker, parts, holds, kind, onHeld = async () => {}, log = () => {} }) {
-    const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), '--go']);
+  async parts({ docker, parts, holds, kind, ofUpdate = false, onHeld = async () => {}, log = () => {} }) {
+    const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), ...(ofUpdate ? ['--of-update'] : []), '--go']);
     // A collection that ended before the line it waits for has closed its input: what it said and
     // its status answer for it below, as for any other of its failures.
     child.stdin.on('error', () => {});
@@ -146,9 +146,10 @@ export async function targetOf(file, site, made, locked) {
 // `visitorsLeftOnServer`: where the site is held, whether visitors' data stays out of the archive.
 // `file`: where it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
 // { passphrase }, as writeArchive() takes it, or null where it is left unlocked; the release alone
-// is never locked. `onHeld`: what runs while the saves are held, before Forgejo's data is copied.
+// is never locked. `ofUpdate`: whether an update takes it for itself, as collectParts() takes it
+// (src/backup/collect.js). `onHeld`: what runs while the saves are held, before Forgejo's data is copied.
 // `log`: a line for whoever runs the command.
-export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, docker = dockerOf({ folder }), made = new Date(), onHeld = async () => {}, log = () => {} }) {
+export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, ofUpdate = false, docker = dockerOf({ folder }), made = new Date(), onHeld = async () => {}, log = () => {} }) {
   const site = holds.includes('site');
   const project = docker.project();
   if (site) {
@@ -160,7 +161,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
   // nothing leaves behind.
   const own = await ownFolder('konzilo-export-');
   const parts = join(own.folder, 'parts');
-  const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log };
+  const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, ofUpdate, onHeld, log };
   try {
     await mkdir(parts);
     log(`collecting the ${site ? (holds.includes('release') ? 'site and the release in use' : 'site') : 'release in use'} from the site's project`);

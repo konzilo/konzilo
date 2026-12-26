@@ -586,4 +586,6 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Security fix**: A patch or a minor that fixes a vulnerability, which reaches a site as every later release of its major does: no rule of its own tells it apart. _Avoid_: hotfix.
 
+**Claim**: An update's word on the site's builds, from before it waits for whatever holds them until its new version has made its first build, or the version before is back: while it stands, no purge begins, and no backup or export but the update's own, so that the new version is up in time (ADR 0013). It is a lock that goes with the update's command, however that ends. _Avoid_: turn (the machine's), hold (what a purge, a collection or an update that moves data does while it works).
+
 **Update timer**: The timer on a server, which the install line sets up, that asks the release address every five minutes for the newest core release of the major the site's files name, takes a patch at once and a minor in a night window, each through a trial build, never a new major, and mails the site's Admins what it did; its mode, which `konzilo auto-update` sets, is *take*, *tell* or *off*. _Avoid_: update bot, auto-updater, cron job.

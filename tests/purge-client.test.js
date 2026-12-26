@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { purgeService } from '../src/cms/deleted/purge.js';
+import { standingWords } from '../src/cms/deleted/purge-dialog.js';
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 
 const answer = (status, body) => ({ status, ok: status < 400, json: async () => body });
 
@@ -50,6 +52,19 @@ test('asks for a purge by the entry\'s path and the course, and stops one that w
   assert.equal(await service.stop(), true);
   assert.equal(await service.stop(), false);
   assert.equal(asked.at(-1).method, 'DELETE');
+});
+
+test('says how a purge stands, and of one that waits for an update that it does, in English and in Swedish', () => {
+  const said = (purge) => standingWords(purge, {});
+  try {
+    assert.match(said({ state: 'running' }), /^Purging\./);
+    assert.equal(said({ state: 'running', waitsFor: 'update' }), 'Konzilo is being updated. The purge runs once the update is done. Nobody may open a form meanwhile.');
+    useInterfaceLanguage('sv');
+    assert.match(said({ state: 'running' }), /^Rensar\./);
+    assert.equal(said({ state: 'running', waitsFor: 'update' }), 'Konzilo uppdateras. Rensningen körs när uppdateringen är klar. Ingen får öppna ett formulär under tiden.');
+  } finally {
+    useInterfaceLanguage('en');
+  }
 });
 
 test('says what this tab purged once the page loads again, by the purge it asked for, and once that is done', async () => {

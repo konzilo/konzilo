@@ -597,6 +597,16 @@ test('tells of too little memory, which may pass by itself, only once it has las
   assert.deepEqual((await at('08:00', 24)).told, ['example.org: Konzilo 1.4.3 cannot be installed yet']);
 });
 
+test('takes an update that something held the site\'s builds from by itself once they are let go, and tells of it only once it has lasted for a day', async (t) => {
+  const { site, at } = given(t, { ...PATCH, update: refusal('builds', 'the export that runs has held the site\'s builds back for 30 minutes, so nothing is updated') });
+  assert.deepEqual((await at('08:00', 23)).told, []);
+  assert.ok((await at('08:05', 23)).did.includes(TOOK), 'tried again');
+  assert.deepEqual((await at('08:00', 24)).told, ['example.org: Konzilo 1.4.3 cannot be installed yet']);
+  site.update = null;
+  const { did } = await at('09:00', 24);
+  assert.ok(did.includes(TOOK), did.join(', '));
+});
+
 test('sends no mail twice where its notes cannot be written to the disk, and keeps them until the server starts again', async (t) => {
   const { folder, site, at, run } = given(t, { ...PATCH, update: refusal('room', 'the trial needs 2.1 GB on the disk, which has 0.8 GB left') });
   chmodSync(folder, 0o500);

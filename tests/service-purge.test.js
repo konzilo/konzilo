@@ -16,6 +16,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
+import { purgeOnRequest } from '../src/purge/program.js';
 import { recordFile } from '../src/purge/record.js';
 import { saveMessage } from '../src/format/version-save.js';
 import { deletableIn } from '../src/service/deleted.js';
@@ -235,6 +236,35 @@ describe('an Admin\'s purge', () => {
     assert.equal((await purge('anna', { path: KEPT, course: 'anyway' })).status, 404, 'one that is not deleted');
     assert.equal((await purge('anna', { path: 'articles/cccccccccccc.md', course: 'anyway' })).status, 404, 'one the history never held');
     assert.equal((await purge('anna', { path: ARTICLE, course: 'now' })).status, 400);
+  }));
+
+  // An update's new version is up once it has built the site, which a purge holds back (ADR 0013).
+  test('waits, once the forms it waited for have closed, for an update that has a claim on the builds, tells an Admin so, and is not given up on meanwhile', withService({}, async ({ purge, shown, hold, release, step, control, builds, clock }) => {
+    await hold(KEPT, 'ebba', TAB_B);
+    assert.equal((await purge('anna', { path: ARTICLE, course: 'wait' })).body.purge.state, 'waiting');
+    const claim = builds.beginUpdate();
+    await release(KEPT, 'ebba', TAB_B);
+    step();
+    const made = [];
+    // The purge's program, for as many looks as given.
+    const program = async (looks) => {
+      let left = looks;
+      await purgeOnRequest({ control: builds, purgeControl: control, purge: async ({ path }) => made.push(path), sleep: async () => {
+        left -= 1;
+      }, going: () => left > 0 });
+    };
+    await program(3);
+    clock.at += 45 * 60_000;
+    step();
+    const { purge: waits } = (await shown('anna')).body;
+    assert.deepEqual([made, waits.state, waits.waitsFor], [[], 'running', 'update']);
+    claim.release();
+    await program(1);
+    assert.deepEqual(made, [ARTICLE]);
+    clock.at += 1000;
+    assert.equal('waitsFor' in (await shown('anna')).body.purge, false);
+    step();
+    assert.equal((await shown('anna')).body.purge.state, 'done');
   }));
 
   // A coming version whose file went because it went out was never deleted (ADR 0098).

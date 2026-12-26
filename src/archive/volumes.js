@@ -39,8 +39,11 @@ export function purgeStanding(folder) {
 // waits for, as a purge waits for a collection's (ADR 0099); and whether another collection's that
 // runs holds them, which it leaves as it is. The mark is taken at once where there is none, so that
 // of the two one alone holds them, and a collection's that was stopped is taken over. `mark`: what
-// the mark says, whose it is (src/backup/marks.js).
-export async function holdBuilds(folder, { mark = '', every = 500, within = 15 * 60_000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now } = {}) {
+// the mark says, whose it is (src/backup/marks.js). `onWait({ holder, atMost })`: told once, as it
+// begins to wait for a build, `holder` then `build`, and for how long at the most, in ms, so that a
+// command says what it waits for (src/backup/waiting.js). A build whose builder was killed is no
+// build that runs, however its mark stands (src/build/record.js).
+export async function holdBuilds(folder, { mark = '', every = 500, within = 15 * 60_000, onWait = () => {}, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now } = {}) {
   const control = buildControl(folder);
   let wroteMark = control.takeBuilds(mark);
   while (!wroteMark) {
@@ -54,6 +57,7 @@ export async function holdBuilds(folder, { mark = '', every = 500, within = 15 *
     wroteMark = control.takeBuilds(mark);
   }
   const until = now() + within;
+  if (control.isBuilding()) onWait({ holder: 'build', atMost: within });
   while (control.isBuilding()) {
     if (now() > until) return { wroteMark, building: true, purging: false, collecting: false };
     await sleep(every);

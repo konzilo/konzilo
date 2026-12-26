@@ -72,6 +72,9 @@ test('goes on holding where a file cannot be written for a moment, and says so f
   }
 });
 
+// `go` told that the saves are held, and not what is waited for first.
+const heldAlone = (go) => (line) => line === 'held' && go(line);
+
 // The program that holds them, asked by a line on its standard input, over a clock of its own.
 test('holds the saves once the site\'s builds and backups are at rest, answers whether it has held unbroken, and lets go once nobody asks any more', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
@@ -93,8 +96,12 @@ test('holds the saves once the site\'s builds and backups are at rest, answers w
       return heard();
     };
     const done = holdWhileAsked({ folder: backups, builds, input, say, every: 5, now: () => Date.now() + ahead });
+    assert.equal(await heard(), 'waiting for the build that runs to end, for 15 minutes at the most');
     await new Promise((go) => setTimeout(go, 40));
     assert.equal(updateHeldIn(backups), false, 'while a build and a backup run');
+    control.building(false);
+    assert.equal(await heard(), 'waiting for the backup that runs to end, for 15 minutes at the most');
+    control.building(true);
     marks.release(collection);
     await new Promise((go) => setTimeout(go, 40));
     assert.equal(updateHeldIn(backups), false, 'while a build runs');
@@ -125,8 +132,8 @@ test('waits for a backup that has collected and is still sent to a destination, 
     const state = (trying) => writeFileSync(join(backups, 'state.json'), JSON.stringify({ destinations: [{ number: 1, trying: null }, { number: 2, trying }] }));
     state(new Date().toISOString());
     let done;
-    const held = new Promise((say) => {
-      done = holdWhileAsked({ folder: backups, builds, input, say, every: 5 });
+    const held = new Promise((go) => {
+      done = holdWhileAsked({ folder: backups, builds, input, say: heldAlone(go), every: 5 });
     });
     await new Promise((go) => setTimeout(go, 40));
     assert.equal(updateHeldIn(backups), false, 'while it is sent');
@@ -147,8 +154,8 @@ test('holds the saves all the same where builds follow on each other for longer 
     buildControl(builds).building(true);
     const input = new PassThrough();
     let done;
-    assert.equal(await new Promise((say) => {
-      done = holdWhileAsked({ folder: join(folder, 'backup-control'), builds, input, say, every: 5, within: 30 });
+    assert.equal(await new Promise((go) => {
+      done = holdWhileAsked({ folder: join(folder, 'backup-control'), builds, input, say: heldAlone(go), every: 5, within: 30 });
     }), 'held');
     input.end();
     await done;
