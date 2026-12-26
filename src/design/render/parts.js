@@ -439,7 +439,7 @@ export const openingPicture = (image, ctx, getImage) => postPicture(image, heroP
 /**
  * An article's opening: a Hero, its picture the article's main image, behind the text or beside it as the design has
  * it; the trail, the headline in up to three parts, the standfirst as its deck, the meta line, and what a type adds
- * after it.
+ * after it. Without a picture, and on the page's own ground, it is no taller than its words.
  * @param {object} ctx The page's context.
  * @param {object} options
  * @param {object} options.data The article's data: `headline` or `title`, `eyebrow`, `subheadline`, `standfirst`.
@@ -457,12 +457,15 @@ export function articleOpening(ctx, { data = {}, eyebrow, picture, metaLine = []
   const chosen = surface ?? (settings.surface === 'none' ? undefined : settings.surface);
   const ground = behind ? `picture-${settings.overlay ?? 'dark'}` : chosen;
   const side = picture && !behind ? (['start', 'end', 'start-bleed', 'end-bleed'].includes(settings.picture) ? settings.picture : 'end') : undefined;
+  // The height the design gives a hero is room for its picture or its ground. An opening with neither is as tall as its
+  // words, or the page would begin with a gap that looks as if something were missing.
+  const shows = picture || (ground && ground !== 'page');
   const label = typeof data.eyebrow === 'string' && data.eyebrow.trim() ? data.eyebrow : eyebrow;
   const headline = data.headline ?? data.title ?? ctx.title ?? '';
   return tag('section', {
     class: 'kz-band kz-hero kz-article-opening',
     'data-konzilo-surface': ground && ground !== 'page' ? ground : undefined,
-    ...heroAttributes({ side, height: settings.height, place: settings.place, align: settings.align }),
+    ...heroAttributes({ side, height: shows ? settings.height : undefined, place: shows ? settings.place : undefined, align: settings.align }),
   }, tag('div', { class: 'kz-band-content kz-hero-content' },
     tag('div', { class: 'kz-hero-text' },
       breadcrumbsHtml(ctx),

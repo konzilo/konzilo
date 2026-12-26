@@ -80,15 +80,15 @@ function publicHosts(site) {
  * @param {string} place.clientId the OAuth client of this Forgejo
  * @param {string} place.site the public site's origin
  * @param {string} [place.language] the interface language, by default the site's
- * @param {object} [place.ratios] the aspect ratio of each context the site's design draws images
- *   in, as its konzilo({ images }) names them, { card: '1:1' } (src/design-ratios.js), for the frames
- *   an editor places an image's focal point by
+ * @param {object} [place.ratios] the aspect ratio of each context the site draws images in, its
+ *   design's with those of its konzilo({ images }) over them, { card: '1:1' } (src/design-ratios.js),
+ *   for the frames an editor places an image's focal point by
  * @param {object} [place.shareLinks] which share links the server allows and its ceilings, as
  *   share-settings.js reads them, { kinds, ceilings: { days, recordDays } }, both kinds and a link
  *   at most 30 days by default (ADR 0032)
  * @param {object} [place.bodyStyles] the site's body styles as the Crepe field loads them,
- *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the class
- *   the site's templates wrap a body in, or null (src/field-body-styles.js)
+ *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the classes
+ *   a body stands within on the page, a space between them, or null (src/field-body-styles.js)
  * @param {number} [place.steps] the number of the site's last migration step, 0 where it has none
  *   (ADR 0091)
  */
