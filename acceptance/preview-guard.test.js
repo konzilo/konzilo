@@ -446,8 +446,7 @@ describe('a page in the preview\'s pane', () => {
       // The pane sends its frame to a post's new moment as the dev server has the page drawn again
       // for the same draft. Where the new address cuts that short, Chromium has the page go twice,
       // the first time under a transition it then skips; should the page be drawn again before the
-      // address comes, there is another try. The frame is let be meanwhile, since the skip went
-      // untold where the test read the frame as the page went.
+      // address comes, there is another try.
       test('is sent to another address by its pane as it goes to be drawn again, with no error, and the page there shows', async () => {
         const from = errors.length;
         let went = [];
