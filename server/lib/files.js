@@ -5,10 +5,19 @@
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
+
+import { duration } from './record.js';
+
+// How long each file may run, in milliseconds, by its name, since a file that hangs between its tests
+// has no test whose own limit ends it: twice the longest its runs have taken, 37 minutes for the
+// site's, 42 for the raise's, 55 for the budgets', 138 for the timer's, which waits for a night's
+// window, and 3 for the exit's, in whole half hours.
+export const LIMITS = Object.freeze(Object.fromEntries(Object.entries({ site: 90, raise: 90, budgets: 120, timer: 300, exit: 30 }).map(([name, minutes]) => [name, minutes * 60_000])));
 
 // The numbers of this process's own children whose command names `file`: from Linux's /proc where it
 // is there, since a small system may have no pgrep, and by pgrep on a Mac.
@@ -33,17 +42,26 @@ function childrenNaming(file) {
 
 // How one file ended: { counts, success, first }, `counts` its tests { passed, failed, skipped },
 // one that never ran, since its setup failed, counted as failed, and `first` the first that failed
-// by a fault of its own, by its name, or null. Where `signal` stops it, its process gets a SIGTERM,
-// by which it removes what it made, and is waited for. The runner's own `signal` sends the same and
-// waits for nothing, so that what its cleanup needs would be gone under it.
-async function runFile(file, { signal, out }) {
+// by a fault of its own, by its name, or null. Where `signal` stops it, or it has run for its limit
+// in `limits`, which is a red of it that `say` is told of, its process gets a SIGTERM, by which it
+// removes what it made, and is waited for. The runner's own `signal` sends the same and waits for
+// nothing, so that what its cleanup needs would be gone under it.
+async function runFile(file, { signal, out, limits, say }) {
   let summary = null;
   let first = null;
+  let overLimit = false;
+  const name = basename(file);
+  const limit = limits[name.split('.')[0]];
+  const limited = limit && setTimeout(() => {
+    overLimit = true;
+    first ??= `${name}, stopped at its limit of ${duration(limit)}`;
+    say(`${name} has run for its limit, ${duration(limit)}, and is stopped, so that it removes what it made`);
+  }, limit);
   const stream = run({ files: [file], concurrency: 1, timeout: 7_200_000 });
   // Looked for again, since a run may be stopped before the runner has started the file's process.
   const told = new Set();
   const stopping = setInterval(() => {
-    if (!signal?.aborted) return;
+    if (!signal?.aborted && !overLimit) return;
     for (const pid of childrenNaming(file).filter((one) => !told.has(one))) {
       told.add(pid);
       process.kill(Number(pid), 'SIGTERM');
@@ -59,9 +77,12 @@ async function runFile(file, { signal, out }) {
   });
   const printed = stream.compose(new spec());
   printed.pipe(out, { end: false });
-  await once(printed, 'end').finally(() => clearInterval(stopping));
+  await once(printed, 'end').finally(() => {
+    clearInterval(stopping);
+    clearTimeout(limited);
+  });
   const { passed = 0, failed = 0, cancelled = 0, skipped = 0 } = summary?.counts ?? {};
-  return { counts: { passed, failed: failed + cancelled, skipped }, success: Boolean(summary?.success), first };
+  return { counts: { passed, failed: failed + cancelled, skipped }, success: Boolean(summary?.success) && !overLimit, first };
 }
 
 // Runs `files`, their paths, the site test's first where it is among them: { counts, success, first,
@@ -70,8 +91,9 @@ async function runFile(file, { signal, out }) {
 // in one run, so none is run after one that did not pass whole: it would make a server, and take
 // certificates that count against the test zone's week, for a run that certifies nothing whatever
 // it finds. With the staging CA each file gives evidence of its own and costs no name. `signal`
-// stops the file that runs, after which none is run; `say` is told what is held, and `out` takes
-// what the tests did.
+// stops the file that runs, after which none is run; `limits` is how long each may run, by its name,
+// and a file that reaches its limit is stopped the same way and red; `say` is told what is held and
+// what is stopped, and `out` takes what the tests did.
 //
 // `beside`: files that run beside the first of `files`, on servers of their own, so that they add no
 // time but what they take longer than it. They begin once `room(signal)` has settled, which waits,
@@ -80,7 +102,7 @@ async function runFile(file, { signal, out }) {
 // nothing of theirs competes with what that measures, and a red of theirs is known before it takes
 // any certificate. Where the first file ended before it had its servers, they begin after it, as any
 // file does. What each did is printed once it has ended, in one piece.
-export async function runFiles({ files, beside = [], room = async () => {}, production, signal, say = () => {}, out = process.stdout }) {
+export async function runFiles({ files, beside = [], room = async () => {}, production, signal, limits = LIMITS, say = () => {}, out = process.stdout }) {
   const all = { counts: { passed: 0, failed: 0, skipped: 0 }, success: true, first: null, held: null };
   const count = ({ counts, success, first }) => {
     for (const key of Object.keys(all.counts)) all.counts[key] += counts[key];
@@ -102,7 +124,7 @@ export async function runFiles({ files, beside = [], room = async () => {}, prod
     await Promise.all(beside.map(async (file) => {
       const kept = new PassThrough();
       const printed = buffer(kept);
-      const ran = await runFile(file, { signal, out: kept });
+      const ran = await runFile(file, { signal, out: kept, limits, say });
       kept.end();
       out.write(await printed);
       count(ran);
@@ -119,7 +141,7 @@ export async function runFiles({ files, beside = [], room = async () => {}, prod
       say(all.held);
       break;
     }
-    const first = runFile(file, { signal, out }).then((ran) => {
+    const first = runFile(file, { signal, out, limits, say }).then((ran) => {
       passed &&= ran.success && ran.counts.skipped === 0;
       count(ran);
     });

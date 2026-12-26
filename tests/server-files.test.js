@@ -2,16 +2,18 @@
 // the raise's beside the site's (server/lib/files.js): the raise's begins once the site's has the servers
 // it needs, and has ended before the budgets begin; after a site file or a raise that did not pass
 // whole, the budgets' file is not run in a run with the production CA, and no server is made for it,
-// and is run as ever with the staging CA; which test failed first; and that a run that is stopped
-// ends once its files have removed what they made. By stand-in files that Node's runner runs, in a
-// process of its own.
+// and is run as ever with the staging CA; which test failed first; that a run that is stopped ends
+// once its files have removed what they made; and that a file that hangs is stopped at its limit in
+// the same way. By stand-in files that Node's runner runs, in a process of its own.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+
+import { LIMITS } from '../server/lib/files.js';
 
 const runner = new URL('../server/lib/files.js', import.meta.url).href;
 
@@ -19,8 +21,9 @@ const runner = new URL('../server/lib/files.js', import.meta.url).href;
 // as its setup begins, with whether that server was made, and what was said and printed; with the
 // text `raise`, a raise's file run beside them, both given `$FOLDER` as their folder. The site's file
 // has the servers it needs once it has written `servers` there, where `waits` says that the raise's
-// waits for them; and the run is stopped once either has written `$FOLDER/stop`.
-function ran(site, { production, raise = null, waits = false }) {
+// waits for them; the run is stopped once either has written `$FOLDER/stop`; and `limits` are the
+// files' own, where given. `left` is what the site's file left of `$FOLDER/server` and `$FOLDER/record`.
+function ran(site, { production, raise = null, waits = false, limits }) {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-files-'));
   try {
     const made = join(folder, 'server-made');
@@ -43,13 +46,13 @@ const stop = new AbortController();
 const written = async (name, signal) => { while (!signal.aborted && !existsSync(${JSON.stringify(folder)} + '/' + name)) await new Promise((go) => setTimeout(go, 50)); };
 written('stop', stop.signal).then(() => stop.abort());
 const room = ${waits ? '(signal) => written("servers", signal)' : 'undefined'};
-const given = await runFiles({ signal: stop.signal, room, files: ${JSON.stringify(files)}, beside: ${JSON.stringify(raise ? [join(folder, 'raise.test.mjs')] : [])}, production: ${production}, say: (line) => said.push(line), out: process.stderr });
+const given = await runFiles({ signal: stop.signal, room, files: ${JSON.stringify(files)}, beside: ${JSON.stringify(raise ? [join(folder, 'raise.test.mjs')] : [])}, production: ${production}, limits: ${JSON.stringify(limits)}, say: (line) => said.push(line), out: process.stderr });
 console.log(JSON.stringify({ ...given, said, cleaned: existsSync(${JSON.stringify(join(folder, 'cleaned'))}) }));
 process.exit(0);
 `);
     const done = spawnSync(process.execPath, [join(folder, 'invocation.mjs')], { encoding: 'utf8', env });
     assert.equal(done.status, 0, done.stderr);
-    return { ...JSON.parse(done.stdout), made: existsSync(made), printed: done.stderr };
+    return { ...JSON.parse(done.stdout), made: existsSync(made), left: ['server', 'record'].filter((name) => existsSync(join(folder, name))), printed: done.stderr };
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -165,4 +168,24 @@ test('is red where the raise is, and with the production CA makes no budgets\' s
   const staging = ran(after, { production: false, raise: falls });
   assert.deepEqual([staging.made, staging.held, staging.success], [true, null, false]);
   assert.deepEqual(staging.counts, { passed: 3, failed: 1, skipped: 0 });
+});
+
+// A file that makes a server and its record, runs its one test, and then hangs, with no test under
+// way whose own limit would end it; a signal has it remove both.
+const HANGS = `const { rmSync, writeFileSync } = await import('node:fs');
+for (const name of ['server', 'record']) writeFileSync('$FOLDER/' + name, '');
+process.on('SIGTERM', () => setTimeout(() => { for (const name of ['server', 'record']) rmSync('$FOLDER/' + name); process.exit(1); }, 500));
+test('installs the site', () => {});
+setTimeout(() => {}, 30_000);`;
+
+test('stops a file that hangs between its tests at its limit, once it has removed its server and its record, and is red by it', () => {
+  const { left, success, first, said, made } = ran(HANGS, { production: false, limits: { site: 3000 } });
+  assert.deepEqual([left, success, first], [[], false, 'site.test.mjs, stopped at its limit of 3.0 s']);
+  assert.deepEqual(said, ['site.test.mjs has run for its limit, 3.0 s, and is stopped, so that it removes what it made']);
+  assert.equal(made, true, 'the budgets give evidence of their own with the staging CA');
+});
+
+test('holds each file of the server test to a limit of its own', () => {
+  const files = readdirSync(new URL('../server/', import.meta.url)).filter((name) => name.endsWith('.test.js')).map((name) => name.replace('.test.js', ''));
+  assert.deepEqual(Object.keys(LIMITS).sort(), files.sort());
 });
