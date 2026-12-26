@@ -1,7 +1,7 @@
 // The folders that a run here makes in the system's temporary folder, each named with the number of
 // the process that made it: one goes as its process ends, and one whose process was killed outright
-// is known by its number, and goes at the next run of the tests or of the server test. A folder of
-// any other name is nobody's here, and stays.
+// is known by its number, and goes at the next run of the tests, of the server test or of a
+// release's images. A folder of any other name is nobody's here, and stays.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';

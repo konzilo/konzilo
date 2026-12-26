@@ -3,17 +3,18 @@
 // it needs, and has ended before the budgets begin; after a site file or a raise that did not pass
 // whole, the budgets' file is not run in a run with the production CA, and no server is made for it,
 // and is run as ever with the staging CA; which test failed first; that a run that is stopped ends
-// once its files have removed what they made; and that a file that hangs is stopped at its limit in
-// the same way. By stand-in files that Node's runner runs, in a process of its own.
+// once its files have removed what they made; that a file that hangs is stopped at its limit in the
+// same way; and that one which does not end by that is killed. By stand-in files that Node's runner
+// runs, in a process of its own.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { LIMITS } from '../server/lib/files.js';
+import { LIMITS, REMOVAL } from '../server/lib/files.js';
 
 const runner = new URL('../server/lib/files.js', import.meta.url).href;
 
@@ -22,8 +23,8 @@ const runner = new URL('../server/lib/files.js', import.meta.url).href;
 // text `raise`, a raise's file run beside them, both given `$FOLDER` as their folder. The site's file
 // has the servers it needs once it has written `servers` there, where `waits` says that the raise's
 // waits for them; the run is stopped once either has written `$FOLDER/stop`; and `limits` are the
-// files' own, where given. `left` is what the site's file left of `$FOLDER/server` and `$FOLDER/record`.
-function ran(site, { production, raise = null, waits = false, limits }) {
+// files' own, and `removal` the time one that is stopped has to end, where given. `left` is what the site's file left of `$FOLDER/server` and `$FOLDER/record`.
+function ran(site, { production, raise = null, waits = false, limits, removal }) {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-files-'));
   try {
     const made = join(folder, 'server-made');
@@ -46,7 +47,7 @@ const stop = new AbortController();
 const written = async (name, signal) => { while (!signal.aborted && !existsSync(${JSON.stringify(folder)} + '/' + name)) await new Promise((go) => setTimeout(go, 50)); };
 written('stop', stop.signal).then(() => stop.abort());
 const room = ${waits ? '(signal) => written("servers", signal)' : 'undefined'};
-const given = await runFiles({ signal: stop.signal, room, files: ${JSON.stringify(files)}, beside: ${JSON.stringify(raise ? [join(folder, 'raise.test.mjs')] : [])}, production: ${production}, limits: ${JSON.stringify(limits)}, say: (line) => said.push(line), out: process.stderr });
+const given = await runFiles({ signal: stop.signal, room, files: ${JSON.stringify(files)}, beside: ${JSON.stringify(raise ? [join(folder, 'raise.test.mjs')] : [])}, production: ${production}, limits: ${JSON.stringify(limits)}, removal: ${JSON.stringify(removal)}, say: (line) => said.push(line), out: process.stderr });
 console.log(JSON.stringify({ ...given, said, cleaned: existsSync(${JSON.stringify(join(folder, 'cleaned'))}) }));
 process.exit(0);
 `);
@@ -183,6 +184,45 @@ test('stops a file that hangs between its tests at its limit, once it has remove
   assert.deepEqual([left, success, first], [[], false, 'site.test.mjs, stopped at its limit of 3.0 s']);
   assert.deepEqual(said, ['site.test.mjs has run for its limit, 3.0 s, and is stopped, so that it removes what it made']);
   assert.equal(made, true, 'the budgets give evidence of their own with the staging CA');
+});
+
+// A file that never ends by its signal, as one in the middle of a command it waits for does not, and
+// whose command, which it leaves behind, writes where the file does.
+const HOLDS = `const { spawn } = await import('node:child_process');
+const { writeFileSync } = await import('node:fs');
+process.on('SIGTERM', () => {});
+const command = spawn('sleep', ['60'], { stdio: 'inherit' });
+writeFileSync('$FOLDER/server', '');
+console.log('the command is ' + command.pid);
+`;
+
+test('ends a file that does not end by its signal, and the command it waits for, once the time to remove what it made has passed', () => {
+  const alive = (printed) => {
+    const [, pid] = /the command is (\d+)/.exec(printed);
+    try {
+      return process.kill(Number(pid), 0);
+    } catch {
+      return false;
+    }
+  };
+  const killed = 'site.test.mjs has not ended 1.0 s after it was stopped, and is killed: what it made may be left, and the end of the run names what the lab still holds';
+  const limited = ran(`${HOLDS}test('installs the site', () => {});\nsetTimeout(() => {}, 60_000);`, { production: false, limits: { site: 2000 }, removal: 1000 });
+  assert.deepEqual([limited.success, limited.first, limited.left], [false, 'site.test.mjs, stopped at its limit of 2.0 s', ['server']]);
+  assert.deepEqual(limited.said, ['site.test.mjs has run for its limit, 2.0 s, and is stopped, so that it removes what it made', killed]);
+  assert.equal(alive(limited.printed), false);
+
+  const stopped = ran(`${HOLDS}test('updates the site', () => { writeFileSync('$FOLDER/stop', ''); return new Promise((go) => setTimeout(go, 60_000)); });`, { production: false, removal: 1000 });
+  assert.deepEqual([stopped.success, stopped.made, stopped.said], [false, false, [killed]]);
+  assert.equal(alive(stopped.printed), false);
+});
+
+test('gives a file that is stopped longer than its own cleanup may take', () => {
+  const given = readdirSync(new URL('../server/', import.meta.url)).filter((name) => name.endsWith('.test.js')).flatMap((name) => {
+    const text = readFileSync(new URL(`../server/${name}`, import.meta.url), 'utf8');
+    return [...text.matchAll(/\bafter\((?:(?!\n {2,4}(?:before|test|describe)\b)[^])*?\n {2,4}\}, \{ timeout: ([\d_]+) \}\)/g)].map(([, limit]) => Number(limit.replaceAll('_', '')));
+  });
+  assert.ok(given.length >= 5, 'every file says how long its cleanup may take');
+  assert.ok(REMOVAL > Math.max(...given), `${REMOVAL} is over ${Math.max(...given)}`);
 });
 
 test('holds each file of the server test to a limit of its own', () => {
