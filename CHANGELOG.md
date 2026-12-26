@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An update no longer fails because a purge, a backup or an export runs as it is to start the new version. It waits for them, half an hour at the most, before it touches the site, and says so. Where they take longer, nothing has changed, and the server tries again by itself. Before, the site could be down for ten minutes, after which the version before came back and the new one was recorded as one that does not come up. An update that was stopped as it started the new version is finished in the same way, by the next `konzilo start`, `konzilo update` or run of the timer, though a purge has begun since. This holds for updates made from this version on. (ADR 0013)
 - A purge asked for while an update starts the new version waits until the update is done, and the *Purge* dialog says so. An export or a backup asked for by hand meanwhile is refused, in words that say why, and a backup at its time is made a few minutes later. (ADR 0013, ADR 0078, ADR 0099)
 - A power cut as a server writes down which release a site runs, how far an update has come, or what its update timer is set to and has told of, leaves each file as it was or as it was to be, never half of it or none. (ADR 0013)
+- A data source's run that would take most of its posts off the site by giving them dates to come is held back on the *Sources* page until an Admin says yes, as one that withdraws them is, and the two count together. Nobody was asked, and the next build stopped, and everything else saved with it, until somebody with access to the server confirmed the deletion. The page says of each post whether it has been withdrawn, or to when it has been dated. Once the source gives the right dates, the hold ends by itself. (ADR 0028)
+
+### Security
+
+- Forgejo is 17.0.5, with its makers' fixes for four vulnerabilities in Forgejo itself, among them a second way for a user who may create repositories to write files where they should not, and so run code on the server, and a pull request that could run a workflow of its sender's with the repository's secrets. A site runs no such workflows.
 
 ## [0.44.0] – 2026-12-24
 
