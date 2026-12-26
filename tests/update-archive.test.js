@@ -6,9 +6,9 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
 import { archiveName } from '../src/archive/index.js';
@@ -51,15 +51,11 @@ test('lets go of the archive an update left as it was killed, half written or wh
   }
 }));
 
-// The names are of a second each, and the second archive is of a later one.
-const nextSecond = () => new Promise((go) => setTimeout(go, 1000 - (Date.now() % 1000) + 5));
-
 test('makes the second archive of an update after the first, which goes once the second is whole, and leaves neither where the update is let go', () => inFolder(async (folder, archives) => {
   const asked = [];
   const there = [];
   const server = siteIn(folder, () => there.push(archives().length), asked);
   const first = await server.backup(() => {}, { more: true });
-  await nextSecond();
   const second = await server.backup(() => {});
   assert.deepEqual(asked.map((beyond) => beyond?.earlier?.file ?? beyond), [{ earlier: null }, first.file]);
   assert.deepEqual(there, [2, 3], 'the first there as the second is made');
@@ -68,7 +64,6 @@ test('makes the second archive of an update after the first, which goes once the
   siteIn(folder).removeLeftArchive(() => {});
   assert.deepEqual(archives(), [OWN], 'the second still the update\'s own, until its mark names it');
   // One alone is made after none, and leaves nothing for another.
-  await nextSecond();
   server.forget(await server.backup(() => {}));
   assert.deepEqual([asked.at(-1), archives()], [null, [OWN]]);
 }));
@@ -79,7 +74,6 @@ test('lets go of both archives of an update that was killed as it made the secon
       import { siteIn } from ${JSON.stringify(new URL('./lib/archiving-site.mjs', import.meta.url).href)};
       const server = siteIn(${JSON.stringify(folder)}, (count) => count === 2 && ${when === 'half written'} && process.kill(process.pid, "SIGKILL"));
       await server.backup(() => {}, { more: true });
-      await new Promise((go) => setTimeout(go, 1000 - (Date.now() % 1000) + 5));
       await server.backup(() => {});
       process.kill(process.pid, "SIGKILL");
     `;
@@ -114,12 +108,15 @@ test('keeps the archive an update\'s mark names, and once it is brought back fro
 }));
 
 test('never takes for its own an archive that was there before it, nor what its note cannot have named', () => inFolder(async (folder, archives) => {
-  // One at the very name the update was to write.
-  const server = siteIn(folder, () => assert.fail('it is written over'));
+  // One at the very name the update was to write, which then gives its own the next.
+  const server = siteIn(folder);
   for (let second = 0; second < 60; second += 1) writeFileSync(join(folder, 'updates', archiveName('www', new Date(Date.now() + second * 1000))), 'a person\'s');
   const all = archives();
-  await assert.rejects(server.backup(() => {}), /EEXIST|exists already/);
-  server.removeLeftArchive(() => assert.fail('nothing is removed'));
+  const { file } = await server.backup(() => {});
+  assert.match(file, /\/www-\d{8}T\d{6}Z-2\.konzilo$/);
+  assert.deepEqual(archives().filter((name) => !all.includes(name)), [basename(file)]);
+  for (const name of all) assert.equal(readFileSync(join(folder, 'updates', name), 'utf8'), 'a person\'s');
+  siteIn(folder).removeLeftArchive(() => {});
   assert.deepEqual(archives(), all);
   for (const said of ['', '../site/server.env', 'server.env', '/etc/hosts', '..']) {
     writeFileSync(join(folder, 'updates/unfinished'), said);

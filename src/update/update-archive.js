@@ -27,14 +27,17 @@ function namedIn(folder) {
 }
 
 // The file an update of the site in `folder` is to write its archive of `site` as, one made at `made`,
-// in a folder only the account reads, whatever it was, noted as the update's own, but where a file is
-// there already, which is not.
+// in a folder only the account reads, whatever it was, noted as the update's own. Its name is of a
+// second, so where one is there already, a person's or the update's first of two, it takes the next
+// free one, with a number after it.
 export function ownArchive(folder, { site, made }) {
   const updates = updatesOf(folder);
   mkdirSync(updates, { recursive: true, mode: 0o700 });
   chmodSync(updates, 0o700);
-  const file = join(updates, archiveName(site, made));
-  if (!existsSync(file)) writeWhole(noteOf(folder), [...namedIn(folder), basename(file), ''].join('\n'), { mode: 0o600 });
+  const first = join(updates, archiveName(site, made));
+  let file = first;
+  for (let number = 2; existsSync(file); number += 1) file = `${first.slice(0, -ARCHIVE_EXTENSION.length)}-${number}${ARCHIVE_EXTENSION}`;
+  writeWhole(noteOf(folder), [...namedIn(folder), basename(file), ''].join('\n'), { mode: 0o600 });
   return file;
 }
 
