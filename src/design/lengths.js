@@ -340,9 +340,9 @@ const READ = new WeakMap();
 // `contentArea`, the window less a side margin on each side, at most Wide. A value Konzilo cannot
 // read is the default design's here, though the stylesheet has it as it is, and `warn` is told of
 // it once: a wrong guess costs a page some bytes, where a fault would stop the site's build. A
-// design is not changed once it is made, so its measures are worked out once.
+// design's values are not changed once they are made, so their measures are worked out once.
 export function measuresOf(design, { warn = (message) => console.warn(message) } = {}) {
-  const known = READ.get(design);
+  const known = READ.get(design.values);
   if (known) return known;
   const measures = {};
   for (const [name, value] of Object.entries(MEASURED)) {
@@ -355,7 +355,7 @@ export function measuresOf(design, { warn = (message) => console.warn(message) }
     }
   }
   measures.contentArea = least(sum(WINDOW, times(measures.sideMargin, -2)), measures.wide);
-  READ.set(design, measures);
+  READ.set(design.values, measures);
   return measures;
 }
 
