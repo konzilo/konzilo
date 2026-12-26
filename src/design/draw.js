@@ -5,15 +5,15 @@
 
 import { readFileSync } from 'node:fs';
 
-import { directiveRegistry, bodyParts } from '../astro/directives.js';
+import { markdownToHtml } from 'satteri';
+
+import { bodyParts, directiveReader, directiveRegistry } from '../astro/directives.js';
 import { withLightboxes } from '../astro/lightbox.js';
 import { formulaPlugins, markdownFeatures, markdownHastPluginsIn } from '../astro/reader.js';
-import { directiveReader } from '../astro/directives.js';
 import { label } from '../checks.js';
 import { readComponents, withComponents } from '../format/components.js';
 import { KONZILO_COMPONENTS, KONZILO_PRESENTATIONS } from '../format/konzilo-components.js';
 import rules from '../format/rules.json' with { type: 'json' };
-import { markdownToHtml } from 'satteri';
 import { designCss } from './design-css.js';
 import { footerFromDesign, headerProps, languageProps, menuProps, pageProps } from './frame/design-props.js';
 import { footerHtml } from './frame/footer-html.js';
