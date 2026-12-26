@@ -7,7 +7,8 @@
 // files COMPOSE_ENV_FILES names there, a later one before an earlier. `backups.json` is a backup
 // destination, { snapshots: [{ id, time, site, file }], purges: { <site>: [purge] } }, which
 // the backup's program answers from by the site its container is told it is of. A command that holds
-// the words in `fails` fails, and `log` has every command, a line each: { project, args }. `meanwhile`,
+// the words in `fails` fails, and `log` has every command, a line each: { project, args,
+// files }, `files` the Compose files it is given. `meanwhile`,
 // { words, command, args, options }, is what runs beside the first command that holds the words, to its
 // end before that one is answered.
 
@@ -52,7 +53,7 @@ const fail = (said, status = 1) => {
 // The values of the option `name`, among those before what a container is to run.
 const given = (name) => args.flatMap((one, index) => (one === name ? [args[index + 1]] : []));
 
-appendFileSync(join(at, 'log'), `${JSON.stringify({ project: isCompose ? project : null, args })}\n`);
+appendFileSync(join(at, 'log'), `${JSON.stringify({ project: isCompose ? project : null, args, files: isCompose ? (process.env.COMPOSE_FILE ?? '').split(':') : [] })}\n`);
 if (existsSync(join(at, 'fails')) && args.join(' ').includes(readFileSync(join(at, 'fails'), 'utf8'))) {
   // Read, as Docker reads what it is handed.
   if (args.includes('-i')) readFileSync(0);

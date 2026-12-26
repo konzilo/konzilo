@@ -10,6 +10,7 @@ import { dirname, join, relative } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { TrialFailure, UpdateRefusal } from '../src/update/refusals.js';
+import { ANYWHERE, AT_TOP, CONTENT } from '../src/site-left-out.js';
 import { gitOf } from '../src/update/site-git.js';
 import { stepTimes, trialOn } from '../src/update/trial.js';
 
@@ -128,11 +129,14 @@ test('lays what the folder holds beside its repository with the commit\'s files,
   symlinkSync('prices.csv', join(site, 'data/latest.csv'));
   write('vendor/theme/theme.css', 'a repository of its own');
   execFileSync('git', ['init', '--quiet'], { cwd: join(site, 'vendor/theme') });
-  // What the live builder leaves out at the top, as its script and the program that calls it say.
-  const root = new URL('../', import.meta.url);
-  const leftOut = ['compose/builder/prepare-site.sh', 'src/site-code.js'].flatMap((path) => [...readFileSync(new URL(path, root), 'utf8').matchAll(/--exclude=\.\/([\w.-]+)[' ]/g)].map(([, name]) => name)).filter((name) => name !== '.git');
-  assert.ok(leftOut.includes('server.env') && leftOut.includes('local-secrets') && leftOut.includes('content') && leftOut.length >= 8, leftOut.join());
-  for (const name of leftOut) write(name.includes('env') ? name : `${name}/secret`, 'left out');
+  // What the live builder leaves out at the top, and in any folder, a repository of its own among them.
+  for (const name of [...ANYWHERE, ...AT_TOP, ...CONTENT].filter((one) => one !== '.git')) write(name.includes('env') ? name : `${name}/secret`, 'left out');
+  for (const name of ANYWHERE) for (const at of ['workspaces/mark', 'vendor/theme']) write(`${at}/${name}/tint/index.js`, 'left out');
+  symlinkSync('../mark/node_modules', join(site, 'workspaces/node_modules'));
+  write('workspaces/mark/index.js', 'a workspace');
+  const before = gitOf(site).laidSize();
+  write('workspaces/mark/node_modules/tint/large.bin', 'x'.repeat(100_000));
+  assert.equal(gitOf(site).laidSize(), before, 'nor is it counted into the room');
 
   gitOf(site).filesAt(next, to);
   const laid = Object.fromEntries(readdirSync(to, { recursive: true, withFileTypes: true }).filter((one) => !one.isDirectory() && !one.parentPath.includes('/.git')).map((one) => {
@@ -150,6 +154,7 @@ test('lays what the folder holds beside its repository with the commit\'s files,
     'src/taken.txt': 'the commit\'s',
     'src/tools': 'a file',
     'vendor/theme/theme.css': 'a repository of its own',
+    'workspaces/mark/index.js': 'a workspace',
   });
   assert.deepEqual(readdirSync(join(folder, 'elsewhere')), [], 'nothing is written outside the folder');
 });

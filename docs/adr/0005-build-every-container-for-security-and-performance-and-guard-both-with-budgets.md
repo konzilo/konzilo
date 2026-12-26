@@ -181,25 +181,27 @@ By the medians, `ccx23` made the first build 2.4 times as fast, 5.12 min against
 
 On a Mac of fourteen processors, with the same site and no Docker: the intake made the 1,000 articles' masters in 14.6 s, fourteen at once, where one at a time had taken 119 s, writing the same content; a build drew the pages of a save in 25.4 s in its own thread, 10.7 s in three workers, 4.8 s in six, 3.4 s in ten and 3.7 s in thirteen, holding 1.1 GB in its own thread and 126 to 150 MiB more for each worker; and a release drawn in workers held 1,005 copies of images more, about 200 MB, which no file of it named, until the build removed them.
 
-**What an update takes** (2026-12-23), in the server test of the budgets on Hetzner's `ccx13`, a run each, of a release that moves the service's data, on a site with no backup destination, whose backup is an archive on its own disk ([ADR 0013](0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md)); nothing was saved meanwhile, so that the first build took the trial's pages over:
+**What an update takes** (2026-12-23 and 2026-12-26), in the server test of the budgets on Hetzner's `ccx13`, a run each, of a release that moves the service's data, on a site with no backup destination, whose backup is an archive on its own disk ([ADR 0013](0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md)); in the first two columns nothing was saved meanwhile, so that the first build took the trial's pages over, and the second backup was made whole, as the first. In the last a post was saved while the trial was built, and the second backup was made after the first, of what had changed since ([ADR 0099](0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md)):
 
-| Step | With the demo content | With 1,000 articles more |
-|---|---:|---:|
-| The release fetched, checked and its images pulled | 22.8 s | 29.9 s |
-| The look at the room | 1.6 s | 3 s |
-| The data's steps on a copy | 2.2 s | 2 s |
-| The trial, whole | 13.4 s | 203.6 s |
-| Its copy of the site, during which no build runs | 0.5 s | 11.6 s |
-| Its build | 8.4 s | 187.3 s |
-| The backup beside it | 6.2 s | 137.1 s |
-| The hand-over of its pages | 1.1 s | 2.2 s |
-| The second backup | 4.9 s | 119.9 s |
-| The switch | 28.9 s | 48.4 s |
-| What people save held | 34.6 s | 169.3 s |
-| The most the trial's work took of the disk | 0.01 GB | 1.63 GB |
-| The most memory the trial's programs held | 0.76 GB | 1.15 GB |
+| Step | With the demo content | With 1,000 articles more | With 1,000 articles more, a post saved meanwhile (2026-12-26) |
+|---|---:|---:|---:|
+| The release fetched, checked and its images pulled | 22.8 s | 29.9 s | 26.7 s |
+| The look at the room | 1.6 s | 3 s | 3.2 s |
+| The data's steps on a copy | 2.2 s | 2 s | 2.1 s |
+| The trial, whole | 13.4 s | 203.6 s | 188.6 s |
+| Its copy of the site, during which no build runs | 0.5 s | 11.6 s | 11.7 s |
+| Its build | 8.4 s | 187.3 s | 170.4 s |
+| The backup beside it | 6.2 s | 137.1 s | 83.3 s |
+| The hand-over of its pages | 1.1 s | 2.2 s | 3.2 s |
+| The second backup | 4.9 s | 119.9 s | 19.1 s |
+| The switch | 28.9 s | 48.4 s | 132.1 s |
+| What people save held | 34.6 s | 169.3 s | 151 s |
+| The most the trial's work took of the disk | 0.01 GB | 1.63 GB | 1.63 GB |
+| The most memory the trial's programs held | 0.76 GB | 1.15 GB | 1.16 GB |
 
-Where somebody has saved since the trial took its copy, the first build makes the site anew within the hold, about as long as a save takes to the public page. That is reckoned and not measured; the server test saves a post while the trial builds, so that its next runs measure it.
+Where somebody has saved since the trial took its copy, the first build makes the site anew within the hold, about as long as a save takes to the public page: hence the longer switch of the last column. The update itself counts 170.6 s of hold there, since it counts from before it waits for the live site's own build to end, 19 s of it, during which what people save still goes through. With nothing saved meanwhile, the hold at 1,000 articles comes to a little over a minute, the last column's second backup and the second's switch, which is reckoned and not measured.
+
+The backups took so long since Docker wrote the archive into the server's journal as it passed, and the second also since all of it was made anew; neither is so any more. In a container on a Mac that ran Docker with the servers' log, `journald`, 100 MB took 2.3 s through a container with that log and 0.2 s through one with none. The post of the last column was saved as the first backup began and was in it, so the second bundled the site repository no more; one saved later costs that too, which was not measured on a server. On the Mac, a bundle of the content took 0.9 s of the 13 s an archive of 713 MB took in all. A purge that has run between the two has all collected anew, about as long as the first.
 
 **What the weights come to** (2026-12-21): runc turns `cpu_shares` into the kernel's `cpu.weight`. The newest `containerd.io` for Ubuntu 26.04, 2.4.3, which the install line takes unpinned beside the pinned Docker, holds runc 1.5.3, and under the same runc in Docker Desktop a container of 1,024 shares read a weight of 100 and one of 128 a weight of 21, so 4.8 to one. The rule of older versions of runc made 39 and 5 of them, about eight to one. The two servers' weights were not read, but their readings above were made with whatever runc they had.
 

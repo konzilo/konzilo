@@ -79,7 +79,7 @@ describe('the copy of a person\'s own', () => {
 
   test('leaves out what no service reads, the settings and the passwords among it', () => {
     write('package.json', '{}');
-    for (const path of ['node_modules/one/index.js', 'dist/index.html', '.astro/types.d.ts', '.env', 'server.env', 'local-secrets/account-password']) write(path, 'x');
+    for (const path of ['node_modules/one/index.js', 'src/node_modules/one/index.js', 'dist/index.html', '.astro/types.d.ts', '.env', 'server.env', 'local-secrets/account-password']) write(path, 'x');
     write('src/dist/kept.js', 'the site\'s own');
     copySite({ from: site, to });
     assert.deepEqual(Object.keys(held()), ['package.json', 'src', 'src/dist', 'src/dist/kept.js']);

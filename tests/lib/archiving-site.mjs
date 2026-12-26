@@ -7,17 +7,20 @@ import { join } from 'node:path';
 
 import { serverOf } from '../../src/update/update.js';
 
-// A server's site in `folder`, whose export writes `half` where it is given, and then does it.
-export function siteIn(folder, half = null) {
+// A server's site in `folder`, whose export has written half of its `count`-th archive as it does
+// `half(count)`, where it is given, and then writes the rest. `asked` gathers what each was made
+// after, as exportSite() takes it.
+export function siteIn(folder, half = null, asked = []) {
   const site = join(folder, 'site');
   mkdirSync(site, { recursive: true });
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
   const docker = { compose: () => 'KONZILO_PUBLIC_HOST=example.org\n', project: () => ({ site: 'www', volumes: {} }) };
-  const exportArchive = async ({ file }) => {
+  const exportArchive = async ({ file, beyond = null }) => {
+    asked.push(beyond);
     writeFileSync(file, 'half', { flag: 'wx' });
-    half?.();
+    half?.(asked.length);
     writeFileSync(file, 'the whole site');
-    return { file, manifest: { holds: ['site'] }, withoutRelease: null };
+    return { file, manifest: { holds: ['site'] }, withoutRelease: null, ...(beyond ? { left: { file, madeOf: {}, parts: [] } } : {}) };
   };
   return serverOf({ folder: site, docker, git: {}, exportArchive });
 }

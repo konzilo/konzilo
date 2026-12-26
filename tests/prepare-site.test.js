@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { codeOf } from '../src/build/site-commands.js';
 import { openFolders } from '../src/open-folders.js';
 
 // What prepare-site.sh notes of what an install made in the copy, beside the record of it.
@@ -860,14 +861,21 @@ test('copies none of the settings and passwords beside the site\'s code, and cop
 // The builder tells a change of the site's code by what the site's folder holds, so it reads none of
 // what the copy leaves out, a server's settings among them, which it may not read (ADR 0087).
 test('has the builder count none of what the copy leaves out as the site\'s code', () => {
-  const script = readFileSync(SCRIPT, 'utf8');
-  const left = [...script.replace(/^#.*$/gm, '').matchAll(/--exclude=(?:\.\/)?([\w.-]+)/g)].map(([, name]) => name);
-  assert.ok(left.includes('server.env'));
-  const builder = readFileSync(fileURLToPath(new URL('../src/build/site-commands.js', import.meta.url)), 'utf8');
-  const [, listed] = /const own = readdirSync\(site\)\.filter\(\(name\) => !\[([^\]]*)\]\.includes\(name\) && !name\.startsWith\('\.'\)\)/.exec(builder) ?? [];
-  assert.ok(listed, 'the builder lists what it leaves out of the site\'s code');
-  const skipped = [...listed.matchAll(/'([^']+)'/g)].map(([, name]) => name);
-  for (const name of left) assert.ok(name.startsWith('.') || skipped.includes(name), name);
+  const { site, folder: core } = fixture();
+  mkdirSync(join(site, 'workspaces/mark'), { recursive: true });
+  writeFileSync(join(site, 'workspaces/mark/index.js'), 'a workspace');
+  const code = codeOf(site, core);
+  for (const name of ['node_modules', 'workspaces/mark/node_modules', 'dist', '.astro', '.git', 'local-secrets', 'content', 'demo-content']) {
+    mkdirSync(join(site, name));
+    writeFileSync(join(site, name, 'one'), 'left out');
+    assert.equal(codeOf(site, core), code, name);
+  }
+  for (const name of ['.env', 'server.env']) {
+    writeFileSync(join(site, name), 'left out', { mode: 0o000 });
+    assert.equal(codeOf(site, core), code, name);
+  }
+  writeFileSync(join(site, 'workspaces/mark/index.js'), 'changed');
+  assert.notEqual(codeOf(site, core), code);
 });
 
 // The builder's image holds the script where the builder and the preview run it, so what it runs

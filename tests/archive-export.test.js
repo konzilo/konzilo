@@ -2,21 +2,30 @@
 // an archive whose parts came back without one it cannot be without is refused, as one whose
 // collection was stopped before its end would leave out, and nothing is written; and one whose
 // collection left out the release in use, built before the last purge, holds the site alone, or,
-// of the release alone, is refused, saying why.
+// of the release alone, is refused, saying why; and one made after another, as an update's second is,
+// asks the collection for what has changed since alone, and is whole by itself.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createInterface } from 'node:readline';
 import { PassThrough, Readable, Writable } from 'node:stream';
 import { after, test } from 'node:test';
 
 import { ExportRefusal, exportSite } from '../src/archive/export.js';
 import { folderTar } from '../src/archive/files.js';
+import { readArchive } from '../src/archive/index.js';
 import { coreVersion } from '../src/archive/version.js';
+import { noteCollection } from '../src/backup/beyond.js';
+import { collectParts } from '../src/backup/collect.js';
+import { diagnostic, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
+import { collectionFor } from '../src/backup/marks.js';
+import { buildControl } from '../src/build/record.js';
+import { ORIGINAL, sha256, siteVolumes } from './lib/site-volumes.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-export-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -154,4 +163,97 @@ test('writes an archive for the account that makes it alone to read, whoever\'s 
   const { file } = await exportSite({ folder: site, file: mkdtempSync(join(folder, 'target-')), holds: ['site', 'release'], kind: 'whole', docker: dockerHanding(WHOLE) });
   const { mode, uid } = statSync(file);
   assert.deepEqual([mode & 0o777, uid], [0o600, process.getuid()]);
+});
+
+// Docker, its collection the project's own (src/backup/collect.js) of the volumes `volumes`, as the
+// backup's program makes one for an export: told, with `--beyond`, in the first line of its standard
+// input what the archive before holds, and saying in the tar what it left out. `asked` gathers what
+// it was told, and `sent` the paths it sent back.
+function dockerCollecting(volumes, { asked = [], sent = [] } = {}) {
+  return {
+    project: () => ({ site: 'acme', forgejo: '17.0.3', hosts: ['localhost'] }),
+    collect(args) {
+      const child = new EventEmitter();
+      Object.assign(child, { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+      const lines = createInterface({ input: child.stdin })[Symbol.asyncIterator]();
+      (async () => {
+        const earlier = args.includes('--beyond') ? JSON.parse((await lines.next()).value) : null;
+        asked.push(earlier);
+        const into = mkdtempSync(join(folder, 'collected-'));
+        const collected = await collectParts({ into, work: `${into}-work`, collection: collectionFor('export'), folders: volumes.folders, earlier, settle: 0, log: (line) => child.stderr.write(diagnostic(line)), async onHeld() {
+          child.stderr.write('konzilo-backup: held\n');
+          assert.equal((await lines.next()).value, 'go');
+        } });
+        sent.push(collected.parts.map(({ path }) => path));
+        if (args.includes('--beyond')) await noteCollection(into, collected);
+        if (collected.withoutRelease) child.stderr.write(diagnostic(`${WITHOUT_RELEASE}${collected.withoutRelease}`));
+        Readable.from(folderTar(into)).pipe(child.stdout).on('finish', () => {
+          child.stderr.end();
+          child.emit('close', 0);
+        });
+      })().catch((error) => {
+        child.stderr.end(`${error.stack}\n`);
+        child.stdout.end();
+        child.emit('close', 1);
+      });
+      return child;
+    },
+  };
+}
+
+test('writes an archive after another from what has changed alone, whole by itself once the first is gone', async () => {
+  const volumes = siteVolumes(join(folder, 'volumes-of-acme'));
+  const sent = [];
+  const asked = [];
+  const docker = dockerCollecting(volumes, { sent, asked });
+  const target = mkdtempSync(join(folder, 'target-'));
+  const options = { folder: site, holds: ['site', 'release'], kind: 'whole', docker };
+  const first = await exportSite({ ...options, file: join(target, 'first.konzilo'), beyond: { earlier: null } });
+  assert.equal(first.left.file, first.file);
+  const uploaded = volumes.upload('uploaded between the two');
+  const second = await exportSite({ ...options, file: join(target, 'second.konzilo'), beyond: { earlier: first.left } });
+  assert.deepEqual(asked.map((one) => one && Object.keys(one)), [null, ['madeOf', 'parts']]);
+  assert.ok(sent[0].includes('site.bundle') && sent[0].includes(`forgejo/lfs/${sha256(ORIGINAL)}`));
+  assert.deepEqual(sent[1], ['forgejo/forgejo.db', 'forgejo/keys/app.ini', `forgejo/lfs/${uploaded}`, 'service/service.sqlite', 'state/instance-token']);
+  rmSync(first.file);
+
+  const into = join(target, 'read');
+  const manifest = await readArchive(second.file, { into, core: coreVersion(), forgejo: '17.0.3' });
+  assert.equal(readFileSync(join(into, 'forgejo/lfs', uploaded), 'utf8'), 'uploaded between the two');
+  assert.equal(readFileSync(join(into, 'forgejo/lfs', sha256(ORIGINAL)), 'utf8'), ORIGINAL);
+  assert.equal(readFileSync(join(into, 'release/pages/index.html'), 'utf8'), '<!doctype html>');
+  const paths = ({ parts }) => parts.map(({ path }) => path).sort();
+  assert.deepEqual(paths(manifest), [...paths(first.manifest), `forgejo/lfs/${uploaded}`].sort(), 'with nothing of how it was collected');
+  assert.equal(statSync(second.file).mode & 0o777, 0o600);
+});
+
+test('lets the archive before go before the parts come, where a purge since leaves nothing of it to take, so that the site is on the disk no more times than for one', async () => {
+  const volumes = siteVolumes(join(folder, 'volumes-with-a-purge'));
+  volumes.save({ 'secret.md': '# Words to purge\n' });
+  const oid = volumes.upload('an original to purge');
+  const sent = [];
+  const target = mkdtempSync(join(folder, 'target-'));
+  const options = { folder: site, holds: ['site', 'release'], kind: 'whole', docker: dockerCollecting(volumes, { sent }) };
+  const first = await exportSite({ ...options, file: join(target, 'first.konzilo'), beyond: { earlier: null } });
+  const there = [];
+  const onHeld = async () => there.push(existsSync(first.file));
+  volumes.upload('uploaded between the two');
+  await exportSite({ ...options, file: join(target, 'after-an-upload.konzilo'), beyond: { earlier: first.left }, onHeld });
+  volumes.purge({ path: 'secret.md', oid, at: '2026-12-17T05:00:00.000Z', control: buildControl(volumes.folders.control) });
+  const second = await exportSite({ ...options, file: join(target, 'second.konzilo'), beyond: { earlier: first.left }, onHeld });
+  assert.deepEqual(there, [true, false]);
+  assert.ok(sent[2].includes('site.bundle') && sent[2].includes(`forgejo/lfs/${sha256(ORIGINAL)}`), 'all of it anew');
+  assert.equal(readFileSync(second.file).includes('an original to purge'), false);
+});
+
+test('asks nothing of the kind for an export of a person\'s own', async () => {
+  const asked = [];
+  const plain = dockerHanding(WHOLE);
+  const collect = (args) => {
+    asked.push(args);
+    return plain.collect(args);
+  };
+  const { left } = await exportSite({ folder: site, file: mkdtempSync(join(folder, 'target-')), holds: ['site', 'release'], kind: 'whole', docker: { ...plain, collect } });
+  assert.deepEqual(asked, [['parts', '--site', '--release', '--whole', '--go']]);
+  assert.equal(left, undefined);
 });

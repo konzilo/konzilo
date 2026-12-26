@@ -26,6 +26,7 @@ import { flockIn } from './lib/flock.js';
 
 const KONZILO = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
 const DOCKER = fileURLToPath(new URL('./lib/projects-docker.mjs', import.meta.url));
+const UNLOGGED = fileURLToPath(new URL('../src/archive/unlogged.yaml', import.meta.url));
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-archive-moved-')));
 after(() => rmSync(work, { recursive: true, force: true }));
 let made = 0;
@@ -403,6 +404,21 @@ test('restores it with --replace over a site that runs under the folder\'s name,
   await restores(on, { snapshot: '1616', replace: true });
   assert.equal(purgedIn(on), null);
   opensAcme(on);
+});
+
+// What such a container says, an archive or what a purge took, Docker writes into its log, unless it
+// has none (src/archive/unlogged.yaml).
+test('gives no log to any container whose answer a restore reads, before it has taken the archive\'s files and after, whatever log they give it', async () => {
+  const on = machine({ name: 'acme' });
+  on.compose('up');
+  const { file } = await archiveOfAcme(siteIn(join(work, 'logged'), 'acme', { message: 'The developer\'s own', files: { 'compose.override.yaml': 'services:\n  purge: { logging: { driver: local } }\n' } }));
+  holdsBackups(on, [snapshotOf('acme', file, 17)], { acme: [aPurge('p-1', '2026-12-17T10:00:00Z')] });
+  await restores(on, { snapshot: '1717', replace: true });
+  const asked = readFileSync(join(on.at, 'log'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)).filter(({ args }) => args[0] === 'run' && args.some((one) => one.startsWith('/konzilo/bin/')));
+  const word = ({ args }) => args[args.findIndex((one) => one.startsWith('/konzilo/bin/')) + 1];
+  assert.deepEqual([...new Set(asked.map(word))].sort(), ['again', 'dump', 'purges', 'snapshots', 'unsent']);
+  assert.deepEqual(asked.filter(({ files }) => files.at(-1) !== UNLOGGED).map(word), []);
+  assert.ok(asked.find((one) => word(one) === 'again').files.includes(join(on.site, 'compose.override.yaml')), 'the archive\'s own Compose file, taken with the rest, is read by then');
 });
 
 test('refuses a restore over data a folder that is gone left under the backup\'s name, and replaces it with --replace and the snapshot\'s ID, making again the purges it had not sent', async () => {
