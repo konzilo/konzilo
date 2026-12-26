@@ -115,6 +115,15 @@ describe('a site taken from a computer to a server under another name', () => {
       '    ports: !override',
       `      - "127.0.0.1:${ports.http}:80"`,
       `      - "127.0.0.1:${ports.https}:443"`,
+      // What fetches the source's pictures from Forgejo, by its public address, trusts the web server's
+      // own CA, as it does a public one on a server.
+      ...['builder', 'preview'].flatMap((service) => [
+        `  ${service}:`,
+        '    environment:',
+        '      KONZILO_CERTIFICATE_ROOTS: /web-data/caddy/pki/authorities/local/root.crt',
+        '    volumes:',
+        '      - { type: volume, source: caddy-data, target: /web-data, read_only: true, volume: { nocopy: true } }',
+      ]),
       '  backup:',
       '    volumes:',
       '      - destination:/destination',
@@ -151,6 +160,10 @@ describe('a site taken from a computer to a server under another name', () => {
     assert.deepEqual(await peopleOf(api), people);
     const { content } = await api(`/repos/${name}/source/contents/${post}`);
     assert.ok(Buffer.from(content, 'base64').toString().includes(WORDS));
+    // Built there of its own source, its pictures among it, and not only as it was when it was brought.
+    assert.doesNotMatch(site.compose('logs', '--no-color', 'builder', 'preview'), /could not read the source|smudge/);
+    const { stdout: pages } = spawnSync('docker', ['run', '--rm', '--network', 'none', '--volume', `${name}_site-public:/public:ro`, `konzilo-builder:${name}`, 'sh', '-c', `grep -rl '${WORDS}' /public/current/ | wc -l`], { encoding: 'utf8' });
+    assert.ok(Number(pages) > 0, `the words written last are in the release: ${pages}`);
     assert.equal(existsSync(join(landing.directory, '..', 'restore-unfinished')), false);
     assert.deepEqual(stateOfBeside(), besideWas, 'the project beside it');
   }

@@ -47,6 +47,7 @@
     "acceptance/mailbox.test.js": 80,
     "acceptance/migration-steps.test.js": 80,
     "acceptance/moment-field.test.js": 50,
+    "acceptance/moved-site.test.js": 200,
     "acceptance/not-found.test.js": 70,
     "acceptance/own-server-sources.test.js": 100,
     "acceptance/own-server.test.js": 100,
