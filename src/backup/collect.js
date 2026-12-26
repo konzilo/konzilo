@@ -40,6 +40,7 @@ import { walk } from '../archive/files.js';
 import { forgejoBundles, forgejoDatabase, forgejoKeys, forgejoObjects, forgejoRefs, lfsObjectsIn } from '../archive/forgejo-data.js';
 import { Refusal } from '../archive/refusal.js';
 import { copyDatabase, copyServiceData, holdBuilds, purgeStanding, releaseInUse } from '../archive/volumes.js';
+import { LOOK, RENEW, WAIT_FOR_OTHER } from './limits.js';
 import { backupMarks, collectionMark, HOLDER, holderOf, STALE } from './marks.js';
 import { REASON } from './reasons.js';
 
@@ -57,9 +58,6 @@ export const FOLDERS = Object.freeze({
   backupControl: '/backup-control',
   work: '/backup-work',
 });
-
-// How often a collection renews its marks, and a run of the backup's program its folder.
-export const RENEW = 10_000;
 
 const RUNS = 'runs';
 // The folder of a run of the backup's program of its own in the backup's work, `work`, by its
@@ -105,9 +103,6 @@ export class CollectRefusal extends Refusal {
   }
 }
 
-// How long a collection waits for another, and how often it looks.
-const WAIT_FOR_OTHER = 30 * 60_000;
-const LOOK = 2000;
 // How long the saves are held at most: well under the minute and a half the web server holds a
 // save before it refuses it (compose/web/Caddyfile, `lb_try_duration`).
 const HOLD_AT_MOST = 30_000;

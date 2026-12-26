@@ -11,6 +11,7 @@ import { constants } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { holdBuilds, releaseInUse } from '../archive/volumes.js';
+import { LOOK, RENEW, WAIT_FOR_OTHER } from '../backup/limits.js';
 import { collectionFor, collectionMark } from '../backup/marks.js';
 import { shareWorkFolders } from '../build/build.js';
 import { buildControl } from '../build/record.js';
@@ -22,10 +23,6 @@ import { addressesIn, rulesIn } from './addresses.js';
 // What of the live builder's folder of marks and records a build of the trial's own reads: the last
 // build's record, when each data source last succeeded, and the Admins' yeses not yet spent.
 const RECORDS = ['published.json', 'source-successes.json', 'granted', 'confirmed-deletion', 'purged'];
-const RENEW = 10_000;
-const LOOK = 2000;
-// How long the trial waits for a purge, or a collection of the site's parts, that holds the builds.
-const WAIT_FOR_OTHER = 30 * 60_000;
 
 // Why the copy could not be taken, though nothing is wrong with the new version.
 export class CopyRefused extends Error {}
