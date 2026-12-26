@@ -1,10 +1,10 @@
 // What an Admin's *Sources* page asks of the service in its role for editors about the data sources
 // (ADR 0079): each source the site declares, with its runs, its settings and its run held back; to
-// set its settings, a secret one never shown back, and turn it off and on; to run it at once,
-// outside its interval, so that a key just set is tried; and to confirm its run held back, since it
-// would withdraw most of the source's posts or remove most of a dataset's rows, which writes it, and
-// is the build's yes for exactly what it removes. To an Admin alone, an Editor told only that, and
-// whoever may not write nothing.
+// set its settings, a secret one never shown back, and turn it off and on; to run it at once, outside
+// its interval, so that a key just set is tried; and to confirm its run held back, since it would
+// take most of the source's posts off the site or remove most of a dataset's rows, which writes it,
+// and is the build's yes for exactly what it removes. To an Admin alone, an Editor told only that,
+// and whoever may not write nothing.
 
 import { SOURCE_FAILURES } from '../sources/failures.js';
 import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';

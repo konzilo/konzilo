@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `konzilo restore --list`, and a restore that fails before it has changed anything, leave nothing behind on a server that holds no site yet. They left empty volumes and a network, for which the restore after it was refused. (ADR 0099)
 - `konzilo restore` says why where it cannot write the backup's archive, as on a full disk, removes what it had written, and starts the purge's program again. It ended at once, and left the unlocked archive in the machine's temporary folder. (ADR 0099)
 - On a server, `konzilo compose`, `konzilo code`, `konzilo export`, `konzilo first-password`, `konzilo --version` and every other command that does not change the site run by the version of Konzilo the site runs, whichever account types them. Run as `root`, they fetched the newest version into root's home and ran by that one, whose Compose files may be others than the site's. An archive that another account exports is that account's file, which only it can read. An account that may not read what the command needs is told so, with the command to run instead. On a server installed before this version, run the install line again to have this: until then such a command is refused, with the command that works. (ADR 0011)
+- A data source's run that would take most of its posts off the site by giving them dates to come is held back on the *Sources* page until an Admin says yes, as one that withdraws them is, and the two count together. Nobody was asked, and the next build stopped, and everything else saved with it, until somebody with access to the server confirmed the deletion. The page says of each post whether it has been withdrawn, or to when it has been dated. Once the source gives the right dates, the hold ends by itself. (ADR 0028)
+
+### Security
+
+- Forgejo is 17.0.5, with its makers' fixes for four vulnerabilities in Forgejo itself, among them a second way for a user who may create repositories to write files where they should not, and so run code on the server, and a pull request that could run a workflow of its sender's with the repository's secrets. A site runs no such workflows.
 
 ## [0.44.0] – 2026-12-24
 
