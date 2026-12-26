@@ -15,6 +15,7 @@ import { runRequest } from './develop.js';
 import { askedToEnd, statusBy } from './ending.js';
 import { clearParts, entriesOf, giveBack, standingOf } from './give-back.js';
 import { astroIn } from './in-image.js';
+import { saidInTheWay } from './in-the-way.js';
 import { runScript } from './script-end.js';
 import { sharedCopy } from './shared-copy.js';
 
@@ -98,7 +99,7 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   // Whose script may be in the middle of a file that is new there.
   const working = alone(shared.met()) ? [] : shared.working();
   // Another command may have laid in more of the demo content since, as from a site's own that has changed.
-  const { given, left, kept, links, failed, fictions } = await giveBack({ copy, site, before, stood, laid, demo: [...demo.files, ...demoIn(work)], id: shared.id, sole: () => alone(shared.met()), still, followed: shared.met().followed, lasts, saidAfter });
+  const { given, left, kept, links, failed, fictions, ...names } = await giveBack({ copy, site, before, stood, laid, demo: [...demo.files, ...demoIn(work)], id: shared.id, sole: () => alone(shared.met()), still, followed: shared.met().followed, lasts, saidAfter });
   if (given.length > 0) {
     log(working.length === 0
       ? `gave back to the site's folder what ${script} wrote, changed or removed: ${given.join(', ')}`
@@ -109,6 +110,8 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   if (met.since !== null) log(`${met.since} made the same copy of the site's code ready again while ${script} ran, so that what ${script} had written, changed or removed by then may be lost: run it again`);
   if (left.length > 0) log(leftSaid(script, met, left));
   if (kept.length > 0) log(`${script}, or a konzilo dev that worked in the same copy of the site's code, took these out of it, and they are still in the site's folder; if ${script} was meant to remove them, remove them there yourself, or end konzilo dev and run ${script} again: ${kept.join(', ')}`);
+  const inTheWay = saidInTheWay(script, names);
+  inTheWay.forEach(log);
   if (links.length > 0) log(`did not give back these links, which ${script} made, changed or removed, since konzilo run gives back files alone: ${links.join(', ')}`);
   for (const { path, why } of failed) log(`could not give back ${path}: ${why}`);
   // Where the script has given the site content of its own, what it wrote in the place of a demo post was
@@ -116,7 +119,7 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   const lacks = fictions.length > 0 && given.some(isContent);
   if (fictions.length > 0) log(`did not give back what ${script} changed of the demo content, which is none of the site's${lacks ? `; the site has content of its own now, so run ${script} again to have these too` : ''}: ${fictions.join(', ')}`);
   shared.leaves();
-  return status === 0 && (met.since !== null || lacks || left.length + kept.length + links.length + failed.length > 0) ? 1 : status;
+  return status === 0 && (met.since !== null || lacks || left.length + kept.length + inTheWay.length + links.length + failed.length > 0) ? 1 : status;
 }
 
 const alone = ({ beside, since }) => beside.length === 0 && since === null;

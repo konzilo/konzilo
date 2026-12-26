@@ -15,7 +15,11 @@ export const NEVER = ['node_modules', '.git', 'dist', '.astro', '.env', 'server.
 // The file a run writes beside the place of one it gives back, before it stands there, by the run's
 // `id` and a number of its own: never the site's.
 export const partOf = (id, number) => `.konzilo-${id}-${number}.part`;
-const PART = /^\.konzilo-[0-9a-f]{12}-\d+\.part$/;
+// And the name that the file `name` has beside its place for the instant in which another spelling of
+// that name is given to it.
+export const asideOf = (id, number, name) => `.konzilo-${id}-${number}.was-${name}`;
+export const nameAside = (aside) => /^\.konzilo-[0-9a-f]{12}-\d+\.was-(.+)$/s.exec(aside)?.[1] ?? null;
+const PART = /^\.konzilo-[0-9a-f]{12}-\d+\.(part$|was-)/;
 
 // What tells that a file has changed, by what lstat() says of it.
 export const stampOf = ({ size, mtimeMs }) => `${size}:${mtimeMs}`;

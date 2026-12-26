@@ -9,12 +9,12 @@
 // Each file is written beside its place and moved there once it is whole, so that none is ever half
 // there, however the run ends.
 
-import { closeSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
-import { copyFile, lstat, mkdir, rename, rm, stat as statOf } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { closeSync, existsSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
+import { copyFile, lstat, mkdir, readdir, rename, rm, stat as statOf } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 
-import { filesOf, NEVER, partOf, stampOf } from './follow.js';
-import { putNew } from './into-place.js';
+import { asideOf, filesOf, nameAside, NEVER, partOf, stampOf } from './follow.js';
+import { putBack, putNew, putRenamed } from './into-place.js';
 
 // How a file of the site's folder stands: { stamp, moment, node }, `moment` when it was last touched
 // in any way, moved among them, and `node` the file itself, whatever its name.
@@ -53,6 +53,29 @@ async function fileAbove(site, path) {
     }
   }
   return null;
+}
+
+const byPath = (one, other) => (one.path < other.path ? -1 : 1);
+
+// Of the files `renamedFrom`, each path in the site's folder `site` to the one it had, which the file
+// system takes for the same: each { path, is } that is named as it was, `is`, the folder where that is
+// what has kept its name.
+async function namedAsBefore(site, renamedFrom) {
+  const lists = new Map();
+  const listed = async (folder) => {
+    if (!lists.has(folder)) lists.set(folder, await readdir(join(site, folder)).catch(() => null));
+    return lists.get(folder);
+  };
+  const names = new Map();
+  for (const [path, old] of renamedFrom) {
+    const [now, was] = [path.split('/'), old.split('/')];
+    for (let depth = 0; depth < now.length; depth += 1) {
+      if (now[depth] === was[depth] || (await listed(now.slice(0, depth).join('/')))?.includes(now[depth]) !== false) continue;
+      names.set(now.slice(0, depth + 1).join('/'), was.slice(0, depth + 1).join('/'));
+      break;
+    }
+  }
+  return [...names].map(([path, is]) => ({ path, is })).sort(byPath);
 }
 
 // Whether two files hold the same.
@@ -97,14 +120,20 @@ const isAsItStood = (there, was) => ['stamp', 'moment', 'node'].every((what) => 
 // makes the copy now, so that what is gone from it was removed; `followed`: whether a `konzilo dev` has kept the copy following
 // the site's folder since, which takes files out of it too, so that none is taken out of the site's
 // folder; `lasts(count)`: called with how many files it is about, where that takes more than
-// `saidAfter`, in ms; `linkFile`: what gives a file a second name, link() but for a test. Gives { given,
-// left, kept, links, failed, fictions, twins, stands }: the paths given back; those the script did something to
-// that is not, the site's folder left as it is; those it removed that are kept there for `followed` alone; the links it made, changed or removed, or put something in the place of, which
-// are not given back either; { path, why } for each that could not be, a folder that cannot be read
-// among them; those of `demo` that it changed; { path, as } for each new file whose name the site's
-// folder takes for that of another file, `as`, which it holds or was given before; and { path, is } for
-// each file that is not given, nor the files removed that it took the place of, since the site's folder
-// has a folder there, `is` 'folder', and each folder whose files are not, since it has a file, 'file'.
+// `saidAfter`, in ms; `linkFile`: what gives a file a second name, link() but for a test. Gives:
+//
+// - `given`, the paths given back;
+// - `left`, those the script did something to that is not, the site's folder left as it is;
+// - `kept`, those it removed that are kept there for `followed` alone;
+// - `links`, those it made, changed or removed, or put something in the place of, not given back either;
+// - `failed`, { path, why } for each that could not be, a folder that cannot be read among them;
+// - `fictions`, those of `demo` that it changed;
+// - `twins`, { path, as } for each new file that is not, since the site's folder takes its name for that of
+//   another file, `as`, which it holds or was given before;
+// - `stands`, { path, is } for each file that is not, nor the removal of what it took the place of, since a
+//   folder stands there, `is` 'folder', and for each folder whose files are not, since a file does, 'file';
+// - `names`, { path, is } for each file or folder it gave another name, `path`, that is still named `is`
+//   there, since the site's folder takes the two for one.
 export async function giveBack({ copy, site, before, stood, laid = [], demo = [], id, sole = () => true, still = true, followed = false, lasts = () => {}, saidAfter = SAID_AFTER, linkFile }) {
   const trusted = sole();
   const now = entriesOf(copy);
@@ -136,7 +165,12 @@ export async function giveBack({ copy, site, before, stood, laid = [], demo = []
   let parts = 0;
   // The parts being written, which go too where this process ends before they are moved into place.
   const writing = new Set();
-  const clears = () => writing.forEach((part) => rmSync(part, { force: true }));
+  // And the files that stand aside while they are given another name, which go back.
+  const aside = new Set();
+  const clears = () => {
+    writing.forEach((part) => rmSync(part, { force: true }));
+    for (const one of aside) if (existsSync(one)) putBack(one, nameAside(basename(one)));
+  };
   process.once('exit', clears);
 
   // The name by which a file the script gave another name, such as one of another case, stands in the
@@ -156,6 +190,21 @@ export async function giveBack({ copy, site, before, stood, laid = [], demo = []
     return other !== undefined && other !== path && (await standsAt(join(site, other)))?.node === there.node ? other : undefined;
   };
 
+  // The files given another name, each path to the one it had, and putRenamed() for one of them.
+  const renamedFrom = new Map();
+  const renames = async (part, old, to, there) => {
+    const beside = join(site, dirname(old), asideOf(id, parts += 1, basename(old)));
+    aside.add(beside);
+    try {
+      return await putRenamed(part, join(site, old), to, { aside: beside, node: there.node });
+    } catch (error) {
+      if (existsSync(beside)) putBack(beside, basename(old));
+      throw error;
+    } finally {
+      aside.delete(beside);
+    }
+  };
+
   // Writes the copy's file at `path`, which stood as `stamp` when it was listed, into its place: whether
   // it did, or left the site's folder as it is.
   const place = async (path, stamp) => {
@@ -167,6 +216,11 @@ export async function giveBack({ copy, site, before, stood, laid = [], demo = []
       return null;
     }
     const old = await renamed(path, there);
+    if (old !== undefined) {
+      // What stands by the old name is the new one's to take the place of, or to be left.
+      gone.delete(old);
+      renamedFrom.set(path, old);
+    }
     const was = stood.get(old ?? path);
     // Where what stands there, `now`, is another file by a name taken for this, says so.
     const leaves = async (now) => {
@@ -199,11 +253,9 @@ export async function giveBack({ copy, site, before, stood, laid = [], demo = []
       if (there === null) {
         if (!await putNew(part, to, linkFile)) return leaves(await standsAt(to));
       } else {
-        if (old !== undefined) {
-          await rename(join(site, old), to);
-          gone.delete(old);
-        }
-        await rename(part, to);
+        // A folder's name alone, or the file's own.
+        if (old === undefined || basename(old) === basename(path)) await rename(part, to);
+        else if (!await renames(part, old, to, there)) return left;
       }
       writing.delete(part);
       return given;
@@ -251,15 +303,18 @@ export async function giveBack({ copy, site, before, stood, laid = [], demo = []
   if (followed && written.some(([path]) => stood.has(path) && !alike(join(copy, path), join(site, path)))) await pause(FOLLOWS);
   await all(written, place);
   await all([...gone].map((path) => [path]), take);
+  const isTold = new Set([...left, ...failed.map(({ path }) => path)]);
+  const names = (await namedAsBefore(site, renamedFrom)).filter(({ path }) => !isTold.has(path));
   clearTimeout(long);
   process.off('exit', clears);
   if (left.length + kept.length > 0) await pause(FOLLOWS);
   const unlike = (paths) => paths.filter((path) => !alike(join(copy, path), join(site, path))).sort();
-  return { given: given.sort(), left: unlike(left), kept: unlike(kept), links, failed, fictions, twins: twins.sort((a, b) => (a.path < b.path ? -1 : 1)), stands: [...stands].map(([path, is]) => ({ path, is })).sort((a, b) => (a.path < b.path ? -1 : 1)) };
+  return { given: given.sort(), left: unlike(left), kept: unlike(kept), links, failed, fictions, twins: twins.sort(byPath), stands: [...stands].map(([path, is]) => ({ path, is })).sort(byPath), names };
 }
 
 // Removes from `site` the files that the runs `ids`, killed as they gave back, had not moved into place,
-// but in a folder that cannot be read, where no run can have written one.
+// and puts back those they had moved aside, but in a folder that cannot be read, where no run can have
+// written one.
 export function clearParts(site, ids) {
   const theirs = ids.map((id) => partOf(id, 0).replace(/0\.part$/, ''));
   const walk = (at) => {
@@ -273,7 +328,10 @@ export function clearParts(site, ids) {
       if (at === site && NEVER.includes(entry.name)) continue;
       const path = join(at, entry.name);
       if (entry.isDirectory()) walk(path);
-      else if (entry.isFile() && theirs.some((start) => entry.name.startsWith(start))) rmSync(path, { force: true });
+      else if (entry.isFile() && theirs.some((start) => entry.name.startsWith(start))) {
+        if (nameAside(entry.name) === null) rmSync(path, { force: true });
+        else putBack(path, nameAside(entry.name));
+      }
     }
   };
   if (theirs.length > 0) walk(site);

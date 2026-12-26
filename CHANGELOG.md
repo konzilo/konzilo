@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - On a site with no `content/` of its own, as a new site is, `konzilo run` no longer gives the demo content to the site's folder where `konzilo dev` is started beside it, which made fictional posts the site's own. Nor does it take the demo content from a dev server that shows it. A script finds the demo content there now, as `konzilo dev` and `konzilo build` do, and is told so. What it changes in a demo post is not given back, and is named; what it writes beside them is. Such a script exits with 1 where it gave the site its first content too, since a part of that is then missing: run it again. (ADR 0011)
+- Where a script of `konzilo run` made a file of a folder, or a folder of a file, the site's folder keeps what it has there, and the run says that a folder, or a file, stands there, and what to do. It said that the files had been changed meanwhile, and took away the files of a folder whose place the new file then did not get. (ADR 0011)
+- On a Mac, whose file system takes `Report.txt` and `report.txt` for one name, `konzilo run` gives back one of two such new files and names the other, each time. Now and then it said that both were given back, though one had been written over the other. A file that a script gave another such name now gets it, where it kept the old one while the run said otherwise; a folder keeps its name, and the run says so. (ADR 0011)
+- A folder that a script of `konzilo run` left closed, as by `chmod 000`, in the copy of the site's code that Konzilo works in no longer stops the next `konzilo dev`, `konzilo build` or `konzilo run`. (ADR 0011)
 
 ## [0.44.0] – 2026-12-24
 

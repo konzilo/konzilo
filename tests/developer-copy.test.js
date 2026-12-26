@@ -246,6 +246,18 @@ describe('several commands in the one copy of a site\'s code', () => {
     assert.deepEqual(changes(before), { gone: [], more: [] });
   });
 
+  test('a run says that a folder, or a file, stands where its script made the other, and exits with 1', async () => {
+    write('turns.mjs', "import { mkdirSync, rmSync, writeFileSync } from 'node:fs';\nrmSync('content/notes', { recursive: true });\nwriteFileSync('content/notes', 'a file');\nrmSync('quick.mjs');\nmkdirSync('quick.mjs');\nwriteFileSync('quick.mjs/one.txt', 'one');\n");
+    write('package.json', text('package.json').replace('"waits"', '"turns": "node turns.mjs",\n    "waits"'));
+    const before = files();
+    const one = run(['turns']);
+    assert.equal(await one.ended, 1, one.said());
+    assert.deepEqual(changes(before), { gone: [], more: [] });
+    assert.match(one.said(), /left these folders of the site's as they are, .* the file that turns made in the place of each.* run turns again: content\/notes\n/);
+    assert.match(one.said(), /left these files of the site's as they are, .* the folder that turns made in the place of each.* run turns again: quick\.mjs\n/);
+    assert.doesNotMatch(one.said(), /changed there while|could not give back/);
+  });
+
   test('a run gives back all it did once the one before it has ended, however that ended', async () => {
     const killed = run(['waits']);
     await killed.says('the script waits');
