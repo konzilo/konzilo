@@ -113,8 +113,11 @@ export function serverSettings(folder, docker = dockerOf({ folder })) {
 // as JSON alone on its standard output, and ends with 0 where every destination took the backup, 1
 // where one did not, 3 where it refused, saying why on its standard error after `konzilo-backup:
 // refused: `, and 128 and the signal's number where a signal stopped it (bin/konzilo-backup.js).
-// Throws an UpdateRefusal where no destination took it.
-export function backupTaken(done) {
+// `to`: the number of the destination that alone was asked, which took the backup before this one, or
+// null where every one was. The state tells of them all, each with its last snapshot, which at one
+// not asked is an earlier backup's, so that one counts for nothing here.
+// Throws an UpdateRefusal where no destination asked took it.
+export function backupTaken(done, to = null) {
   const lines = String(done.stderr ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
   const refused = lines.findLast((line) => line.startsWith(BACKUP_REFUSED));
   if (done.status === 3 && refused) throw new UpdateRefusal(`the backup was refused, so nothing is updated: ${refused.slice(BACKUP_REFUSED.length)}`, { what: 'backup' });
@@ -134,11 +137,13 @@ export function backupTaken(done) {
     const said = done.error?.message ?? (lines.find((line) => line.startsWith(`${BACKUP_SAYS}error: `)) ?? lines.findLast((line) => line.startsWith(BACKUP_SAYS)))?.slice(BACKUP_SAYS.length) ?? lines.at(-1) ?? `it ended with ${done.status} and said nothing`;
     throw new UpdateRefusal(`the backup could not be taken, so nothing is updated: ${said}`, { what: 'backup' });
   }
-  const took = state.destinations.filter(({ failing, last }) => !failing && last?.snapshot);
-  const said = state.destinations.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing?.message ?? 'took no snapshot'}`);
+  const asked = state.destinations.filter(({ number }) => to === null || number === to);
+  const took = asked.filter(({ failing, last }) => !failing && last?.snapshot);
+  const said = asked.filter((one) => !took.includes(one)).map(({ number, destination, failing }) => `destination ${number}, ${destination}, ${failing?.message ?? 'took no snapshot'}`);
   // The server's own disk ends the archive before any destination is asked for it, by Node's words or
   // SQLite's alone, and a destination's or restic's own disk by restic's.
-  const isOwn = state.destinations.every(({ failing }) => /^(?:ENOSPC\b|database or disk is full)/.test(failing?.message ?? ''));
+  const isOwn = asked.every(({ failing }) => /^(?:ENOSPC\b|database or disk is full)/.test(failing?.message ?? ''));
+  if (took.length === 0 && to !== null) throw new UpdateRefusal(`the backup to destination ${to}${asked[0] ? `, ${asked[0].destination}` : ''}, which took the one before it, was not made, so nothing is updated: ${asked[0]?.failing?.message ?? 'it took no snapshot'}`, { what: isOwn && asked[0] ? 'room' : 'backup' });
   if (took.length === 0) throw new UpdateRefusal(`no backup destination took the backup, so nothing is updated: ${said.join('; ')}`, { what: isOwn ? 'room' : 'backup' });
   const withoutRelease = lines.findLast((line) => line.startsWith(`${BACKUP_SAYS}${ARCHIVE_WITHOUT_RELEASE}`))?.slice(`${BACKUP_SAYS}${ARCHIVE_WITHOUT_RELEASE}`.length) ?? null;
   return { destination: took[0].number, snapshot: took[0].last.snapshot, said, withoutRelease };
@@ -369,7 +374,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       if (more) {
         kept = { asked: twoBackups(current.startIn('backup', [...now, '--twice', ...(to === null ? [] : [String(to)])])) };
         try {
-          return backupTaken(await kept.asked.answer());
+          return backupTaken(await kept.asked.answer(), to);
         } catch (error) {
           letGoOfKept();
           throw error;
@@ -380,12 +385,12 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       if (before && !before.asked.hasEnded()) {
         before.asked.ask(to);
         try {
-          return backupTaken(await before.asked.answer());
+          return backupTaken(await before.asked.answer(), to);
         } finally {
           before.asked.end();
         }
       }
-      return backupTaken(await current.done('compose', 'exec', '-T', 'backup', ...now, ...(to === null ? [] : [String(to)])));
+      return backupTaken(await current.done('compose', 'exec', '-T', 'backup', ...now, ...(to === null ? [] : [String(to)])), to);
     },
     // Takes `backup` in again, over the data the project holds, by the release in use, marked until
     // it has finished (restore-mark.js), which takes the mark of any that broke before it away.

@@ -15,6 +15,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { restoreRequest, serverRequest, usageOf, UsageError } from '../src/archive/command.js';
+import { CollectRefusal } from '../src/backup/collect.js';
+import { backupDestinations } from '../src/backup/destinations.js';
+import { backupProgram } from '../src/backup/program.js';
+import { REASON } from '../src/backup/reasons.js';
 import { movedParts, restoreChoice } from '../src/update/choice.js';
 import { markedWhile, restoreUnfinished } from '../src/update/restore-mark.js';
 import { dataVersions } from '../src/update/data-versions.js';
@@ -1734,7 +1738,7 @@ test('asks the backup\'s own program for two backups in one run where another is
     assert.deepEqual(first, { destination: 2, snapshot: '1'.repeat(64), said, withoutRelease: null });
     assert.deepEqual(asked, ['backup node /konzilo/bin/konzilo-backup.js now --keep --twice']);
     assert.deepEqual(noted(), [], 'the archive kept meanwhile');
-    assert.deepEqual(await server.backup(() => {}, { to: 2 }), { destination: 2, snapshot: '2'.repeat(64), said, withoutRelease: null });
+    assert.deepEqual(await server.backup(() => {}, { to: 2 }), { destination: 2, snapshot: '2'.repeat(64), said: [], withoutRelease: null });
     await ended[0];
     assert.deepEqual(noted(), ['asked for 2', 'let go']);
 
@@ -1755,6 +1759,84 @@ test('asks the backup\'s own program for two backups in one run where another is
     asked.length = 0;
     assert.equal((await dies.backup(() => {}, { to: 2 })).snapshot, '3'.repeat(64));
     assert.deepEqual(asked, ['compose exec -T backup node /konzilo/bin/konzilo-backup.js now --keep 2']);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// Two destinations that both take the first backup of an update, of which the second is asked of the
+// one that took it first, and is not made there: the program's own answers, { first, second }, restic
+// and the collection stood in for, `sends()` and `collects()` told how many backups there were before.
+async function twoAnswers({ sends = () => {}, collects = () => {} }) {
+  const { destinations } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', KONZILO_BACKUP_1: 'sftp:backup@example.net:/site', KONZILO_BACKUP_2: 'sftp:backup@example.org:/site' });
+  let made = -1;
+  const program = backupProgram({
+    destinations,
+    timeZone: 'UTC',
+    archive: async () => {
+      made += 1;
+      collects(made);
+      return { file: '/backup-work/acme.konzilo', at: new Date(), done: async () => {} };
+    },
+    resticFor: ({ number }) => ({
+      ready: async () => 'opened',
+      async send() {
+        sends(made);
+        return { snapshot: String(number * 10 + made).repeat(32), added: 1 };
+      },
+      snapshots: async () => [],
+    }),
+    handedOver: '/nowhere',
+    writeState: () => {},
+    log: () => {},
+    warn: () => {},
+  });
+  const first = await program.now(destinations, { keep: true });
+  return { first, second: await program.now([destinations[0]], { keep: true }) };
+}
+
+test('counts a second backup at the destination it was asked of alone, never the first one\'s snapshot at another, however it was not made, and says why', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-second-'));
+  try {
+    const later = (wrong) => (made) => {
+      if (made > 0) throw wrong;
+    };
+    const ways = {
+      'restic did not reach it': [{ sends: later(new Error('Fatal: unable to open repository: dial tcp: i/o timeout')) }, 'Fatal: unable to open repository: dial tcp: i/o timeout', 'backup'],
+      'its parts were not collected': [{ collects: later(new CollectRefusal(REASON.held, 'the saves could not be held all the while')) }, 'the saves could not be held all the while', 'backup'],
+      'another collection ran': [{ collects: later(new CollectRefusal(REASON.busy, 'an export has collected the site\'s parts for longer than another waits for it')) }, 'an export has collected the site\'s parts for longer than another waits for it', 'backup'],
+      'the server\'s disk is full': [{ collects: later(new Error('ENOSPC: no space left on device, write')) }, 'ENOSPC: no space left on device, write', 'room'],
+    };
+    for (const [how, [wrong, why, what]] of Object.entries(ways)) {
+      const { first, second } = await twoAnswers(wrong);
+      assert.deepEqual(first.destinations.map(({ failing, last }) => [failing, last.snapshot]), [[null, '10'.repeat(32)], [null, '20'.repeat(32)]], how);
+      assert.equal(second.destinations[1].last.snapshot, '20'.repeat(32), 'the first still told of at the other');
+      const refused = (error) => error instanceof UpdateRefusal && error.what === what && error.message === `the backup to destination 1, sftp:backup@example.net:/site, which took the one before it, was not made, so nothing is updated: ${why}`;
+      // By the program that made the first, and by one of its own where that has ended.
+      for (const whole of [false, true]) {
+        const ended = [];
+        const server = siteIn(mkdtempSync(join(folder, 'server-')), {
+          environment: 'KONZILO_BACKUP_1=sftp:backup@example.net:/site\nKONZILO_BACKUP_2=sftp:backup@example.org:/site\n',
+          startIn: () => {
+            const child = spawn(process.execPath, ['--eval', `
+              console.log(${JSON.stringify(JSON.stringify(first))});
+              if (${whole}) process.exit(0);
+              require('node:readline').createInterface({ input: process.stdin }).on('line', () => {
+                console.log(${JSON.stringify(JSON.stringify(second))});
+                process.exitCode = 1;
+              });
+            `], { stdio: ['pipe', 'pipe', 'pipe'] });
+            ended.push(new Promise((go) => child.on('close', go)));
+            return child;
+          },
+          done: () => ({ status: 1, signal: null, stdout: JSON.stringify(second), stderr: '' }),
+        });
+        assert.equal((await server.backup(() => {}, { more: true })).destination, 1);
+        if (whole) await ended[0];
+        await assert.rejects(server.backup(() => {}, { to: 1 }), refused, how);
+        await ended[0];
+      }
+    }
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
