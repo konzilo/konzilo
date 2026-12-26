@@ -129,7 +129,7 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HE
       // Each answer to a lock request, by its method, operation and status, with its time.
       const lock = lockAnswer({ method: response.request().method(), url: response.url(), status: response.status() });
       if (lock) trail.keep(lock);
-      noteSave(into, { method: response.request().method(), url: response.url(), body: () => response.request().postData(), status: response.status() });
+      noteSave(into, { method: response.request().method(), url: response.url(), body: () => response.request().postData(), status: response.status(), answer: () => response.text() });
       if (response.status() >= 400 && new URL(response.url()).pathname !== '/manifest.json') {
         into.errors.push(`${response.status()} ${response.url()}`);
         let frame = page.url();
