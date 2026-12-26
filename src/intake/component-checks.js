@@ -216,7 +216,7 @@ export async function componentChecksOf(site, folder) {
   if (typeof check !== 'function') throw new Error(`the site's componentChecks, ${site.componentChecks}, exports no function componentProblems(name, attributes, blocks)`);
   const held = { elements: siteRules(site).elements, declared: declaredNames(site), lists: postListModel(site) };
   return (name, attributes, blocks) => {
-    if (!Object.hasOwn(site.components, name)) return [];
+    if (!Object.hasOwn(site.components, name) || site.components[name].builtIn) return [];
     const component = site.components[name];
     const reasons = check(name, attributes, blocks);
     if (!Array.isArray(reasons)) throw new Error(`the site's componentProblems() gives no list of reasons for ${name}`);
