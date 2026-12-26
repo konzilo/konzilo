@@ -370,7 +370,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       if (archives) {
         const made = new Date();
         const own = ownArchive(folder, { site: current.project().site, made });
-        log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${dirname(own)}, which only the account reads, and which goes once the update has passed`);
+        log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${dirname(own)}, which only the account reads, and which goes once ${more ? 'the next one is made' : 'the update has passed'}`);
         const { file, withoutRelease = null, left = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, ofUpdate: true, beyond: more || before ? { earlier: before?.left ?? null } : null, docker: current, log });
         chmodSync(file, 0o600);
         if (more) kept = { left };

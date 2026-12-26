@@ -20,12 +20,12 @@
 // waits and then goes through. That point is each of Forgejo's repositories' refs, its database
 // and the service's, and the list of LFS objects, so that the hold does not grow with the site; a
 // hold that lasts longer than a save waits, or that its holder was kept from renewing until the
-// point was taken, is given up, and the collection refused. It refuses while a purge waits, runs or
-// is unfinished, and where one ran while it collected; and waits while another collection runs,
-// the backup's and one asked for by `konzilo-backup now` told apart. It never refuses for what only
-// a build can end, which would leave a site whose builds keep failing with no backup: a release in
-// use built before the last purge was done, which may hold what the purge took, or none yet, it
-// leaves out, collecting the rest.
+// point was taken, is given up, and the collection refused. It refuses while a purge waits, but for an
+// update's own, which goes before a purge that waits for that update; while one runs or is unfinished;
+// and where one ran while it collected. It waits while another collection runs, the backup's and one
+// asked for by `konzilo-backup now` told apart. It never refuses for what only a build can end, which
+// would leave a site whose builds keep failing with no backup: a release in use built before the last
+// purge was done, which may hold what the purge took, or none yet, it leaves out, collecting the rest.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
