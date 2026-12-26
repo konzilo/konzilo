@@ -224,10 +224,11 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     }
   };
 
-  // The moment asked for, as the timeline has it, the source file asked for as its post, `file`,
-  // as the runner holds it, and their run brought up to what is read: its version, or null where
-  // that breaks, which is told of.
+  // The moment asked for, as the timeline has it, and the source file asked for as its post, `file`,
+  // as the runner holds it.
   const sceneAsked = (asked, file) => ({ moment: runner.moment(asked), coming: file === null ? null : runner.coming(file) });
+  // The same with their run brought up to what is read: its version, or null where that breaks,
+  // which is told of.
   const sceneOf = async (asked, file = null) => preparedAt(sceneAsked(asked, file));
   const preparedAt = async ({ moment, coming }) => {
     try {
@@ -613,23 +614,22 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
 
   // The moment, and the source file asked for as its post, that a frame's page at `pathname`, the
   // pane's, is shown at, whose address names the moment `asked` and the file `file`: those its post
-  // goes out at as its draft now stands, since the dev server has the page drawn again at its old
-  // address before the pane hears that its draft has another moment, at which the page may be
-  // nowhere; or, for a page no draft was answered with, those its address names.
+  // goes out at as its draft now stands, or its last good page stays at, since the dev server has
+  // the page drawn again at its old address before the pane hears that its draft has another moment,
+  // at which the page may be nowhere; or, for a page no pane was given, those its address names.
   const paneScene = async (pathname, asked, file) => {
     const scene = sceneAsked(asked, file);
     try {
-      return await runner.pane(pathname, scene.coming) ?? scene;
+      return await runner.pane(pathname, asked, scene.coming) ?? scene;
     } catch (error) {
       warn(`The preview could not tell when the post of the page at ${pathname} goes out: ${error.message}`);
       return scene;
     }
   };
 
-  // A frame's page, the pane's, at the moment its post goes out, with the source file its address
-  // names asked for as its post, which it waits for, with what
-  // marks its refused blocks: those the draft it is the page of has now, and those its pane tells
-  // it later.
+  // A frame's page, the pane's, in the scene its post is shown in (paneScene()), which it waits for,
+  // with what marks its refused blocks: those the draft it is the page of has now, and those its
+  // pane tells it later.
   const inFrame = async (incoming, outgoing) => {
     const url = new URL(incoming.url, origin);
     const { pathname } = url;
@@ -640,8 +640,8 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       // Not found, and its post was moved while the page waited to be drawn: drawn at the moment it
       // has now.
       if (NOT_FOUND.has(drawnPage.status)) {
-        const now = await paneScene(pathname, asked, file);
-        if (sceneKey(now.moment, now.coming) !== sceneKey(moment, coming)) continue;
+        const moved = await paneScene(pathname, asked, file);
+        if (sceneKey(moved.moment, moved.coming) !== sceneKey(moment, coming)) continue;
       }
       return answerDrawn(incoming, outgoing, drawnPage, { marked: builtOf(pathname, () => runner.at(pathname, moment, coming))?.marked, framed: true });
     }

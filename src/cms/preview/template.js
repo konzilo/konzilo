@@ -92,7 +92,7 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
   return function KonziloPreview({ entry, document: paneDocument, window: paneWindow }) {
     const React = globalThis.__SVELTIA_CMS_REACT__;
     const { createElement: h } = React;
-    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], marked: [], leads: null, stopped: null, moment: null, longWait: false, drawn: false });
+    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], marked: [], leads: null, stopped: null, moment: null, due: null, longWait: false, drawn: false });
     const [size, setSize] = React.useState({ width: WIDTH, height: 800 });
     const holder = React.useRef(null);
     const shown = React.useRef(null);
@@ -235,10 +235,11 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     React.useEffect(() => {
       globalThis.document.documentElement.classList.toggle('konzilo-preview-away', away);
     }, [away]);
-    // The page for the editor's link to the live preview, or why there is none.
+    // The page for the editor's link to the live preview, at the moment the post goes out, where a
+    // tab says why it is refused, or why there is none.
     React.useEffect(() => {
-      if (state.phase === 'shown') pageShown.set({ form: formOf(globalThis.location.hash), address: state.address, moment: state.moment, refusals: state.refusals });
-    }, [state.phase, state.address, state.moment, state.refusals]);
+      if (state.phase === 'shown') pageShown.set({ form: formOf(globalThis.location.hash), address: state.address, moment: state.due, refusals: state.refusals });
+    }, [state.phase, state.address, state.due, state.refusals]);
     React.useEffect(() => () => {
       globalThis.document.documentElement.classList.remove('konzilo-preview-away');
       previewWindow.idle();

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - The live preview beside a form keeps its page while a scheduled post, or a coming version, is moved to another moment, until the page at the new moment is drawn. It showed the site's page for an address not found for about a second, as if the post were gone, when the post was moved to a later moment, and until something else changed when another member of its publishing set was moved. (ADR 0032)
+- The live preview beside a form keeps the last good page of a scheduled post while its date is cleared on the way to another, and while it cannot be published as the form holds it and is moved to another moment. It showed the site's page for an address not found until the form was right again. (ADR 0032)
 - The live preview starts where an image it had prepared was left empty or cut by a power cut: it prepares that image again. It failed at each start until someone removed the file. (ADR 0032)
 - The live preview keeps the images it has prepared when it is stopped before its first run over the site is over, such as by an update or a restart of the server, and prepares only the rest at its next start. On a site with a thousand photographs that run takes minutes, and it began anew each time. (ADR 0032)
 

@@ -122,8 +122,8 @@ describe('the live preview', () => {
   };
 
   // What the live preview's frame meets in a session from now on, in the pane and in the window of
-  // its own alike, each with its time: a draft answered, with the moment its page is shown at, a
-  // page asked for, by its address, with the status it is answered with, and a page drawn, by its
+  // its own alike, each with its time: a draft answered, with the moment its page is shown at and how
+  // many refusals it has, a page asked for, by its address, with the status it is answered with, and a page drawn, by its
   // address and its main headline, as the page itself tells it.
   const trailIn = async ({ context }) => {
     const trail = [];
@@ -136,7 +136,7 @@ describe('the live preview', () => {
     context.on('response', (response) => {
       const address = inPreview(response.url());
       if (address === null) return;
-      if (address === DRAFT_PATH && response.request().method() === 'POST') response.json().then(({ moment }) => keep({ draft: moment }), () => {});
+      if (address === DRAFT_PATH && response.request().method() === 'POST') response.json().then(({ moment, refusals }) => keep({ draft: moment, refused: refusals.length }), () => {});
       else if (response.request().isNavigationRequest()) keep({ status: response.status(), address });
     });
     await context.exposeBinding('konziloTestDrawn', ({ frame }, { address, headline }) => {
@@ -1231,7 +1231,7 @@ describe('the live preview', () => {
   };
   for (const engine of Object.keys(ENGINES)) {
     describe(`a post whose moment is moved, in ${engine}`, () => {
-      test('keeps its page until the page at the new moment is drawn, moved later and earlier, in the pane and in the window of its own', { timeout: 600_000 }, async () => {
+      test('keeps its page until the page at the new moment is drawn, moved later and earlier and its date cleared, in the pane and in the window of its own', { timeout: 600_000 }, async () => {
         await savedToMove();
         const session = await openEditor(engine, site, { timeZone: 'UTC' });
         try {
@@ -1258,13 +1258,18 @@ describe('the live preview', () => {
             await untilShown(view, title, shownAt);
           };
           // The moment written into the form, and what the frame met until it showed the page there,
-          // kept where any of it was another page than the post's.
+          // kept where any of it was another page than the post's. A date cleared, `to` empty, is
+          // refused, and the page stays where it was.
           const others = [];
           const moved = async ({ title }, view, field, to, shownAt = to) => {
             const from = trail.length;
             const control = page.locator(`[data-key-path="group-status.${field}"] input[type="datetime-local"]`);
             await control.scrollIntoViewIfNeeded();
             await control.fill(to.slice(0, 16));
+            for (const deadline = Date.now() + ON_THE_PAGE; to === '' && !trail.slice(from).some(({ refused }) => refused > 0);) {
+              assert.ok(Date.now() < deadline, `the cleared date was never refused: ${JSON.stringify(trail.slice(from))}`);
+              await new Promise((go) => setTimeout(go, 100));
+            }
             await untilShown(view, title, shownAt);
             const met = trail.slice(from);
             if (met.some(({ status, drawn }) => status >= 400 || (drawn !== undefined && drawn !== title))) others.push({ title, to, met });
@@ -1272,6 +1277,9 @@ describe('the live preview', () => {
           const LATER = '2099-08-01T09:00:00Z';
           const EARLIER = '2099-02-01T09:00:00Z';
           await opened(MOVED, inPane(page));
+          await moved(MOVED, inPane(page), 'date', LATER);
+          await moved(MOVED, inPane(page), 'date', EARLIER);
+          await moved(MOVED, inPane(page), 'date', '', EARLIER);
           await moved(MOVED, inPane(page), 'date', LATER);
           await moved(MOVED, inPane(page), 'date', EARLIER);
           const [popup] = await Promise.all([page.context().waitForEvent('page'), viewIn(page, /own window/)]);
