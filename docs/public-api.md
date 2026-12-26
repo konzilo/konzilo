@@ -415,6 +415,7 @@ The editor's pages of its own, each in its group of the page switcher, and what 
 | *Consent records*, *Samtycken* (`consent-records`) | Finds a visitor's consent records and shows what each was shown | [ADR 0049](adr/0049-manage-consent-with-konzilos-own-client-from-one-service-registry.md) |
 | *Policy violations*, *Policyöverträdelser* (`violations`) | Reads what the pages' security policy stopped | [ADR 0051](adr/0051-write-security-headers-and-an-enforced-policy-into-each-release.md) |
 | *Purge a passage*, *Rensa textavsnitt* (`purge-passage`) | Finds a passage in every old revision, and purges it for good | [ADR 0078](adr/0078-purge-a-deleted-entry-from-both-repositories-histories-and-carry-over-each-rewritten-saves-identity.md) |
+| *Design* (`design`) | Imports a design, exports the site's, brings back the one before, and sees how far the site's is on its way to visitors | [ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md) |
 | *Users*, *Användare* (`users`) | Adds a colleague with a role, sends a new link, removes an account, gives it a role again or deletes it | [ADR 0008](adr/0008-give-customers-three-roles-admin-editor-and-reviewer.md) |
 
 ## What a monitor asks

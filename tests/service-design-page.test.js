@@ -92,7 +92,7 @@ describe('the Design page', () => {
     const { status, body } = await shown();
     assert.equal(status, 200);
     assert.deepEqual([body.now, body.before], [{ standard: true }, null]);
-    assert.equal(body.most, 50 * 1024 * 1024);
+    assert.equal(body.most, 50_000_000);
   });
 
   const routes = [['GET', ''], ['POST', '/import?file=teal.json'], ['GET', '/export'], ['POST', '/previous']];
@@ -141,7 +141,7 @@ describe('the Design page', () => {
     assert.deepEqual((await shown()).body.now, { standard: true });
   });
 
-  test('takes no design larger than it unpacks, and none whose length is not said', async () => {
+  test('takes no file larger than a design\'s may be, and none whose length is not said', async () => {
     const { ask, forgejo } = await running({ most: 100 });
     const sent = (body, init = {}) => ask(`${PAGE}/import?file=a.json`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body, ...init });
     assert.equal((await sent('x'.repeat(101))).status, 413);

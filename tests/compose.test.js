@@ -16,7 +16,6 @@ import { TIMER_SETTINGS, WINDOW } from '../src/update/timer-settings.js';
 import { parse } from 'yaml';
 
 import { ARRANGEMENT } from '../src/arrangement.js';
-import { MOST_UNPACKED } from '../src/design/zip.js';
 import { policySource } from '../src/local-names.js';
 import { STATUS_ADDRESS } from '../src/service/status-address.js';
 import { MOST_MEMORY } from '../src/trial/room.js';
@@ -827,7 +826,7 @@ test('passes what the Redirects page lists to the service for editors, on the ad
 });
 
 // The *Design* page (ADR 0100): asked of the service for editors on the admin host, which takes a
-// design's file, as large as one is unpacked, at the import's own address, and at every other no more
+// design's file, which may be large, at the import's own address, and at every other no more
 // than the most any other of the service's takes. A save of a design waits for a backup's hold as the
 // web server has a save to Forgejo wait.
 test('passes the Design page to the service for editors, and takes a file as large as a design at its import alone', () => {
@@ -838,8 +837,8 @@ test('passes the Design page to the service for editors, and takes a file as lar
   const handled = /handle @service \{\n([\s\S]*?)\n\t\t\}/.exec(admin)?.[1] ?? '';
   assert.match(handled, /^\t{3}@design_import path \/_konzilo\/design\/import$/m);
   assert.match(handled, /^\t{3}@no_design_import not path \/_konzilo\/design\/import$/m);
-  assert.deepEqual([...handled.matchAll(/^\t{3}request_body (\S+) \{\n\t{4}max_size (\S+)\n\t{3}\}$/gm)].map(([, who, most]) => [who, most]), [['@design_import', '50MiB'], ['@no_design_import', '4MB']]);
-  assert.equal(MOST_UNPACKED, 50 * 1024 * 1024);
+  assert.deepEqual([...handled.matchAll(/^\t{3}request_body (\S+) \{\n\t{4}max_size (\S+)\n\t{3}\}$/gm)].map(([, who, most]) => [who, most]), [['@design_import', '50MB'], ['@no_design_import', '4MB']]);
+  assert.match(read('src/service/design-admin.js'), /^const LARGEST_FILE = 50_000_000;$/m);
   const largest = Math.max(...readdirSync(fileURLToPath(new URL('../src/service/', import.meta.url))).filter((file) => file.endsWith('.js')).flatMap((file) => [...read(`src/service/${file}`).matchAll(/_LIMIT = ([\d_]+)(?: \* (1024))?;/g)].map(([, number, times]) => Number(number.replaceAll('_', '')) * Number(times ?? 1))));
   assert.equal(largest, 4_000_000, 'the most any other body of the service\'s may be');
   assert.match(read('bin/konzilo-service.js'), /designs: \{ held: \(\) => savesHeldIn\(BACKUP_CONTROL\) \}/);

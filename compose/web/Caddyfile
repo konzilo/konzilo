@@ -472,13 +472,13 @@ http://:2082 {
 			respond 503
 		}
 		handle @service {
-			# A design's file is as large as the service unpacks at most (src/design/zip.js). No other
-			# request here is larger than the largest the service takes, a form's save brought through the
-			# site's migration steps.
+			# A design's file may be large, up to what the service takes there
+			# (src/service/design-admin.js). No other request here is larger than the largest the
+			# service takes, a form's save brought through the site's migration steps.
 			@design_import path /_konzilo/design/import
 			@no_design_import not path /_konzilo/design/import
 			request_body @design_import {
-				max_size 50MiB
+				max_size 50MB
 			}
 			request_body @no_design_import {
 				max_size 4MB

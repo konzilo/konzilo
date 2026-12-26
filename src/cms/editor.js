@@ -51,6 +51,7 @@ import { registerRedirects } from './redirects/register.js';
 import { registerFeeds } from './feeds/register.js';
 import { registerSources } from './sources/register.js';
 import { registerUsers } from './users/register.js';
+import { registerDesign } from './design/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
 import { registerSteps } from './steps/register.js';
@@ -143,6 +144,8 @@ function start() {
   registerConsentRecords(CMS, { timeZone: konzilo.timeZone });
   // Every release has a policy, which reports what it blocks (ADR 0051).
   registerViolations(CMS);
+  // Every site has a design, which an Admin imports, in the menu of an Admin alone (ADR 0100).
+  registerDesign(CMS, { timeZone: konzilo.timeZone });
   // Every site has its people, whom an Admin adds (ADR 0008).
   registerUsers(CMS);
   // Every site has a privacy policy's suggested texts (ADR 0052).

@@ -20,7 +20,6 @@
 // sending reads no answer. An export waits for its turn.
 
 import { DESIGN_FOLDER, designStore } from '../design/store.js';
-import { MOST_UNPACKED } from '../design/zip.js';
 import { isCoreAccount } from '../people.js';
 import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { bodyOfLength, refuseTooLarge } from './request-body.js';
@@ -28,6 +27,9 @@ import { bodyOfLength, refuseTooLarge } from './request-body.js';
 export const DESIGN_PAGE_PATH = '/_konzilo/design';
 
 const METHODS = { '': ['GET'], '/import': ['POST'], '/export': ['GET'], '/previous': ['POST'] };
+// The largest file a design may come in, 50 MB, in thousands, as every size the editor says is counted.
+// A zip is unpacked to about as much at most (src/design/zip.js).
+const LARGEST_FILE = 50_000_000;
 // The most a request to bring a design back takes, as JSON.
 const PREVIOUS_LIMIT = 1024;
 // How long a save waits while a backup holds the saves, which is a few seconds, as the web server has
@@ -50,7 +52,7 @@ const remember = (map, key, value) => {
 // file may have.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
-export function designPage({ forgejo, repository, token, site = () => null, record = () => null, accountsOf, adminOf, personOf, purging = () => false, held = () => false, most = MOST_UNPACKED, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), get = fetch, warn = console.error }) {
+export function designPage({ forgejo, repository, token, site = () => null, record = () => null, accountsOf, adminOf, personOf, purging = () => false, held = () => false, most = LARGEST_FILE, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), get = fetch, warn = console.error }) {
   // Forgejo as a save reaches it: once nothing holds the saves.
   const unheld = async (address, init) => {
     for (let waited = 0; init?.method === 'POST' && held(); waited += HELD_STEP) {

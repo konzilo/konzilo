@@ -27,6 +27,7 @@ export const PAGE_GROUPS = [
   { name: 'addresses-and-searches', members: ['redirects', 'not-found', 'searches-without-results'] },
   { name: 'data', members: ['datasets', 'feeds', 'sources'] },
   { name: 'privacy', members: ['privacy-texts', 'consent-records', 'violations', 'purge-passage'] },
+  { name: 'appearance', members: ['design'] },
   { name: 'people', members: ['users'] },
 ];
 
