@@ -61,7 +61,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import { constants } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 
 import { folderTar } from '../src/archive/files.js';
 import { instructionOf } from '../src/archive/instruction.js';
@@ -85,7 +85,7 @@ import { readSiteDescriptionWithoutTakenComponents } from '../src/site-descripti
 const WORK = FOLDERS.work;
 // Where the purge's program hands each purge made over, a file each.
 const HANDED_OVER = '/purges-made';
-const HOME = '/tmp/home';
+const HOME = join(tmpdir(), 'home');
 const STATE = join(FOLDERS.backupControl, 'state.json');
 const say = (line) => process.stderr.write(diagnostic(line));
 const refused = (message) => {
