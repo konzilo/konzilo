@@ -50,8 +50,8 @@ const USAGES = {
          made takes the archive's files, and the site's name with them, so that it fills the
          project of that name. --replace never replaces another folder's site, one that is down
          being known by the folders this account has run Konzilo in, nor data under that name
-         that nothing tells whose it is. Clones and worktrees of one site on a computer share its
-         local copy. On a server it runs at the release in use, and hands itself to another,
+         that nothing tells whose it is. On a computer, clones of one repository and their
+         worktrees share the site's local copy. On a server it runs at the release in use, and hands itself to another,
          saying which and why, only where the archive or the site's files need one, or the one in
          use did not come up on the site. It marks the import beside the site's folder while it
          has begun to replace what the site holds and not finished, while which neither start nor

@@ -1,17 +1,17 @@
 // The site repository in an archive (ADR 0006): its tracked changes named, since a bundle holds
 // only what is committed; a bundle of every ref, which a clone checks out; a folder told to be
-// the archive's site by its commit, at or after the bundle's, and another site's told apart; and
-// on a server, a site's folder that holds nothing but what `konzilo new-site` made given the
-// archive's files, their major read before they are taken.
+// the archive's site by its commit, at or after the bundle's, and another site's told apart; two
+// folders told to be copies of one site; and on a server, a site's folder that holds nothing but
+// what `konzilo new-site` made given the archive's files, their major read before they are taken.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { archiveFiles, bundleHead, bundleSite, holdsCommit, holdsNewSiteAlone, takeArchiveFiles, trackedChanges, UPDATE_REMOTE } from '../src/archive/site-repository.js';
+import { archiveFiles, bundleHead, bundleSite, holdsCommit, holdsNewSiteAlone, isCopyOf, takeArchiveFiles, trackedChanges, UPDATE_REMOTE } from '../src/archive/site-repository.js';
 import { newSite } from '../src/developer/new-site.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-site-'));
@@ -158,4 +158,46 @@ test('gives no major where the archive\'s files name none', async () => {
   const bundle = join(folder, 'nameless.bundle');
   await bundleSite(bare, bundle);
   assert.equal((await archiveFiles(site('another'), bundle)).major, null);
+});
+
+test('tells the copies of one site from sites that began as one, by the repository each comes from', async () => {
+  const base = site('copies-base');
+  const cloned = (name, origin = null, ...options) => {
+    const at = join(folder, `copies-${name}`);
+    git(folder, 'clone', '-q', ...options, `file://${base}`, at);
+    if (origin) git(at, 'remote', 'set-url', 'origin', origin);
+    return at;
+  };
+  const are = async (one, two) => [await isCopyOf(one, two), await isCopyOf(two, one)];
+  let count = 0;
+  const byAddress = (...origins) => are(...origins.map((origin, index) => cloned(`by-address-${(count += 1)}-${index}`, origin)));
+  const [YES, NO] = [[true, true], [false, false]];
+
+  // One repository, however it is reached.
+  const ssh = 'git@git.example:agency/quay.git';
+  for (const other of [ssh, 'https://git.example/agency/quay', 'https://anna@git.example/agency/quay.git/', 'ssh://git@git.example:2222/agency/quay.git', 'git@GIT.example:agency/quay']) assert.deepEqual(await byAddress(ssh, other), YES, other);
+  for (const other of ['git@git.example:agency/harbour.git', 'https://git.example/other/quay.git', 'https://other.example/agency/quay.git', 'https://git.example/agency/Quay.git']) assert.deepEqual(await byAddress(ssh, other), NO, other);
+  assert.deepEqual(await byAddress('http://localhost:3000/agency/quay.git', 'http://localhost:4000/agency/quay.git'), NO, 'two servers on one host');
+
+  // A clone of the other's folder, whatever repository that one comes from, and a worktree of it.
+  const own = cloned('own', ssh);
+  const ofOwn = join(folder, 'copies-of-own');
+  git(folder, 'clone', '-q', own, ofOwn);
+  assert.deepEqual(await are(own, ofOwn), YES);
+  const worktree = join(folder, 'copies-worktree');
+  git(own, 'worktree', 'add', '-q', '--detach', worktree);
+  assert.deepEqual([await are(own, worktree), await are(ofOwn, worktree)], [YES, YES]);
+  assert.deepEqual(await are(own, cloned('shallow', ssh, '--depth=1')), YES);
+
+  // One that names no repository, such as a site begun from the base before it has one of its own.
+  const none = cloned('none');
+  git(none, 'remote', 'remove', 'origin');
+  assert.deepEqual([await are(own, none), await are(base, none)], [NO, NO]);
+
+  // Two sites in one repository, and one with nothing in common, though it names the same.
+  for (const name of ['north', 'south']) mkdirSync(join(own, name));
+  assert.deepEqual([await are(join(own, 'north'), join(own, 'south')), await are(join(own, 'north'), own)], [NO, NO]);
+  const unrelated = site('copies-unrelated');
+  git(unrelated, 'remote', 'add', 'origin', ssh);
+  assert.deepEqual(await are(own, unrelated), NO);
 });

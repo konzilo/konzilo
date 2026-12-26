@@ -406,6 +406,29 @@ test('names a way that works where a site of its own in another folder goes by t
   }
 });
 
+// As an agency starts a site from a base of its own, whose name neither was given another of.
+test('takes a site started from a clone of another for a site of its own, by the repository it names, or no longer names, and its local copy for none of this folder\'s', async () => {
+  for (const [stands, sets] of Object.entries({
+    'names a repository of its own': (at) => git(at, 'remote', 'set-url', 'origin', 'git@git.example:agency/quay.git'),
+    'names none any longer': (at) => git(at, 'remote', 'remove', 'origin'),
+  })) {
+    const { on, one, two, file } = await twoFolders();
+    git(one, 'remote', 'set-url', 'origin', 'git@git.example:agency/harbour.git');
+    sets(two);
+    composeIn(on, one, 'up');
+    composeIn(on, one, 'down');
+    holdsData(on, 'acme_service-data', 'the harbour\'s');
+    const refused = konziloIn(on, two, 'import', '--replace', file);
+    assert.equal(refused.status, 1, stands);
+    assert.ok(refused.stderr.includes(`konzilo: this folder's site goes by the name acme, and so does the site in ${one}, which --replace does not replace from here, so nothing is changed. The data of the one or the other is in acme_`), refused.stderr);
+    assert.equal(on.service('acme'), 'the harbour\'s', stands);
+    // As it says, in the folder whose the data is.
+    composeIn(on, one, 'down');
+    composeIn(on, one, 'up');
+    takesIn(on, one, file);
+  }
+});
+
 test('says to take what a broken import left away before the same import again, where another folder\'s site of the name would else have it refused', async () => {
   const { on, one, file } = await twoFolders({ other: true });
   on.fails('acme_state:/state');
