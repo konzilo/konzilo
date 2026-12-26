@@ -79,9 +79,10 @@ export function shownWith(address, file) {
 export const NOW = 'now';
 // What a moment is known by, null being now.
 export const momentKey = (moment) => moment ?? NOW;
-// What the preview shows at once is known by: a moment, and the source file asked for as its post,
-// `coming`, where one is.
-export const sceneKey = (moment, coming = null) => (coming === null ? momentKey(moment) : `${momentKey(moment)} ${coming}`);
+// What the preview shows at once is known by: a moment, the source file asked for as its post,
+// `coming`, where one is, and the refused draft whose last good page stays there, `staying`, its
+// source file, which its own pane alone is shown.
+export const sceneKey = (moment, coming = null, staying = null) => `${momentKey(moment)}${coming === null ? '' : ` ${coming}`}${staying === null ? '' : ` staying ${staying}`}`;
 // How long a page is waited for before the pane, and a tab of the live preview, say more of the
 // wait: a second, the limit of a wait that keeps someone's flow of thought (Nielsen), whether the
 // dev server is starting or already answers.

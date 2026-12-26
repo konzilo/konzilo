@@ -51,6 +51,10 @@ const ASKED_KEPT = 6;
 // than the forms open at once, since a pane is given its own again at each change in its form, and
 // one forgotten is shown as its address has it.
 const PANES_KEPT = 1000;
+// How much is held of the unsaved images that last good pages show and their forms have no more, in
+// bytes: as much as one draft may bring (the gate's MOST_BYTES), so that the page of the form
+// changed last always has its own.
+const LAST_IMAGES = 64 * 1024 * 1024;
 
 // The site's reader's tree of a body of the draft at `path`, which reads a `$` as its type's
 // bodies do, as the body check reads it.
@@ -167,10 +171,11 @@ function pagesOf(result, { waiting, versions }, site, asked) {
 }
 
 
-// What a run writes, as one value: two runs that would write the same give the same.
-const versionOf = (result) => {
+// What a run writes, as one value: two runs that would write the same give the same. `kept`: the
+// files it keeps, as they last were (keptIn()).
+const versionOf = (result, kept) => {
   const hash = createHash('sha256');
-  for (const { path, contents, hash: given } of result.files) {
+  for (const { path, contents, hash: given } of [...result.files, ...kept]) {
     if (path === POST_IDS_FILE) continue;
     // A document's contents are read only to be written; its hash says them.
     hash.update(`${path}\n`).update(typeof contents === 'function' ? given : contents).update('\n');
@@ -218,7 +223,9 @@ export function draftProblem(site, { path, fields, images: given = [] } = {}) {
 // gives it, or null. `warn`: where a run that broke is told of.
 //
 // A moment is null for now, or a later moment on the timeline, as the intake writes one. `coming`
-// is the source file asked for as its post beside it, or null.
+// is the source file asked for as its post beside it, or null, and `staying` that of the refused
+// draft whose last good page stays there, or null: a run of its own, which that draft's pane alone
+// is shown (pane()), while a tab, the timeline and every other pane read the drafts as they are.
 export function previewRunner({ site: described, source, content, adminHost = null, publicHosts = [], now = () => new Date(), images: imagesOf = imagesFrom, components = null, warn = console.error }) {
   const site = siteDescription(described);
   const drafts = new Map();
@@ -226,8 +233,9 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   // new to read reads nothing.
   let changes = 0;
   let input = null;
-  // Each moment's last run, by its key, and that of each moment with a file asked for: what it was
-  // made from, the intake's result, its pages, its version and the ledger its next run goes on from.
+  // Each moment's last run, by its key, that of each moment with a file asked for, and that of each
+  // draft whose last good page stays: what it was made from, the intake's result, its pages, its
+  // version and the ledger its next run goes on from.
   const runs = new Map();
   // What the content folder holds: a run's key and version, or null.
   let held = null;
@@ -291,6 +299,25 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   // it, with the objects of those at `paths` fetched: none where the source gives no documents.
   const documentsFor = async (paths) => (source.documents ? source.documents(paths) : () => null);
 
+  // The unsaved images the drafts' last good pages show and their forms have no more, those of the
+  // form changed last first, as far as LAST_IMAGES goes: the rest are let go, and a page that shows
+  // one of them stays no longer. One the form still has is held once, as the draft brought it, since
+  // an unsaved image's name is its own and no other's.
+  const lastImages = () => {
+    let room = LAST_IMAGES;
+    const held = [];
+    for (const { images: own, lastGood } of [...drafts.values()].filter((draft) => draft.lastGood).sort((a, b) => b.touched - a.touched)) {
+      const brought = new Map(own.map((image) => [image.path, image]));
+      lastGood.images = lastGood.images.map((image) => brought.get(image.path) ?? image).filter((image) => {
+        if (brought.has(image.path)) return true;
+        room -= image.contents.length;
+        if (room >= 0) held.push(image);
+        return room >= 0;
+      });
+    }
+    return held;
+  };
+
   // What is saved, and the drafts still kept, read once for each new commit or draft changed.
   // `asRead`: with what is saved as it was just read, for a draft looked at again in the same turn
   // with blocks of its body stood in for.
@@ -333,15 +360,16 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // an image or a document named in a block stood in for is at hand all the same, and what it held
     // when it last had a good page, which may stay.
     const naming = [...saved().filter(({ path }) => !inDrafts.has(path)), ...[...drafts].flatMap(([path, { written, lastGood }]) => [written, ...(lastGood ? [lastGood.contents] : [])].map((contents) => ({ path, contents })))];
-    const unsaved = [...drafts.values()].flatMap(({ images: own }) => own.map((image) => ({ ...image, unsaved: true })));
+    const unsaved = [...[...drafts.values()].flatMap(({ images: own }) => own), ...lastImages()].map((image) => ({ ...image, unsaved: true }));
     const named = new Set(unsaved.map(({ path }) => path));
     const originals = [...source.originals().filter(({ path }) => !named.has(path)), ...unsaved];
     input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, naming), source.head()), documents: await documentsFor(namedDocumentOriginals(naming)) };
   };
 
-  // The run a run goes on from: its own last one, else its moment's, else now's; and its ledger, or,
-  // for the first, the one the content folder holds from before.
-  const runBefore = (key, moment) => runs.get(key) ?? runs.get(sceneKey(moment)) ?? runs.get(NOW);
+  // The run a run goes on from: its own last one, else that with the same file asked for, else its
+  // moment's, else now's; and its ledger, or, for the first, the one the content folder holds from
+  // before.
+  const runBefore = (key, moment, coming) => runs.get(key) ?? runs.get(sceneKey(moment, coming)) ?? runs.get(sceneKey(moment)) ?? runs.get(NOW);
   const ledgerFrom = (before) => {
     if (before) return before.result.ledger;
     const file = join(content, POST_IDS_FILE);
@@ -383,18 +411,21 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return [...new Map([...before.kept, ...before.result.files].filter(({ path }) => keep.has(path)).map((file) => [file.path, file])).values()];
   };
 
-  // The drafts whose last good page stays in the scene known by `key` (take()), each by its path
-  // with what the draft held then.
-  const stayingIn = (key) => new Map([...drafts].filter(([, { stays, lastGood }]) => stays && sceneKey(lastGood.moment, lastGood.coming) === key).map(([path, { lastGood }]) => [path, lastGood.contents]));
+  // The key of the run in which the last good page of the draft at `path` stays (take()), or null
+  // where none does.
+  const stayingKey = (path) => {
+    const { stays = false, lastGood = null } = drafts.get(path) ?? {};
+    return stays ? sceneKey(lastGood.moment, lastGood.coming, path) : null;
+  };
 
-  // The run at `moment`, with `coming` asked for as its post, made again where what is read has
-  // changed since, or, now's, where a moment it waited for has come.
-  const runAt = (moment, coming = null) => {
-    const key = sceneKey(moment, coming);
+  // The run at `moment`, with `coming` asked for as its post, and with what the draft at `staying`
+  // held at its last good page in the draft's place, made again where what is read has changed
+  // since, or, now's, where a moment it waited for has come.
+  const runAt = (moment, coming = null, staying = null) => {
+    const key = sceneKey(moment, coming, staying);
     const last = runs.get(key);
     const clock = moment === null ? now() : new Date(moment);
-    const staying = stayingIn(key);
-    const from = [input.from, ...staying.keys()].join('\n');
+    const { from } = input;
     if (last?.from === from && !(moment === null && last.result.next && new Date(last.result.next) <= clock)) {
       if (coming !== null) {
         runs.delete(key);
@@ -402,8 +433,9 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       }
       return last;
     }
-    const files = staying.size === 0 ? input.files : input.files.map((file) => (staying.has(file.path) ? { path: file.path, contents: staying.get(file.path) } : file));
-    const before = runBefore(key, moment);
+    const lastGood = drafts.get(staying)?.lastGood ?? null;
+    const files = lastGood === null ? input.files : input.files.map((file) => (file.path === staying ? { path: staying, contents: lastGood.contents } : file));
+    const before = runBefore(key, moment, coming);
     const given = { files, site, now: clock, ledger: ledgerFrom(before), images: input.images, documents: input.documents, adminHost, publicHosts, components, assume: now(), coming };
     // Every saved post, as it stands at this moment. Should its check break on one, the preview
     // goes on as it was before it showed them, with the drafts someone looks at alone.
@@ -414,19 +446,20 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       warn(`The preview could not show every saved post, and shows those published and the drafts being edited: ${error.message}`);
       result = intake({ ...given, preview: input.drafts });
     }
-    const made = { from, moment, coming, result, version: versionOf(result), kept: keptIn(result, before) };
+    const kept = keptIn(result, before);
+    const made = { from, moment, coming, staying, result, version: versionOf(result, kept), kept };
     runs.delete(key);
     runs.set(key, made);
-    if (moment === null && coming === null) {
-      // Only the moments on the timeline are kept, and of the runs with a file asked for, those
-      // whose file is still there.
+    if (key === NOW) {
+      // Only the moments on the timeline are kept, of the runs with a file asked for, those whose
+      // file is still there, and each in which a draft's last good page stays.
       const later = new Set(timelineOf(result).map(({ at }) => at));
       const there = new Set(result.posts.map(({ file }) => file));
-      for (const [one, { moment: at, coming: file }] of runs) if ((at !== null && !later.has(at)) || (file !== null && !there.has(file))) runs.delete(one);
+      for (const [one, { moment: at, coming: file, staying: draft }] of runs) if (draft !== null ? one !== stayingKey(draft) : (at !== null && !later.has(at)) || (file !== null && !there.has(file))) runs.delete(one);
     }
     if (coming !== null) {
       // The latest used alone, but for the one the content folder holds.
-      const asked = [...runs].filter(([one, { coming: file }]) => file !== null && one !== held?.key).map(([one]) => one);
+      const asked = [...runs].filter(([one, { coming: file, staying: draft }]) => file !== null && draft === null && one !== held?.key).map(([one]) => one);
       for (const one of asked.slice(0, Math.max(0, asked.length - ASKED_KEPT))) runs.delete(one);
     }
     return made;
@@ -439,10 +472,10 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return made.pages;
   };
 
-  const prepared = async (moment, coming = null) => {
+  const prepared = async (moment, coming = null, staying = null) => {
     if (input === null) await gather();
     runAt(null);
-    return moment === null && coming === null ? runs.get(NOW) : runAt(moment, coming);
+    return runAt(moment, coming, staying);
   };
 
   // What the page of the source file at `path` is shown as, by now's run `now`: { moment, coming,
@@ -540,25 +573,26 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       return runs.get(NOW).result.posts.some((post) => post.file === file) ? file : null;
     },
 
-    // The run at `moment`, with `coming` asked for as its post, brought up to what is read, without
-    // writing it, and its version: what the content folder holds while it shows that.
-    prepare: (moment, coming = null) => inTurn(async () => (await prepared(moment, coming)).version),
+    // The run at `moment`, with `coming` asked for as its post and the last good page of `staying`,
+    // brought up to what is read, without writing it, and its version: what the content folder
+    // holds while it shows that.
+    prepare: (moment, coming = null, staying = null) => inTurn(async () => (await prepared(moment, coming, staying)).version),
 
-    // The last version made at `moment`, with `coming` asked for, or null.
-    version: (moment, coming = null) => runs.get(sceneKey(moment, coming))?.version ?? null,
+    // The last version made of the same, or null.
+    version: (moment, coming = null, staying = null) => runs.get(sceneKey(moment, coming, staying))?.version ?? null,
 
-    // Whether the content folder holds the last version made at `moment`, with `coming` asked for.
-    shows: (moment, coming = null) => held !== null && held.key === sceneKey(moment, coming) && held.version === runs.get(held.key)?.version,
+    // Whether the content folder holds the last version made of the same.
+    shows: (moment, coming = null, staying = null) => held !== null && held.key === sceneKey(moment, coming, staying) && held.version === runs.get(held.key)?.version,
 
-    // The content folder made to show `moment`, with `coming` asked for, from what was last read: { changed }, whether
-    // any file a page is built from was written or removed. Every image the folder has held
+    // The content folder made to show the same, from what was last read: { changed }, whether any
+    // file a page is built from was written or removed. Every image the folder has held
     // stays as long as the preview runs, whatever moment it shows and whatever names it now: a
     // page that a browser still holds may ask for it, and the dev server, which takes a while
     // to read a change, may still be drawing a page from an entry as it was, which an image gone
     // from under it breaks with an error its overlay shows over the page.
-    show: (moment, coming = null) => inTurn(async () => {
-      const key = sceneKey(moment, coming);
-      const { result, version, kept } = await prepared(moment, coming);
+    show: (moment, coming = null, staying = null) => inTurn(async () => {
+      const key = sceneKey(moment, coming, staying);
+      const { result, version, kept } = await prepared(moment, coming, staying);
       if (held?.version === version) {
         held = { key, version };
         return { changed: false };
@@ -569,8 +603,9 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       return { changed: [...written, ...removed].some((path) => path !== POST_IDS_FILE) };
     }),
 
-    // What the page at `path` in the preview is built from at `moment`, with `coming` asked for, as
-    // its last run left it, a list's later pages too: a post, { kind: 'post', file, title, status, at, refusals },
+    // What the page at `path` in the preview is built from at `moment`, with `coming` asked for and
+    // the last good page of `staying`, as its last run left it, a list's later pages too: a post,
+    // { kind: 'post', file, title, status, at, refusals },
     // its status `published`, `draft` or `scheduled` while its moment `at` has not come now, and
     // each reason it cannot be published, as take() gives them, with `marked`, as take() gives
     // it, where the post's page is of a draft drawn with blocks of its body stood in for, the
@@ -580,8 +615,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     // each { file, title, status, at, shown }, the title its own, `shown` where the page is drawn
     // from it, whose draft's marks are then the page's, and whose refusals are where it is asked
     // for and the site refuses it (ADR 0098).
-    at: (path, moment = null, coming = null) => {
-      const pages = pagesAt(sceneKey(moment, coming))?.pages;
+    at: (path, moment = null, coming = null, staying = null) => {
+      const pages = pagesAt(sceneKey(moment, coming, staying))?.pages;
       const about = pages ? pageKeys(path).map((key) => pages.get(key)).find(Boolean) ?? null : null;
       const from = about?.kind === 'post' ? about.coming?.find(({ shown }) => shown)?.file ?? about.file : null;
       const marked = from === null ? [] : drafts.get(from)?.marked ?? [];
@@ -589,10 +624,11 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     },
 
     // What the page at `path` in a pane's frame is shown at, whose address names `moment`, or null
-    // for now, and the file `coming`, or null: { moment, coming }, the moment its post goes out, as
-    // the drafts and what is saved now have it, and the file asked for as its post there, or, for a
-    // refused draft whose last good page stays, that page's; or null for a page no draft was
-    // answered with. The page may still ask at a moment its post has left, since the dev server has
+    // for now, and the file `coming`, or null: { moment, coming, staying }, the moment its post goes
+    // out, as the drafts and what is saved now have it, and the file asked for as its post there,
+    // or, for a refused draft whose last good page stays, that page's, with the draft's own file,
+    // `staying`, null for any other; or null for a page no draft was answered with. The page may
+    // still ask at a moment its post has left, since the dev server has
     // it drawn again as soon as the draft is shown, and its publishing set may have moved with
     // another member, of which its pane hears nothing.
     pane: (path, moment, coming = null) => inTurn(async () => {
@@ -601,7 +637,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       const { result } = await prepared(null);
       const draft = drafts.get(file);
       const scene = draft?.stays ? draft.lastGood : sceneOf(file, result);
-      return scene === null ? null : { moment: scene.moment, coming: scene.coming };
+      return scene === null ? null : { moment: scene.moment, coming: scene.coming, staying: draft?.stays ? file : null };
     }),
 
     // What the 404 page at `path` is built from at `moment`, a page that nothing else answers: the
@@ -674,7 +710,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         // The site's answer to the draft with `shown` for its body.
         let read = false;
         const answered = async (shown) => {
-          const draft = { ...kept, contents: shown === body ? kept.written : draftFile({ ...fields, body: shown }), remembered, marked: onPage, lastGood: drafts.get(path)?.lastGood ?? null, stays: false };
+          const draft = { ...kept, contents: shown === body ? kept.written : draftFile({ ...fields, body: shown }), remembered, marked: onPage, lastGood: drafts.get(path)?.lastGood ?? null, stays: drafts.get(path)?.stays ?? false };
           drafts.set(path, draft);
           changes += 1;
           await gather({ asRead: read });
@@ -684,18 +720,18 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           const refusals = result.refusals.filter(({ file }) => file === path).map((one) => shownRefusal(one, first));
           // A coming version whose post is not there has no page, as postPage() says of a saved
           // one, whatever address the ledger remembers of a post that is gone.
-          const postIn = ({ moment, coming, post }) => runAt(moment, coming).result.posts.find(({ file }) => file === post);
-          const addressAt = (one) => (one.post === path || postIn(one) ? addressIn(runAt(one.moment, one.coming).result, site, one.post) : null);
+          const runOf = ({ moment, coming, staying = null }) => runAt(moment, coming, staying).result;
+          const postIn = (one) => runOf(one).posts.find(({ file }) => file === one.post);
+          const addressAt = (one) => (one.post === path || postIn(one) ? addressIn(runOf(one), site, one.post) : null);
           let at = scene;
-          if (refusals.length === 0) draft.lastGood = postIn(scene)?.shown ? { ...scene, contents: draft.contents } : null;
-          else if (draft.lastGood !== null && !postIn(scene)?.shown) {
+          if (refusals.length === 0) Object.assign(draft, { lastGood: postIn(scene)?.shown ? { ...scene, contents: draft.contents, images: draft.images } : null, stays: false });
+          else {
             // Refused, and with no page at the moment it goes out, such as a scheduled post whose
             // date is cleared on the way to another: its last good page stays, at its own moment,
-            // where the site is run with what the draft held then in the draft's place
-            // (stayingIn()), as long as that gives a page.
-            draft.stays = true;
-            draft.stays = Boolean(postIn(draft.lastGood)?.shown);
-            if (draft.stays) at = draft.lastGood;
+            // in a run of its own (runAt()), as long as that gives a page.
+            const last = draft.lastGood === null || postIn(scene)?.shown ? null : { ...draft.lastGood, staying: path };
+            draft.stays = last !== null && Boolean(postIn(last)?.shown);
+            if (draft.stays) at = last;
           }
           const address = addressAt(at);
           givenToPane(path, address === null || at.post !== path ? null : pageKeys(address)[0], at.moment);
@@ -780,15 +816,15 @@ export function runnerOncePrepared({ described, prepared, folder, ...options }) 
     problem: (draft) => draftProblem(described, draft),
     take: async (draft) => (await ready).take(draft),
     refresh: async () => (await ready).refresh(),
-    prepare: async (moment, coming) => (await ready).prepare(moment, coming),
-    show: async (moment, coming) => (await ready).show(moment, coming),
+    prepare: async (moment, coming, staying) => (await ready).prepare(moment, coming, staying),
+    show: async (moment, coming, staying) => (await ready).show(moment, coming, staying),
     timeline: () => (runner === null ? [{ at: null, posts: [] }] : runner.timeline()),
     waiting: () => (runner === null ? [] : runner.waiting()),
     moment: (asked) => (runner === null ? null : runner.moment(asked)),
     coming: (asked) => (runner === null ? null : runner.coming(asked)),
-    version: (moment, coming) => (runner === null ? null : runner.version(moment, coming)),
-    shows: (moment, coming) => (runner === null ? false : runner.shows(moment, coming)),
-    at: (path, moment, coming) => (runner === null ? null : runner.at(path, moment, coming)),
+    version: (moment, coming, staying) => (runner === null ? null : runner.version(moment, coming, staying)),
+    shows: (moment, coming, staying) => (runner === null ? false : runner.shows(moment, coming, staying)),
+    at: (path, moment, coming, staying) => (runner === null ? null : runner.at(path, moment, coming, staying)),
     notFoundAt: (path, moment, coming) => (runner === null ? null : runner.notFoundAt(path, moment, coming)),
     pane: async (path, moment, coming) => (await ready).pane(path, moment, coming),
     postPage: async (file) => (await ready).postPage(file),

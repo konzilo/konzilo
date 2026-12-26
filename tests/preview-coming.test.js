@@ -313,7 +313,7 @@ describe('a coming version in the runs', () => {
     const preview = runner();
     for (const at of [AHEAD, '2027-06-01T09:00:00Z', '2026-11-20T09:00:00Z']) {
       await preview.take({ path: VERSION, fields: versionFields({ status: 'scheduled', moment: at, body: 'The offer is open.' }) });
-      assert.deepEqual(await preview.pane('/offer/', AHEAD, VERSION), { moment: at, coming: VERSION }, at);
+      assert.deepEqual(await preview.pane('/offer/', AHEAD, VERSION), { moment: at, coming: VERSION, staying: null }, at);
     }
     assert.equal(await preview.pane('/offer/', AHEAD), null, 'the post itself is in no pane');
     assert.equal(await preview.pane('/offer/', AHEAD, 'articles-coming/nowhere.md'), null);
@@ -326,7 +326,7 @@ describe('a coming version in the runs', () => {
     files[POST] = post({ status: 'scheduled', date: '2026-11-20T09:00:00Z' });
     assert.equal((await preview.take({ path: POST, fields: { ...fields, date: '2026-11-20T09:00:00Z' } })).address, '/offer/');
     await preview.take({ path: POST, fields: { ...fields, date: '2027-06-01T09:00:00Z' } });
-    assert.deepEqual(await preview.pane('/offer/', '2026-11-20T09:00:00Z'), { moment: '2027-06-01T09:00:00Z', coming: POST });
+    assert.deepEqual(await preview.pane('/offer/', '2026-11-20T09:00:00Z'), { moment: '2027-06-01T09:00:00Z', coming: POST, staying: null });
   });
 
   test('a coming version whose post the preview alone shows waits for its post\'s moment where that is later', async () => {

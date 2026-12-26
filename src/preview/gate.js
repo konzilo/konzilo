@@ -225,17 +225,18 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   };
 
   // The moment asked for, as the timeline has it, and the source file asked for as its post, `file`,
-  // as the runner holds it.
-  const sceneAsked = (asked, file) => ({ moment: runner.moment(asked), coming: file === null ? null : runner.coming(file) });
+  // as the runner holds it, with no draft's last good page, which its own pane alone is shown
+  // (paneScene()).
+  const sceneAsked = (asked, file) => ({ moment: runner.moment(asked), coming: file === null ? null : runner.coming(file), staying: null });
   // The same with their run brought up to what is read: its version, or null where that breaks,
   // which is told of.
   const sceneOf = async (asked, file = null) => preparedAt(sceneAsked(asked, file));
-  const preparedAt = async ({ moment, coming }) => {
+  const preparedAt = async ({ moment, coming, staying = null }) => {
     try {
-      return { moment, coming, version: await runner.prepare(moment, coming) };
+      return { moment, coming, staying, version: await runner.prepare(moment, coming, staying) };
     } catch (error) {
-      warn(`The preview could not prepare the site at ${sceneKey(moment, coming)}: ${error.message}`);
-      return { moment, coming, version: null };
+      warn(`The preview could not prepare the site at ${sceneKey(moment, coming, staying)}: ${error.message}`);
+      return { moment, coming, staying, version: null };
     }
   };
 
@@ -351,9 +352,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       const shown = await runner.take(draft);
       await dev.ensure();
       // Answered once the dev server shows the draft, at its moment, with the file its page's
-      // address names asked for.
+      // address names asked for, or its last good page, where that stays, as `due` says.
       const { file } = shown.address === null ? { file: null } : sceneIn(new URL(shown.address, origin));
-      await stage.at(shown.moment, async () => {}, file === null ? null : runner.coming(file));
+      await stage.at(shown.moment, async () => {}, file === null ? null : runner.coming(file), shown.due === undefined ? null : draft.path);
       return answer(outgoing, 200, shown, forTheEditor);
     } catch (error) {
       warn(`The preview broke: ${error.stack ?? error.message}`);
@@ -451,32 +452,33 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     return outgoing.end(incoming.method === 'HEAD' ? undefined : page);
   };
 
-  const drawnKey = (moment, coming, version, path) => `${sceneKey(moment, coming)}\n${version}\n${path}`;
+  const drawnKey = ({ moment, coming, staying }, version, path) => `${sceneKey(moment, coming, staying)}\n${version}\n${path}`;
   const keepDrawn = (key, page) => {
     drawn.delete(key);
     drawn.set(key, page);
     if (drawn.size > PAGES_KEPT) drawn.delete(drawn.keys().next().value);
   };
 
-  // A page at `moment`, with `coming` asked for, as `version` of it is drawn: as it was drawn
-  // before where the dev server shows another moment, or else drawn now that it shows this one.
+  // A page at `moment`, with `coming` asked for and the last good page of `staying`, as `version` of
+  // it is drawn: as it was drawn before where the dev server shows another moment, or else drawn now that it shows this one.
   // `waits`: whether to wait for it to show this moment where it is not drawn yet; else null, for a
   // page that says it is being prepared.
-  const pageAt = async (incoming, path, { moment, coming, version, waits }) => {
-    const key = version === null ? null : drawnKey(moment, coming, version, path);
-    if (key !== null && !stage.ready(moment, coming) && drawn.has(key)) return drawn.get(key);
+  const pageAt = async (incoming, path, { moment, coming, staying = null, version, waits }) => {
+    const scene = { moment, coming, staying };
+    const key = version === null ? null : drawnKey(scene, version, path);
+    if (key !== null && !stage.ready(moment, coming, staying) && drawn.has(key)) return drawn.get(key);
     if (!waits && !stage.ready(moment, coming)) {
       stage.ask(moment, coming);
       return null;
     }
     return stage.at(moment, async () => {
       // Drawn from what the folder shows, which is this moment's latest version as it begins.
-      const shown = runner.version(moment, coming);
+      const shown = runner.version(moment, coming, staying);
       const page = await drawnBy(incoming, path);
       // A document, which may be large, is not kept: it is asked for again.
-      if (shown !== null && !page.stream) keepDrawn(drawnKey(moment, coming, shown, path), page);
+      if (shown !== null && !page.stream) keepDrawn(drawnKey(scene, shown, path), page);
       return page;
-    }, coming);
+    }, coming, staying);
   };
 
   const answerAt = (path) => new Promise((resolve, reject) => {
@@ -614,7 +616,8 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
 
   // The moment, and the source file asked for as its post, that a frame's page at `pathname`, the
   // pane's, is shown at, whose address names the moment `asked` and the file `file`: those its post
-  // goes out at as its draft now stands, or its last good page stays at, since the dev server has
+  // goes out at as its draft now stands, or its last good page stays at, `staying` then being the
+  // draft's own file, since the dev server has
   // the page drawn again at its old address before the pane hears that its draft has another moment,
   // at which the page may be nowhere; or, for a page no pane was given, those its address names.
   const paneScene = async (pathname, asked, file) => {
@@ -635,15 +638,15 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     const { pathname } = url;
     const { path, asked, file } = sceneIn(url);
     for (;;) {
-      const { moment, coming, version } = await preparedAt(await paneScene(pathname, asked, file));
-      const drawnPage = await pageAt(incoming, path, { moment, coming, version, waits: true });
+      const { moment, coming, staying, version } = await preparedAt(await paneScene(pathname, asked, file));
+      const drawnPage = await pageAt(incoming, path, { moment, coming, staying, version, waits: true });
       // Not found, and its post was moved while the page waited to be drawn: drawn at the moment it
       // has now.
       if (NOT_FOUND.has(drawnPage.status)) {
         const moved = await paneScene(pathname, asked, file);
-        if (sceneKey(moved.moment, moved.coming) !== sceneKey(moment, coming)) continue;
+        if (sceneKey(moved.moment, moved.coming, moved.staying) !== sceneKey(moment, coming, staying)) continue;
       }
-      return answerDrawn(incoming, outgoing, drawnPage, { marked: builtOf(pathname, () => runner.at(pathname, moment, coming))?.marked, framed: true });
+      return answerDrawn(incoming, outgoing, drawnPage, { marked: builtOf(pathname, () => runner.at(pathname, moment, coming, staying))?.marked, framed: true });
     }
   };
 
