@@ -5,11 +5,12 @@
 
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 import { launchedOf } from '../astro/tag-manager.js';
 import { walk } from '../intake/content-folder.js';
 import { RENDER_WORKERS, renderWorkers, threadPool } from '../processors.js';
+import { ANYWHERE, AT_TOP, CONTENT } from '../site-left-out.js';
 import { astroBuild, intakeCommand } from './build.js';
 
 export const siteFolderIn = (work) => join(work, 'site');
@@ -21,9 +22,10 @@ export const homeIn = (work) => join(work, 'home');
 // it has installed. Not the folder it builds in, where a build leaves files of its own.
 export function codeOf(site, core) {
   const hash = createHash('sha256');
-  const own = readdirSync(site).filter((name) => !['node_modules', 'dist', 'content', 'demo-content', 'local-secrets', 'server.env'].includes(name) && !name.startsWith('.'));
+  const own = readdirSync(site).filter((name) => ![...ANYWHERE, ...AT_TOP, ...CONTENT].includes(name) && !name.startsWith('.'));
+  const isGiven = (path) => !relative(site, path).split(sep).some((name) => ANYWHERE.includes(name));
   const files = [
-    ...own.flatMap((name) => (statSync(join(site, name)).isDirectory() ? walk(join(site, name)) : [join(site, name)])),
+    ...own.flatMap((name) => (statSync(join(site, name)).isDirectory() ? walk(join(site, name)).filter(isGiven) : [join(site, name)])),
     ...walk(core).filter((path) => !relative(core, path).includes('node_modules')),
   ].sort();
   for (const path of files) hash.update(`${path}\0`).update(readFileSync(path)).update('\0');

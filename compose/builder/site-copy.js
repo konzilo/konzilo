@@ -29,26 +29,28 @@
 //
 // - `standing` says whether the copy needs an install: `installed`, none; `changed`, for the site's
 //   dependencies are installed from something else than they were; or `unsure`, for they are not, but
-//   nothing tells what the copy should hold, as in one an earlier release made.
+//   nothing tells what the copy should hold, as in one an earlier release made. It writes what of the
+//   site's folder no copy is given, a pattern for tar on each line, in <work>/left-out.
 // - `begin`, once the site's code is in the install's folder, readies that for npm.
 // - `check`, once npm has ended there, refuses an install that lacks what a copy nothing has changed
 //   for has.
 // - `take`, after that, notes what it made and what it was installed from, and puts it in the copy's
 //   place.
 // - `clear`, before the site's code is copied into a copy that is kept, takes away what is no longer
-//   to be there; from a copy without a note, nothing. It writes what of the site's code is not to be
-//   copied over what the copy holds, a pattern for tar on each line, in <work>/left-out.
+//   to be there; from a copy without a note, nothing. It adds what of the site's code is not to be
+//   copied over what the copy holds to <work>/left-out.
 
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { demoIn, hasContent } from '../../src/developer/demo-laid.js';
 import { openFolder, openFolders } from '../../src/open-folders.js';
+import { ANYWHERE, AT_TOP } from '../../src/site-left-out.js';
 import { workspacesOf } from '../../src/site-workspaces.js';
 
 const MADE_THERE = ['node_modules', 'dist', '.astro'];
-// What is beside the site's code in its folder and no copy is given, as prepare-site.sh leaves out.
-const NEVER_THERE = ['.git', 'local-secrets', '.env', 'server.env'];
+// What is beside the site's code in its folder and no copy is given.
+const NEVER_THERE = AT_TOP.filter((name) => !MADE_THERE.includes(name));
 const LOCK = 'package-lock.json';
 const RECORD = 'node_modules/.konzilo-installed-from';
 const NOTE = 'node_modules/.konzilo-made-by-install';
@@ -124,7 +126,15 @@ function noted() {
   }
 }
 
+// Writes what tar is not to copy of the site's folder, a pattern on each line: what no copy is given
+// (src/site-left-out.js), and the files `kept`, by their paths, over which the copy keeps its own.
+function leavesOut(kept = []) {
+  const literal = kept.filter((path) => !path.includes('\n')).map((path) => path.replace(/[\\*?[\]]/g, '\\$&'));
+  writeFileSync(join(work, 'left-out'), [...ANYWHERE, ...[...AT_TOP, ...literal].map((path) => `./${path}`)].map((line) => `${line}\n`).join(''));
+}
+
 function standing() {
+  leavesOut();
   const note = noted();
   if (record !== installedFrom) console.log('changed');
   else console.log(note !== null && note.written.every((path) => there(join(site, path))) ? 'installed' : 'unsure');
@@ -214,7 +224,7 @@ function take() {
 function clear() {
   const note = noted();
   const keeps = Object.entries(note?.stood ?? {}).filter(([path, stood]) => stood !== null && stood === stands(path) && there(join(copy, path)));
-  writeFileSync(join(work, 'left-out'), keeps.filter(([path]) => !path.includes('\n')).map(([path]) => `./${path.replace(/[\\*?[\]]/g, '\\$&')}\n`).join(''));
+  leavesOut(keeps.map(([path]) => path));
   if (note === null) return;
   const laid = new Set(hasContent(site) ? [] : demoIn(work));
   const files = new Set(note.files);
