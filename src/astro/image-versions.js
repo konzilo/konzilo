@@ -38,19 +38,20 @@ const WHOLE = 'lightbox';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-// The contexts a site's konzilo({ images }) gives, each over the core's: `images` gives
+// The contexts a site's konzilo({ images }) gives, each over the design's, `design`, as
+// imageContexts() of src/design/images.js works them out: `images` gives
 // any of them, each its `widths`, whole numbers of pixels up to WIDEST, its `sizes`, its `ratio`,
 // the aspect ratio it draws an image in, a width and a height with a colon between, `16:9`, which
 // each version of an image in another ratio is cropped to around its focal point, or any of
-// these, and one left out keeps the core's. The lightbox shows each image whole, and takes no
+// these, and one left out keeps the design's. The lightbox shows each image whole, and takes no
 // ratio. What the core cannot use fails at once, naming it.
-export function imageContexts(images) {
-  if (images === undefined) return IMAGE_CONTEXTS;
+export function imageContexts(images, design = {}) {
+  const contexts = Object.fromEntries(Object.entries(IMAGE_CONTEXTS).map(([name, core]) => [name, { ...core, ...design[name] }]));
+  if (images === undefined) return contexts;
   const fail = (what) => {
     throw new Error(`Konzilo: konzilo({ images }) ${what}`);
   };
   if (!isObject(images)) fail('must give each context the site draws images in by its name, such as { body: { widths: [480, 800], sizes: \'100vw\' } }');
-  const contexts = {};
   for (const [name, given] of Object.entries(images)) {
     if (!Object.hasOwn(IMAGE_CONTEXTS, name)) fail(`names the context ${name}, which the core does not know: ${Object.keys(IMAGE_CONTEXTS).join(', ')}`);
     if (!isObject(given)) fail(`must give ${name} its widths, its sizes, its aspect ratio or any of these`);
@@ -67,12 +68,12 @@ export function imageContexts(images) {
     if (ratio !== undefined && name === WHOLE) fail(`gives ${name} an aspect ratio, where the lightbox shows each image whole`);
     if (ratio !== undefined && ratioOf(ratio) === null) fail(`must give ${name} its aspect ratio as a width and a height with a colon between, such as '16:9', not ${ratio}`);
     contexts[name] = {
-      widths: widths === undefined ? IMAGE_CONTEXTS[name].widths : [...new Set(widths)].sort((a, b) => a - b),
-      sizes: sizes === undefined ? IMAGE_CONTEXTS[name].sizes : sizes.trim(),
-      ratio: ratio === undefined ? IMAGE_CONTEXTS[name].ratio : ratioOf(ratio).text,
+      widths: widths === undefined ? contexts[name].widths : [...new Set(widths)].sort((a, b) => a - b),
+      sizes: sizes === undefined ? contexts[name].sizes : sizes.trim(),
+      ratio: ratio === undefined ? contexts[name].ratio : ratioOf(ratio).text,
     };
   }
-  return { ...IMAGE_CONTEXTS, ...contexts };
+  return contexts;
 }
 
 const isTag = (node, tagName) => node?.type === 'element' && node.tagName === tagName;
