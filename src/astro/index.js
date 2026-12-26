@@ -545,6 +545,10 @@ export default function konzilo(given = {}) {
     hooks: {
       'astro:config:setup': ({ config, command, injectRoute, injectScript, updateConfig, addMiddleware, addWatchFile, logger }) => {
         drawn = drawnDesign(fileURLToPath(config.root), { images, bodyStyles: siteBodyStyles });
+        // A dev server, the live preview's too, begins again in place where the site gets another
+        // design, whose file is the last of it to be written: its values are in the configuration
+        // itself, the images' widths, the scripts and the styles.
+        if (command === 'dev') addWatchFile(join(resolve(fileURLToPath(config.root), contentFolder()), 'design', 'design.json'));
         const { processor } = config.markdown;
         if (processor.name !== 'satteri') {
           throw new Error(`Konzilo reads Markdown with Sätteri, but the site sets markdown.processor to ${processor.name}`);
