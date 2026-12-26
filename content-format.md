@@ -590,10 +590,10 @@ $$
 
 ```html rendered
 <p>The area of a circle is <math><semantics><mrow><mi>π</mi><msup><mi>r</mi><mn class="tml-sml-pad">2</mn></msup></mrow><annotation encoding="application/x-tex">\pi r^2</annotation></semantics></math>, and it costs $5 and $10.</p>
-<div class="konzilo-math"><math display="block" class="tml-display" style="display:block math;"><semantics><mrow><msubsup><mo movablelimits="false">∫</mo><mn>0</mn><mn>1</mn></msubsup><msup><mi>x</mi><mn class="tml-sml-pad">2</mn></msup><mspace width="0.1667em"></mspace><mi>d</mi><mi>x</mi><mo>=</mo><mfrac><mn>1</mn><mn>3</mn></mfrac></mrow><annotation encoding="application/x-tex">\int_0^1 x^2 \, dx = \frac{1}{3}</annotation></semantics></math></div>
+<div class="kz-math"><math display="block" class="tml-display" style="display:block math;"><semantics><mrow><msubsup><mo movablelimits="false">∫</mo><mn>0</mn><mn>1</mn></msubsup><msup><mi>x</mi><mn class="tml-sml-pad">2</mn></msup><mspace width="0.1667em"></mspace><mi>d</mi><mi>x</mi><mo>=</mo><mfrac><mn>1</mn><mn>3</mn></mfrac></mrow><annotation encoding="application/x-tex">\int_0^1 x^2 \, dx = \frac{1}{3}</annotation></semantics></math></div>
 ```
 
-The site shows an inline formula as Temml's `math` element in the text, and a block formula as its `math` element with `display="block"`, in a `div` of the class `konzilo-math`; each keeps its LaTeX in its annotation. A dollar sign that is text, and a formula that is none, read so:
+The site shows an inline formula as Temml's `math` element in the text, and a block formula as its `math` element with `display="block"`, in a `div` of the class `kz-math`; each keeps its LaTeX in its annotation. A dollar sign that is text, and a formula that is none, read so:
 
 ```markdown body
 Write \$x$ for a formula, and $x$ for $x$.
@@ -610,7 +610,7 @@ A table with one header row, no caption, no note, no footer and no merged cells 
 |  | Spare | 5 |
 ```
 
-The site writes an aligned cell with `data-align`, `start`, `center` or `end`, and no `style`, a simple table's and a structured table's alike, each table in a `div` of the class `konzilo-table`:
+The site writes an aligned cell with `data-align`, `start`, `center` or `end`, and no `style`, a simple table's and a structured table's alike, each table in a `div` of the class `kz-table`:
 
 ```markdown body read
 | Item | Note | Price |
@@ -619,7 +619,7 @@ The site writes an aligned cell with `data-align`, `start`, `center` or `end`, a
 ```
 
 ```html rendered
-<div class="konzilo-table"><table>
+<div class="kz-table"><table>
 <thead>
 <tr>
 <th>Item</th>
@@ -674,7 +674,7 @@ A note under a table, such as the source of its figures, is the `figcaption` of 
 </figure>
 ```
 
-The site writes the figure with the class `konzilo-table-figure`, holding the table's box and the note after it, so that a wide table scrolls in its box without its note:
+The site writes the figure with the class `kz-table-figure`, holding the table's box and the note after it, so that a wide table scrolls in its box without its note:
 
 ```markdown body read
 <figure>
@@ -691,7 +691,7 @@ The site writes the figure with the class `konzilo-table-figure`, holding the ta
 ```
 
 ```html rendered
-<figure class="konzilo-table-figure"><div class="konzilo-table"><table>
+<figure class="kz-table-figure"><div class="kz-table"><table>
 <thead>
 <tr><th>Item</th></tr>
 </thead>
@@ -817,7 +817,7 @@ A farm in summer
 ```
 
 ```html rendered
-<figure class="konzilo-gallery"><figure><img src="../media/red-barn-faf546aae9.webp" alt="A red barn"></figure><figure><img src="../media/lake-at-dawn-500a71b248.webp" alt="A lake at dawn"><figcaption>At dawn</figcaption></figure><figcaption>A farm in summer</figcaption></figure>
+<figure class="kz-gallery"><figure><img src="../media/red-barn-faf546aae9.webp" alt="A red barn"></figure><figure><img src="../media/lake-at-dawn-500a71b248.webp" alt="A lake at dawn"><figcaption>At dawn</figcaption></figure><figcaption>A farm in summer</figcaption></figure>
 ```
 
 ### Post lists

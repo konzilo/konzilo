@@ -2,7 +2,7 @@
 // reads them by (format/formula-reading.js), and shows each as Temml's static MathML
 // (format/mathml.js). An inline formula is its `math` element alone, in the text; a block
 // formula's `math`, with `display="block"`, stands in a `div` of Konzilo's own class,
-// `konzilo-math`, with nothing else in it, which a design sizes and scrolls, as a table's box
+// `kz-math`, with nothing else in it, which a design sizes and scrolls, as a table's box
 // (tables.js). The box is the block: in the live preview the block's mark stands on it
 // (block-marks.js). Each `math` keeps its LaTeX in its annotation, which the Markdown alternate
 // writes back as the formula (html-to-markdown.js), and search and a summary read as its text.
@@ -36,7 +36,7 @@ export const formulas = {
     ctx.replaceNode(node, { type: 'html', value: mathML(node.value, writtenAsBlock(node, ctx.source)) });
   },
   math(node, ctx) {
-    ctx.replaceNode(node, { type: 'html', value: `<div class="konzilo-math">${mathML(node.value, true)}</div>` });
+    ctx.replaceNode(node, { type: 'html', value: `<div class="kz-math">${mathML(node.value, true)}</div>` });
   },
 };
 
@@ -59,4 +59,4 @@ export function latexOf(node) {
 }
 
 // Whether an element of an HTML tree is a block formula's box.
-export const isFormulaBox = (node) => node?.type === 'element' && node.tagName === 'div' && [node.properties?.className ?? []].flat().includes('konzilo-math');
+export const isFormulaBox = (node) => node?.type === 'element' && node.tagName === 'div' && [node.properties?.className ?? []].flat().includes('kz-math');

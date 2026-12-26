@@ -161,7 +161,7 @@ describe('a site whose categories have pages', () => {
   test('builds each category\'s page at its address, its name, its description and its posts newest first, those of its children among them, ten a page', () => {
     assert.equal(built.status, 0, built.output);
     const first = built.main('category/news');
-    assert.ok(first.startsWith(`<h1>News</h1><p>What happens.</p>${listed(12, 11, 10, 9, 8, 7, 6, 5, 4, 3)}<nav class="konzilo-pager" aria-label="Pages">`), first);
+    assert.ok(first.startsWith(`<h1>News</h1><p>What happens.</p>${listed(12, 11, 10, 9, 8, 7, 6, 5, 4, 3)}<nav class="kz-pager" aria-label="Pages">`), first);
     assert.match(first, /<a href="\/category\/news\/page\/2\/" rel="next">Next page<\/a>/);
     assert.ok(built.main('category/news/page/2').startsWith(`<h1>News</h1><p>What happens.</p>${listed(2, 1)}<nav`));
     assert.equal(built.has('category/news/page/3/index.html'), false);

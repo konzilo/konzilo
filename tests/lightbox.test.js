@@ -16,7 +16,7 @@ const written = (html, locale = 'en_GB') => withLightboxes(html, { next: counter
 
 const IMAGE = '<img src="/_astro/barn.webp" srcset="/_astro/barn-640.webp 640w, /_astro/barn.webp 2520w" width="2520" height="1680" alt="A red &quot;barn&quot; &amp; more">';
 const FIGURE = `<figure>${IMAGE}<figcaption>The barn <em>in 1920</em></figcaption></figure>`;
-const GALLERY = `<figure class="konzilo-gallery"><figure>${IMAGE}</figure><figure><img src="/_astro/lake.webp" alt="A lake"><figcaption>At dawn</figcaption></figure><figcaption>A farm</figcaption></figure>`;
+const GALLERY = `<figure class="kz-gallery"><figure>${IMAGE}</figure><figure><img src="/_astro/lake.webp" alt="A lake"><figcaption>At dawn</figcaption></figure><figcaption>A farm</figcaption></figure>`;
 
 describe('the lightbox, as a body\'s figures are written', () => {
   test('leaves a body without images byte for byte', () => {
@@ -35,29 +35,29 @@ describe('the lightbox, as a body\'s figures are written', () => {
   test('puts a button around an image, keeping the image as it was, with a dialog after its figure', () => {
     const out = written(FIGURE);
     assert.ok(out.includes(`data-konzilo-at="0" aria-label="Show larger: A red &quot;barn&quot; &amp; more">${IMAGE}</button><figcaption>The barn <em>in 1920</em></figcaption></figure><dialog `), out);
-    assert.match(out, /<button class="konzilo-lightbox-open" type="button" commandfor="konzilo-modal-1" command="show-modal" /);
-    assert.match(out, /<dialog class="konzilo-modal konzilo-lightbox" id="konzilo-modal-1" aria-label="Image">/);
+    assert.match(out, /<button class="kz-lightbox-open" type="button" commandfor="konzilo-modal-1" command="show-modal" /);
+    assert.match(out, /<dialog class="kz-modal kz-lightbox" id="konzilo-modal-1" aria-label="Image">/);
   });
 
   test('has no arrows and no place for a single image', () => {
     const out = written(FIGURE);
     assert.doesNotMatch(out, /data-konzilo-step/);
-    assert.doesNotMatch(out, /konzilo-lightbox-place/);
+    assert.doesNotMatch(out, /kz-lightbox-place/);
   });
 
   test('shows each image at the room it gets, asked for when it is about to show, with its caption', () => {
     const dialog = written(FIGURE).split('<dialog')[1];
     assert.match(dialog, /<li><figure><img src="\/_astro\/barn.webp" srcset="[^"]+" width="2520" height="1680" alt="A red &quot;barn&quot; &amp; more" sizes="100vw" loading="lazy" decoding="async"><figcaption>The barn <em>in 1920<\/em><\/figcaption><\/figure><\/li>/);
-    assert.match(dialog, /^[^>]*><ul class="konzilo-lightbox-strip" tabindex="0">/, 'first, for the focus');
-    assert.match(dialog, /<button class="konzilo-modal-close" type="button" commandfor="konzilo-modal-1" command="close" aria-label="Close">/);
+    assert.match(dialog, /^[^>]*><ul class="kz-lightbox-strip" tabindex="0">/, 'first, for the focus');
+    assert.match(dialog, /<button class="kz-modal-close" type="button" commandfor="konzilo-modal-1" command="close" aria-label="Close">/);
   });
 
   test('shows a cropped image whole, from the hidden picture beside it, which it takes out of the figure', () => {
     const cropped = '<img alt="A barn" width="1000" height="1000" src="/_astro/barn-square.webp" srcset="/_astro/barn-square.webp 1000w">';
     const whole = '<img alt="A barn" sizes="100vw" hidden="" data-konzilo-whole="" width="1500" height="1000" src="/_astro/barn-whole.webp" srcset="/_astro/barn-whole.webp 1500w">';
-    const out = written(`<figure class="konzilo-gallery"><figure>${cropped}${whole}<figcaption>The barn</figcaption></figure><figure>${IMAGE}</figure></figure>`);
+    const out = written(`<figure class="kz-gallery"><figure>${cropped}${whole}<figcaption>The barn</figcaption></figure><figure>${IMAGE}</figure></figure>`);
     const [page, dialog] = out.split('<dialog');
-    assert.equal(page, `<figure class="konzilo-gallery"><figure><button class="konzilo-lightbox-open" type="button" commandfor="konzilo-modal-1" command="show-modal" data-konzilo-at="0" aria-label="Show larger: A barn">${cropped}</button><figcaption>The barn</figcaption></figure><figure><button class="konzilo-lightbox-open" type="button" commandfor="konzilo-modal-1" command="show-modal" data-konzilo-at="1" aria-label="Show larger: A red &quot;barn&quot; &amp; more">${IMAGE}</button></figure></figure>`);
+    assert.equal(page, `<figure class="kz-gallery"><figure><button class="kz-lightbox-open" type="button" commandfor="konzilo-modal-1" command="show-modal" data-konzilo-at="0" aria-label="Show larger: A barn">${cropped}</button><figcaption>The barn</figcaption></figure><figure><button class="kz-lightbox-open" type="button" commandfor="konzilo-modal-1" command="show-modal" data-konzilo-at="1" aria-label="Show larger: A red &quot;barn&quot; &amp; more">${IMAGE}</button></figure></figure>`);
     assert.match(dialog, /<li><figure><img src="\/_astro\/barn-whole.webp" srcset="\/_astro\/barn-whole.webp 1500w" width="1500" height="1000" alt="A barn" sizes="100vw" loading="lazy" decoding="async"><figcaption>The barn<\/figcaption>/);
     assert.match(dialog, /<img src="\/_astro\/barn.webp" srcset="[^"]+" width="2520"/, 'and an image that is not cropped as it is');
   });
@@ -75,10 +75,10 @@ describe('the lightbox, as a body\'s figures are written', () => {
     assert.match(out, /data-konzilo-at="0"/);
     assert.match(out, /data-konzilo-at="1"/);
     assert.match(out, /aria-label="Images"/);
-    assert.match(out, /<button class="konzilo-lightbox-step konzilo-lightbox-previous" type="button" data-konzilo-step="-1" aria-label="Previous image">/);
-    assert.match(out, /<button class="konzilo-lightbox-step konzilo-lightbox-next" type="button" data-konzilo-step="1" aria-label="Next image">/);
-    assert.match(out, /<p class="konzilo-lightbox-place">1 of 2<\/p>/);
-    assert.match(out, /<figcaption>At dawn<\/figcaption><p class="konzilo-lightbox-place">2 of 2<\/p>/);
+    assert.match(out, /<button class="kz-lightbox-step kz-lightbox-previous" type="button" data-konzilo-step="-1" aria-label="Previous image">/);
+    assert.match(out, /<button class="kz-lightbox-step kz-lightbox-next" type="button" data-konzilo-step="1" aria-label="Next image">/);
+    assert.match(out, /<p class="kz-lightbox-place">1 of 2<\/p>/);
+    assert.match(out, /<figcaption>At dawn<\/figcaption><p class="kz-lightbox-place">2 of 2<\/p>/);
     assert.ok(out.indexOf('</figure><dialog') > 0, 'after the gallery as a whole');
     assert.ok(out.endsWith('</dialog>'), out);
   });
@@ -110,7 +110,7 @@ describe('the lightbox, as a body\'s figures are written', () => {
   });
 
   test('leaves an embed\'s panel alone, and an image that stands in no figure', () => {
-    const embed = '<figure class="konzilo-embed" data-embed="youtube"><p>A sentence</p><template><iframe title="YouTube"></iframe></template></figure>';
+    const embed = '<figure class="kz-embed" data-embed="youtube"><p>A sentence</p><template><iframe title="YouTube"></iframe></template></figure>';
     assert.equal(written(embed), embed);
     const loose = '<p><img src="/a.webp" alt="A"></p>';
     assert.equal(written(loose), loose);

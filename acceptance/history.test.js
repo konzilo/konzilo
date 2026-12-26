@@ -77,12 +77,12 @@ describe('a form\'s revisions', () => {
   };
   // The form's History, in the panel beside it, once it has read the revisions.
   const historyOf = async (page) => {
-    const panel = page.locator('.konzilo-history');
+    const panel = page.locator('.kz-history');
     if (await panel.count() === 0) await page.locator('.sidebar [aria-label="History"]').first().click();
-    await panel.locator('.konzilo-history-list').waitFor({ timeout: 30_000 });
+    await panel.locator('.kz-history-list').waitFor({ timeout: 30_000 });
     return panel;
   };
-  const revisionsIn = (panel) => panel.locator('.konzilo-history-list > li');
+  const revisionsIn = (panel) => panel.locator('.kz-history-list > li');
   const saveButton = (page) => page.getByRole('button', { name: 'Save', exact: true });
   const comparison = (page) => page.getByRole('dialog', { name: 'Compare revisions' });
 
@@ -141,7 +141,7 @@ describe('a form\'s revisions', () => {
         await anna.page.waitForFunction((words) => [...document.querySelectorAll('input')].some((input) => input.value === words), `New title ${engine}`, { timeout: 15_000 });
         const panel = await historyOf(anna.page);
         const revisions = revisionsIn(panel);
-        await anna.page.waitForFunction(() => document.querySelectorAll('.konzilo-history-list > li').length >= 3);
+        await anna.page.waitForFunction(() => document.querySelectorAll('.kz-history-list > li').length >= 3);
         assert.equal(await revisions.nth(0).getAttribute('data-commit'), newest, 'newest first');
         assert.equal(await revisions.nth(1).getAttribute('data-commit'), older);
         for (const at of [0, 1]) {
@@ -159,13 +159,13 @@ describe('a form\'s revisions', () => {
         const dialog = comparison(anna.page);
         await dialog.waitFor();
         assert.equal(await dialog.evaluate((element) => element.contains(document.activeElement)), true, 'the focus moves into the dialog');
-        const title = dialog.locator('.konzilo-history-field').filter({ has: anna.page.getByRole('heading', { name: 'Name and address › Working name' }) });
+        const title = dialog.locator('.kz-history-field').filter({ has: anna.page.getByRole('heading', { name: 'Name and address › Working name' }) });
         await title.waitFor();
         assert.match(await title.locator('del').first().textContent(), /Removed:\s*Old/);
         assert.match(await title.locator('ins').first().textContent(), /Added:\s*New/);
         await dialog.getByLabel('From').selectOption(older);
         await dialog.getByLabel('To').selectOption(newest);
-        const form = dialog.locator('.konzilo-history-block[data-change="form"]');
+        const form = dialog.locator('.kz-history-block[data-change="form"]');
         await form.waitFor({ timeout: 15_000 });
         const shown = await form.locator('pre').allTextContents();
         assert.ok(shown[0].includes('/aaaaaaaaaaaa/') && shown[1].includes('/bbbbbbbbbbbb/'), 'a link\'s target alone changed, shown both ways');
@@ -192,8 +192,8 @@ describe('a form\'s revisions', () => {
         const after = await commitsOf(path);
         assert.equal(after[1], newest, 'the save a new revision');
         assert.equal(after[2], older, 'every earlier one left');
-        await anna.page.waitForFunction((commit) => document.querySelector('.konzilo-history-list > li[data-commit]')?.dataset.commit === commit, after[0], { timeout: 30_000 });
-        assert.match(await panel.locator('.konzilo-history-list > li[data-commit]').first().textContent(), /by anna/);
+        await anna.page.waitForFunction((commit) => document.querySelector('.kz-history-list > li[data-commit]')?.dataset.commit === commit, after[0], { timeout: 30_000 });
+        assert.match(await panel.locator('.kz-history-list > li[data-commit]').first().textContent(), /by anna/);
         await toList(anna.page);
       });
 
@@ -211,7 +211,7 @@ describe('a form\'s revisions', () => {
         const dialog = comparison(anna.page);
         await dialog.waitFor();
         assert.match(await dialog.getByLabel('From').locator('option:checked').textContent(), /^The latest save, by ebba on /);
-        const title = dialog.locator('.konzilo-history-field').filter({ has: anna.page.getByRole('heading', { name: 'Name and address › Working name' }) });
+        const title = dialog.locator('.kz-history-field').filter({ has: anna.page.getByRole('heading', { name: 'Name and address › Working name' }) });
         assert.match(await title.textContent(), /Ebba's/);
         assert.match(await title.textContent(), /Anna's/);
         await dialog.getByRole('button', { name: 'Close' }).click();
@@ -222,7 +222,7 @@ describe('a form\'s revisions', () => {
       inChromium('shows an Editor the history of the site settings and a menu, and restores nothing there', async () => {
         for (const form of ['settings/entries/settings', 'menus/entries/main']) {
           await go(ebba.page, `#/collections/${form}`);
-          await ebba.page.locator('.konzilo-lock-line').filter({ hasText: 'This form is for Admins.' }).waitFor({ timeout: 30_000 });
+          await ebba.page.locator('.kz-lock-line').filter({ hasText: 'This form is for Admins.' }).waitFor({ timeout: 30_000 });
           const panel = await historyOf(ebba.page);
           await revisionsIn(panel).first().waitFor();
           await panel.getByText('You can compare revisions here, but restore one only in a form you can change.').waitFor();

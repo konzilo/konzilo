@@ -160,7 +160,7 @@ function intake(body) {
 // Each block of a body as the live preview marks it, with the start of its text as the page's
 // script takes it (src/astro/preview-link.js): those at the top of the body, or, `within`, each
 // block within another too, by its path, `2.1`, on the site `site` describes.
-const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .konzilo-embed, dialog, math, [data-konzilo-print]';
+const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .kz-embed, dialog, math, [data-konzilo-print]';
 function previewMarks(body, { within = false, site = null } = {}) {
   const { html } = markdownToHtml(body, { features: markdownFeatures, mdastPlugins: [...formulaPlugins, directiveReader(() => {}, site ? { known: registryOf(site) } : {})], hastPlugins: [...markdownHastPlugins, blockMarks] });
   const { document, NodeFilter } = new JSDOM(`<body>${html}</body>`).window;
@@ -392,7 +392,7 @@ describe('the body field, alone', () => {
     test('a type that does not take an element keeps it as source, and offers no way to make one', async () => {
       const body = 'One\n\n## A heading\n\n> A quote\n\n| A |\n| --- |\n| 1 |';
       assert.equal(await call('open', body, { elements: ['paragraph'] }), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 3);
+      assert.equal(await page.locator('.kz-kept').count(), 3);
       await call('focusEnd');
       await page.keyboard.type('## x', { delay: KEY_DELAY });
       await call('flush');
@@ -448,8 +448,8 @@ describe('the body field, alone', () => {
 
     test('a heading takes an anchor through its badge', async () => {
       await call('open', '## The start');
-      await page.locator('.konzilo-anchor-badge').click();
-      const anchor = page.locator('.konzilo-anchor-input');
+      await page.locator('.kz-anchor-badge').click();
+      const anchor = page.locator('.kz-anchor-input');
       assert.notEqual(await anchor.evaluate((input) => getComputedStyle(input).caretColor), 'rgba(0, 0, 0, 0)', 'with a caret to write at');
       await anchor.fill('The Start');
       await anchor.press('Enter');
@@ -569,7 +569,7 @@ describe('the body field, alone', () => {
 
     // The box, its text's padding, the line of its first paragraph, and whether it scrolls within.
     const box = (within = 'body') => page.evaluate((root) => {
-      const visual = document.querySelector(`${root} .konzilo-body-visual`);
+      const visual = document.querySelector(`${root} .kz-body-visual`);
       const text = visual.querySelector('.ProseMirror');
       const style = getComputedStyle(text);
       const { x, y, width, height } = visual.getBoundingClientRect();
@@ -603,9 +603,9 @@ describe('the body field, alone', () => {
     test('in the structure field\'s paragraph, a box as small, with no band', async () => {
       await page.evaluate(([value, options]) => globalThis.structurePage.open(value, options), ['A paragraph', { bodyStyles: BODY_STYLES }]);
       try {
-        await page.locator('.konzilo-tree-name', { hasText: 'A paragraph' }).click();
-        await page.locator('.konzilo-tree-body .ProseMirror.body-text').waitFor();
-        const { padding, height, line } = await box('.konzilo-tree-body');
+        await page.locator('.kz-tree-name', { hasText: 'A paragraph' }).click();
+        await page.locator('.kz-tree-body .ProseMirror.body-text').waitFor();
+        const { padding, height, line } = await box('.kz-tree-body');
         assert.equal(padding[0], padding[1]);
         assert.ok(height <= 4 * line + 34, `${height} px for a line of ${line} px`);
       } finally {
@@ -814,7 +814,7 @@ describe('the body field, alone', () => {
       await call('paste', { text: '# A title\n\n---\n\n![a](b.png)\n\n<div>raw</div>\n\nA paragraph' });
       await call('flush');
       assert.equal(intake(await call('value')), pageFile('## A title\n\nA paragraph'));
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.equal(await page.locator('.kz-kept').count(), 0);
     });
 
     test('a block copied within the field comes through whole', async () => {
@@ -917,7 +917,7 @@ describe('the body field, alone', () => {
     test('what it wrote itself, coming back after the next key, leaves the Markdown alone', async () => {
       await call('open', 'x', { answering: true });
       await page.getByRole('button', { name: 'Show Markdown' }).click();
-      const source = page.locator('.konzilo-body-source');
+      const source = page.locator('.kz-body-source');
       await source.press('End');
       await page.keyboard.type('ab', { delay: KEY_DELAY });
       await call('answer');
@@ -959,7 +959,7 @@ describe('the body field, alone', () => {
     const editor = () => page.locator('.ProseMirror');
     const editing = () => page.locator('.milkdown-link-edit[data-show="true"]');
     const address = () => editing().locator('input.input-area');
-    const about = () => editing().locator('.konzilo-link-about');
+    const about = () => editing().locator('.kz-link-about');
 
     // The tooltip for a new link on the text `text`, from the toolbar.
     const newLink = async (text) => {
@@ -992,9 +992,9 @@ describe('the body field, alone', () => {
       await address().pressSequentially('light', { delay: KEY_DELAY });
       const option = editing().getByRole('option', { name: /The lighthouse/ });
       await option.waitFor();
-      assert.equal(await option.locator('.konzilo-link-kind').textContent(), 'Article · draft');
+      assert.equal(await option.locator('.kz-link-kind').textContent(), 'Article · draft');
       await address().fill('harbour');
-      assert.deepEqual(await editing().getByRole('option').locator('.konzilo-link-match-title').allTextContents(), ['Harbours', 'The harbour guide'], 'a term\'s page too, one whose title starts so first');
+      assert.deepEqual(await editing().getByRole('option').locator('.kz-link-match-title').allTextContents(), ['Harbours', 'The harbour guide'], 'a term\'s page too, one whose title starts so first');
       await address().press('ArrowDown');
       await address().press('Enter');
       assert.equal(await address().inputValue(), 'konzilo:aaaaaaaaaaaa');
@@ -1021,7 +1021,7 @@ describe('the body field, alone', () => {
       await address().pressSequentially('annual', { delay: KEY_DELAY });
       const option = editing().getByRole('option', { name: /Annual report 2026/ });
       await option.waitFor();
-      assert.equal(await option.locator('.konzilo-link-kind').textContent(), 'Document');
+      assert.equal(await option.locator('.kz-link-kind').textContent(), 'Document');
       await address().press('Enter');
       assert.equal(await address().inputValue(), 'konzilo:d0c000000001');
       assert.match(await about().textContent(), /^Annual report 2026Document$/, 'no state, as the post that links to it publishes it');
@@ -1086,7 +1086,7 @@ describe('the body field, alone', () => {
       const told = async (text, href) => {
         const shown = await preview(text);
         await shown.locator('.link-display', { hasText: href }).waitFor();
-        return shown.locator('.konzilo-link-about').textContent();
+        return shown.locator('.kz-link-about').textContent();
       };
       assert.match(await told('guide', 'konzilo:aaaaaaaaaaaa#the-quay'), /^The harbour guideArticle · published$/);
       assert.match(await told('draft', 'konzilo:bbbbbbbbbbbb'), /^The lighthouseArticle · draftUntil it is published, the site shows the link’s text without the link\.$/);
@@ -1173,7 +1173,7 @@ describe('the body field, alone', () => {
     test('a toggle shows the Markdown, which an edit there changes, and goes back', async () => {
       await call('open', 'One **two**');
       await page.getByRole('button', { name: 'Show Markdown' }).click();
-      const source = page.locator('.konzilo-body-source');
+      const source = page.locator('.kz-body-source');
       assert.equal(await source.inputValue(), 'One **two**');
       assert.deepEqual(await call('changes'), []);
       await source.press('End');
@@ -1189,7 +1189,7 @@ describe('the body field, alone', () => {
     test('a value the writer would change opens as Markdown and says why', async () => {
       const body = 'The<del> struck</del> space';
       assert.equal(await call('open', body), 'markdown');
-      assert.equal(await page.locator('.konzilo-body-source').inputValue(), body);
+      assert.equal(await page.locator('.kz-body-source').inputValue(), body);
       assert.match((await call('notes')).join(), /would change a paragraph \(block 1\)/);
       assert.deepEqual(await call('changes'), []);
     });
@@ -1200,7 +1200,7 @@ describe('the body field, alone', () => {
         const { page: one, context } = await site.newPage({ language: browser });
         try {
           assert.equal(await one.evaluate(([value, options]) => globalThis.fieldPage.open(value, options), [body, { language }]), 'markdown');
-          return { notes: (await one.evaluate(() => globalThis.fieldPage.notes())).join(), toggle: await one.locator('.konzilo-body-toggle').textContent() };
+          return { notes: (await one.evaluate(() => globalThis.fieldPage.notes())).join(), toggle: await one.locator('.kz-body-toggle').textContent() };
         } finally {
           await context.close();
         }
@@ -1216,7 +1216,7 @@ describe('the body field, alone', () => {
     test('later elements stay as they are, as kept blocks, around an edit', async () => {
       const body = 'First\n\n![One](/media/a.webp)\n![Two](/media/b.webp)\n\nhttps://vimeo.com/76979871\n\n::form{name="contact"}\n\n::consent-objection\n\n<table>\n<caption>A caption</caption>\n<thead>\n<tr><th>A</th></tr>\n</thead>\n</table>\n\n:::unknown\nInside\n\nmore\n:::\n\nLast';
       assert.equal(await call('open', body), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 2, 'the structured table and the unknown container');
+      assert.equal(await page.locator('.kz-kept').count(), 2, 'the structured table and the unknown container');
       await typeAtTheEnd(' zq');
       assert.equal(await call('value'), `${body} zq`);
     });
@@ -1224,7 +1224,7 @@ describe('the body field, alone', () => {
     test('a container without a closing fence stays source to the end, as the reader reads it', async () => {
       const body = 'First\n\n:::note\nNever closed\n\nThe rest';
       assert.equal(await call('open', body), 'editor', (await call('notes')).join(' '));
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
     });
@@ -1273,11 +1273,11 @@ describe('the body field, alone', () => {
       const body = `${BARN}\\\nThe barn _in 1920_`;
       assert.equal(await call('open', body, { library: LIBRARY }), 'editor', (await call('notes')).join(' '));
       assert.deepEqual(await call('images'), [{ src: '/media/barn.webp', alt: 'A red barn', caption: 'The barn in 1920' }]);
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
-      assert.equal(await page.locator('.konzilo-image input').count(), 0, 'no field stands in the flow');
-      assert.equal(await page.locator('.konzilo-image-picture img').getAttribute('alt'), 'A red barn');
-      assert.equal(await page.locator('.konzilo-image-caption em').textContent(), 'in 1920');
-      await page.locator('.konzilo-image-picture[data-state="shown"] img').waitFor();
+      assert.equal(await page.locator('.kz-kept').count(), 0);
+      assert.equal(await page.locator('.kz-image input').count(), 0, 'no field stands in the flow');
+      assert.equal(await page.locator('.kz-image-picture img').getAttribute('alt'), 'A red barn');
+      assert.equal(await page.locator('.kz-image-caption em').textContent(), 'in 1920');
+      await page.locator('.kz-image-picture[data-state="shown"] img').waitFor();
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('value'), body);
@@ -1285,16 +1285,16 @@ describe('the body field, alone', () => {
 
     test('shows that it has no picture to show, and goes on', async () => {
       assert.equal(await call('open', '![A lake](/media/no-picture.webp)', { library: LIBRARY }), 'editor');
-      await page.locator('.konzilo-image-picture[data-state="none"]').waitFor();
-      assert.equal(await page.locator('.konzilo-image-words').textContent(), 'A lake', 'and says what it would have shown');
+      await page.locator('.kz-image-picture[data-state="none"]').waitFor();
+      assert.equal(await page.locator('.kz-image-words').textContent(), 'A lake', 'and says what it would have shown');
       assert.equal(await call('open', BARN), 'editor', 'and with no library at all');
-      await page.locator('.konzilo-image-picture[data-state="none"]').waitFor();
-      assert.equal(await page.locator('.konzilo-image-words').textContent(), 'A red barn');
+      await page.locator('.kz-image-picture[data-state="none"]').waitFor();
+      assert.equal(await page.locator('.kz-image-words').textContent(), 'A red barn');
     });
 
     test('has its alt text in a dialog from a button on the picture, with a caret to write at', async () => {
       await call('open', BARN, { library: LIBRARY });
-      await page.locator('.konzilo-image-picture[data-state="shown"] img').waitFor();
+      await page.locator('.kz-image-picture[data-state="shown"] img').waitFor();
       await startEditing();
       assert.equal(await editing().locator('img').evaluate((image) => image.decode().then(() => image.naturalWidth > 0)), true, 'with the picture to describe');
       assert.equal(await altField().inputValue(), 'A red barn');
@@ -1306,7 +1306,7 @@ describe('the body field, alone', () => {
       await done();
       await call('flush');
       assert.equal(await call('value'), '![A red barn at dusk](/media/barn.webp)');
-      assert.equal(await page.locator('.konzilo-image-picture img').getAttribute('alt'), 'A red barn at dusk');
+      assert.equal(await page.locator('.kz-image-picture img').getAttribute('alt'), 'A red barn at dusk');
     });
 
     test('takes Enter in the dialog as done, and the whole change as one undo', async () => {
@@ -1490,7 +1490,7 @@ describe('the body field, alone', () => {
     test('without alt text, says so on the picture, and is refused at Save by the field and the intake alike', async () => {
       const bare = '![](/media/barn.webp)';
       assert.equal(await call('open', bare), 'editor');
-      const missing = page.locator('.konzilo-image-words[data-missing]');
+      const missing = page.locator('.kz-image-words[data-missing]');
       assert.equal(await missing.textContent(), 'No alt text yet');
       assert.equal(await call('value'), bare);
       assert.match((await call('check', bare, FORMS)).reasons.join(), /without alt text/);
@@ -1503,7 +1503,7 @@ describe('the body field, alone', () => {
     test('keeps what is no image the field can hold as source, for the check to speak of', async () => {
       for (const [body, why] of [['![A](/media/a.webp "A title")', /title/], ['![A](/media/a.webp)\\\nWith [a link](/x/)', /./], ['![A](/media/a.webp)\nOn the next line', /./], ['Text with ![A](/media/a.webp) in it', /alone/], ['![A](/media/a.webp)\\\nOne\\\nTwo', /./]]) {
         assert.equal(await call('open', body), 'editor', body);
-        assert.equal(await page.locator('.konzilo-kept').count(), 1, body);
+        assert.equal(await page.locator('.kz-kept').count(), 1, body);
         assert.deepEqual(await call('images'), [], body);
         assert.equal(await call('value'), body);
         assert.match((await call('check', body, FORMS)).reasons.join(), why, body);
@@ -1512,7 +1512,7 @@ describe('the body field, alone', () => {
 
     test('where a type does not take images, stays source and is not on offer', async () => {
       assert.equal(await call('open', `One\n\n${BARN}`, { elements: ['paragraph', 'code'], library: LIBRARY }), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
       await call('focusEnd');
       await page.keyboard.press('Enter');
       await page.keyboard.type('/', { delay: KEY_DELAY });
@@ -1533,7 +1533,7 @@ describe('the body field, alone', () => {
 
     test('moves with the block handle, whole', async () => {
       await call('open', `${BARN}\\\nIts caption\n\nThe paragraph`);
-      await page.locator('.konzilo-image-picture').hover();
+      await page.locator('.kz-image-picture').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item').last();
       await handle.waitFor();
       const from = await handle.boundingBox();
@@ -1567,13 +1567,13 @@ describe('the body field, alone', () => {
       await call('paste', { text: '# Head\n\nA [link](/x/) and **bold**\n\n- item' });
       await call('flush');
       assert.deepEqual(await call('topBlocks').then((blocks) => blocks.slice(0, 1)), ['konzilo_image']);
-      assert.equal(await page.locator('.konzilo-image-caption a').count(), 0);
-      assert.equal(await page.locator('.konzilo-image-caption strong').textContent(), 'bold');
+      assert.equal(await page.locator('.kz-image-caption a').count(), 0);
+      assert.equal(await page.locator('.kz-image-caption strong').textContent(), 'bold');
       assert.equal((await call('check', await call('value'), FORMS)).reasons.length, 0);
       await call('open', BARN);
       await call('focusCaption');
       await call('paste', { html: '<p>Some <a href="https://example.com/">linked</a> <em>text</em></p><p>And more</p>' });
-      assert.equal(await page.locator('.konzilo-image-caption a').count(), 0);
+      assert.equal(await page.locator('.kz-image-caption a').count(), 0);
       assert.equal((await call('images'))[0].caption, 'Some linked text And more');
     });
 
@@ -1582,7 +1582,7 @@ describe('the body field, alone', () => {
         const held = LIBRARY.entries.map((entry) => ({ ...entry }));
         await call('open', 'One', { library: { entries: held } });
         await openMenu();
-        const items = chooser().locator('.konzilo-chooser-item');
+        const items = chooser().locator('.kz-chooser-item');
         await items.first().waitFor();
         assert.deepEqual(await items.allTextContents(), ['A lantern at dusk', 'A lake']);
         await chooser().getByRole('button', { name: 'A lantern at dusk' }).click();
@@ -1606,8 +1606,8 @@ describe('the body field, alone', () => {
         await call('open', '', { library: LIBRARY });
         await openMenu();
         const search = chooser().getByRole('searchbox');
-        const visible = () => chooser().locator('.konzilo-chooser-item:visible span').allTextContents();
-        await chooser().locator('.konzilo-chooser-item').first().waitFor();
+        const visible = () => chooser().locator('.kz-chooser-item:visible span').allTextContents();
+        await chooser().locator('.kz-chooser-item').first().waitFor();
         await search.fill('QUAY');
         assert.deepEqual(await visible(), ['A lantern at dusk']);
         await search.fill('lake');
@@ -1718,7 +1718,7 @@ describe('the body field, alone', () => {
         await call('open', '', { library: LIBRARY });
         await openMenu();
         await upload({ name: 'figure@2x.png', mimeType: 'image/png', buffer: figure });
-        await page.waitForFunction(() => document.querySelector('.konzilo-display-width-pixels')?.value === '632');
+        await page.waitForFunction(() => document.querySelector('.kz-display-width-pixels')?.value === '632');
         assert.equal(await width().getByRole('radio', { name: 'At most' }).isChecked(), true);
         assert.match(await pixels().getAttribute('aria-describedby'), /./, 'with what it does, for a screen reader');
         await pixels().focus();
@@ -1737,9 +1737,9 @@ describe('the body field, alone', () => {
         await call('open', '', { library: LIBRARY });
         await openMenu();
         await upload({ name: 'figure@2x.png', mimeType: 'image/png', buffer: figure });
-        await page.waitForFunction(() => document.querySelector('.konzilo-display-width-pixels')?.value === '632');
+        await page.waitForFunction(() => document.querySelector('.kz-display-width-pixels')?.value === '632');
         await chooser().locator('input[type=file]').setInputFiles({ name: 'figure.png', mimeType: 'image/png', buffer: figure });
-        await page.waitForFunction(() => document.querySelector('.konzilo-display-width input[type=radio]')?.checked);
+        await page.waitForFunction(() => document.querySelector('.kz-display-width input[type=radio]')?.checked);
         assert.equal(await width().getByRole('radio', { name: 'Fill the column' }).isChecked(), true);
         assert.equal(await width().getByRole('spinbutton').isDisabled(), true);
         await width().getByRole('radio', { name: 'Fill the column' }).focus();
@@ -1846,7 +1846,7 @@ describe('the body field, alone', () => {
       await page.getByRole('button', { name: 'Edit the gallery' }).click();
       await editing().waitFor();
     };
-    const row = (index) => editing().locator('.konzilo-gallery-row').nth(index);
+    const row = (index) => editing().locator('.kz-gallery-row').nth(index);
     const done = async () => {
       await editing().getByRole('button', { name: 'Done' }).click();
       await editing().waitFor({ state: 'detached' });
@@ -1869,8 +1869,8 @@ describe('the body field, alone', () => {
     test('opens as its images, their captions and its own, and changes nothing', async () => {
       assert.equal(await call('open', FULL, { library: LIBRARY }), 'editor', (await call('notes')).join(' '));
       assert.deepEqual(await call('galleries'), [{ images: [{ src: '/media/barn.webp', alt: 'A red barn', caption: '' }, { src: '/media/lake.webp', alt: 'A lake', caption: 'At dawn' }], caption: 'A farm in summer' }]);
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
-      await page.locator('.konzilo-gallery-images .konzilo-image').nth(1).locator('.konzilo-image-picture[data-state="shown"] img').waitFor();
+      assert.equal(await page.locator('.kz-kept').count(), 0);
+      await page.locator('.kz-gallery-images .kz-image').nth(1).locator('.kz-image-picture[data-state="shown"] img').waitFor();
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('value'), FULL);
@@ -1880,7 +1880,7 @@ describe('the body field, alone', () => {
       for (const body of [`${BARN}\n${LAKE} and more`, `${BARN}\nA line\n${LAKE}`, `${BARN}\n${LAKE}\nOne\nTwo`, `${BARN}\n![A](/media/a.webp "A title")`, `${BARN}\n${LAKE}\nWith [a link](/x/)`]) {
         assert.equal(await call('open', body), 'editor', body);
         assert.deepEqual(await call('galleries'), [], body);
-        assert.equal(await page.locator('.konzilo-kept').count(), 1, body);
+        assert.equal(await page.locator('.kz-kept').count(), 1, body);
         assert.equal(await call('value'), body);
       }
     });
@@ -1964,10 +1964,10 @@ describe('the body field, alone', () => {
 
     test('has one pen in the flow and no other control, and its captions in place', async () => {
       await call('open', FULL, { library: LIBRARY });
-      await page.locator('.konzilo-gallery-images .konzilo-image-picture[data-state="shown"]').first().waitFor();
-      assert.equal(await page.locator('.konzilo-gallery-field button').count(), 1);
+      await page.locator('.kz-gallery-images .kz-image-picture[data-state="shown"]').first().waitFor();
+      assert.equal(await page.locator('.kz-gallery-field button').count(), 1);
       assert.equal(await page.getByRole('button', { name: 'Edit the gallery' }).count(), 1);
-      assert.equal(await page.locator('.konzilo-gallery-images .konzilo-image-picture').first().getAttribute('draggable'), null, 'nothing to drag there');
+      assert.equal(await page.locator('.kz-gallery-images .kz-image-picture').first().getAttribute('draggable'), null, 'nothing to drag there');
     });
 
     test('has every image\'s alt text in a dialog from its pen, with a caret, in the gallery\'s order', async () => {
@@ -2021,7 +2021,7 @@ describe('the body field, alone', () => {
     test('takes no blank alt text, and says so on the picture where it has none', async () => {
       const bare = `![](/media/barn.webp)\n${LAKE}`;
       await call('open', bare);
-      assert.equal(await page.locator('.konzilo-image-words[data-missing]').textContent(), 'No alt text yet');
+      assert.equal(await page.locator('.kz-image-words[data-missing]').textContent(), 'No alt text yet');
       await startEditing();
       await editing().getByRole('button', { name: 'Done' }).click();
       await editing().getByRole('alert').waitFor();
@@ -2030,7 +2030,7 @@ describe('the body field, alone', () => {
       await row(0).getByRole('textbox').fill('A red barn');
       assert.equal(await row(0).getByRole('textbox').getAttribute('aria-invalid'), null);
       await done();
-      assert.equal(await page.locator('.konzilo-image-words[data-missing]').count(), 0);
+      assert.equal(await page.locator('.kz-image-words[data-missing]').count(), 0);
       await call('flush');
       assert.equal(await call('value'), TWO);
     });
@@ -2100,7 +2100,7 @@ describe('the body field, alone', () => {
       await startEditing();
       const order = () => editing().getByRole('textbox').evaluateAll((inputs) => inputs.map(({ value }) => value));
       const drag = async (from, to, side) => {
-        const start = await row(from).locator('.konzilo-gallery-handle').boundingBox();
+        const start = await row(from).locator('.kz-gallery-handle').boundingBox();
         const end = await row(to).boundingBox();
         const y = side === 'before' ? end.y + 6 : end.y + end.height - 6;
         await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
@@ -2123,11 +2123,11 @@ describe('the body field, alone', () => {
 
     test('moves whole with the block handle, which stands for the gallery and not an image in it', async () => {
       await call('open', `${TWO}\n\nThe paragraph`);
-      await page.locator('.konzilo-gallery-images .konzilo-image').nth(1).locator('.konzilo-image-caption').hover();
+      await page.locator('.kz-gallery-images .kz-image').nth(1).locator('.kz-image-caption').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.first().waitFor();
-      await handleStill(page, page.locator('.konzilo-gallery-images').locator(TOP_BLOCK));
-      assert.ok((await handle.first().boundingBox()).x < (await page.locator('.konzilo-gallery-images .konzilo-image').first().boundingBox()).x, 'beside the gallery, not over an image in it');
+      await handleStill(page, page.locator('.kz-gallery-images').locator(TOP_BLOCK));
+      assert.ok((await handle.first().boundingBox()).x < (await page.locator('.kz-gallery-images .kz-image').first().boundingBox()).x, 'beside the gallery, not over an image in it');
       assert.equal(await page.getByRole('button', { name: 'Edit the gallery' }).evaluate((element) => {
         const { x, y, width, height } = element.getBoundingClientRect();
         return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
@@ -2144,9 +2144,9 @@ describe('the body field, alone', () => {
     test('from `/gallery`, takes the images in the order they are picked', async () => {
       await call('open', 'One', { library: LIBRARY });
       await openMenu();
-      const items = picking().locator('.konzilo-chooser-item');
+      const items = picking().locator('.kz-chooser-item');
       await items.first().waitFor();
-      const add = picking().locator('.konzilo-chooser-foot button');
+      const add = picking().locator('.kz-chooser-foot button');
       assert.equal(await add.isDisabled(), true, 'nothing to add yet');
       await picking().getByRole('button', { name: 'A lantern at dusk' }).click();
       assert.equal(await add.textContent(), 'Add 1 image');
@@ -2157,7 +2157,7 @@ describe('the body field, alone', () => {
       assert.equal(await add.textContent(), 'Add 2 images', 'a second click takes one back');
       await picking().getByRole('button', { name: 'A field of rye' }).click();
       assert.equal(await picking().getByRole('button', { name: 'A field of rye' }).getAttribute('aria-pressed'), 'true');
-      assert.equal(await picking().getByRole('button', { name: 'A field of rye' }).locator('.konzilo-chooser-order').textContent(), '3');
+      assert.equal(await picking().getByRole('button', { name: 'A field of rye' }).locator('.kz-chooser-order').textContent(), '3');
       await add.click();
       await picking().waitFor({ state: 'detached' });
       assert.deepEqual((await call('galleries'))[0].images, [
@@ -2174,7 +2174,7 @@ describe('the body field, alone', () => {
       await call('open', '', { library: LIBRARY });
       await openMenu();
       await picking().getByRole('button', { name: 'A lake' }).click();
-      await picking().locator('.konzilo-chooser-foot button').click();
+      await picking().locator('.kz-chooser-foot button').click();
       await picking().waitFor({ state: 'detached' });
       await call('flush');
       assert.deepEqual(await call('galleries'), []);
@@ -2196,10 +2196,10 @@ describe('the body field, alone', () => {
       await picking().locator('input[type=file]').setInputFiles({ name: 'barn.png', mimeType: 'image/png', buffer: PNG });
       await picking().getByRole('textbox', { name: 'Alt text' }).fill('A red barn');
       await picking().getByRole('button', { name: 'Upload and use' }).click();
-      await picking().locator('.konzilo-chooser-item').first().waitFor();
-      assert.equal(await picking().locator('.konzilo-chooser-foot button').textContent(), 'Add 2 images');
+      await picking().locator('.kz-chooser-item').first().waitFor();
+      assert.equal(await picking().locator('.kz-chooser-foot button').textContent(), 'Add 2 images');
       assert.equal(await picking().getByRole('button', { name: 'A red barn' }).getAttribute('aria-pressed'), 'true');
-      await picking().locator('.konzilo-chooser-foot button').click();
+      await picking().locator('.kz-chooser-foot button').click();
       await picking().waitFor({ state: 'detached' });
       assert.deepEqual(await altsAre(), ['A lake', 'A red barn']);
     });
@@ -2210,9 +2210,9 @@ describe('the body field, alone', () => {
       await editing().getByRole('button', { name: 'Add images' }).click();
       await picking().getByRole('button', { name: 'A field of rye' }).click();
       await picking().getByRole('button', { name: 'A lantern at dusk' }).click();
-      await picking().locator('.konzilo-chooser-foot button').click();
+      await picking().locator('.kz-chooser-foot button').click();
       await picking().waitFor({ state: 'detached' });
-      assert.equal(await editing().locator('.konzilo-gallery-row').count(), 4);
+      assert.equal(await editing().locator('.kz-gallery-row').count(), 4);
       assert.equal(await page.evaluate(() => document.activeElement?.closest('dialog')?.getAttribute('aria-label')), 'Edit the gallery', 'back in the dialog');
       await done();
       await call('flush');
@@ -2224,7 +2224,7 @@ describe('the body field, alone', () => {
       await page.keyboard.press('Escape');
       await picking().waitFor({ state: 'detached' });
       assert.equal(await editing().isVisible(), true, 'and a change of mind leaves the dialog open');
-      assert.equal(await editing().locator('.konzilo-gallery-row').count(), 4);
+      assert.equal(await editing().locator('.kz-gallery-row').count(), 4);
       await editing().getByRole('button', { name: 'Cancel' }).click();
     });
 
@@ -2257,7 +2257,7 @@ describe('the body field, alone', () => {
 
     test('where a type does not take galleries, stays source and is not on offer', async () => {
       assert.equal(await call('open', `One\n\n${TWO}`, { elements: ['paragraph', 'image'], library: LIBRARY }), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
       await call('focusEnd');
       await page.keyboard.press('Enter');
       await page.keyboard.type('/', { delay: KEY_DELAY });
@@ -2269,7 +2269,7 @@ describe('the body field, alone', () => {
 
     test('where a type takes galleries but not images, stays source', async () => {
       assert.equal(await call('open', TWO, { elements: ['paragraph', 'gallery'], library: LIBRARY }), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
     });
 
     test('without a library, holds what it has and offers no more', async () => {
@@ -2322,8 +2322,8 @@ describe('the body field, alone', () => {
       const body = `One\n\n${VIDEO}\n\nTwo`;
       assert.equal(await call('open', body), 'editor', (await call('notes')).join(' '));
       assert.deepEqual(await call('embeds'), [VIDEO]);
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
-      const panel = page.locator('.konzilo-embed-field');
+      assert.equal(await page.locator('.kz-kept').count(), 0);
+      const panel = page.locator('.kz-embed-field');
       assert.match(await panel.textContent(), /YouTube/);
       assert.match(await panel.textContent(), /watch\?v=Kz3pQ8vXw1A/);
       await call('poke');
@@ -2352,7 +2352,7 @@ describe('the body field, alone', () => {
       for (const [body, why] of [['https://example.com/a', /cannot embed content from example.com/], ['https://www.youtube.com/playlist', /YouTube/]]) {
         assert.equal(await call('open', body), 'editor', body);
         assert.deepEqual(await call('embeds'), [], body);
-        assert.equal(await page.locator('.konzilo-kept').count(), 1, body);
+        assert.equal(await page.locator('.kz-kept').count(), 1, body);
         assert.match((await call('check', body, FORMS)).reasons.join(), why, body);
       }
     });
@@ -2361,13 +2361,13 @@ describe('the body field, alone', () => {
       const body = `[${VIDEO}](${VIDEO})`;
       assert.equal(await call('open', body), 'editor');
       assert.deepEqual(await call('embeds'), []);
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.equal(await page.locator('.kz-kept').count(), 0);
     });
 
     test('where a type does not take embeds, stays source and is not on offer', async () => {
       assert.equal(await call('open', `One\n\n${VIDEO}`, { elements: ['paragraph', 'image'] }), 'editor');
       assert.deepEqual(await call('embeds'), []);
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
       await call('focusEnd');
       await page.keyboard.press('Enter');
       await page.keyboard.type('/', { delay: KEY_DELAY });
@@ -2391,7 +2391,7 @@ describe('the body field, alone', () => {
       await done(editing());
       await call('flush');
       assert.equal(await call('value'), `One\n\n${OTHER}\n\nTwo`);
-      assert.match(await page.locator('.konzilo-embed-field').textContent(), /Vimeo/);
+      assert.match(await page.locator('.kz-embed-field').textContent(), /Vimeo/);
       assert.deepEqual((await call('check', await call('value'), FORMS)).reasons, []);
     });
 
@@ -2538,10 +2538,10 @@ describe('the body field, alone', () => {
 
     test('moves whole with the block handle, whose plus comes after it', async () => {
       await call('open', `${VIDEO}\n\nThe paragraph`);
-      await page.locator('.konzilo-embed-field').hover();
+      await page.locator('.kz-embed-field').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.first().waitFor();
-      await handleStill(page, page.locator('.konzilo-embed-field').locator(TOP_BLOCK));
+      await handleStill(page, page.locator('.kz-embed-field').locator(TOP_BLOCK));
       const { x, y, width, height } = await handle.first().boundingBox();
       await page.mouse.move(x + width / 2, y + height / 2);
       await page.mouse.down();
@@ -2588,8 +2588,8 @@ describe('the body field, alone', () => {
       const body = 'One\n\n::form{name="contact" button="Fish &amp; chips, &quot;now&quot;"}\n\n::form{name="newsletter"}\n\nTwo';
       assert.equal(await call('open', body), 'editor', (await call('notes')).join(' '));
       assert.deepEqual(await call('forms'), [{ name: 'contact', button: 'Fish & chips, "now"' }, { name: 'newsletter', button: null }]);
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
-      const panels = page.locator('.konzilo-form-field');
+      assert.equal(await page.locator('.kz-kept').count(), 0);
+      const panels = page.locator('.kz-form-field');
       assert.match(await panels.nth(0).textContent(), /Contact us.*Fish & chips, "now"/s);
       assert.match(await panels.nth(1).textContent(), /The newsletter/);
       assert.doesNotMatch(await panels.nth(1).textContent(), /‘/, 'and no text of its own for a button that has none');
@@ -2611,7 +2611,7 @@ describe('the body field, alone', () => {
       for (const [body, why] of [['::form{name="booking"}', /booking/], ['::form{name="newsletter" button="Join"}', /newsletter/]]) {
         assert.equal(await call('open', `One\n\n${body}`), 'editor', body);
         assert.deepEqual(await call('forms'), [], body);
-        assert.equal(await page.locator('.konzilo-kept').count(), 1, body);
+        assert.equal(await page.locator('.kz-kept').count(), 1, body);
         await call('poke');
         assert.deepEqual(await call('changes'), [], body);
         assert.match((await call('check', body, FORMS, EDITABLE)).reasons.join(), why, body);
@@ -2660,7 +2660,7 @@ describe('the body field, alone', () => {
       await done(editing());
       await call('flush');
       assert.equal(await call('value'), 'One\n\n::form{name="newsletter"}\n\nTwo');
-      assert.match(await page.locator('.konzilo-form-field').textContent(), /The newsletter/);
+      assert.match(await page.locator('.kz-form-field').textContent(), /The newsletter/);
       await call('undoAll');
       assert.equal(await call('value'), body);
     });
@@ -2704,7 +2704,7 @@ describe('the body field, alone', () => {
       const body = 'One\n\n::form{name="contact"}';
       assert.equal(await call('open', body, { elements: ['paragraph'] }), 'editor');
       assert.deepEqual(await call('forms'), []);
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
       assert.ok(!(await offered()).some((label) => label.includes('Form')));
     });
   });
@@ -2725,8 +2725,8 @@ describe('the body field, alone', () => {
       const body = `We count the visits.\n\n${OBJECTION}\n\nTwo`;
       assert.equal(await call('open', body), 'editor');
       assert.equal(await call('objections'), 1);
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
-      assert.match(await page.locator('.konzilo-objection-field').textContent(), /Right to object.*object to the counting/s);
+      assert.equal(await page.locator('.kz-kept').count(), 0);
+      assert.match(await page.locator('.kz-objection-field').textContent(), /Right to object.*object to the counting/s);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('value'), body);
@@ -2755,7 +2755,7 @@ describe('the body field, alone', () => {
     test('where the type does not take it, stays source and is not on offer', async () => {
       assert.equal(await call('open', `One\n\n${OBJECTION}`, { elements: ['paragraph'] }), 'editor');
       assert.equal(await call('objections'), 0);
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
       assert.ok(!(await offered()).some((label) => label.includes('Right to object')));
     });
   });
@@ -2774,7 +2774,7 @@ describe('the body field, alone', () => {
       assert.equal(await call('open', CAPTIONED), 'editor', (await call('notes')).join(' '));
       assert.deepEqual(await call('topBlocks'), ['table_caption', 'table']);
       assert.deepEqual(await call('tableCaptions'), ['What we packed']);
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.equal(await page.locator('.kz-kept').count(), 0);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('value'), CAPTIONED);
@@ -2841,7 +2841,7 @@ describe('the body field, alone', () => {
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE));
       assert.match(await call('value'), /^\| Item \| Price \|\n/);
-      assert.equal(await page.locator('.konzilo-table-caption.is-empty').getAttribute('data-hint'), 'The table’s title');
+      assert.equal(await page.locator('.kz-table-caption.is-empty').getAttribute('data-hint'), 'The table’s title');
       await page.keyboard.type('  ', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a caption of spaces is none');
@@ -2882,7 +2882,7 @@ describe('the body field, alone', () => {
       for (const name of ['structured-table/footer-section', 'structured-table/merged-rows', 'structured-table/header-row-and-caption']) {
         const { body } = fixtures.find((one) => one.name === name);
         assert.equal(await call('open', `${body}\n\nAfter`), 'editor', name);
-        assert.equal(await page.locator('.konzilo-kept').count(), 1, name);
+        assert.equal(await page.locator('.kz-kept').count(), 1, name);
         assert.deepEqual(await call('tableCaptions'), [], name);
         await typeAtTheEnd(' zq');
         assert.equal(await call('value'), `${body}\n\nAfter zq`, name);
@@ -2940,7 +2940,7 @@ describe('the body field, alone', () => {
       assert.equal(await call('value'), structured('What we packed', 'Tent $x$'), 'typed, it stays text');
       await call('selectText', 'Tent');
       assert.equal(await call('runCommand', 'KonziloInsertFormula'), false, 'the toolbar\'s formula is not on offer');
-      assert.equal(await page.locator('dialog.konzilo-dialog[open]').count(), 0);
+      assert.equal(await page.locator('dialog.kz-dialog[open]').count(), 0);
       await call('paste', { text: '$y$' });
       await call('flush');
       assert.equal(await call('value'), structured('What we packed', 'Tent $x$'), 'pasted, it is not taken');
@@ -2969,7 +2969,7 @@ describe('the body field, alone', () => {
       for (const body of [NOTED, noted('Source: <a href="https://example.com/list">the <em>list</em></a>', 'What we packed')]) {
         assert.equal(await call('open', body), 'editor', (await call('notes')).join(' '));
         assert.deepEqual(await call('topBlocks'), body.includes('<caption>') ? ['table_caption', 'table', 'table_note'] : ['table', 'table_note']);
-        assert.equal(await page.locator('.konzilo-kept').count(), 0);
+        assert.equal(await page.locator('.kz-kept').count(), 0);
         await call('poke');
         assert.deepEqual(await call('changes'), [], body);
         assert.equal(await call('value'), body);
@@ -3018,7 +3018,7 @@ describe('the body field, alone', () => {
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE));
       assert.match(await call('value'), /^\| Item \| Price \|\n/);
-      assert.equal(await page.locator('.konzilo-table-note.is-empty').getAttribute('data-hint'), 'A note, such as the source of its figures');
+      assert.equal(await page.locator('.kz-table-note.is-empty').getAttribute('data-hint'), 'A note, such as the source of its figures');
       await page.keyboard.type('  ', { delay: KEY_DELAY });
       await call('flush');
       assert.equal(intake(await call('value')), pageFile(SIMPLE), 'a note of spaces is none');
@@ -3071,7 +3071,7 @@ describe('the body field, alone', () => {
     test('is not offered for a table with a footer section, which stays source to the byte with its note', async () => {
       const { body } = fixtures.find((one) => one.name === 'structured-table/note-and-footer');
       assert.equal(await call('open', `${body}\n\nAfter`), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
       assert.deepEqual(await call('tableNotes'), []);
       await typeAtTheEnd(' zq');
       assert.equal(await call('value'), `${body}\n\nAfter zq`);
@@ -3108,9 +3108,9 @@ describe('the body field, alone', () => {
     test('opens as Temml draws it, in the text and as a block, and changes nothing', async () => {
       const body = 'The area is $\\pi r^2$.\n\n$$\n\\int_0^1 x \\, dx\n$$';
       assert.equal(await call('open', body), 'editor', (await call('notes')).join(' '));
-      assert.equal(await page.locator('.konzilo-formula math annotation').textContent(), '\\pi r^2');
-      assert.equal(await page.locator('.konzilo-formula-field math[display="block"] annotation').textContent(), '\\int_0^1 x \\, dx');
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.equal(await page.locator('.kz-formula math annotation').textContent(), '\\pi r^2');
+      assert.equal(await page.locator('.kz-formula-field math[display="block"] annotation').textContent(), '\\int_0^1 x \\, dx');
+      assert.equal(await page.locator('.kz-kept').count(), 0);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('value'), body);
@@ -3119,11 +3119,11 @@ describe('the body field, alone', () => {
     test('is typed between two $ by Pandoc\'s rule, and a price stays text', async () => {
       await call('open', '');
       await typeAtTheEnd('A $x^2$ b');
-      assert.equal(await page.locator('.konzilo-formula').count(), 1);
+      assert.equal(await page.locator('.kz-formula').count(), 1);
       await page.keyboard.press('Enter');
       await page.keyboard.type('It costs $5 and $10', { delay: KEY_DELAY });
       await call('flush');
-      assert.equal(await page.locator('.konzilo-formula').count(), 1, 'no formula of a price');
+      assert.equal(await page.locator('.kz-formula').count(), 1, 'no formula of a price');
       assert.equal(intake(await call('value')), pageFile('A $x^2$ b\n\nIt costs $5 and $10'));
     });
 
@@ -3140,7 +3140,7 @@ describe('the body field, alone', () => {
 
     test('opens in its dialog by a click, drawn as it is typed, which takes no formula Temml cannot read', async () => {
       await call('open', 'A $x$ b');
-      await page.locator('.konzilo-formula').click();
+      await page.locator('.kz-formula').click();
       const editing = dialogNamed('Edit the formula');
       await editing.waitFor();
       assert.equal(await latex(editing).inputValue(), 'x');
@@ -3148,7 +3148,7 @@ describe('the body field, alone', () => {
       await editing.getByRole('button', { name: 'Done' }).click();
       assert.match(await editing.getByRole('alert').textContent(), /cannot read ‘\\foo’ in it; correct its LaTeX \(Temml says: Unsupported function name: \\foo\)/);
       await latex(editing).fill('y^2');
-      assert.equal(await editing.locator('.konzilo-formula-preview math annotation').textContent(), 'y^2');
+      assert.equal(await editing.locator('.kz-formula-preview math annotation').textContent(), 'y^2');
       await latex(editing).fill('a $ b');
       await editing.getByRole('button', { name: 'Done' }).click();
       assert.match(await editing.getByRole('alert').textContent(), /cannot hold a \$/);
@@ -3181,9 +3181,9 @@ describe('the body field, alone', () => {
 
     test('where a type takes none, a $ is text, and nothing offers one', async () => {
       assert.equal(await call('open', 'A $x$ b', { elements: ['paragraph', 'heading'] }), 'editor');
-      assert.equal(await page.locator('.konzilo-formula').count(), 0);
+      assert.equal(await page.locator('.kz-formula').count(), 0);
       await typeAtTheEnd(' and $y$');
-      assert.equal(await page.locator('.konzilo-formula').count(), 0);
+      assert.equal(await page.locator('.kz-formula').count(), 0);
       assert.equal(await call('value'), 'A $x$ b and $y$');
       await call('selectText', 'b');
       await page.locator('.milkdown-toolbar [aria-label="Bold"]').waitFor();
@@ -3200,7 +3200,7 @@ describe('the body field, alone', () => {
   describe('a post list', () => {
     const adding = () => page.getByRole('dialog', { name: 'Add a post list' });
     const editing = () => page.getByRole('dialog', { name: 'Edit the post list' });
-    const sentence = () => page.locator('.konzilo-post-list-sentence');
+    const sentence = () => page.locator('.kz-post-list-sentence');
     const LIST = '::post-list{type="article" include="category:n1ews" exclude="category:sp0rt" order="title" offset="1" presentation="cards" columns="3"}';
     const opened = (body, options = {}) => call('open', body, { lists: LISTS, terms: TERMS, ...options });
     const done = async (dialog) => {
@@ -3220,9 +3220,9 @@ describe('the body field, alone', () => {
     test('opens as a sentence of what it shows, and changes nothing', async () => {
       const body = `One\n\n${LIST}\n\n::post-list{presentation="list" type="page"}\n\nTwo`;
       assert.equal(await opened(body), 'editor', (await call('notes')).join(' '));
-      assert.equal(await page.locator('.konzilo-kept').count(), 0);
+      assert.equal(await page.locator('.kz-kept').count(), 0);
       assert.deepEqual(await call('postLists'), [LIST, '::post-list{presentation="list" type="page"}']);
-      await page.locator('.konzilo-post-list-sentence', { hasText: 'News' }).waitFor();
+      await page.locator('.kz-post-list-sentence', { hasText: 'News' }).waitFor();
       assert.deepEqual(await sentence().allTextContents(), ['10 articles in News and not in Sport, by title, from the 2nd, as Cards (Columns: 3).', '10 pages, as List.']);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
@@ -3231,7 +3231,7 @@ describe('the body field, alone', () => {
 
     test('reads in the interface language', async () => {
       await opened(LIST, { language: 'sv', lists: SWEDISH_LISTS, terms: { categories: [{ id: 'n1ews', name: 'Nyheter' }, { id: 'sp0rt', name: 'Sport' }] } });
-      await page.locator('.konzilo-post-list-sentence', { hasText: 'Nyheter' }).waitFor();
+      await page.locator('.kz-post-list-sentence', { hasText: 'Nyheter' }).waitFor();
       assert.equal(await sentence().textContent(), '10 artiklar i Nyheter och inte i Sport, efter titel, från den 2:a, som Kort (Kolumner: 3).');
     });
 
@@ -3248,7 +3248,7 @@ describe('the body field, alone', () => {
       await dialog.getByRole('combobox', { name: 'Shown as' }).selectOption('cards');
       const include = dialog.getByLabel('Include posts in a term of Categories');
       await include.waitFor();
-      await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+      await page.waitForFunction(() => !document.querySelector('.kz-post-list-term').disabled);
       await include.fill('news');
       await include.press('Enter');
       await include.fill('Cult');
@@ -3256,7 +3256,7 @@ describe('the body field, alone', () => {
       const exclude = dialog.getByLabel('Leave out posts in a term of Categories');
       await exclude.fill('Sport');
       await exclude.press('Enter');
-      assert.deepEqual(await dialog.locator('.konzilo-post-list-chip > span').allTextContents(), ['News', 'Culture', 'Sport']);
+      assert.deepEqual(await dialog.locator('.kz-post-list-chip > span').allTextContents(), ['News', 'Culture', 'Sport']);
       await dialog.getByRole('button', { name: 'Add a condition' }).click();
       await dialog.getByRole('combobox', { name: 'Field' }).selectOption('price');
       await dialog.getByRole('combobox', { name: 'Comparison' }).selectOption('<');
@@ -3310,7 +3310,7 @@ describe('the body field, alone', () => {
       assert.match(await alert.textContent(), /price/, 'a condition without its value, in the words of the list\'s own check');
       await dialog.getByRole('button', { name: 'Remove the condition' }).click();
       const include = dialog.getByLabel('Include posts in a term of Categories');
-      await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+      await page.waitForFunction(() => !document.querySelector('.kz-post-list-term').disabled);
       await include.fill('Nowhere');
       await include.press('Enter');
       assert.match(await alert.textContent(), /No term of Categories is called Nowhere/);
@@ -3321,14 +3321,14 @@ describe('the body field, alone', () => {
     test('opens its dialog again by a click and by Enter, and changes nothing when left or done unchanged', async () => {
       const body = `One\n\n${LIST}`;
       await opened(body);
-      await page.locator('.konzilo-post-list-sentence', { hasText: 'News' }).waitFor();
+      await page.locator('.kz-post-list-sentence', { hasText: 'News' }).waitFor();
       await sentence().click();
       await editing().waitFor();
       assert.equal(await editing().getByRole('combobox', { name: 'Posts of the type' }).inputValue(), 'article');
       assert.equal(await editing().getByRole('combobox', { name: 'Order' }).inputValue(), 'title');
       assert.equal(await editing().getByRole('spinbutton', { name: 'Posts to skip first' }).inputValue(), '1');
       assert.equal(await editing().getByRole('combobox', { name: 'Columns' }).inputValue(), '3');
-      assert.deepEqual(await editing().locator('.konzilo-post-list-chip > span').allTextContents(), ['News', 'Sport']);
+      assert.deepEqual(await editing().locator('.kz-post-list-chip > span').allTextContents(), ['News', 'Sport']);
       await editing().getByRole('spinbutton', { name: 'Number of posts' }).fill('4');
       await page.keyboard.press('Escape');
       await editing().waitFor({ state: 'detached' });
@@ -3355,8 +3355,8 @@ describe('the body field, alone', () => {
     test('leaves out a term no longer there with a warning, and a group left without terms with it', async () => {
       const body = '::post-list{type="article" include="category:n1ews,g0ne topics:a1so" presentation="list"}';
       await opened(body);
-      await page.locator('.konzilo-post-list-warnings li').first().waitFor();
-      assert.deepEqual(await page.locator('.konzilo-post-list-warnings li').allTextContents(), [
+      await page.locator('.kz-post-list-warnings li').first().waitFor();
+      assert.deepEqual(await page.locator('.kz-post-list-warnings li').allTextContents(), [
         'A term of Categories is no longer there (g0ne), so it is left out of the list.',
         'A term of Topics is no longer there (a1so), so it is left out of the list.',
       ]);
@@ -3364,7 +3364,7 @@ describe('the body field, alone', () => {
       await call('poke');
       assert.equal(await call('value'), body, 'and opening it changes nothing');
       await sentence().click();
-      assert.match(await editing().locator('.konzilo-post-list-gone').textContent(), /no longer there \(g0ne\).*no longer there \(a1so\)/s);
+      assert.match(await editing().locator('.kz-post-list-gone').textContent(), /no longer there \(g0ne\).*no longer there \(a1so\)/s);
       await done(editing());
       assert.equal(await call('value'), '::post-list{type="article" include="category:n1ews" presentation="list"}');
     });
@@ -3388,11 +3388,11 @@ describe('the body field, alone', () => {
     test('stays source where its dialog could not hold it, or the type takes none, and is not on offer there', async () => {
       for (const kept of ['::post-list{type="article" include="category"}', '::post-list{#top type="article"}']) {
         assert.equal(await opened(kept), 'editor', kept);
-        assert.equal(await page.locator('.konzilo-kept').count(), 1, kept);
+        assert.equal(await page.locator('.kz-kept').count(), 1, kept);
         assert.deepEqual(await call('postLists'), [], kept);
       }
       assert.equal(await opened(`One\n\n${LIST}`, { elements: ['paragraph', 'heading'] }), 'editor');
-      assert.equal(await page.locator('.konzilo-kept').count(), 1);
+      assert.equal(await page.locator('.kz-kept').count(), 1);
       await call('focusEnd');
       await page.keyboard.press('Enter');
       await page.keyboard.type('/', { delay: KEY_DELAY });
@@ -3404,7 +3404,7 @@ describe('the body field, alone', () => {
       await opened(`One\n\n${LIST}\n\nTwo`);
       await call('chooseBlock', 1);
       assert.deepEqual(await call('topBlocks'), ['paragraph', 'konzilo_post_list', 'paragraph']);
-      assert.equal(await page.locator('.konzilo-post-list-field').getAttribute('draggable'), 'true', 'as a whole');
+      assert.equal(await page.locator('.kz-post-list-field').getAttribute('draggable'), 'true', 'as a whole');
     });
   });
 
@@ -3437,7 +3437,7 @@ describe('the body field, alone', () => {
       const result = run({ [pagePath]: pageSource(body) }, declared);
       return { refusals: result.refusals.map((one) => one.message), body: bodyOf(written(result)['pages/hello-world.md'] ?? '') };
     };
-    const frame = (name) => page.locator(`.konzilo-component[data-component="${name}"]`);
+    const frame = (name) => page.locator(`.kz-component[data-component="${name}"]`);
     const control = (name, label) => frame(name).getByLabel(label, { exact: true });
     const place = async (label) => {
       await call('focusEnd');
@@ -3455,8 +3455,8 @@ describe('the body field, alone', () => {
         { name: 'banner', attributes: { tone: 'loud', anchor: 'the-start', width: '3', wide: 'true' }, text: '' },
         { name: 'eyebrow', attributes: {}, text: 'Opening hours with all of it' },
       ]);
-      assert.equal(await frame('banner').locator('.konzilo-component-label').textContent(), 'Banner');
-      assert.equal(await frame('eyebrow').locator('.konzilo-component-label').textContent(), 'Eyebrow');
+      assert.equal(await frame('banner').locator('.kz-component-label').textContent(), 'Banner');
+      assert.equal(await frame('eyebrow').locator('.kz-component-label').textContent(), 'Eyebrow');
       assert.equal(await control('banner', 'Tone').inputValue(), 'loud');
       assert.equal(await control('banner', 'Anchor').inputValue(), 'the-start');
       assert.equal(await control('banner', 'Width').inputValue(), '3');
@@ -3546,17 +3546,17 @@ describe('the body field, alone', () => {
       const value = await call('value');
       assert.equal(value, '::banner{anchor="Not One"}');
       const words = '"Not One" is no anchor; write lowercase letters and hyphens';
-      assert.equal(await frame('banner').locator('.konzilo-component-refusal:visible').textContent(), words);
+      assert.equal(await frame('banner').locator('.kz-component-refusal:visible').textContent(), words);
       assert.ok((await call('check', value, FORMS, {}, elements)).reasons.some((reason) => reason.includes(words)));
       assert.ok(intakeOf(value).refusals.some((reason) => reason.includes(words)));
       await control('banner', 'Anchor').fill('the-end');
-      assert.equal(await frame('banner').locator('.konzilo-component-refusal:visible').count(), 0);
+      assert.equal(await frame('banner').locator('.kz-component-refusal:visible').count(), 0);
     });
 
     test('shows a value from the source that it does not take, and refuses it', async () => {
       assert.equal(await opened('::banner{tone="shrill"}'), 'editor');
       assert.equal(await control('banner', 'Tone').inputValue(), 'shrill');
-      assert.match(await frame('banner').locator('.konzilo-component-refusal:visible').textContent(), /shrill/);
+      assert.match(await frame('banner').locator('.kz-component-refusal:visible').textContent(), /shrill/);
     });
 
     test('writes a label\'s inline formats as the format gives them', async () => {
@@ -3587,7 +3587,7 @@ describe('the body field, alone', () => {
 
     test('is removed as a whole: chosen by its handle, or emptied of its label', async () => {
       await opened('One\n\n::banner{tone="loud"}\n\nTwo');
-      await frame('banner').locator('.konzilo-component-label').hover();
+      await frame('banner').locator('.kz-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
       await handleStill(page, frame('banner'));
@@ -3611,7 +3611,7 @@ describe('the body field, alone', () => {
 
     test('moves by its handle, whole', async () => {
       await opened('::eyebrow[Opening _hours_]\n\nOne\n\nTwo');
-      await frame('eyebrow').locator('.konzilo-component-label').hover();
+      await frame('eyebrow').locator('.kz-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
       await handleStill(page, frame('eyebrow'));
@@ -3651,8 +3651,8 @@ describe('the body field, alone', () => {
     test('is not on offer, nor a form or the right to object, in the body field of the structure field\'s paragraph', async () => {
       await page.evaluate(([value, options]) => globalThis.structurePage.open(value, options), ['A paragraph', { components, elements }]);
       try {
-        await page.locator('.konzilo-tree-name', { hasText: 'A paragraph' }).click();
-        const text = page.locator('.konzilo-tree-body .ProseMirror');
+        await page.locator('.kz-tree-name', { hasText: 'A paragraph' }).click();
+        const text = page.locator('.kz-tree-body .ProseMirror');
         await text.waitFor();
         await text.click();
         await page.keyboard.press('End');
@@ -3701,7 +3701,7 @@ describe('the body field, alone', () => {
       const result = run({ [pagePath]: pageSource(body) }, declared);
       return { refusals: result.refusals.map((one) => one.message), body: bodyOf(written(result)['pages/hello-world.md'] ?? '') };
     };
-    const frame = (name) => page.locator(`.konzilo-component[data-component="${name}"]`);
+    const frame = (name) => page.locator(`.kz-component[data-component="${name}"]`);
     const typed = (text) => page.keyboard.type(text, { delay: KEY_DELAY });
     const fromMenu = async (label) => {
       await typed(`/${label}`);
@@ -3718,9 +3718,9 @@ describe('the body field, alone', () => {
         { name: 'list', attributes: {}, blocks: ['bullet_list'] },
       ]);
       assert.deepEqual(await call('topBlocks'), ['paragraph', 'konzilo_container', 'paragraph']);
-      assert.equal(await frame('section').locator('.konzilo-component-label').first().textContent(), 'Section');
+      assert.equal(await frame('section').locator('.kz-component-label').first().textContent(), 'Section');
       assert.equal(await frame('section').getByLabel('Surface', { exact: true }).inputValue(), 'raised');
-      assert.equal(await frame('list').locator('.konzilo-component-label').textContent(), 'Series');
+      assert.equal(await frame('list').locator('.kz-component-label').textContent(), 'Series');
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('written'), NESTED);
@@ -3874,7 +3874,7 @@ describe('the body field, alone', () => {
 
     test('moves by its handle with all it holds', async () => {
       await opened(':::section\n\nInside\n\n## A heading\n\n:::\n\nOne\n\nTwo');
-      await frame('section').locator('.konzilo-component-label').hover();
+      await frame('section').locator('.kz-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
       await handleStill(page, frame('section'));
@@ -3953,14 +3953,14 @@ describe('the body field, alone', () => {
         await page.emulateMedia({ colorScheme });
         try {
           assert.equal(await call('open', 'One\n\nhttps://vimeo.com/123456789'), 'editor');
-          const panel = page.locator('.konzilo-embed-field');
+          const panel = page.locator('.kz-embed-field');
           for (const state of ['not chosen', 'chosen']) {
             if (state === 'chosen') {
-              await panel.locator('.konzilo-embed-service').click();
+              await panel.locator('.kz-embed-service').click();
               assert.match(await panel.getAttribute('class'), /ProseMirror-selectednode/);
               assert.notEqual(await panel.evaluate((element) => getComputedStyle(element).outlineStyle), 'none', 'it shows it is chosen');
             }
-            for (const part of ['.konzilo-embed-service', '.konzilo-embed-address']) {
+            for (const part of ['.kz-embed-service', '.kz-embed-address']) {
               const contrast = await contrastOf(part);
               assert.ok(contrast >= 4.5, `${part}, ${state}: contrast ${contrast.toFixed(2)}`);
             }
@@ -3974,7 +3974,7 @@ describe('the body field, alone', () => {
         await page.emulateMedia({ colorScheme });
         try {
           assert.equal(await call('open', 'One\n\n::form{name="contact" button="Book"}\n\n::consent-objection'), 'editor');
-          for (const part of ['.konzilo-form-kind', '.konzilo-form-label', '.konzilo-form-button', '.konzilo-objection-label', '.konzilo-objection-line']) {
+          for (const part of ['.kz-form-kind', '.kz-form-label', '.kz-form-button', '.kz-objection-label', '.kz-objection-line']) {
             const contrast = await contrastOf(part);
             assert.ok(contrast >= 4.5, `${part}: contrast ${contrast.toFixed(2)}`);
           }
@@ -3987,7 +3987,7 @@ describe('the body field, alone', () => {
         await page.emulateMedia({ colorScheme });
         try {
           assert.equal(await call('open', 'One\n\n:::unknown\nInside\n:::'), 'editor');
-          const kept = page.locator('.konzilo-kept');
+          const kept = page.locator('.kz-kept');
           assert.equal(await kept.count(), 1);
           for (const state of ['not chosen', 'chosen']) {
             if (state === 'chosen') {
@@ -3995,7 +3995,7 @@ describe('the body field, alone', () => {
               assert.match(await kept.getAttribute('class'), /ProseMirror-selectednode/);
               assert.notEqual(await kept.evaluate((element) => getComputedStyle(element).outlineStyle), 'none', 'it shows it is chosen');
             }
-            for (const part of ['.konzilo-kept-label', '.konzilo-kept pre']) {
+            for (const part of ['.kz-kept-label', '.kz-kept pre']) {
               const contrast = await contrastOf(part);
               assert.ok(contrast >= 4.5, `${part}, ${state}: contrast ${contrast.toFixed(2)}`);
             }
@@ -4045,7 +4045,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
   let seen;
 
   const save = () => page.getByRole('button', { name: 'Save', exact: true });
-  const editors = () => page.locator('.konzilo-body-visual .ProseMirror');
+  const editors = () => page.locator('.kz-body-visual .ProseMirror');
 
   before(async () => {
     const { language: _one, ...declared } = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
@@ -4084,7 +4084,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     await editors().first().click();
     await page.keyboard.press('End');
     await page.evaluate(() => {
-      globalThis.typingIn = document.querySelector('.konzilo-body-visual .ProseMirror');
+      globalThis.typingIn = document.querySelector('.kz-body-visual .ProseMirror');
     });
     const was = await editors().first().textContent();
     for (const gap of [46, 52, 58, 64]) {
@@ -4098,7 +4098,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     // of which the page tells of: a key the two lost is missing once both are past.
     await page.waitForTimeout(150);
     assert.equal(await editors().first().textContent(), `${was}${` ${sentence}`.repeat(4)}`);
-    assert.equal(await page.evaluate(() => globalThis.typingIn === document.querySelector('.konzilo-body-visual .ProseMirror')), true);
+    assert.equal(await page.evaluate(() => globalThis.typingIn === document.querySelector('.kz-body-visual .ProseMirror')), true);
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type(was, { delay: KEY_DELAY });
   });
@@ -4126,9 +4126,9 @@ describe('the body field in Sveltia, on a site in two languages', () => {
   // Each language has a status of its own, and the count beside Save counts every language's body.
   test('a refusal in one language is counted, stops the Save once that language is published, named by it in the interface language, and a fix saves', async () => {
     await page.getByRole('button', { name: 'Show Markdown' }).last().click();
-    const source = page.locator('.konzilo-body-source').last();
+    const source = page.locator('.kz-body-source').last();
     await source.fill('# A title in the body\n\nEnglish text');
-    await page.locator('.konzilo-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor();
+    await page.locator('.kz-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor();
     await page.getByRole('radio', { name: 'Published' }).last().click();
     await save().click();
     const dialog = page.getByRole('alertdialog');
@@ -4138,7 +4138,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
     await dialog.getByRole('button', { name: 'OK' }).click();
     assert.equal(await source.inputValue(), '# A title in the body\n\nEnglish text');
     await source.fill('## A heading\n\nEnglish text');
-    await page.locator('.konzilo-refusals-button').waitFor({ state: 'hidden' });
+    await page.locator('.kz-refusals-button').waitFor({ state: 'hidden' });
     await save().click();
     await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
     assert.deepEqual(seen.outside, []);
@@ -4153,7 +4153,7 @@ describe('the body field in Sveltia, on a site in two languages', () => {
       await off.page.getByText('Pages', { exact: true }).first().click();
       await off.page.getByRole('button', { name: 'Create New Entry' }).first().click();
       await off.page.getByRole('radio', { name: 'English (UK)' }).last().click();
-      await off.page.locator('.konzilo-body-visual .ProseMirror').nth(1).waitFor();
+      await off.page.locator('.kz-body-visual .ProseMirror').nth(1).waitFor();
       await off.page.getByRole('textbox', { name: 'Title' }).first().fill('En titel');
       await off.page.getByRole('textbox', { name: 'Title' }).last().fill('A title');
       await off.page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -4186,7 +4186,7 @@ describe('an entry in Sveltia', () => {
       await page.getByRole('button', { name: 'Work with Test Repository' }).click();
       await page.getByText('Pages', { exact: true }).first().click();
       await page.getByRole('button', { name: 'Create New Entry' }).first().click();
-      const editor = page.locator('.konzilo-body-visual .ProseMirror');
+      const editor = page.locator('.kz-body-visual .ProseMirror');
       await editor.waitFor();
       const title = page.getByRole('textbox', { name: 'Title', exact: true });
       assert.ok((await title.boundingBox()).y < (await editor.boundingBox()).y, 'the title above the body');
@@ -4224,7 +4224,7 @@ describe('a block\'s handle in Sveltia', () => {
         await page.getByRole('button', { name: 'Work with Test Repository' }).click();
         await page.getByText('Pages', { exact: true }).first().click();
         await page.getByRole('button', { name: 'Create New Entry' }).first().click();
-        const editor = page.locator('.konzilo-body-visual .ProseMirror');
+        const editor = page.locator('.kz-body-visual .ProseMirror');
         await editor.waitFor();
         await editor.click();
         await page.keyboard.type('One', { delay: KEY_DELAY });
@@ -4325,7 +4325,7 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
           await page.getByRole('button', { name: 'Work with Test Repository' }).click();
           await page.getByText('Pages', { exact: true }).first().click();
           await page.getByRole('button', { name: 'Create New Entry' }).first().click();
-          const editor = page.locator('.konzilo-body-visual .ProseMirror');
+          const editor = page.locator('.kz-body-visual .ProseMirror');
           await editor.waitFor();
           await editor.click();
           await page.keyboard.type('One', { delay: KEY_DELAY });
@@ -4333,7 +4333,7 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
           await page.keyboard.type('## Two', { delay: KEY_DELAY });
           await page.keyboard.press('Enter');
           await page.keyboard.type('Three', { delay: KEY_DELAY });
-          const frame = await edges(page.locator('.konzilo-body-visual'));
+          const frame = await edges(page.locator('.kz-body-visual'));
           // Sveltia's own fields, each control's frame where its field holds it.
           const control = (name, kind) => edges(page.getByRole('textbox', { name, exact: true }).locator(`xpath=ancestor::*[contains(concat(" ", @class, " "), " ${kind} ")][1]`));
           assert.deepEqual(frame, await control('Title', 'text-input'), `${where}: the body's frame and the title's`);
@@ -4354,14 +4354,14 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
           await article.page.getByRole('button', { name: 'Work with Test Repository' }).click();
           await article.page.getByText('Articles', { exact: true }).first().click();
           await article.page.getByRole('button', { name: 'Create New Entry' }).first().click();
-          await article.page.locator('.konzilo-body-visual .ProseMirror').waitFor();
-          const body = await edges(article.page.locator('.konzilo-body-visual'));
+          await article.page.locator('.kz-body-visual .ProseMirror').waitFor();
+          const body = await edges(article.page.locator('.kz-body-visual'));
           const own = (label) => edges(article.page.getByRole('textbox', { name: label, exact: true }));
           assert.deepEqual(await own('Main headline'), body, `${where}: an article's main headline and its body`);
           assert.deepEqual(await own('Breadcrumb'), body, `${where}: an article's breadcrumb and its body`);
-          const slug = article.page.locator('.konzilo-part-slug');
+          const slug = article.page.locator('.kz-part-slug');
           assert.deepEqual({ left: (await own('Slug')).left, right: (await edges(slug)).right }, body, `${where}: an article's slug, from its field to its last button, and its body`);
-          assert.deepEqual(await edges(article.page.locator('.konzilo-authors-input').locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " konzilo-chips-box ")][1]')), body, `${where}: an article's authors and its body`);
+          assert.deepEqual(await edges(article.page.locator('.kz-authors-input').locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " kz-chips-box ")][1]')), body, `${where}: an article's authors and its body`);
           assert.deepEqual(await edges(article.page.locator('section.field[data-key-path="standfirst"] .text-area')), body, `${where}: an article's standfirst and its body`);
           assert.deepEqual(article.seen.errors, []);
           await article.page.context().close();
@@ -4372,16 +4372,16 @@ describe('the body field\'s frame and handle in Sveltia\'s form', () => {
         await page.getByRole('button', { name: 'Work with Test Repository' }).click();
         await page.getByText('Landings', { exact: true }).first().click();
         await page.getByRole('button', { name: 'Create New Entry' }).first().click();
-        const add = page.locator('.konzilo-tree > div > .konzilo-tree-add select');
+        const add = page.locator('.kz-tree > div > .kz-tree-add select');
         await add.selectOption('heading');
         await add.selectOption('paragraph');
-        await page.locator('.konzilo-tree-leaf[data-kind="heading"] .konzilo-tree-name').click();
-        const heading = await edges(page.locator('.konzilo-tree-form textarea'));
-        await page.locator('.konzilo-tree-leaf[data-kind="paragraph"] .konzilo-tree-name').click();
-        const text = page.locator('.konzilo-tree-body .konzilo-body-visual .ProseMirror > p').first();
+        await page.locator('.kz-tree-leaf[data-kind="heading"] .kz-tree-name').click();
+        const heading = await edges(page.locator('.kz-tree-form textarea'));
+        await page.locator('.kz-tree-leaf[data-kind="paragraph"] .kz-tree-name').click();
+        const text = page.locator('.kz-tree-body .kz-body-visual .ProseMirror > p').first();
         await text.waitFor();
-        assert.deepEqual(await edges(page.locator('.konzilo-tree-body .konzilo-body-visual')), heading, 'the paragraph\'s frame and the heading\'s field');
-        assert.equal(await page.locator('.konzilo-tree-body .konzilo-body').evaluate((element) => getComputedStyle(element).borderLeftWidth), '0px', 'one frame, the field\'s own');
+        assert.deepEqual(await edges(page.locator('.kz-tree-body .kz-body-visual')), heading, 'the paragraph\'s frame and the heading\'s field');
+        assert.equal(await page.locator('.kz-tree-body .kz-body').evaluate((element) => getComputedStyle(element).borderLeftWidth), '0px', 'one frame, the field\'s own');
         holds(await handleBeside(page, text), 'a paragraph in the structure field');
         assert.deepEqual(seen.errors, []);
       } finally {
@@ -4423,10 +4423,10 @@ describe('the structure field\'s form, in every engine', () => {
 
       const open = (value, options = {}) => page.evaluate(([one, given]) => globalThis.structurePage.open(one, given), [value, { components, elements, ...options }]);
       const value = () => page.evaluate(() => globalThis.structurePage.value());
-      const section = () => page.locator('.konzilo-tree-tree > li[data-kind="container"]');
-      const nameOf = (item) => item.locator('> .konzilo-tree-row .konzilo-tree-name');
+      const section = () => page.locator('.kz-tree-tree > li[data-kind="container"]');
+      const nameOf = (item) => item.locator('> .kz-tree-row .kz-tree-name');
       // A setting's menu in a block's form, by its label.
-      const menu = (item, label) => item.locator('> .konzilo-tree-form label', { hasText: label }).locator('select');
+      const menu = (item, label) => item.locator('> .kz-tree-form label', { hasText: label }).locator('select');
       const choices = (select) => select.locator('option').evaluateAll((options) => options.map((option) => [option.value, option.textContent, option.disabled]));
 
       before(async () => {
@@ -4482,27 +4482,27 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await level.inputValue(), '2');
         await level.selectOption('4');
         assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::');
-        assert.equal(await heading().locator('> .konzilo-tree-form textarea').inputValue(), 'A heading', 'with its text as it was');
+        assert.equal(await heading().locator('> .kz-tree-form textarea').inputValue(), 'A heading', 'with its text as it was');
 
-        await page.locator('.konzilo-tree > div > .konzilo-tree-add select').selectOption('heading');
+        await page.locator('.kz-tree > div > .kz-tree-add select').selectOption('heading');
         assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::\n\n### New heading');
-        assert.equal(await menu(page.locator('.konzilo-tree-tree > li[data-kind="heading"]'), 'Level').inputValue(), '3');
+        assert.equal(await menu(page.locator('.kz-tree-tree > li[data-kind="heading"]'), 'Level').inputValue(), '3');
       });
 
       test('folds a selected block to its row alone, and opens it again with its form', async () => {
         await open(':::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::\n\nAfter');
         await nameOf(section()).click();
-        const caret = () => section().locator('> .konzilo-tree-row .konzilo-tree-caret');
+        const caret = () => section().locator('> .kz-tree-row .kz-tree-caret');
         // What the block shows: its row, its form, what it holds, and where to add to it.
         const parts = () => section().evaluate((item) => [...item.children].map((part) => part.className));
-        const whole = ['konzilo-tree-row', 'konzilo-tree-form', 'konzilo-tree-kids', 'konzilo-tree-add'];
+        const whole = ['kz-tree-row', 'kz-tree-form', 'kz-tree-kids', 'kz-tree-add'];
         assert.deepEqual(await parts(), whole);
 
         await caret().click();
-        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        assert.deepEqual(await parts(), ['kz-tree-row']);
         assert.equal(await section().getAttribute('data-selected'), 'true', 'selected still');
         assert.equal(await caret().getAttribute('aria-expanded'), 'false');
-        assert.equal(await page.locator('.konzilo-tree-form').count(), 0);
+        assert.equal(await page.locator('.kz-tree-form').count(), 0);
         // The focus stays on the caret, so that the key that folded it opens it again.
         assert.equal(await caret().evaluate((button) => document.activeElement === button), true);
 
@@ -4513,31 +4513,31 @@ describe('the structure field\'s form, in every engine', () => {
 
         // Its name opens it as its caret does.
         await caret().click();
-        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        assert.deepEqual(await parts(), ['kz-tree-row']);
         await nameOf(section()).click();
         assert.deepEqual(await parts(), whole);
         assert.equal(await value(), null, 'and none of it writes');
 
         // Moved while folded, it stays folded.
         await caret().click();
-        await section().locator('> .konzilo-tree-row').getByRole('button', { name: 'Move down', exact: true }).click();
+        await section().locator('> .kz-tree-row').getByRole('button', { name: 'Move down', exact: true }).click();
         assert.equal(await value(), 'After\n\n:::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
-        assert.deepEqual(await parts(), ['konzilo-tree-row']);
+        assert.deepEqual(await parts(), ['kz-tree-row']);
         assert.equal(await section().getAttribute('data-selected'), 'true');
       });
 
       // What the site refuses, marked in the tree and told in the block's form, the refusals the
       // early check's of the body as it stands.
-      const markOf = (item) => item.locator('> .konzilo-tree-row > .konzilo-tree-mark');
+      const markOf = (item) => item.locator('> .kz-tree-row > .kz-tree-mark');
       const lineOf = (item) => item.evaluate((one) => [one.dataset.refused ?? null, getComputedStyle(one).outlineStyle, getComputedStyle(one).outlineColor]);
       // Each refusal a form tells, in its order: where it stands, by the label before it or `top`,
       // its parts and its buttons.
-      const toldIn = (item) => item.locator('> .konzilo-tree-form > .konzilo-tree-refusals').evaluateAll((boxes) => boxes.flatMap((box) => [...box.children].map((told) => ({
+      const toldIn = (item) => item.locator('> .kz-tree-form > .kz-tree-refusals').evaluateAll((boxes) => boxes.flatMap((box) => [...box.children].map((told) => ({
         at: box.previousElementSibling?.dataset.setting ?? (box.previousElementSibling?.dataset.level === undefined ? 'top' : 'level'),
-        parts: [...told.children].filter((part) => !part.matches('.konzilo-refusal-acts')).map((part) => part.textContent),
-        buttons: [...told.querySelectorAll('.konzilo-refusal-acts button')].map((button) => button.textContent),
+        parts: [...told.children].filter((part) => !part.matches('.kz-refusal-acts')).map((part) => part.textContent),
+        buttons: [...told.querySelectorAll('.kz-refusal-acts button')].map((button) => button.textContent),
       }))));
-      const act = (item, words) => item.locator('> .konzilo-tree-form > .konzilo-tree-refusals').getByRole('button', { name: words, exact: true });
+      const act = (item, words) => item.locator('> .kz-tree-form > .kz-tree-refusals').getByRole('button', { name: words, exact: true });
       const RED = 'rgb(197, 48, 48)';
 
       test('marks a refused block where it stands, inwards as its levels are opened, tells each refusal at its setting with its buttons, and a button puts it right', async () => {
@@ -4548,10 +4548,10 @@ describe('the structure field\'s form, in every engine', () => {
         await markOf(outer).waitFor();
         assert.equal(await markOf(outer).textContent(), '2 problems');
         assert.deepEqual(await lineOf(outer), ['dashed', 'dashed', RED]);
-        assert.equal(await page.locator('.konzilo-tree-mark').count(), 1);
+        assert.equal(await page.locator('.kz-tree-mark').count(), 1);
 
         // Opened, they go inwards: the refused block has them, and the level round it none.
-        await outer.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        await outer.locator('> .kz-tree-row .kz-tree-caret').click();
         assert.deepEqual((await lineOf(outer)).slice(0, 2), [null, 'none']);
         assert.equal(await markOf(outer).count(), 0);
         assert.deepEqual(await lineOf(inner), ['dashed', 'dashed', RED]);
@@ -4604,23 +4604,23 @@ describe('the structure field\'s form, in every engine', () => {
         assert.equal(await inner.evaluate((one) => getComputedStyle(one).borderTopColor), 'rgb(21, 101, 192)');
         assert.deepEqual(await toldIn(inner), []);
         assert.equal(await menu(inner, 'Surface').evaluate((select) => document.activeElement === select), true, 'the focus is on the control after where the button stood');
-        assert.equal(await page.locator('.konzilo-tree-mark').count(), 0);
+        assert.equal(await page.locator('.kz-tree-mark').count(), 0);
         assert.equal(await describedBy(inner), null);
       });
 
       inChromium('gives each box of refusals and each mark an id of its own in a document that holds two structure fields', async () => {
         await open(':::section{tone="odd"}\n\nA paragraph\n\n:::', { checked: true, beside: true });
-        const fields = page.locator('.konzilo-tree');
+        const fields = page.locator('.kz-tree');
         assert.equal(await fields.count(), 2);
         for (const at of [0, 1]) {
-          await fields.nth(at).locator('.konzilo-tree-mark').waitFor();
-          await fields.nth(at).locator('.konzilo-tree-name').first().click();
-          await fields.nth(at).locator('.konzilo-tree-form > .konzilo-tree-refusals').waitFor();
+          await fields.nth(at).locator('.kz-tree-mark').waitFor();
+          await fields.nth(at).locator('.kz-tree-name').first().click();
+          await fields.nth(at).locator('.kz-tree-form > .kz-tree-refusals').waitFor();
         }
         const found = await page.evaluate(() => {
-          const ids = [...document.querySelectorAll('.konzilo-tree [id]')].map((one) => one.id);
+          const ids = [...document.querySelectorAll('.kz-tree [id]')].map((one) => one.id);
           // Whatever is described by an id is described by an element of its own field.
-          const own = [...document.querySelectorAll('.konzilo-tree [aria-describedby]')].map((one) => one.closest('.konzilo-tree').contains(document.getElementById(one.getAttribute('aria-describedby'))));
+          const own = [...document.querySelectorAll('.kz-tree [aria-describedby]')].map((one) => one.closest('.kz-tree').contains(document.getElementById(one.getAttribute('aria-describedby'))));
           return { ids: ids.length, different: new Set(ids).size, own };
         });
         assert.equal(found.ids, 4, 'a box and a mark in each field');
@@ -4632,22 +4632,22 @@ describe('the structure field\'s form, in every engine', () => {
         await open('::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n# A title\n\nA paragraph\n\n:::\n\n::::', { checked: true });
         const outer = section();
         await markOf(outer).waitFor();
-        await outer.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        await outer.locator('> .kz-tree-row .kz-tree-caret').click();
         const inner = outer.locator('li[data-kind="container"]');
-        await inner.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
-        const title = inner.locator('> .konzilo-tree-kids > li').first();
+        await inner.locator('> .kz-tree-row .kz-tree-caret').click();
+        const title = inner.locator('> .kz-tree-kids > li').first();
         // The block the refusal is about has the line and the mark; the component it stands in,
         // which the page marks, has the line; and the level round that none.
         assert.equal(await markOf(title).textContent(), 'Heading on level 1');
         assert.deepEqual([(await lineOf(outer))[0], (await lineOf(inner))[0], (await lineOf(title))[0]], [null, 'dashed', 'dashed']);
-        assert.equal(await page.locator('.konzilo-tree-mark').count(), 1);
+        assert.equal(await page.locator('.kz-tree-mark').count(), 1);
 
         await nameOf(title).click();
         assert.deepEqual([(await lineOf(inner))[0], (await lineOf(title))[0]], ['dashed', 'whole']);
         assert.deepEqual((await toldIn(title)).map((told) => [told.at, told.parts[0], told.buttons]), [['top', 'Heading on level 1', ['Put the heading on level 2']]]);
         await act(title, 'Put the heading on level 2').click();
         assert.equal(await value(), '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n## A title\n\nA paragraph\n\n:::\n\n::::');
-        await page.locator('.konzilo-tree-mark').waitFor({ state: 'detached' });
+        await page.locator('.kz-tree-mark').waitFor({ state: 'detached' });
         assert.equal(await title.getAttribute('data-kind'), 'heading');
         assert.equal(await title.getAttribute('data-selected'), 'true', 'the block stays selected');
         assert.equal(await menu(title, 'Level').inputValue(), '2');
@@ -4669,10 +4669,10 @@ describe('the structure field\'s form, in every engine', () => {
         const outer = section();
         await markOf(outer).waitFor();
         assert.equal(await markOf(outer).textContent(), '3 problem');
-        await outer.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        await outer.locator('> .kz-tree-row .kz-tree-caret').click();
         const inner = outer.locator('li[data-kind="container"]');
-        await inner.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
-        const words = inner.locator('> .konzilo-tree-kids > li').first();
+        await inner.locator('> .kz-tree-row .kz-tree-caret').click();
+        const words = inner.locator('> .kz-tree-kids > li').first();
         // The component the page marks has the line, and so has each refused block, with its mark.
         assert.deepEqual([(await lineOf(outer))[0], (await lineOf(inner))[0], (await lineOf(words))[0]], ['dashed', 'dashed', 'dashed']);
         assert.deepEqual([await markOf(outer).count(), await markOf(inner).textContent(), await markOf(words).textContent()], [0, '2 problem', 'Fetstil i en sektion']);
@@ -4699,7 +4699,7 @@ describe('the structure field\'s form, in every engine', () => {
           refusals: [{ field: null, block: { path: '1.1.2', name: 'paragraph' }, line: 7, acts: [{ act: 'unmark', path: '1.1.2', mark: 'strong' }], name: 'bold-here', values: {}, texts: texts(['Bold in a section', 'Fetstil i en sektion'], ['Bold is not drawn here.', 'Fetstil ritas inte här.'], 'Take it out.'), reason: 'Bold is not drawn here. Take it out.' }],
           marked: [{ path: '1.1', count: 1, before: true }],
         });
-        const bold = inner.locator('> .konzilo-tree-kids > li').nth(1);
+        const bold = inner.locator('> .kz-tree-kids > li').nth(1);
         await markOf(bold).waitFor();
         assert.deepEqual([(await lineOf(outer))[0], (await lineOf(inner))[0], (await lineOf(bold))[0]], [null, 'whole', 'dashed']);
         await nameOf(bold).click();
@@ -4729,17 +4729,17 @@ describe('the structure field\'s top in Sveltia\'s form', () => {
           await page.getByRole('button', { name: 'Work with Test Repository' }).click();
           await page.getByText('Landings', { exact: true }).first().click();
           await page.getByRole('button', { name: 'Create New Entry' }).first().click();
-          const tree = page.locator('.konzilo-tree-host').first();
-          await tree.locator('.konzilo-tree-modes button').nth(1).click();
-          await tree.locator('.konzilo-tree-source').fill(BODY);
-          await tree.locator('.konzilo-tree-modes button').nth(0).click();
-          await tree.locator('.konzilo-tree-tree > li').nth(59).waitFor();
+          const tree = page.locator('.kz-tree-host').first();
+          await tree.locator('.kz-tree-modes button').nth(1).click();
+          await tree.locator('.kz-tree-source').fill(BODY);
+          await tree.locator('.kz-tree-modes button').nth(0).click();
+          await tree.locator('.kz-tree-tree > li').nth(59).waitFor();
           const stands = await page.evaluate(async () => {
-            const top = document.querySelector('.konzilo-tree-top');
+            const top = document.querySelector('.kz-tree-top');
             const scrolls = (one) => /auto|scroll/.test(getComputedStyle(one).overflowY) && one.scrollHeight > one.clientHeight;
             let scroller = top.parentElement;
             while (scroller && !scrolls(scroller)) scroller = scroller.parentElement;
-            const rows = [...document.querySelectorAll('.konzilo-tree-tree > li')];
+            const rows = [...document.querySelectorAll('.kz-tree-tree > li')];
             rows[30].scrollIntoView({ block: 'center' });
             await new Promise((resolve) => {
               requestAnimationFrame(() => requestAnimationFrame(resolve));
@@ -4780,7 +4780,7 @@ describe('an image in a gallery', () => {
         await call('open', '![A](/media/a.webp)\\\nOne\n![B](/media/b.webp)\n![C](/media/c.webp)\nOwn', { library: { entries: [] } });
         await page.getByRole('button', { name: 'Edit the gallery' }).click();
         const editing = page.getByRole('dialog', { name: 'Edit the gallery' });
-        const rows = editing.locator('.konzilo-gallery-row');
+        const rows = editing.locator('.kz-gallery-row');
 
         // Escape in the chooser opened from the dialog closes that alone.
         await editing.getByRole('button', { name: 'Add images' }).click();
@@ -4791,7 +4791,7 @@ describe('an image in a gallery', () => {
         await drawn(page);
         assert.equal(await editing.isVisible(), true);
 
-        const from = await rows.nth(0).locator('.konzilo-gallery-handle').boundingBox();
+        const from = await rows.nth(0).locator('.kz-gallery-handle').boundingBox();
         const to = await rows.nth(2).boundingBox();
         await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
         await page.mouse.down();
@@ -4871,14 +4871,14 @@ describe('the image\'s dialog, as its picture comes in', () => {
         });
         const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
         await call('open', '![A red barn](/media/held-barn.webp)', { library: { entries: [] } });
-        await page.locator('.konzilo-image-picture[data-state="shown"]').waitFor();
+        await page.locator('.kz-image-picture[data-state="shown"]').waitFor();
         await page.getByRole('button', { name: 'Edit the image' }).click();
         const editing = page.getByRole('dialog', { name: 'Edit the image' });
         const box = await editing.getByRole('button', { name: 'Done' }).boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
         letThePictureGo();
-        await page.waitForFunction(() => document.querySelector('dialog[open] .konzilo-focal-picture img')?.naturalWidth > 0);
+        await page.waitForFunction(() => document.querySelector('dialog[open] .kz-focal-picture img')?.naturalWidth > 0);
         await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
         await page.mouse.up();
         await editing.waitFor({ state: 'detached', timeout: 5000 });
@@ -4903,9 +4903,9 @@ describe('a post list\'s dialog, as the terms come in', () => {
         const { page, seen } = await site.newPage();
         const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.fieldPage[one](...values), [method, args]);
         await call('open', `One\n\n${GONE}`, { lists: LISTS, terms: TERMS });
-        await page.locator('.konzilo-post-list-warnings li').first().waitFor();
+        await page.locator('.kz-post-list-warnings li').first().waitFor();
         await call('holdTheTerms');
-        await page.locator('.konzilo-post-list-sentence').click();
+        await page.locator('.kz-post-list-sentence').click();
         const editing = page.getByRole('dialog', { name: 'Edit the post list' });
         const box = await editing.getByRole('button', { name: 'Add a condition' }).boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -4913,8 +4913,8 @@ describe('a post list\'s dialog, as the terms come in', () => {
         await call('letTheTermsGo');
         await page.evaluate(() => new Promise((resolve) => { setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 0); }));
         await page.mouse.up();
-        await editing.locator('.konzilo-post-list-condition').waitFor({ timeout: 5000 });
-        assert.match(await editing.locator('.konzilo-post-list-gone').textContent(), /no longer there \(g0ne\).*no longer there \(a1so\)/s);
+        await editing.locator('.kz-post-list-condition').waitFor({ timeout: 5000 });
+        assert.match(await editing.locator('.kz-post-list-gone').textContent(), /no longer there \(g0ne\).*no longer there \(a1so\)/s);
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();
@@ -4947,7 +4947,7 @@ describe('a form from the block menu', () => {
         await page.keyboard.type('After', { delay: 20 });
         await call('flush');
         assert.equal(await call('value'), 'One\n\n::form{name="contact" button="Book the call"}\n\nAfter');
-        assert.match(await page.locator('.konzilo-form-field').textContent(), /Contact us.*Book the call/s);
+        assert.match(await page.locator('.kz-form-field').textContent(), /Contact us.*Book the call/s);
         assert.deepEqual(seen.errors, []);
       } finally {
         await site.close();
@@ -5069,7 +5069,7 @@ describe('a post list from its dialog', () => {
         const dialog = page.getByRole('dialog', { name: 'Add a post list' });
         await dialog.getByRole('combobox', { name: 'Posts of the type' }).selectOption('article');
         await dialog.getByRole('combobox', { name: 'Shown as' }).selectOption('cards');
-        await page.waitForFunction(() => !document.querySelector('.konzilo-post-list-term').disabled);
+        await page.waitForFunction(() => !document.querySelector('.kz-post-list-term').disabled);
         const include = dialog.getByLabel('Include posts in a term of Categories');
         await include.fill('News');
         await include.press('Enter');
@@ -5079,8 +5079,8 @@ describe('a post list from its dialog', () => {
         await dialog.waitFor({ state: 'detached' });
         await call('flush');
         assert.equal(await call('value'), 'One\n\n::post-list{type="article" include="category:n1ews" number="3" presentation="cards" columns="2"}');
-        assert.equal(await page.locator('.konzilo-post-list-sentence').textContent(), '3 articles in News, as Cards (Columns: 2).');
-        await page.locator('.konzilo-post-list-sentence').click();
+        assert.equal(await page.locator('.kz-post-list-sentence').textContent(), '3 articles in News, as Cards (Columns: 2).');
+        await page.locator('.kz-post-list-sentence').click();
         const editing = page.getByRole('dialog', { name: 'Edit the post list' });
         assert.equal(await editing.getByRole('spinbutton', { name: 'Number of posts' }).inputValue(), '3');
         await page.keyboard.press('Escape');
@@ -5110,7 +5110,7 @@ describe('a container of the site\'s own in Sveltia', () => {
         await page.getByRole('button', { name: 'Work with Test Repository' }).click();
         await page.getByText('Pages', { exact: true }).first().click();
         await page.getByRole('button', { name: 'Create New Entry' }).first().click();
-        const editor = page.locator('.konzilo-body-visual .ProseMirror');
+        const editor = page.locator('.kz-body-visual .ProseMirror');
         await editor.waitFor();
         await page.getByRole('textbox', { name: 'Title', exact: true }).fill('With a section');
         await editor.click();
@@ -5125,14 +5125,14 @@ describe('a container of the site\'s own in Sveltia', () => {
         await page.keyboard.press('Enter');
         await page.keyboard.press('Enter');
         await typed('After');
-        const frame = page.locator('.konzilo-component[data-component="section"]');
+        const frame = page.locator('.kz-component[data-component="section"]');
         await frame.getByLabel('Surface', { exact: true }).selectOption('raised');
 
         // Its handle, by its label, and down below the last block, both in sight, as Firefox
         // drops nothing out of it.
         const last = editor.locator('> p', { hasText: 'After' });
-        await page.evaluate(() => document.querySelector('.konzilo-component[data-component="section"]').scrollIntoView({ block: 'center' }));
-        await frame.locator('.konzilo-component-label').hover();
+        await page.evaluate(() => document.querySelector('.kz-component[data-component="section"]').scrollIntoView({ block: 'center' }));
+        await frame.locator('.kz-component-label').hover();
         const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
         await handle.nth(1).waitFor();
         await handleStill(page, frame);
@@ -5147,12 +5147,12 @@ describe('a container of the site\'s own in Sveltia', () => {
         // Where it would drop shows by the drop indicator, below the middle of the last block.
         await page.waitForFunction((middle) => (document.querySelector('.milkdown-drop-indicator')?.getBoundingClientRect().top ?? -1) >= middle, to.y + to.height / 2);
         await page.mouse.up();
-        await page.waitForFunction(() => /After.*A heading/s.test(document.querySelector('.konzilo-body-visual .ProseMirror')?.textContent ?? ''));
+        await page.waitForFunction(() => /After.*A heading/s.test(document.querySelector('.kz-body-visual .ProseMirror')?.textContent ?? ''));
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
         await page.getByRole('button', { name: 'Show Markdown' }).click();
-        assert.equal(await page.locator('.konzilo-body-source').inputValue(), 'One\n\nAfter\n\n:::section{surface="raised"}\n\nInside\n\n## A heading\n\n:::');
+        assert.equal(await page.locator('.kz-body-source').inputValue(), 'One\n\nAfter\n\n:::section{surface="raised"}\n\nInside\n\n## A heading\n\n:::');
         await page.getByRole('button', { name: 'Show the editor' }).click();
 
         // The page finds a block by its text where a block the field holds and the page does not,

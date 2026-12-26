@@ -181,7 +181,7 @@ describe('a declared form placed on a page', () => {
     const interests = form.querySelector('[name="interests"]').closest('fieldset').querySelector('legend');
     assert.equal(text(interests), 'Interests, as the list names them (required)');
     assert.deepEqual(links(interests), [['/interests/', 'list', null]]);
-    assert.deepEqual([...form.querySelectorAll('.konzilo-form-fields a')].length, 2);
+    assert.deepEqual([...form.querySelectorAll('.kz-form-fields a')].length, 2);
   });
 
   test('ties each help text to its field, and holds the trap field out of sight of people and assistive technology, out of the tab order', () => {
@@ -190,7 +190,7 @@ describe('a declared form placed on a page', () => {
     assert.equal(form.querySelector('[name="name"]').getAttribute('aria-describedby'), null);
 
     const trap = form.querySelector('[name="_website"]');
-    assert.equal(trap.closest('[aria-hidden="true"]')?.className, 'konzilo-form-trap');
+    assert.equal(trap.closest('[aria-hidden="true"]')?.className, 'kz-form-trap');
     assert.deepEqual([trap.type, trap.getAttribute('tabindex'), trap.getAttribute('autocomplete'), trap.value], ['text', '-1', 'off', '']);
     assert.equal(text(form.querySelector(`label[for="${trap.id}"]`)), 'Leave this field empty');
   });
@@ -336,11 +336,11 @@ describe('a declared form on a site in several languages', () => {
       const form = site.page(slug).querySelector('form');
       return {
         name: form.getAttribute('aria-label'),
-        labels: [...form.querySelectorAll('.konzilo-form-field > label, .konzilo-form-field > legend')].map(text),
-        help: [...form.querySelectorAll('.konzilo-form-help')].map(text),
-        options: [...form.querySelectorAll('select option, .konzilo-form-choice label')].map(text),
-        values: [...form.querySelectorAll('select option, .konzilo-form-choice input')].map((option) => option.getAttribute('value')),
-        links: [...form.querySelectorAll('.konzilo-form-fields a')].map((link) => [text(link), link.getAttribute('href')]),
+        labels: [...form.querySelectorAll('.kz-form-field > label, .kz-form-field > legend')].map(text),
+        help: [...form.querySelectorAll('.kz-form-help')].map(text),
+        options: [...form.querySelectorAll('select option, .kz-form-choice label')].map(text),
+        values: [...form.querySelectorAll('select option, .kz-form-choice input')].map((option) => option.getAttribute('value')),
+        links: [...form.querySelectorAll('.kz-form-fields a')].map((link) => [text(link), link.getAttribute('href')]),
       };
     };
     assert.deepEqual(drawn('sv/question'), {
@@ -375,10 +375,10 @@ describe('a declared form in a preview', () => {
       // A label's link to a path on the site leads below the preview's base, as a body's does, and
       // one off the site as it is written.
       const contact = site.page('contact').querySelector('form');
-      assert.deepEqual([...contact.querySelectorAll('.konzilo-form-fields a')].map((link) => link.getAttribute('href')), ['/preview/interests/', '/preview/privacy-policy/']);
-      assert.deepEqual([...site.page('booking').querySelectorAll('.konzilo-form-fields a')].map((link) => link.getAttribute('href')), ['tel:+46101234567']);
+      assert.deepEqual([...contact.querySelectorAll('.kz-form-fields a')].map((link) => link.getAttribute('href')), ['/preview/interests/', '/preview/privacy-policy/']);
+      assert.deepEqual([...site.page('booking').querySelectorAll('.kz-form-fields a')].map((link) => link.getAttribute('href')), ['tel:+46101234567']);
       const form = site.page('contact').querySelector('form');
-      assert.equal(text(form.querySelector('.konzilo-form-preview')), 'This is a preview: the form sends nothing.');
+      assert.equal(text(form.querySelector('.kz-form-preview')), 'This is a preview: the form sends nothing.');
       assert.equal(form.getAttribute('action'), null);
       assert.equal(form.getAttribute('data-konzilo-form'), null);
       assert.ok(form.hasAttribute('data-konzilo-form-preview'));
@@ -450,7 +450,7 @@ function visit(site, slug, answer = () => new Error('no endpoint'), fragment = '
   const use = () => field('name').dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
   const send = () => form.requestSubmit();
   const posts = () => requests.filter((request) => request.method === 'POST');
-  const shown = () => [...form.querySelectorAll('.konzilo-form-outcome')].filter((element) => !element.hidden).map((element) => element.id);
+  const shown = () => [...form.querySelectorAll('.kz-form-outcome')].filter((element) => !element.hidden).map((element) => element.id);
   const problem = (name) => {
     const control = field(name);
     const id = `${form.id}-${name}-problem`;
@@ -530,7 +530,7 @@ describe('the form\'s script on a page', () => {
 
     assert.deepEqual(page.shown(), ['konzilo-form-contact-sent']);
     assert.equal(page.document.activeElement.id, 'konzilo-form-contact-sent');
-    assert.equal(page.form.querySelector('.konzilo-form-fields').hidden, true);
+    assert.equal(page.form.querySelector('.kz-form-fields').hidden, true);
     assert.deepEqual([page.window.localStorage.length, page.window.sessionStorage.length, page.document.cookie], [0, 0, '']);
   });
 
@@ -552,7 +552,7 @@ describe('the form\'s script on a page', () => {
     assert.deepEqual(page.problem('message'), { text: 'Fill in this field.', invalid: 'true', described: true });
     assert.deepEqual(page.problem('name'), { text: null, invalid: null, described: false });
     assert.equal(page.document.activeElement, page.field('email'));
-    assert.equal(page.form.querySelector('.konzilo-form-fields').hidden, false);
+    assert.equal(page.form.querySelector('.kz-form-fields').hidden, false);
 
     // Corrected and sent again, the messages go.
     page.fill({ email: 'ada@example.com' });
@@ -601,7 +601,7 @@ describe('the form\'s script on a page', () => {
 
       assert.deepEqual(page.shown(), ['konzilo-form-contact-unavailable']);
       assert.equal(page.document.activeElement.id, 'konzilo-form-contact-unavailable');
-      assert.equal(page.form.querySelector('.konzilo-form-fields').hidden, false);
+      assert.equal(page.form.querySelector('.kz-form-fields').hidden, false);
       // Sent without a token, which never came.
       assert.equal(JSON.parse(page.posts()[0].body)._token, undefined);
     }

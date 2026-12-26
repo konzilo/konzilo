@@ -95,7 +95,7 @@ describe('a body\'s image, as a browser loads it from the site template\'s demo 
   // In a window `width` wide at a screen's `density`: the width the page draws the first image
   // at, the width of the version the browser shows, by the srcset's descriptor, every width in
   // its srcset, and the widths of its versions the browser asked for.
-  async function loaded(engine, { width, density, image: chosen = (page) => page.locator('article figure:not(.konzilo-gallery) > button > img').first() }) {
+  async function loaded(engine, { width, density, image: chosen = (page) => page.locator('article figure:not(.kz-gallery) > button > img').first() }) {
     const browser = await ENGINES[engine].launch();
     try {
       const context = await browser.newContext({ viewport: { width, height: 800 }, deviceScaleFactor: density });

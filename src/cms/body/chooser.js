@@ -19,10 +19,10 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
   return new Promise((resolve) => {
     const { dialog, head, body } = dialogOf(say(several ? 'body.chooseImages' : 'body.chooseImage'));
     // Of one size whatever it shows, so that nothing in it moves as the entries come in (field.css).
-    dialog.classList.add('konzilo-chooser');
+    dialog.classList.add('kz-chooser');
     const close = button('', say('body.close'), head);
     const picked = [];
-    const add = several ? button('', '', made('div', 'konzilo-chooser-foot', dialog)) : null;
+    const add = several ? button('', '', made('div', 'kz-chooser-foot', dialog)) : null;
     const showPicked = () => {
       add.disabled = picked.length === 0;
       add.textContent = picked.length === 1 ? say('body.addImagesOne') : say(picked.length === 0 ? 'body.addImagesNone' : 'body.addImages', { count: picked.length });
@@ -56,16 +56,16 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
     const showUpload = (returnTo) => {
       stopWatching();
       letGoOfFile();
-      const form = made('form', 'konzilo-chooser-upload');
+      const form = made('form', 'kz-chooser-upload');
       form.noValidate = true;
       body.replaceChildren(form);
-      button('konzilo-chooser-back', say('body.libraryBack'), form).addEventListener('click', returnTo);
-      const fileRow = made('label', 'konzilo-dialog-row', form);
+      button('kz-chooser-back', say('body.libraryBack'), form).addEventListener('click', returnTo);
+      const fileRow = made('label', 'kz-dialog-row', form);
       made('span', '', fileRow).textContent = say('body.uploadFile');
       const input = made('input', '', fileRow);
       input.type = 'file';
       input.accept = 'image/jpeg,image/png,image/webp,image/svg+xml';
-      const preview = made('img', 'konzilo-chooser-preview', form);
+      const preview = made('img', 'kz-chooser-preview', form);
       preview.alt = '';
       preview.hidden = true;
       // Offered once a file that is converted is chosen, ticked for a PNG.
@@ -75,11 +75,11 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
       const width = displayWidthBox(form);
       const alt = textRow(form, say('body.alt'), { required: true });
       const caption = textRow(form, say('body.uploadCaption'));
-      const note = made('p', 'konzilo-dialog-note', form);
+      const note = made('p', 'kz-dialog-note', form);
       note.setAttribute('role', 'alert');
-      const status = made('p', 'konzilo-dialog-status', form);
+      const status = made('p', 'kz-dialog-status', form);
       status.setAttribute('role', 'status');
-      const send = made('button', 'konzilo-chooser-send', form);
+      const send = made('button', 'kz-chooser-send', form);
       send.type = 'submit';
       send.textContent = say('body.upload');
 
@@ -158,7 +158,7 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
     const showList = async () => {
       stopWatching();
       letGoOfFile();
-      const tools = made('div', 'konzilo-chooser-tools');
+      const tools = made('div', 'kz-chooser-tools');
       const search = made('input', '', tools);
       search.type = 'search';
       search.placeholder = say('body.librarySearch');
@@ -170,11 +170,11 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
         event.preventDefault();
         finish(null);
       });
-      button('konzilo-chooser-new', say('body.libraryNew'), tools).addEventListener('click', () => showUpload(showList));
-      const status = made('p', 'konzilo-chooser-status');
+      button('kz-chooser-new', say('body.libraryNew'), tools).addEventListener('click', () => showUpload(showList));
+      const status = made('p', 'kz-chooser-status');
       status.setAttribute('role', 'status');
       status.textContent = say('body.libraryLoading');
-      const grid = made('ul', 'konzilo-chooser-grid');
+      const grid = made('ul', 'kz-chooser-grid');
       body.replaceChildren(tools, status, grid);
       search.focus();
 
@@ -185,7 +185,7 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
         if (done) return;
         console.warn(`The image library could not be read: ${error.message}`);
         status.textContent = say('body.libraryFailed');
-        button('konzilo-chooser-retry', say('body.libraryRetry'), status).addEventListener('click', showList);
+        button('kz-chooser-retry', say('body.libraryRetry'), status).addEventListener('click', showList);
         return;
       }
       if (done) return;
@@ -206,14 +206,14 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
 
       const items = entries.map((entry) => {
         const item = made('li', '', grid);
-        const choose = made('button', 'konzilo-chooser-item', item);
+        const choose = made('button', 'kz-chooser-item', item);
         choose.type = 'button';
         const picture = made('img', '', choose);
         picture.alt = '';
         picture.dataset.src = entry.src;
         made('span', '', choose).textContent = entry.alt;
         choose.title = entry.caption ? `${entry.alt}\n${entry.caption}` : entry.alt;
-        const order = several ? made('span', 'konzilo-chooser-order', choose) : null;
+        const order = several ? made('span', 'kz-chooser-order', choose) : null;
         order?.setAttribute('aria-hidden', 'true');
         choose.addEventListener('click', () => {
           if (!several) {

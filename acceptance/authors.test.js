@@ -27,7 +27,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
     let seen;
 
     const call = (method, ...args) => page.evaluate(([one, values]) => globalThis.authorsPage[one](...values), [method, args]);
-    const chips = () => page.locator('.konzilo-chips-chip .konzilo-chips-name').allTextContents();
+    const chips = () => page.locator('.kz-chips-chip .kz-chips-name').allTextContents();
     const combobox = () => page.getByRole('combobox', { name: 'Authors' });
     const options = () => page.getByRole('listbox').getByRole('option').allTextContents();
     const focusedText = () => page.evaluate(() => document.activeElement?.textContent ?? '');
@@ -62,16 +62,16 @@ for (const [name, engine] of Object.entries(ENGINES)) {
 
     test('moves a chip where it is dragged, and removes one with its own control, leaving the others in order', async () => {
       await call('open', ['ines-holm', 'rafael-berg', 'asa-lind'], { authors: AUTHORS });
-      const chip = (text) => page.locator('.konzilo-chips-chip', { hasText: text });
+      const chip = (text) => page.locator('.kz-chips-chip', { hasText: text });
       const from = await chip('Ines Holm').boundingBox();
       const to = await chip('Åsa Lind').boundingBox();
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
       await page.mouse.down();
       await page.mouse.move(from.x + from.width / 2 + 8, from.y + from.height / 2 + 2, { steps: 3 });
       await page.mouse.move(to.x + to.width - 6, to.y + to.height / 2, { steps: 8 });
-      await page.locator('.konzilo-chips-chip[data-drop="after"]').waitFor();
+      await page.locator('.kz-chips-chip[data-drop="after"]').waitFor();
       await page.mouse.up();
-      await page.locator('.konzilo-chips-chip[data-drop]').waitFor({ state: 'detached' });
+      await page.locator('.kz-chips-chip[data-drop]').waitFor({ state: 'detached' });
       assert.deepEqual(await chips(), ['Rafael Berg', 'Åsa Lind', 'Ines Holm']);
       assert.deepEqual(await call('value'), ['rafael-berg', 'asa-lind', 'ines-holm']);
 
@@ -182,7 +182,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(await chips(), ['ines-holm', 'gone']);
       await call('open', ['ines-holm', 'gone'], { authors: AUTHORS });
       assert.deepEqual(await chips(), ['Ines Holm', 'gone']);
-      assert.equal(await page.locator('.konzilo-chips-chip[data-missing]').getAttribute('title'), 'No author has the ID gone any more.');
+      assert.equal(await page.locator('.kz-chips-chip[data-missing]').getAttribute('title'), 'No author has the ID gone any more.');
     });
 
     test('has broken no policy', () => {

@@ -134,15 +134,15 @@ describe('a refused block in the structure field\'s tree', () => {
 
       after(() => session?.browser.close());
 
-      const tree = () => page.locator('.konzilo-tree-host').first();
-      const rows = () => tree().locator('.konzilo-tree-tree > li');
+      const tree = () => page.locator('.kz-tree-host').first();
+      const rows = () => tree().locator('.kz-tree-tree > li');
       const selectedRow = () => tree().locator('li[data-selected="true"]');
-      const nameOf = (item) => item.locator('> .konzilo-tree-row .konzilo-tree-name');
+      const nameOf = (item) => item.locator('> .kz-tree-row .kz-tree-name');
       // A block folded away, or opened, by its caret, whichever it was.
       const folded = async (item, wanted) => {
-        if ((await item.getAttribute('data-open') === 'true') === wanted) await item.locator('> .konzilo-tree-row .konzilo-tree-caret').click();
+        if ((await item.getAttribute('data-open') === 'true') === wanted) await item.locator('> .kz-tree-row .kz-tree-caret').click();
       };
-      const markOf = (item) => item.locator('> .konzilo-tree-row > .konzilo-tree-mark');
+      const markOf = (item) => item.locator('> .kz-tree-row > .kz-tree-mark');
       // How the line round a row is drawn: what the tree says of it, and what the browser draws.
       const lineOf = (item) => item.evaluate((one) => {
         const style = getComputedStyle(one);
@@ -152,17 +152,17 @@ describe('a refused block in the structure field\'s tree', () => {
       const WHOLE = ['whole', 'solid', RED];
       // Each refusal a form tells, in its order: where it stands, by the setting of the label
       // before it, `level` for a heading's level or `top`, its parts and its buttons.
-      const toldIn = (item) => item.locator('> .konzilo-tree-form > .konzilo-tree-refusals').evaluateAll((boxes) => boxes.flatMap((box) => [...box.children].map((told) => ({
+      const toldIn = (item) => item.locator('> .kz-tree-form > .kz-tree-refusals').evaluateAll((boxes) => boxes.flatMap((box) => [...box.children].map((told) => ({
         at: box.previousElementSibling?.dataset.setting ?? (box.previousElementSibling?.dataset.level === undefined ? 'top' : 'level'),
-        parts: [...told.children].filter((part) => !part.matches('.konzilo-refusal-acts')).map((part) => part.textContent),
-        buttons: [...told.querySelectorAll('.konzilo-refusal-acts button')].map((button) => button.textContent),
+        parts: [...told.children].filter((part) => !part.matches('.kz-refusal-acts')).map((part) => part.textContent),
+        buttons: [...told.querySelectorAll('.kz-refusal-acts button')].map((button) => button.textContent),
       }))));
-      const act = (item, words) => item.locator('> .konzilo-tree-form > .konzilo-tree-refusals').getByRole('button', { name: words, exact: true });
-      const count = () => page.locator('.konzilo-refusals-button');
+      const act = (item, words) => item.locator('> .kz-tree-form > .kz-tree-refusals').getByRole('button', { name: words, exact: true });
+      const count = () => page.locator('.kz-refusals-button');
       const counts = (words) => count().filter({ hasText: words }).waitFor({ timeout: ON_THE_PAGE });
       const noCount = () => count().waitFor({ state: 'hidden', timeout: ON_THE_PAGE });
       // How many refusals the field's marks stand for, all in all.
-      const markedInField = () => tree().locator('.konzilo-tree-mark').evaluateAll((marks) => marks.reduce((sum, mark) => sum + Number(mark.dataset.count), 0));
+      const markedInField = () => tree().locator('.kz-tree-mark').evaluateAll((marks) => marks.reduce((sum, mark) => sum + Number(mark.dataset.count), 0));
       // Every look into the page in the frame, which Playwright's Firefox may have lost: what
       // `reading` makes of the elements `found` locates there, all at once and none waited for
       // (readOfPage()).
@@ -172,11 +172,11 @@ describe('a refused block in the structure field\'s tree', () => {
       // The body written in the field's Markdown, and the tree shown again with nothing selected:
       // back from the Markdown the block the caret was in is, the last one.
       const rewrite = async (change) => {
-        await tree().locator('.konzilo-tree-modes button').nth(1).click();
-        const source = tree().locator('.konzilo-tree-source');
+        await tree().locator('.kz-tree-modes button').nth(1).click();
+        const source = tree().locator('.kz-tree-source');
         await source.fill(change(await source.inputValue()));
-        await tree().locator('.konzilo-tree-modes button').nth(0).click();
-        await tree().locator('.konzilo-tree-crumbs button').first().click();
+        await tree().locator('.kz-tree-modes button').nth(0).click();
+        await tree().locator('.kz-tree-crumbs button').first().click();
         await selectedRow().waitFor({ state: 'detached' });
       };
       const write = (text) => rewrite(() => text);
@@ -188,9 +188,9 @@ describe('a refused block in the structure field\'s tree', () => {
       });
       // The body as the field holds it, read in its Markdown.
       const written = async () => {
-        await tree().locator('.konzilo-tree-modes button').nth(1).click();
-        const text = await tree().locator('.konzilo-tree-source').inputValue();
-        await tree().locator('.konzilo-tree-modes button').nth(0).click();
+        await tree().locator('.kz-tree-modes button').nth(1).click();
+        const text = await tree().locator('.kz-tree-source').inputValue();
+        await tree().locator('.kz-tree-modes button').nth(0).click();
         return text;
       };
       // Where a mark of the page lies in the frame's own window: whether any of it is in sight.
@@ -204,11 +204,11 @@ describe('a refused block in the structure field\'s tree', () => {
       };
 
       test('tells a refusal about a setting under that setting\'s label with its buttons, draws the tree\'s line and the page\'s whole on the same selected block, brings the block the count leads to into sight on the page, and puts a refusal right by its button', async () => {
-        await openNew(page, 'canvases', '.konzilo-tree-host');
+        await openNew(page, 'canvases', '.kz-tree-host');
         await page.getByRole('textbox', { name: 'Title', exact: true }).fill(`A canvas in ${engine}`);
         await write(TAKEN);
         await shows('Last words.', 240_000);
-        assert.equal(await tree().locator('.konzilo-tree-mark, li[data-refused]').count(), 0, 'nothing is marked in a body the site takes');
+        assert.equal(await tree().locator('.kz-tree-mark, li[data-refused]').count(), 0, 'nothing is marked in a body the site takes');
 
         await change(FIRST('{surface="raised"}'), FIRST('{surface="loud"}'));
         await counts('1 problem on the page');
@@ -242,7 +242,7 @@ describe('a refused block in the structure field\'s tree', () => {
           parts: ['The setting ‘surface’ cannot be ‘odd’', 'The site cannot publish the setting ‘surface’ with the value ‘odd’.', 'What to do: Choose another value for the setting.'],
           buttons: ['Change Surface to page', 'Change Surface to raised', 'Remove the setting Surface'],
         }]);
-        const surface = last.locator('> .konzilo-tree-form label[data-setting="surface"] select');
+        const surface = last.locator('> .kz-tree-form label[data-setting="surface"] select');
         assert.deepEqual([await surface.inputValue(), await surface.getAttribute('aria-invalid')], ['odd', 'true']);
 
         // A button puts it right: the row's mark goes, the count falls, and so does the page's
@@ -265,7 +265,7 @@ describe('a refused block in the structure field\'s tree', () => {
         await act(first, 'Change Surface to raised').click();
         await noCount();
         await marked(frameOf(page), []);
-        assert.equal(await tree().locator('.konzilo-tree-mark, li[data-refused]').count(), 0);
+        assert.equal(await tree().locator('.kz-tree-mark, li[data-refused]').count(), 0);
         assert.deepEqual(await read(frameOf(page).locator('[data-konzilo-block="0"]'), (blocks) => blocks.map((block) => block.getAttribute('data-surface'))), ['raised']);
         assert.equal(await written(), TAKEN);
         assert.equal(await paneOf(page).getByRole('alert').count(), 0, 'no note above the page');
@@ -282,7 +282,7 @@ describe('a refused block in the structure field\'s tree', () => {
         await until(async () => assert.deepEqual(await lineOf(component), DASHED));
         assert.equal(await markOf(component).textContent(), 'Heading too deep');
         await folded(component, false);
-        const heading = component.locator('> .konzilo-tree-kids > li').first();
+        const heading = component.locator('> .kz-tree-kids > li').first();
         assert.equal(await heading.getAttribute('data-kind'), 'heading');
         assert.deepEqual([await lineOf(component), await lineOf(heading)], [DASHED, DASHED]);
         assert.deepEqual([await markOf(component).count(), await markOf(heading).textContent()], [0, 'Heading too deep']);
@@ -302,30 +302,30 @@ describe('a refused block in the structure field\'s tree', () => {
         await act(heading, 'Put the heading on level 2').click();
         await noCount();
         await marked(frameOf(page), []);
-        assert.equal(await heading.locator('> .konzilo-tree-form label[data-level] select').inputValue(), '2');
-        assert.equal(await tree().locator('.konzilo-tree-mark, li[data-refused]').count(), 0);
+        assert.equal(await heading.locator('> .kz-tree-form label[data-level] select').inputValue(), '2');
+        assert.equal(await tree().locator('.kz-tree-mark, li[data-refused]').count(), 0);
       }, { timeout: 300_000 });
 
       test('marks a directive the site\'s own check refuses in the Markdown, tells its refusals under the text while the caret is in it, and puts one right by its button with the caret left in the block', async () => {
         await write(WRITTEN);
         await counts('2 problems on the page');
         await marked(frameOf(page), [['0', '2 problems', 'dashed']]);
-        await tree().locator('.konzilo-tree-modes button').nth(1).click();
-        const source = tree().locator('.konzilo-tree-source');
+        await tree().locator('.kz-tree-modes button').nth(1).click();
+        const source = tree().locator('.kz-tree-source');
         // The directive's line: whether it is the caret's, and how the browser draws it. It is
         // read until it is so, since the view draws its lines anew when what stands under the text
         // changes the text's height, and a line read while it is replaced has no look.
-        const ruleOf = () => tree().locator('.konzilo-tree-rule[data-path="0"]').evaluate((rule) => [rule.hasAttribute('data-refused'), rule.hasAttribute('data-now'), getComputedStyle(rule).borderLeftStyle, getComputedStyle(rule).borderLeftColor]);
+        const ruleOf = () => tree().locator('.kz-tree-rule[data-path="0"]').evaluate((rule) => [rule.hasAttribute('data-refused'), rule.hasAttribute('data-now'), getComputedStyle(rule).borderLeftStyle, getComputedStyle(rule).borderLeftColor]);
         const ruled = (expected) => until(async () => assert.deepEqual(await ruleOf(), expected));
         // What stands under the text: where the told block is, each refusal told with its parts and
         // its buttons, and the ways to the blocks of the page that have one.
-        const under = () => tree().locator('.konzilo-tree-under').evaluate((place) => ({
-          where: place.querySelector('.konzilo-tree-told-where')?.textContent ?? null,
-          told: [...place.querySelectorAll('.konzilo-tree-refusals > .konzilo-refusal')].map((told) => ({
-            parts: [...told.children].filter((part) => !part.matches('.konzilo-refusal-acts')).map((part) => part.textContent),
-            buttons: [...told.querySelectorAll('.konzilo-refusal-acts button')].map((button) => button.textContent),
+        const under = () => tree().locator('.kz-tree-under').evaluate((place) => ({
+          where: place.querySelector('.kz-tree-told-where')?.textContent ?? null,
+          told: [...place.querySelectorAll('.kz-tree-refusals > .kz-refusal')].map((told) => ({
+            parts: [...told.children].filter((part) => !part.matches('.kz-refusal-acts')).map((part) => part.textContent),
+            buttons: [...told.querySelectorAll('.kz-refusal-acts button')].map((button) => button.textContent),
           })),
-          leads: [...place.querySelectorAll('.konzilo-tree-told-leads button')].map((button) => button.textContent),
+          leads: [...place.querySelectorAll('.kz-tree-told-leads button')].map((button) => button.textContent),
         }));
         const caret = () => source.evaluate((text) => [document.activeElement === text, text.value.slice(0, text.selectionStart).split('\n').length - 1]);
         const NO_HEADING = { parts: ['No heading', 'The section holds no heading, so it would be drawn without its top.', 'What to do: Add a heading.'], buttons: ['Add a heading'] };
@@ -347,13 +347,13 @@ describe('a refused block in the structure field\'s tree', () => {
         await page.keyboard.press('ArrowLeft');
         await until(async () => assert.deepEqual(await under(), { where: null, told: [], leads: ['line 1 (section)'] }));
         await ruled([true, false, 'dashed', RED]);
-        await tree().locator('.konzilo-tree-told-leads button').click();
+        await tree().locator('.kz-tree-told-leads button').click();
         assert.deepEqual(await caret(), [true, 0]);
         await until(async () => assert.deepEqual((await under()).told, [NO_HEADING, NO_LIST]));
 
         // The button adds the heading: the text holds it, the caret is in the section still, the
         // count falls, and what is still wrong with the section goes on being told.
-        await tree().locator('.konzilo-tree-under').getByRole('button', { name: 'Add a heading', exact: true }).click();
+        await tree().locator('.kz-tree-under').getByRole('button', { name: 'Add a heading', exact: true }).click();
         assert.equal(await source.inputValue(), `${section('### New heading\n\nOnly words.\n\n- One item')}\n\nAfter.`);
         assert.deepEqual(await caret(), [true, 0]);
         await counts('1 problem on the page');
@@ -362,7 +362,7 @@ describe('a refused block in the structure field\'s tree', () => {
         await marked(frameOf(page), [['0', '1 problem', 'dashed']]);
 
         // Back in the tree, the block the caret was left in is the selected one.
-        await tree().locator('.konzilo-tree-modes button').nth(0).click();
+        await tree().locator('.kz-tree-modes button').nth(0).click();
         assert.equal(await selectedRow().getAttribute('data-kind'), 'container');
         assert.equal(await markOf(rows().nth(0)).textContent(), '1 problem');
       }, { timeout: 300_000 });
@@ -386,7 +386,7 @@ describe('a refused block in the structure field\'s tree', () => {
         await counts('1 problem på sidan');
         // What is left has no short name, so the mark says that it stands for one.
         await until(async () => assert.equal(await markOf(component).textContent(), '1 problem'));
-        assert.deepEqual(await component.locator('> .konzilo-tree-kids > li').evaluateAll((kids) => kids.map((kid) => kid.dataset.kind)), ['heading', 'paragraph', 'list']);
+        assert.deepEqual(await component.locator('> .kz-tree-kids > li').evaluateAll((kids) => kids.map((kid) => kid.dataset.kind)), ['heading', 'paragraph', 'list']);
         assert.deepEqual((await toldIn(component)).map((told) => told.parts), [[TAKES_NO_LIST]]);
         assert.equal(await component.getAttribute('data-selected'), 'true');
         assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });

@@ -107,7 +107,7 @@ describe('a table\'s aligned columns, as a browser draws them from the site temp
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.goto(`${origin}${ARTICLE}`);
-      return await page.evaluate((dir) => [...document.querySelectorAll('article .konzilo-table')].slice(-2).map((box) => {
+      return await page.evaluate((dir) => [...document.querySelectorAll('article .kz-table')].slice(-2).map((box) => {
         box.dir = dir;
         return [...box.querySelectorAll('tbody td')].map((cell) => {
           const shape = getComputedStyle(cell);

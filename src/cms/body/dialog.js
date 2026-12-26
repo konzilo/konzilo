@@ -20,7 +20,7 @@ export const button = (className, words, parent) => {
 };
 
 export function textRow(parent, words, { required = false } = {}) {
-  const row = made('label', 'konzilo-dialog-row', parent);
+  const row = made('label', 'kz-dialog-row', parent);
   made('span', '', row).textContent = words;
   const input = made('input', '', row);
   input.type = 'text';
@@ -33,7 +33,7 @@ export const capitalised = (words) => words.charAt(0).toUpperCase() + words.slic
 
 // A menu of `list`, each [value, shown], under `words`.
 export function selectRow(parent, words, list) {
-  const row = made('label', 'konzilo-dialog-row', parent);
+  const row = made('label', 'kz-dialog-row', parent);
   made('span', '', row).textContent = words;
   const select = made('select', '', row);
   choices(select, list);
@@ -42,7 +42,7 @@ export function selectRow(parent, words, list) {
 
 // A box to tick, with `words` beside it.
 export function checkRow(parent, words) {
-  const row = made('div', 'konzilo-dialog-check', parent);
+  const row = made('div', 'kz-dialog-check', parent);
   const label = made('label', '', row);
   const box = made('input', '', label);
   box.type = 'checkbox';
@@ -71,9 +71,9 @@ function defaultWords(setting) {
 // `valueLabels` gives one, a box, a number, or text.
 // `value` is the text of its value, or undefined where it is not given.
 export function controlFor(parent, name, setting, change) {
-  const row = made('label', 'konzilo-component-attribute', parent);
+  const row = made('label', 'kz-component-attribute', parent);
   row.dataset.attribute = name;
-  made('span', 'konzilo-component-attribute-name', row).textContent = setting.label ?? name;
+  made('span', 'kz-component-attribute-name', row).textContent = setting.label ?? name;
   const hasDefault = Object.hasOwn(setting, 'default');
   let input;
   if (setting.values) {
@@ -105,8 +105,8 @@ export function controlFor(parent, name, setting, change) {
   // Named by its label alone, which its default and its refusal beside it would otherwise join.
   input.setAttribute('aria-label', setting.label ?? name);
   const hint = defaultWords(setting);
-  if (hint) made('small', 'konzilo-component-default', row).textContent = hint;
-  const refusal = made('small', 'konzilo-component-refusal', row);
+  if (hint) made('small', 'kz-component-default', row).textContent = hint;
+  const refusal = made('small', 'kz-component-refusal', row);
   refusal.hidden = true;
   refusal.setAttribute('role', 'alert');
 
@@ -151,23 +151,23 @@ export function controlFor(parent, name, setting, change) {
 }
 
 export function dialogOf(title) {
-  const dialog = made('dialog', 'konzilo-dialog');
+  const dialog = made('dialog', 'kz-dialog');
   dialog.setAttribute('aria-label', title);
-  const head = made('div', 'konzilo-dialog-head', dialog);
+  const head = made('div', 'kz-dialog-head', dialog);
   made('h2', '', head).textContent = title;
-  const body = made('div', 'konzilo-dialog-body', dialog);
+  const body = made('div', 'kz-dialog-body', dialog);
   return { dialog, head, body };
 }
 
 // The question before something is taken out, with the safe answer to hand.
 export function asking({ words, aside = null, keepWords, kept, removed }) {
-  const part = made('div', 'konzilo-dialog-asking');
+  const part = made('div', 'kz-dialog-asking');
   made('p', '', part).textContent = words;
-  if (aside) made('p', 'konzilo-dialog-aside', part).textContent = aside;
-  const answers = made('div', 'konzilo-dialog-actions', part);
+  if (aside) made('p', 'kz-dialog-aside', part).textContent = aside;
+  const answers = made('div', 'kz-dialog-actions', part);
   const keep = button('', keepWords, answers);
   keep.addEventListener('click', kept);
-  button('konzilo-dialog-remove-now', say('body.removeNow'), answers).addEventListener('click', removed);
+  button('kz-dialog-remove-now', say('body.removeNow'), answers).addEventListener('click', removed);
   return { part, keep };
 }
 
@@ -175,7 +175,7 @@ export function asking({ words, aside = null, keepWords, kept, removed }) {
 // it is closed any other way, by Escape or Cancel. { element, head, body, finish, closed, open }:
 // `closed()` says whether it has answered, and `open(root, focused)` shows it over the page with
 // the focus on `focused`.
-export function answeringDialog(title, resolve, className = 'konzilo-dialog-narrow') {
+export function answeringDialog(title, resolve, className = 'kz-dialog-narrow') {
   const { dialog, head, body } = dialogOf(title);
   if (className) dialog.classList.add(className);
   let done = false;
@@ -202,7 +202,7 @@ export function answeringDialog(title, resolve, className = 'konzilo-dialog-narr
 }
 
 // The form a dialog's answer is written in, which checks what it holds itself.
-export function dialogForm(parent, className = 'konzilo-dialog-form') {
+export function dialogForm(parent, className = 'kz-dialog-form') {
   const form = made('form', className, parent);
   form.noValidate = true;
   return form;
@@ -214,10 +214,10 @@ export function dialogForm(parent, className = 'konzilo-dialog-form') {
 // Escape, take one step back to the form, so that what was written there before asking is not
 // lost with the dialog; *Remove now* answers { remove: true }. Gives the Remove button, or null.
 export function dialogAnswers(form, dialog, removing = null) {
-  const actions = made('div', 'konzilo-dialog-actions', form);
-  const remove = removing === null ? null : button('konzilo-dialog-remove', removing.button, actions);
+  const actions = made('div', 'kz-dialog-actions', form);
+  const remove = removing === null ? null : button('kz-dialog-remove', removing.button, actions);
   button('', say('body.cancel'), actions).addEventListener('click', () => dialog.finish(null));
-  const accept = made('button', 'konzilo-dialog-accept', actions);
+  const accept = made('button', 'kz-dialog-accept', actions);
   accept.type = 'submit';
   accept.textContent = say('body.done');
   if (remove === null) return null;

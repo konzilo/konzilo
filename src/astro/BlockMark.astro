@@ -13,4 +13,4 @@ const { block } = Astro.props;
 const rendered = (await Astro.slots.render('default')) ?? '';
 const marked = withBlockMark(rendered, block);
 ---
-{marked !== null ? <Fragment set:html={marked} /> : isAtTopOfBody(block) ? <div class="konzilo-preview-part" data-konzilo-block={block}><Fragment set:html={rendered} /></div> : <Fragment set:html={rendered} />}
+{marked !== null ? <Fragment set:html={marked} /> : isAtTopOfBody(block) ? <div class="kz-preview-part" data-konzilo-block={block}><Fragment set:html={rendered} /></div> : <Fragment set:html={rendered} />}

@@ -52,7 +52,7 @@ export function countsFile({ name, extra = () => ({}), keptFor, atMost }) {
     /** The counts, and what else `rest` holds, written whole in place of the file's, so that no reader ever reads half of them. */
     write(file, counts, rest = {}) {
       mkdirSync(dirname(file), { recursive: true });
-      const next = `${file}.konzilo-new`;
+      const next = `${file}.kz-new`;
       writeFileSync(next, `${JSON.stringify({ ...rest, [name]: counts })}\n`, { mode: 0o600 });
       renameSync(next, file);
     },

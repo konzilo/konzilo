@@ -59,7 +59,7 @@ export async function printFaults(page, { origin, pagedList = null, heading = 'L
 
     // Content shown on screen that paper hides, not a control: each element
     // hidden on paper whose parent is shown there, and that shows on screen.
-    const CONTROLS = 'button, input, select, textarea, label, form, nav, dialog, [role="dialog"], .konzilo-pager, [class*="konzilo-consent"], [class*="konzilo-embed-allow"], .konzilo-search-box, [data-konzilo-print-control]';
+    const CONTROLS = 'button, input, select, textarea, label, form, nav, dialog, [role="dialog"], .kz-pager, [class*="kz-consent"], [class*="kz-embed-allow"], .kz-search-box, [data-konzilo-print-control]';
     for (const element of all) {
       if (!('printCheckScreen' in element.dataset) || shown(element)) continue;
       if (element.parentElement && !shown(element.parentElement) && element.parentElement !== document.body) continue;
@@ -73,7 +73,7 @@ export async function printFaults(page, { origin, pagedList = null, heading = 'L
     const main = mains.length === 1 ? mains[0] : null;
     // What the main content leaves out, and what the consent's script puts in an embed's panel
     // once the page runs, its question and its link to the cookie policy, which no build sees.
-    const LEFT_OUT = 'nav, dialog, template, script, style, [data-konzilo-consent-objection], [data-konzilo-whole], .konzilo-pager, [data-konzilo-print], .konzilo-embed > [class*="konzilo-embed-"]';
+    const LEFT_OUT = 'nav, dialog, template, script, style, [data-konzilo-consent-objection], [data-konzilo-whole], .kz-pager, [data-konzilo-print], .kz-embed > [class*="kz-embed-"]';
     const onOrigin = (href) => {
       const url = new URL(href, location.href);
       return url.origin === location.origin ? new URL(`${url.pathname}${url.search}${url.hash}`, publicOrigin) : url;
@@ -112,29 +112,29 @@ export async function printFaults(page, { origin, pagedList = null, heading = 'L
     }
     for (const { link, number } of marks) {
       const next = link.nextElementSibling;
-      if (!next?.matches('.konzilo-link-note') || next.textContent !== `[${number}]`) found.push(`the link "${link.textContent.trim().slice(0, 40)}" to ${link.getAttribute('href')} is not followed by its note [${number}]`);
+      if (!next?.matches('.kz-link-note') || next.textContent !== `[${number}]`) found.push(`the link "${link.textContent.trim().slice(0, 40)}" to ${link.getAttribute('href')} is not followed by its note [${number}]`);
       else if (!shown(next)) found.push(`the note [${number}] after "${link.textContent.trim().slice(0, 40)}" does not print`);
     }
-    const notes = main ? [...main.querySelectorAll('.konzilo-link-note')] : [];
+    const notes = main ? [...main.querySelectorAll('.kz-link-note')] : [];
     if (notes.length !== marks.length) found.push(`the main content holds ${notes.length} link notes for ${marks.length} links that take one`);
-    const list = main?.querySelector(':scope > .konzilo-link-notes');
-    const items = list ? [...list.querySelectorAll('.konzilo-link-notes-item')].map((item) => item.textContent) : [];
+    const list = main?.querySelector(':scope > .kz-link-notes');
+    const items = list ? [...list.querySelectorAll('.kz-link-notes-item')].map((item) => item.textContent) : [];
     const wanted = [...expected].map(([address, number]) => `[${number}] ${address}`);
     if (JSON.stringify(items) !== JSON.stringify(wanted)) found.push(`the list of addresses holds ${JSON.stringify(items)}, not ${JSON.stringify(wanted)}`);
     if (list && (!shown(list) || list.nextElementSibling !== null)) found.push('the list of addresses does not print last in the main content');
-    if (list && list.querySelector('.konzilo-link-notes-heading')?.textContent !== listHeading) found.push(`the list of addresses is not headed "${listHeading}"`);
-    if (!list && document.querySelector('.konzilo-link-notes')) found.push('a list of addresses stands outside the main content\'s end');
+    if (list && list.querySelector('.kz-link-notes-heading')?.textContent !== listHeading) found.push(`the list of addresses is not headed "${listHeading}"`);
+    if (!list && document.querySelector('.kz-link-notes')) found.push('a list of addresses stands outside the main content\'s end');
 
     // A pager printed, and a paged list's line.
-    for (const pager of document.querySelectorAll('.konzilo-pager')) {
+    for (const pager of document.querySelectorAll('.kz-pager')) {
       if (shown(pager)) found.push(`${named(pager)} prints`);
     }
-    const lines = [...document.querySelectorAll('.konzilo-printed-page')];
+    const lines = [...document.querySelectorAll('.kz-printed-page')];
     if (said === null) {
       if (lines.length > 0) found.push(`a page of no paged list prints the line "${lines[0].textContent}"`);
     } else if (lines.length !== 1) {
       found.push(`the paged list prints ${lines.length} lines, not one`);
-    } else if (lines[0].textContent !== said || !shown(lines[0]) || !lines[0].previousElementSibling?.matches('.konzilo-pager')) {
+    } else if (lines[0].textContent !== said || !shown(lines[0]) || !lines[0].previousElementSibling?.matches('.kz-pager')) {
       found.push(`the paged list's line says "${lines[0].textContent}"${shown(lines[0]) ? '' : ', and does not print'}, not "${said}" right after its pager`);
     }
     return { faults: found, elements: all.length };

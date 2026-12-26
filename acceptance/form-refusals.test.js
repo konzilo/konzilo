@@ -135,7 +135,7 @@ describe('a page\'s refusals beside Save', () => {
         drafts.last === null ? 'The pane has sent the preview no draft.' : `The pane has sent the preview ${drafts.sent} drafts, the last ${ago(drafts.last.at)}, ${drafts.last.outcome}, with the body ${JSON.stringify(bodyIn(drafts.last.asked))}.`,
         drafts.answer === null ? 'The preview has answered none.' : `The preview last answered ${ago(drafts.answer.at)}, with ${drafts.answer.status} and the refusals ${JSON.stringify(drafts.answer.refusals)}, to the body ${JSON.stringify(drafts.answer.body)}.`,
       ].join(' ');
-      const count = page.locator('.konzilo-refusals-button');
+      const count = page.locator('.kz-refusals-button');
       // A wait for the count: one in vain says what the count stood at and what became of the
       // drafts.
       const forCount = async (wait) => {
@@ -180,19 +180,19 @@ describe('a page\'s refusals beside Save', () => {
 
         // A page of the structure field.
         const title = `Problems in ${engine}`;
-        const tree = page.locator('.konzilo-tree');
-        const source = tree.locator('.konzilo-tree-source');
+        const tree = page.locator('.kz-tree');
+        const source = tree.locator('.kz-tree-source');
         const inMarkdown = async (text) => {
           await tree.getByRole('button', { name: 'Markdown', exact: true }).click();
           await source.fill(text);
         };
         const inStructure = () => tree.getByRole('button', { name: 'Structure', exact: true }).click();
         // Which of the body's blocks is selected in the tree, by its place, and its name.
-        const selected = () => tree.locator('.konzilo-tree-tree > li').evaluateAll((rows) => {
+        const selected = () => tree.locator('.kz-tree-tree > li').evaluateAll((rows) => {
           const at = rows.findIndex((row) => row.querySelector('li[data-selected="true"]') !== null || row.dataset.selected === 'true');
           return at === -1 ? null : [at, rows[at].dataset.name ?? rows[at].dataset.kind];
         });
-        await openNew(page, 'canvases', '.konzilo-tree');
+        await openNew(page, 'canvases', '.kz-tree');
         await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
         // The live preview, once it has started: its pane then waits no more for its first page.
         // Until the preview's first answer the count is the early check's, and the pane sends no
@@ -232,13 +232,13 @@ describe('a page\'s refusals beside Save', () => {
         await counts('2 problems on the page');
         await isStopped(canvas.path, `Block 2: ${LOUD}`, `Block 4: ${ODD}`);
         assert.equal(await page.getByRole('radio', { name: 'Published' }).isChecked(), true, 'the form keeps what was chosen');
-        assert.equal(await tree.locator('.konzilo-tree-tree > li[data-name="section"]').count(), 2, 'and what was written');
+        assert.equal(await tree.locator('.kz-tree-tree > li[data-name="section"]').count(), 2, 'and what was written');
 
         // Each refusal put right takes one from the count, which is gone at none. The turn goes on
         // from where it was, and leads to the one that is left.
         await count.click();
         assert.deepEqual(await selected(), [3, 'section']);
-        const surface = () => tree.locator('li[data-selected="true"] > .konzilo-tree-form select').first();
+        const surface = () => tree.locator('li[data-selected="true"] > .kz-tree-form select').first();
         await surface().selectOption('raised');
         await counts('1 problem on the page');
         await count.click();
@@ -276,8 +276,8 @@ describe('a page\'s refusals beside Save', () => {
         await openNew(page, 'articles');
         await page.getByRole('textbox', { name: 'Working name', exact: true }).fill(headline);
         await page.getByRole('textbox', { name: 'Main headline', exact: true }).fill(headline);
-        const field = page.locator('.konzilo-body').first();
-        const text = field.locator('.konzilo-body-source');
+        const field = page.locator('.kz-body').first();
+        const text = field.locator('.kz-body-source');
         await field.getByRole('button', { name: 'Show Markdown' }).click();
         await text.fill(TWO_REFUSED);
         await counts('2 problems on the page');
@@ -285,7 +285,7 @@ describe('a page\'s refusals beside Save', () => {
         assert.equal(await text.evaluate((area) => area.value.slice(area.selectionStart).split('\n')[0]), ':::section{surface="loud"}');
         // In the editor, the caret is put in each refused block in turn.
         await field.getByRole('button', { name: 'Show the editor' }).click();
-        const sections = field.locator('.konzilo-body-visual .ProseMirror .konzilo-component[data-component="section"]');
+        const sections = field.locator('.kz-body-visual .ProseMirror .kz-component[data-component="section"]');
         await sections.nth(1).waitFor({ timeout: WITHIN });
         const caretIn = () => sections.evaluateAll((all) => {
           const { anchorNode } = document.getSelection();

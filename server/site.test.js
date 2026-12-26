@@ -715,7 +715,7 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
       await page.getByText('Articles').first().waitFor({ timeout: 60_000 });
       await page.goto(`${origins.admin}/#/collections/articles`);
       await page.getByText('Published in chromium').first().click();
-      const editor = page.locator('.konzilo-body-visual .ProseMirror');
+      const editor = page.locator('.kz-body-visual .ProseMirror');
       await editor.waitFor({ timeout: 30_000 });
       await editor.locator('> p').last().click();
       await page.keyboard.type('/image', { delay: 30 });

@@ -203,12 +203,12 @@ export function formClient() {
       continue;
     }
     const { texts } = data;
-    const fieldsBox = form.querySelector('.konzilo-form-fields');
+    const fieldsBox = form.querySelector('.kz-form-fields');
     const button = form.querySelector('button[type="submit"]');
     const controls = (name) => [...form.querySelectorAll(`[name="${name}"]`)];
     const problemOf = (name) => document.getElementById(`${form.id}-${name}-problem`);
     const outcomeOf = (outcome) => document.getElementById(`${form.id}-${outcome}`);
-    const outcomes = [...form.querySelectorAll('.konzilo-form-outcome')];
+    const outcomes = [...form.querySelectorAll('.kz-form-outcome')];
 
     // The browser's own checks give way to the script's, in the site's
     // language.

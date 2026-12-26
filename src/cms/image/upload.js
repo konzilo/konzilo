@@ -24,13 +24,13 @@ let boxes = 0;
 
 // The checkbox *Lossless compression*, with what it does under it, which a screen reader reads
 // with it: { row, input }.
-export function losslessBox(parent, className = 'konzilo-dialog-check') {
+export function losslessBox(parent, className = 'kz-dialog-check') {
   const row = made('div', className, parent);
   const label = made('label', '', row);
   const input = made('input', '', label);
   input.type = 'checkbox';
   made('span', '', label).textContent = say('body.lossless');
-  const hint = made('p', 'konzilo-dialog-hint', row);
+  const hint = made('p', 'kz-dialog-hint', row);
   hint.id = `konzilo-lossless-hint-${(boxes += 1)}`;
   hint.textContent = say('body.losslessHint');
   input.setAttribute('aria-describedby', hint.id);

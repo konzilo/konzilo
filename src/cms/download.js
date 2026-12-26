@@ -55,7 +55,7 @@ export const shownFile = (src, names) => (src === '' ? null : { address: src, na
  * button, which the field shows.
  */
 export function downloadButton(parent, { src, names, source = null, status, note }) {
-  const button = madeButton('konzilo-pick-download', undefined, parent, async () => {
+  const button = madeButton('kz-pick-download', undefined, parent, async () => {
     const file = shownFile(src(), names);
     if (file === null) return;
     note.textContent = '';
@@ -80,7 +80,7 @@ export function downloadButton(parent, { src, names, source = null, status, note
       status.textContent = '';
     }
   });
-  made('span', 'konzilo-icon', button, 'download').setAttribute('aria-hidden', 'true');
+  made('span', 'kz-icon', button, 'download').setAttribute('aria-hidden', 'true');
   made('span', '', button, say('library.download'));
   return button;
 }

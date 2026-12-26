@@ -12,10 +12,10 @@ import { say } from '../interface-language.js';
 
 export function editGallery({ images, choose = null, picture = null, frames = [], root = document.body }) {
   return new Promise((resolve) => {
-    const dialog = answeringDialog(say('body.galleryEdit'), resolve, 'konzilo-gallery-editing');
+    const dialog = answeringDialog(say('body.galleryEdit'), resolve, 'kz-gallery-editing');
 
-    const form = dialogForm(dialog.body, 'konzilo-gallery-form');
-    const list = made('ul', 'konzilo-gallery-rows', form);
+    const form = dialogForm(dialog.body, 'kz-gallery-form');
+    const list = made('ul', 'kz-gallery-rows', form);
     const rows = new Map();
 
     let dragged = null;
@@ -24,16 +24,16 @@ export function editGallery({ images, choose = null, picture = null, frames = []
     };
     // The row under the pointer, and which side of it.
     const landingOf = ({ target, clientY }) => {
-      const row = target.closest?.('.konzilo-gallery-row');
+      const row = target.closest?.('.kz-gallery-row');
       if (!row) return null;
       const { top, height } = row.getBoundingClientRect();
       return { row, after: clientY >= top + height / 2 };
     };
 
     const addRow = (entry) => {
-      const row = made('li', 'konzilo-gallery-row', list);
+      const row = made('li', 'kz-gallery-row', list);
       // Only the handle drags: Firefox lets no field in something draggable take the mouse.
-      const handle = made('span', 'konzilo-gallery-handle', row);
+      const handle = made('span', 'kz-gallery-handle', row);
       handle.textContent = '≡';
       handle.title = say('body.galleryDrag');
       handle.setAttribute('aria-hidden', 'true');
@@ -45,14 +45,14 @@ export function editGallery({ images, choose = null, picture = null, frames = []
         event.dataTransfer.setDragImage(row, 20, 20);
       });
 
-      const thumbnail = made('img', 'konzilo-gallery-thumbnail', row);
+      const thumbnail = made('img', 'kz-gallery-thumbnail', row);
       thumbnail.alt = '';
       const shown = Promise.resolve(picture?.(entry.src)).catch(() => null);
       void shown.then((address) => {
         if (address) thumbnail.src = address;
       });
 
-      const label = made('label', 'konzilo-gallery-alt', row);
+      const label = made('label', 'kz-gallery-alt', row);
       made('span', '', label).textContent = say('body.alt');
       const input = made('input', '', label);
       input.type = 'text';
@@ -67,15 +67,15 @@ export function editGallery({ images, choose = null, picture = null, frames = []
         control.addEventListener('click', () => {
           shift();
           control.focus();
-          if (document.activeElement !== control) row.querySelector(className === 'konzilo-gallery-up' ? '.konzilo-gallery-down' : '.konzilo-gallery-up').focus();
+          if (document.activeElement !== control) row.querySelector(className === 'kz-gallery-up' ? '.kz-gallery-down' : '.kz-gallery-up').focus();
         });
       };
-      move('konzilo-gallery-up', say('body.imageEarlier'), '↑', () => row.previousElementSibling?.before(row));
-      move('konzilo-gallery-down', say('body.imageLater'), '↓', () => row.nextElementSibling?.after(row));
+      move('kz-gallery-up', say('body.imageEarlier'), '↑', () => row.previousElementSibling?.before(row));
+      move('kz-gallery-down', say('body.imageLater'), '↓', () => row.nextElementSibling?.after(row));
 
       // Its focal point, moved over its picture, where there is one to show.
       const held = { focalPoint: entry.focalPoint ?? null };
-      const focal = button('konzilo-gallery-focal', '⌖', row);
+      const focal = button('kz-gallery-focal', '⌖', row);
       focal.title = say('image.focalPointEdit');
       focal.setAttribute('aria-label', say('image.focalPointEdit'));
       focal.addEventListener('click', async () => {
@@ -86,7 +86,7 @@ export function editGallery({ images, choose = null, picture = null, frames = []
         focal.focus();
       });
 
-      const remove = button('konzilo-gallery-row-remove', '✕', row);
+      const remove = button('kz-gallery-row-remove', '✕', row);
       remove.title = say('body.imageRemove');
       remove.setAttribute('aria-label', say('body.imageRemove'));
       remove.addEventListener('click', () => {
@@ -128,12 +128,12 @@ export function editGallery({ images, choose = null, picture = null, frames = []
     });
 
     if (choose) {
-      button('konzilo-gallery-add', say('body.galleryAdd'), form).addEventListener('click', async () => {
+      button('kz-gallery-add', say('body.galleryAdd'), form).addEventListener('click', async () => {
         const chosen = await choose();
         for (const entry of chosen ?? []) addRow(entry);
       });
     }
-    const note = made('p', 'konzilo-dialog-note', form);
+    const note = made('p', 'kz-dialog-note', form);
     note.setAttribute('role', 'alert');
     dialogAnswers(form, dialog, { button: say('body.galleryRemove'), words: say('body.galleryRemoveAsk'), aside: say('body.imageRemoveAside'), keepWords: say('body.galleryKeep') });
 

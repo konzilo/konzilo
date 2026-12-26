@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Konzilo's package is named `@konzilo/core`, and a site's own templates import from it, such as `@konzilo/core/astro` and `@konzilo/core/astro/Body.astro`, with the same entry points as before. The name it had, `@kntnt/konzilo`, resolves nowhere: in a site with templates of its own, write the new name in place of it in every import, `astro.config.mjs` and `src/content.config.mjs` among them. A site on the built-in templates changes nothing. (ADR 0011, ADR 0100)
+- Every CSS class and custom property that Konzilo writes begins with `kz-`, in place of `konzilo-` and `kn-`, such as `.kz-table`, `.kz-content-file` and `--kz-consent-accent`, on the public site, in the live preview and in the editor. In a site with styles of its own, write the new beginning in each; [the site design contract](docs/site-design.md) lists them. Data attributes, IDs, elements, events, cookies and addresses keep `konzilo`. (ADR 0100)
 
 ## [0.44.1] – 2026-12-26
 

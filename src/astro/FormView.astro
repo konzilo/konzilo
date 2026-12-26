@@ -10,7 +10,7 @@ const { view } = Astro.props;
 const required = view.texts.required;
 ---
 <form
-  class="konzilo-form"
+  class="kz-form"
   id={view.id}
   method="post"
   action={view.preview ? undefined : view.action}
@@ -18,26 +18,26 @@ const required = view.texts.required;
   data-konzilo-form={view.preview ? undefined : view.data}
   data-konzilo-form-preview={view.preview ? '' : undefined}
 >
-  {view.preview && <p class="konzilo-form-preview">{view.texts.preview}</p>}
+  {view.preview && <p class="kz-form-preview">{view.texts.preview}</p>}
   {view.outcomes.map((outcome) => (
-    <div class={`konzilo-form-outcome konzilo-form-${outcome.outcome}`} id={outcome.id} tabindex="-1" hidden>
+    <div class={`kz-form-outcome kz-form-${outcome.outcome}`} id={outcome.id} tabindex="-1" hidden>
       <p>{outcome.parts.map((part) => (typeof part === 'string' ? part : <a href={part.href}>{part.text}</a>))}</p>
     </div>
   ))}
-  <div class="konzilo-form-fields">
+  <div class="kz-form-fields">
     {view.fields.map((field) => {
       const words = field.labelParts.map((part) => (typeof part === 'string' ? part : <a href={part.href}>{part.text}</a>));
-      const mark = field.required && <Fragment>{' '}<span class="konzilo-form-required">{required}</span></Fragment>;
-      const help = field.helpId && <p class="konzilo-form-help" id={field.helpId}>{field.help}</p>;
-      const problem = <p class="konzilo-form-problem" id={field.problemId} hidden></p>;
+      const mark = field.required && <Fragment>{' '}<span class="kz-form-required">{required}</span></Fragment>;
+      const help = field.helpId && <p class="kz-form-help" id={field.helpId}>{field.help}</p>;
+      const problem = <p class="kz-form-problem" id={field.problemId} hidden></p>;
       if (field.group) {
         const radio = field.kind === 'radio';
         return (
-          <fieldset class={`konzilo-form-field konzilo-form-${field.kind}`} id={field.id} role={radio ? 'radiogroup' : undefined} aria-required={radio && field.required ? 'true' : undefined} aria-describedby={field.helpId ?? undefined}>
+          <fieldset class={`kz-form-field kz-form-${field.kind}`} id={field.id} role={radio ? 'radiogroup' : undefined} aria-required={radio && field.required ? 'true' : undefined} aria-describedby={field.helpId ?? undefined}>
             <legend>{words}{mark}</legend>
             {help}
             {field.options.map((option) => (
-              <div class="konzilo-form-choice">
+              <div class="kz-form-choice">
                 <input type={radio ? 'radio' : 'checkbox'} id={option.id} name={field.name} value={option.value} required={radio && field.required} />
                 <label for={option.id}>{option.value}</label>
               </div>
@@ -48,7 +48,7 @@ const required = view.texts.required;
       }
       if (field.kind === 'checkbox' || field.kind === 'acceptance') {
         return (
-          <div class={`konzilo-form-field konzilo-form-${field.kind}`}>
+          <div class={`kz-form-field kz-form-${field.kind}`}>
             <input type="checkbox" id={field.id} name={field.name} required={field.required} aria-describedby={field.helpId ?? undefined} />
             <label for={field.id}>{words}{mark}</label>
             {help}
@@ -57,7 +57,7 @@ const required = view.texts.required;
         );
       }
       return (
-        <div class={`konzilo-form-field konzilo-form-${field.kind}`}>
+        <div class={`kz-form-field kz-form-${field.kind}`}>
           <label for={field.id}>{words}{mark}</label>
           {field.kind === 'textarea' && <textarea id={field.id} name={field.name} required={field.required} maxlength={field.maxLength} aria-describedby={field.helpId ?? undefined}></textarea>}
           {field.kind === 'select' && (
@@ -72,11 +72,11 @@ const required = view.texts.required;
         </div>
       );
     })}
-    <div class="konzilo-form-trap" aria-hidden="true">
+    <div class="kz-form-trap" aria-hidden="true">
       <label for={`${view.id}-website`}>{view.texts.trap}</label>
       <input type="text" id={`${view.id}-website`} name="_website" tabindex="-1" autocomplete="off" />
     </div>
     <input type="hidden" name="_page" value={view.page} />
-    <button type="submit" class="konzilo-form-send" disabled={view.preview}>{view.button}</button>
+    <button type="submit" class="kz-form-send" disabled={view.preview}>{view.button}</button>
   </div>
 </form>

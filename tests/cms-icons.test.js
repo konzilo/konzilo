@@ -1,5 +1,5 @@
 // The core's own icons in the editor, in Material Symbols, Sveltia's icon font: one rule gives each
-// its look, by the class `konzilo-icon`, in a stylesheet the editor always loads, and each icon the
+// its look, by the class `kz-icon`, in a stylesheet the editor always loads, and each icon the
 // core draws takes it, so that how the core's icons look is set in one place.
 
 import assert from 'node:assert/strict';
@@ -26,7 +26,7 @@ test('one rule in the editor\'s stylesheets gives an icon its Material Symbols l
   const found = iconRules();
   assert.equal(found.length, 1, found.map(({ file, selector }) => `${file}: ${selector}`).join('\n'));
   const [rule] = found;
-  assert.equal(rule.selector, '.konzilo-icon');
+  assert.equal(rule.selector, '.kz-icon');
   assert.match(rule.body, /display:\s*inline-block/);
 });
 
@@ -47,7 +47,7 @@ test('the link to the live preview draws its icon by the core\'s own class', () 
     go: () => {},
   });
   const icon = element.querySelector('a [aria-hidden="true"]');
-  assert.equal(icon.className, 'konzilo-icon');
+  assert.equal(icon.className, 'kz-icon');
   assert.equal(icon.textContent, 'visibility');
 });
 
@@ -58,7 +58,7 @@ test('a library entry\'s Download button draws its icon by the core\'s own class
     const { downloadButton } = await import('../src/cms/download.js');
     const button = downloadButton(window.document.body, { src: () => '', names: new Map(), status: {}, note: {} });
     const icon = button.querySelector('[aria-hidden="true"]');
-    assert.equal(icon.className, 'konzilo-icon');
+    assert.equal(icon.className, 'kz-icon');
     assert.equal(icon.textContent, 'download');
   } finally {
     delete globalThis.document;

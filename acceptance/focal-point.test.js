@@ -32,7 +32,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
     const openPicker = async (options) => {
       await focal('open', options);
       // The frames are drawn once the picture is in, by its proportions.
-      await page.locator('.the-focal-point .konzilo-focal-frame:not([hidden])').first().waitFor();
+      await page.locator('.the-focal-point .kz-focal-frame:not([hidden])').first().waitFor();
     };
 
     before(async () => {
@@ -111,10 +111,10 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         await page.getByRole('dialog', { name: 'Choose an image' }).getByRole('button', { name: 'The harbour' }).click();
         await field('flush');
         assert.equal(await field('value'), '![The harbour](/media/wide-harbour.webp "focus=0.2,0.4")');
-        await page.locator('.konzilo-image-picture[data-state="shown"] img').waitFor();
+        await page.locator('.kz-image-picture[data-state="shown"] img').waitFor();
         await page.getByRole('button', { name: 'Edit the image' }).click();
         const editing = page.getByRole('dialog', { name: 'Edit the image' });
-        await editing.locator('.konzilo-focal-frame:not([hidden])').first().waitFor();
+        await editing.locator('.kz-focal-frame:not([hidden])').first().waitFor();
         const slider = editing.getByRole('slider', { name: 'Focal point' });
         assert.equal(await slider.getAttribute('aria-valuetext'), '20 % from the left, 40 % from the top');
         await slider.focus();
@@ -130,7 +130,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         await page.getByRole('button', { name: 'Edit the gallery' }).click();
         const gallery = page.getByRole('dialog', { name: 'Edit the gallery' });
         await gallery.getByRole('button', { name: 'Move the focal point' }).nth(1).click();
-        await moving().locator('.konzilo-focal-frame:not([hidden])').first().waitFor();
+        await moving().locator('.kz-focal-frame:not([hidden])').first().waitFor();
         await page.keyboard.press('ArrowLeft', { delay: KEY_DELAY });
         await moving().getByRole('button', { name: 'Done' }).click();
         await gallery.getByRole('button', { name: 'Done' }).click();
@@ -144,7 +144,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         await page.getByRole('dialog', { name: 'Choose an image' }).getByRole('button', { name: 'The harbour' }).click();
         assert.deepEqual((await imageField('record')).values.at(-1), { src: '/media/wide-harbour.webp', alt: 'The harbour', focalPoint: { x: 0.2, y: 0.4 } });
         await page.locator('.the-image-field').getByRole('button', { name: 'Focal point…' }).click();
-        await moving().locator('.konzilo-focal-frame:not([hidden])').first().waitFor();
+        await moving().locator('.kz-focal-frame:not([hidden])').first().waitFor();
         await page.keyboard.press('Shift+ArrowDown', { delay: KEY_DELAY });
         await moving().getByRole('button', { name: 'Done' }).click();
         const { values, entries } = await imageField('record');
@@ -166,7 +166,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
         await imageField('follow', { value: { src: '/media/wide-quay.webp', alt: 'The quay', focalPoint: { x: 0.5, y: 0.3 } }, words });
         assert.equal(await imageField('alt'), '');
         assert.deepEqual((await imageField('record')).values, [{ src: '/media/wide-quay.webp', focalPoint: { x: 0.5, y: 0.3 } }]);
-        assert.equal(await page.locator('.the-image-field .konzilo-pick-followed').textContent(), words);
+        assert.equal(await page.locator('.the-image-field .kz-pick-followed').textContent(), words);
       });
     });
   });

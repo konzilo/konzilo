@@ -130,15 +130,15 @@ export function PurgeStanding({ purge, subject, service, collectionOf, onPurge, 
       setNotFinished(failedWords('broke'));
     }
   };
-  const button = (label, act, more = {}) => h('button', { type: 'button', className: 'konzilo-deleted-button', onClick: act, ...more }, label);
-  const alert = (words) => h('p', { role: 'alert', className: 'konzilo-purge-state' }, words);
+  const button = (label, act, more = {}) => h('button', { type: 'button', className: 'kz-deleted-button', onClick: act, ...more }, label);
+  const alert = (words) => h('p', { role: 'alert', className: 'kz-purge-state' }, words);
   return h('div', null,
-    h('p', { role: ['failed', 'unfinished'].includes(state) ? 'alert' : 'status', className: 'konzilo-purge-state' }, standingWords(purge ?? { state }, subject)),
+    h('p', { role: ['failed', 'unfinished'].includes(state) ? 'alert' : 'status', className: 'kz-purge-state' }, standingWords(purge ?? { state }, subject)),
     state === 'failed' ? subject.failedFiles?.(purge) ?? null : null,
-    state === 'waiting' && (purge.forms ?? []).length > 0 ? h('ul', { className: 'konzilo-purge-forms' }, purge.forms.map((one) => h('li', { key: one.form }, formShown(one, collectionOf)))) : null,
-    h('div', { className: 'konzilo-deleted-ways' },
+    state === 'waiting' && (purge.forms ?? []).length > 0 ? h('ul', { className: 'kz-purge-forms' }, purge.forms.map((one) => h('li', { key: one.form }, formShown(one, collectionOf)))) : null,
+    h('div', { className: 'kz-deleted-ways' },
       state === 'waiting' ? button(say('deleted.purgeStop'), stop) : null,
-      state === 'unfinished' ? button(say('deleted.purgeFinish'), finish, { className: 'konzilo-deleted-button konzilo-purge-go' }) : null,
+      state === 'unfinished' ? button(say('deleted.purgeFinish'), finish, { className: 'kz-deleted-button kz-purge-go' }) : null,
       hasEnded(purge) && state !== 'done' ? button(say('deleted.purgeClose'), onClose) : null),
     notStopped === 'late' ? alert(say('deleted.purgeStopLate')) : null,
     notStopped === 'unsaid' && state === 'waiting' ? alert(say('deleted.purgeStopUnsaid')) : null,
@@ -236,54 +236,54 @@ export function PurgeDialog({ row = null, subject: given = null, started = null,
     if (step !== 'progress' || hasEnded(purge)) onClose();
   };
 
-  const button = (label, act, more = {}) => h('button', { type: 'button', className: 'konzilo-deleted-button', onClick: act, ...more }, label);
-  const noWayBack = h('p', { className: 'konzilo-purge-warning' }, subject.noWayBack);
+  const button = (label, act, more = {}) => h('button', { type: 'button', className: 'kz-deleted-button', onClick: act, ...more }, label);
+  const noWayBack = h('p', { className: 'kz-purge-warning' }, subject.noWayBack);
   const backups = h('p', null, say('deleted.purgeBackups'));
   let body;
   if (step === 'meant') {
     body = [
       h('p', { key: 'what' }, subject.what),
       h('div', { key: 'no' }, noWayBack, backups),
-      h('div', { key: 'ways', className: 'konzilo-deleted-ways' }, button(say('deleted.purgeCancel'), onClose), button(say('deleted.purgeMeant'), () => setStep('name'), { className: 'konzilo-deleted-button konzilo-purge-go' })),
+      h('div', { key: 'ways', className: 'kz-deleted-ways' }, button(say('deleted.purgeCancel'), onClose), button(say('deleted.purgeMeant'), () => setStep('name'), { className: 'kz-deleted-button kz-purge-go' })),
     ];
   } else if (step === 'name') {
     const matches = subject.matches(written);
     body = [
       h('div', { key: 'no' }, noWayBack, backups),
-      h('label', { key: 'name', className: 'konzilo-purge-name' },
+      h('label', { key: 'name', className: 'kz-purge-name' },
         h('span', null, subject.write),
         h('input', { type: 'text', value: written, autoComplete: 'off', spellCheck: false, onChange: (event) => setWritten(event.target.value), onKeyDown: (event) => {
           // By what the box holds as the key is pressed, which the last change may not yet have
           // drawn.
           if (event.key === 'Enter' && subject.matches(event.target.value)) void toForms();
         } })),
-      h('div', { key: 'ways', className: 'konzilo-deleted-ways' }, button(say('deleted.purgeCancel'), onClose), button(say('deleted.purgeConfirm'), toForms, { className: 'konzilo-deleted-button konzilo-purge-go', disabled: !matches })),
+      h('div', { key: 'ways', className: 'kz-deleted-ways' }, button(say('deleted.purgeCancel'), onClose), button(say('deleted.purgeConfirm'), toForms, { className: 'kz-deleted-button kz-purge-go', disabled: !matches })),
     ];
   } else if (step === 'forms') {
     body = open.length === 0
       ? [
         h('p', { key: 'none' }, say('deleted.purgeNoneOpen')),
         h('div', { key: 'no' }, noWayBack, backups),
-        h('div', { key: 'ways', className: 'konzilo-deleted-ways' }, button(say('deleted.purgeCancel'), onClose), button(say('deleted.purgeNow'), () => start('anyway'), { className: 'konzilo-deleted-button konzilo-purge-go' })),
+        h('div', { key: 'ways', className: 'kz-deleted-ways' }, button(say('deleted.purgeCancel'), onClose), button(say('deleted.purgeNow'), () => start('anyway'), { className: 'kz-deleted-button kz-purge-go' })),
       ]
       : [
         h('p', { key: 'some' }, say('deleted.purgeSomeOpen')),
-        h('ul', { key: 'open', className: 'konzilo-purge-forms' }, open.map((one) => h('li', { key: one.form }, formShown(one, collectionOf)))),
+        h('ul', { key: 'open', className: 'kz-purge-forms' }, open.map((one) => h('li', { key: one.form }, formShown(one, collectionOf)))),
         h('p', { key: 'anyway' }, say('deleted.purgeAnywayWords')),
         h('p', { key: 'wait' }, say('deleted.purgeWaitWords')),
         h('div', { key: 'no' }, noWayBack, backups),
-        h('div', { key: 'ways', className: 'konzilo-deleted-ways' },
+        h('div', { key: 'ways', className: 'kz-deleted-ways' },
           button(say('deleted.purgeCancel'), onClose),
-          button(say('deleted.purgeWait'), () => start('wait'), { className: 'konzilo-deleted-button konzilo-purge-go' }),
-          button(say('deleted.purgeAnyway'), () => start('anyway'), { className: 'konzilo-deleted-button konzilo-purge-go' })),
+          button(say('deleted.purgeWait'), () => start('wait'), { className: 'kz-deleted-button kz-purge-go' }),
+          button(say('deleted.purgeAnyway'), () => start('anyway'), { className: 'kz-deleted-button kz-purge-go' })),
       ];
   } else {
     body = [h(PurgeStanding, { key: 'standing', purge, subject, service, collectionOf, onPurge: setPurge, onClose })];
   }
-  return h('dialog', { ref: dialog, className: 'konzilo-purge-dialog', 'aria-labelledby': 'konzilo-purge-heading', onCancel: cancel },
+  return h('dialog', { ref: dialog, className: 'kz-purge-dialog', 'aria-labelledby': 'konzilo-purge-heading', onCancel: cancel },
     h('h2', { id: 'konzilo-purge-heading', ref: heading, tabIndex: -1 }, step === 'progress' ? subject.during : subject.heading),
     ...body,
-    said ? h('p', { role: 'alert', className: 'konzilo-purge-state' }, said) : null);
+    said ? h('p', { role: 'alert', className: 'kz-purge-state' }, said) : null);
 }
 
 // What an Admin reads of a purge that is unfinished, `purge` as the service tells it, on the page
@@ -303,12 +303,12 @@ export function UnfinishedPurge({ purge, service, collectionOf }) {
       setSaid(failedWords('broke'));
     }
   };
-  return h('div', { className: 'konzilo-purge-unfinished' },
+  return h('div', { className: 'kz-purge-unfinished' },
     finishing ? h(PurgeDialog, { started: finishing, service, collectionOf, onClose: () => setFinishing(null) }) : null,
     h('p', { role: 'alert' }, say('deleted.purgeUnfinishedNotice')),
-    h('div', { className: 'konzilo-deleted-ways' },
-      h('button', { type: 'button', className: 'konzilo-deleted-button konzilo-purge-go', onClick: finish, disabled: purge?.state !== 'unfinished' }, say('deleted.purgeFinish'))),
-    said ? h('p', { role: 'alert', className: 'konzilo-purge-state' }, said) : null);
+    h('div', { className: 'kz-deleted-ways' },
+      h('button', { type: 'button', className: 'kz-deleted-button kz-purge-go', onClick: finish, disabled: purge?.state !== 'unfinished' }, say('deleted.purgeFinish'))),
+    said ? h('p', { role: 'alert', className: 'kz-purge-state' }, said) : null);
 }
 
 // The line an Admin reads of the purges made before: how many, and the last by whom and when.

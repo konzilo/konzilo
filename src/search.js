@@ -190,7 +190,7 @@ function plainText(html) {
   const skipped = ({ tagName, properties }) => {
     const classes = properties.className ?? [];
     return ['template', 'script', 'style'].includes(tagName)
-      || classes.includes('konzilo-embed') || classes.includes('sr-only') || classes.includes('fn')
+      || classes.includes('kz-embed') || classes.includes('sr-only') || classes.includes('fn')
       || properties.dataFootnoteBackref !== undefined;
   };
   const walk = (nodes) => {

@@ -103,12 +103,12 @@ export function registerGroups(CMS, config, groups = {}) {
         all[event.key === 'Home' ? 0 : all.length - 1]?.focus();
       }
     };
-    return h('div', { className: 'konzilo-group-menu' },
+    return h('div', { className: 'kz-group-menu' },
       h('button', {
         ref: button,
         type: 'button',
         id: `${id}-options`,
-        className: 'konzilo-group-options',
+        className: 'kz-group-options',
         'aria-label': say('groups.options'),
         title: say('groups.options'),
         'aria-haspopup': 'menu',
@@ -126,13 +126,13 @@ export function registerGroups(CMS, config, groups = {}) {
           }
         },
       }, h('span', { 'aria-hidden': true }, '⋮')),
-      open && actions ? h('div', { ref: menu, id: `${id}-menu`, role: 'menu', className: 'konzilo-group-popup', 'aria-label': `${say('groups.menu')}: ${label}`, onKeyDown: move },
+      open && actions ? h('div', { ref: menu, id: `${id}-menu`, role: 'menu', className: 'kz-group-popup', 'aria-label': `${say('groups.menu')}: ${label}`, onKeyDown: move },
         copies.map((copy) => h('button', {
           key: `copy-${copy.locale}`,
           type: 'button',
           role: 'menuitem',
           tabIndex: -1,
-          className: 'konzilo-group-action',
+          className: 'kz-group-action',
           'aria-disabled': !copy.copies,
           onClick: () => {
             if (!copy.copies) return;
@@ -140,13 +140,13 @@ export function registerGroups(CMS, config, groups = {}) {
             void copy.copy();
           },
         }, copy.label)),
-        copies.length > 0 ? h('div', { role: 'separator', className: 'konzilo-group-separator' }) : null,
+        copies.length > 0 ? h('div', { role: 'separator', className: 'kz-group-separator' }) : null,
         ACTIONS.map(([action, words]) => h('button', {
           key: action,
           type: 'button',
           role: 'menuitem',
           tabIndex: -1,
-          className: 'konzilo-group-action',
+          className: 'kz-group-action',
           'aria-disabled': !actions[action].changes,
           onClick: () => {
             if (!actions[action].changes) return;
@@ -224,11 +224,11 @@ export function registerGroups(CMS, config, groups = {}) {
       },
     }));
 
-    return h('div', { ref: host, className: 'konzilo-group', 'data-group': name },
+    return h('div', { ref: host, className: 'kz-group', 'data-group': name },
       followed || readOnly ? null : h(GroupMenu, { id: forID, label, actionsNow, copiesNow, act: write }),
-      plain(field.get('heading')) === true ? h('h3', { className: 'konzilo-group-heading' }, label) : null,
+      plain(field.get('heading')) === true ? h('h3', { className: 'kz-group-heading' }, label) : null,
       // Where it is written, which the read-only fields alone do not say (ADR 0042).
-      followed ? h('p', { className: 'konzilo-group-hint konzilo-group-alike' }, say('groups.alike', { language: languageName(defaultLocale) })) : null,
+      followed ? h('p', { className: 'kz-group-hint kz-group-alike' }, say('groups.alike', { language: languageName(defaultLocale) })) : null,
       fields.map((member, index) => {
         if (member.hiddenWhen && hiddenBy(member.hiddenWhen, seen)) return null;
         const id = `${forID}-${member.name}`;
@@ -236,7 +236,7 @@ export function registerGroups(CMS, config, groups = {}) {
         // A choice of posts shows each by its title, never its ID, the same in every language
         // (posts/field.js).
         const shown = followed && member.widget !== POSTS_WIDGET
-          ? h('input', { id, className: `${props.classNameWrapper ?? ''} konzilo-part-input`, type: 'text', readOnly: true, value: String(now[member.name] ?? ''), 'aria-labelledby': `${id}-label` })
+          ? h('input', { id, className: `${props.classNameWrapper ?? ''} kz-part-input`, type: 'text', readOnly: true, value: String(now[member.name] ?? ''), 'aria-labelledby': `${id}-label` })
           : control ? h(control, {
             value: now[member.name],
             onChange: change(member.name),
@@ -258,12 +258,12 @@ export function registerGroups(CMS, config, groups = {}) {
         const unlabelled = member.labelled === false;
         // Marked by its name within the group, by which another language's form beside it scrolls
         // together with it, field by field (scroll-together.js).
-        return h('div', { key: member.name, className: `konzilo-group-field${unlabelled ? ' konzilo-group-unlabelled' : ''}`, 'data-key-path': one ? name : `${name}.${member.name}`, 'data-konzilo-line-up': member.name, 'data-field-type': member.widget ?? 'string' },
-          unlabelled ? h('span', { id: `${id}-label`, hidden: true }, member.label) : h('div', { className: 'konzilo-group-label' },
+        return h('div', { key: member.name, className: `kz-group-field${unlabelled ? ' kz-group-unlabelled' : ''}`, 'data-key-path': one ? name : `${name}.${member.name}`, 'data-konzilo-line-up': member.name, 'data-field-type': member.widget ?? 'string' },
+          unlabelled ? h('span', { id: `${id}-label`, hidden: true }, member.label) : h('div', { className: 'kz-group-label' },
             h('span', { id: `${id}-label` }, member.label),
-            member.required === true && !followed ? h('span', { className: 'konzilo-group-required', 'aria-hidden': true }, '*') : null),
+            member.required === true && !followed ? h('span', { className: 'kz-group-required', 'aria-hidden': true }, '*') : null),
           shown,
-          member.hint && !followed ? h('p', { className: 'konzilo-group-hint' }, member.hint) : null);
+          member.hint && !followed ? h('p', { className: 'kz-group-hint' }, member.hint) : null);
       }));
   }));
 

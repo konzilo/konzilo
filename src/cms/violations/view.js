@@ -58,11 +58,11 @@ export function violationsPage({ credential = signedInCredential } = {}) {
   return function KonziloViolationsPage() {
     const { createElement: h } = react();
     const [answer] = useAnswer(() => readViolations({ credential }));
-    const held = heldBack(answer, { unknown: 'violations.unknown', adminOnly: 'violations.adminOnly', className: 'konzilo-violations' });
+    const held = heldBack(answer, { unknown: 'violations.unknown', adminOnly: 'violations.adminOnly', className: 'kz-violations' });
     if (held !== undefined) return held;
     return pageOf([
       h('p', { style: LINE }, say('violations.intro', { days: numberShown(answer.counts.days) })),
       h(Counts, { counts: answer.counts }),
-    ], 'konzilo-violations');
+    ], 'kz-violations');
   };
 }

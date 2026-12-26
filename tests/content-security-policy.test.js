@@ -248,7 +248,7 @@ describe('the code of a release', () => {
         '</head><body><p style="color: blue">A</p><p style="color: blue">B</p>',
         '<svg><style>circle { fill: red }</style><circle style="fill: blue" r="1"/></svg>',
         '<noscript><p style="display: none">No script</p></noscript>',
-        '<figure class="konzilo-embed" data-embed="vimeo"><a href="https://vimeo.com/76979871">https://vimeo.com/76979871</a>',
+        '<figure class="kz-embed" data-embed="vimeo"><a href="https://vimeo.com/76979871">https://vimeo.com/76979871</a>',
         '<template><iframe src="https://player.vimeo.com/video/76979871?dnt=1" style="height: 1px"></iframe></template></figure>',
         '</body></html>',
       ].join('\n'),

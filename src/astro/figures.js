@@ -91,7 +91,7 @@ export function figureOf(paragraph) {
   return element('figure', [
     ...figures,
     ...(caption ? [element('figcaption', caption)] : []),
-  ], { className: ['konzilo-gallery'] });
+  ], { className: ['kz-gallery'] });
 }
 
 // Sätteri's HTML tree plugin that turns such a paragraph into its figure.

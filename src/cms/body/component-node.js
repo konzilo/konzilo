@@ -201,7 +201,7 @@ export const componentKeys = $prose(() => keymap({
 // its default left out. { root, show(attributes) } shows another set, leaving a control being
 // typed in alone.
 export function attributeForm(parent, component, changed) {
-  const root = made('div', 'konzilo-component-attributes', parent);
+  const root = made('div', 'kz-component-attributes', parent);
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', say('body.componentAttributes', { component: component.label }));
   let held = {};
@@ -225,12 +225,12 @@ export function attributeForm(parent, component, changed) {
 // The frame a component stands in: its label, at its head beside its attributes' form, and, where
 // it holds something, the element that holds it, `content`. { dom, head, content }.
 export function componentFrame(component, { content = null } = {}) {
-  const dom = made('div', 'konzilo-component');
+  const dom = made('div', 'kz-component');
   dom.dataset.component = component.name;
-  const head = made('div', 'konzilo-component-head', dom);
+  const head = made('div', 'kz-component-head', dom);
   head.contentEditable = 'false';
-  made('span', 'konzilo-component-label', head).textContent = component.label;
-  const held = content === null ? null : made(content, 'konzilo-component-content', dom);
+  made('span', 'kz-component-label', head).textContent = component.label;
+  const held = content === null ? null : made(content, 'kz-component-content', dom);
   return { dom, head, content: held };
 }
 

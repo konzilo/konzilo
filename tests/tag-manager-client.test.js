@@ -391,7 +391,7 @@ const text = (element) => element.textContent.replace(/\s+/g, ' ').trim();
 
 // The right to object in the dialog, its explanation's link, which opens
 // the confirmation, and the link that takes the objection back.
-const objection = (page) => page.document.querySelector('#konzilo-consent-category-statistics').closest('.konzilo-consent-category').querySelector('[data-konzilo-consent-objection]');
+const objection = (page) => page.document.querySelector('#konzilo-consent-category-statistics').closest('.kz-consent-category').querySelector('[data-konzilo-consent-objection]');
 const objectionLink = (page) => objection(page).querySelector('a[data-konzilo-consent-action="objection"]');
 const resumeLink = (page) => objection(page).querySelector('a[data-konzilo-consent-action="resume"]');
 // Where a visitor reaches the right to object: the dialog opened by Customise, and
@@ -455,32 +455,32 @@ describe('a release whose tracker counts without storage before consent', () => 
 
   test('the statistics category and the cookie declaration say what is counted without storage', () => {
     const page = new JSDOM(site.output('hello/index.html')).window.document;
-    const statistics = page.querySelector('#konzilo-consent-category-statistics').closest('.konzilo-consent-category');
-    assert.match(statistics.querySelector('.konzilo-consent-description').textContent, /Each visit is counted from the first page, without storing anything in your browser or reading your device’s properties\./);
+    const statistics = page.querySelector('#konzilo-consent-category-statistics').closest('.kz-consent-category');
+    assert.match(statistics.querySelector('.kz-consent-description').textContent, /Each visit is counted from the first page, without storing anything in your browser or reading your device’s properties\./);
     const registry = JSON.parse(readFileSync(join(site.repository, 'content/consent.json'), 'utf8'));
     assert.deepEqual(registry.departures, [{ departure: 'statisticsWithoutStorageBeforeConsent', reason: 'We count every visit, and store nothing before consent.', privacySignals: 'stop' }]);
   });
 
   test('the statistics category\'s services end in the right to object, one paragraph whose word in brackets is its link, which opens a confirmation with a plain appeal and two buttons alike', () => {
     const built = new JSDOM(site.output('hello/index.html')).window.document;
-    const statistics = built.querySelector('#konzilo-consent-category-statistics').closest('.konzilo-consent-category');
-    const place = statistics.querySelector('details.konzilo-consent-services > .konzilo-consent-objection');
+    const statistics = built.querySelector('#konzilo-consent-category-statistics').closest('.kz-consent-category');
+    const place = statistics.querySelector('details.kz-consent-services > .kz-consent-objection');
     assert.equal(place.hidden, true, 'until the script shows it');
     const [explanation, objected] = place.querySelectorAll('p');
-    assert.deepEqual([explanation.className, text(explanation)], ['konzilo-consent-objection-text', EXPLANATION]);
-    assert.deepEqual([...explanation.querySelectorAll('a')].map((link) => [text(link), link.className, link.getAttribute('href'), link.dataset.konziloConsentAction]), [['object', 'konzilo-consent-objection-link', '#konzilo-consent-objection', 'objection']]);
-    assert.deepEqual([objected.className, objected.hidden, text(objected)], ['konzilo-consent-objection-objected', true, OBJECTED]);
+    assert.deepEqual([explanation.className, text(explanation)], ['kz-consent-objection-text', EXPLANATION]);
+    assert.deepEqual([...explanation.querySelectorAll('a')].map((link) => [text(link), link.className, link.getAttribute('href'), link.dataset.konziloConsentAction]), [['object', 'kz-consent-objection-link', '#konzilo-consent-objection', 'objection']]);
+    assert.deepEqual([objected.className, objected.hidden, text(objected)], ['kz-consent-objection-objected', true, OBJECTED]);
     assert.equal(text(objected.querySelector('a')), 'Undo your objection');
     assert.doesNotMatch(place.textContent, /[[\]]/, 'no bracket is left');
-    assert.equal(built.querySelectorAll('.konzilo-consent-objection').length, 1, 'in statistics alone');
+    assert.equal(built.querySelectorAll('.kz-consent-objection').length, 1, 'in statistics alone');
     const confirmation = built.querySelector('dialog#konzilo-consent-objection');
-    assert.equal(confirmation.className, 'konzilo-consent-confirmation');
+    assert.equal(confirmation.className, 'kz-consent-confirmation');
     assert.equal(text(built.getElementById(confirmation.getAttribute('aria-labelledby'))), 'Don’t count my visits');
     assert.deepEqual([...confirmation.querySelectorAll('p')].map(text), ['Do you really want us to stop counting your visits? We can’t see who you are, and we don’t follow you from one visit to the next. The figures help us understand what is valuable on the site and what we need to do better.']);
     assert.equal(confirmation.getAttribute('aria-describedby'), confirmation.querySelector('p').id);
     assert.deepEqual([...confirmation.querySelectorAll('button')].map((button) => [button.className, button.dataset.konziloConsentAction, text(button)]), [
-      ['konzilo-consent-choice', 'object', 'Don’t count my visits'],
-      ['konzilo-consent-choice', 'cancel', 'Cancel'],
+      ['kz-consent-choice', 'object', 'Don’t count my visits'],
+      ['kz-consent-choice', 'cancel', 'Cancel'],
     ]);
     assert.doesNotMatch(site.output('hello/index.html'), /anonym/i);
 
@@ -508,18 +508,18 @@ describe('a release whose tracker counts without storage before consent', () => 
     assert.equal(page.window.konziloConsent.choice(), null, 'an objection is no choice');
     assert.deepEqual(page.events, [{ choice: null, how: 'objection', objected: true }]);
     assert.equal(objectionLink(page).hasAttribute('href'), false, 'the link word is plain text');
-    assert.equal(text(objection(page).querySelector('.konzilo-consent-objection-text')), EXPLANATION);
-    assert.equal(objection(page).querySelector('.konzilo-consent-objection-objected').hidden, false);
+    assert.equal(text(objection(page).querySelector('.kz-consent-objection-text')), EXPLANATION);
+    assert.equal(objection(page).querySelector('.kz-consent-objection-objected').hidden, false);
     assert.equal(page.document.activeElement, resumeLink(page), 'the focus on the link that undoes it');
     objectionLink(page).click();
     assert.equal(page.document.querySelector('#konzilo-consent-objection').open, false, 'the plain word opens nothing');
-    assert.equal(page.document.querySelector('.konzilo-consent-banner').hidden, false, 'the banner still asks');
+    assert.equal(page.document.querySelector('.kz-consent-banner').hidden, false, 'the banner still asks');
 
     const next = visit(site, { stored: page.kept() });
     assert.deepEqual(next.added(), []);
     assert.equal(next.queue(), undefined);
     assert.equal(objectionLink(next).hasAttribute('href'), false);
-    assert.equal(objection(next).querySelector('.konzilo-consent-objection-objected').hidden, false);
+    assert.equal(objection(next).querySelector('.kz-consent-objection-objected').hidden, false);
     next.click('reject');
     assert.equal(next.kept().objection, page.kept().objection, 'a refusal keeps it');
     assert.equal(visit(site, { stored: next.kept() }).queue(), undefined);
@@ -532,7 +532,7 @@ describe('a release whose tracker counts without storage before consent', () => 
     assert.equal(page.kept(), null);
     assert.equal(page.window.konziloConsent.objected(), false);
     assert.deepEqual(page.events, [{ choice: null, how: 'objection', objected: false }]);
-    assert.equal(objection(page).querySelector('.konzilo-consent-objection-objected').hidden, true);
+    assert.equal(objection(page).querySelector('.kz-consent-objection-objected').hidden, true);
     assert.equal(objectionLink(page).getAttribute('href'), '#konzilo-consent-objection', 'a link again');
     assert.equal(page.document.activeElement, objectionLink(page));
     assert.deepEqual(page.added(), [], 'it counts from the next page view');
@@ -579,7 +579,7 @@ describe('a release whose tracker counts without storage before consent', () => 
     assert.equal(page.kept(), null);
     const next = visit(site, { stored: page.kept() });
     assert.deepEqual(next.queue(), [...LOG_LIKE, ...COUNTED]);
-    assert.equal(next.document.querySelector('.konzilo-consent-banner').hidden, false);
+    assert.equal(next.document.querySelector('.kz-consent-banner').hidden, false);
   });
 
   test('an objection holds 12 months from when it was made, whatever the choice beside it', () => {
@@ -596,7 +596,7 @@ describe('a release whose tracker counts without storage before consent', () => 
     const outlived = visit(site, { stored: { ...refusal, objection } });
     assert.deepEqual(outlived.kept(), { objection });
     assert.equal(outlived.queue(), undefined);
-    assert.equal(outlived.document.querySelector('.konzilo-consent-banner').hidden, false, 'the choice is gone, the objection stays');
+    assert.equal(outlived.document.querySelector('.kz-consent-banner').hidden, false, 'the choice is gone, the objection stays');
   });
 });
 

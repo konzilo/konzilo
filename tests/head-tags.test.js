@@ -565,7 +565,7 @@ describe('a site built with astro build for https://www.example.com', () => {
 test('a feed holds a formula as its MathML, which a reader draws, with its LaTeX, and without a style', async () => {
   const { readContentFile } = await import('../src/astro/reader.js');
   const { html } = readContentFile('---\ntitle: "Area"\n---\n\nThe area is $\\pi r^2$.\n\n$$\nx\n$$\n');
-  assert.equal(feedSafe(html, 'https://example.com/area/'), '<p>The area is <math><semantics><mrow><mi>π</mi><msup><mi>r</mi><mn class="tml-sml-pad">2</mn></msup></mrow><annotation encoding="application/x-tex">\\pi r^2</annotation></semantics></math>.</p>\n<div class="konzilo-math"><math display="block" class="tml-display"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></div>\n');
+  assert.equal(feedSafe(html, 'https://example.com/area/'), '<p>The area is <math><semantics><mrow><mi>π</mi><msup><mi>r</mi><mn class="tml-sml-pad">2</mn></msup></mrow><annotation encoding="application/x-tex">\\pi r^2</annotation></semantics></math>.</p>\n<div class="kz-math"><math display="block" class="tml-display"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math></div>\n');
 });
 
 test('a feed holds an image cropped to its context as it is, without the whole picture its lightbox shows', () => {

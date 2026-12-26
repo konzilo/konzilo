@@ -131,7 +131,7 @@
 
 /* Tables, simple and structured, each in the box the core writes round it,
    in which a wide table scrolls while the page does not. */
-.body-text .konzilo-table {
+.body-text .kz-table {
   overflow-x: auto;
 }
 
@@ -191,18 +191,18 @@
   margin-block-start: 0.5em;
 }
 
-.konzilo-gallery {
+.kz-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   gap: 0.75em;
   margin-inline: 0;
 }
 
-.konzilo-gallery > figure {
+.kz-gallery > figure {
   margin: 0;
 }
 
-.konzilo-gallery > figcaption {
+.kz-gallery > figcaption {
   grid-column: 1 / -1;
 }
 
@@ -211,7 +211,7 @@
    what the service stores, with the link to the cookie policy, and its
    button, at least 44 px, which allows the service and loads the content.
    Once loaded, the panel holds the player alone. */
-.konzilo-embed {
+.kz-embed {
   margin-inline: 0;
   padding: 1.5em;
   background-color: var(--body-surface);
@@ -220,13 +220,13 @@
   text-align: center;
 }
 
-.konzilo-embed-question {
+.kz-embed-question {
   margin: 0 0 0.5em;
   font-weight: 600;
 }
 
-.konzilo-embed-storage,
-.konzilo-embed-no-script {
+.kz-embed-storage,
+.kz-embed-no-script {
   margin: 0 0 0.75em;
   font-size: 0.875em;
   color: var(--body-muted);
@@ -235,17 +235,17 @@
 /* The sentence a panel holds until the site's script runs, which says that
    it has not: shown only after a moment, so that a page whose script is
    still on its way does not show it. */
-.konzilo-embed-no-script {
-  animation: konzilo-embed-late 2s step-end both;
+.kz-embed-no-script {
+  animation: kz-embed-late 2s step-end both;
 }
 
-@keyframes konzilo-embed-late {
+@keyframes kz-embed-late {
   from {
     visibility: hidden;
   }
 }
 
-.konzilo-embed button {
+.kz-embed button {
   box-sizing: border-box;
   min-block-size: 44px;
   font: inherit;
@@ -257,7 +257,7 @@
   cursor: pointer;
 }
 
-.konzilo-embed > a {
+.kz-embed > a {
   display: block;
   margin-block-start: 0.75em;
   font-size: 0.875em;

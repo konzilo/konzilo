@@ -640,10 +640,10 @@ describe('the interface language in Sveltia', () => {
         }
         await own.page.getByRole('button', { name: editor.start }).click();
         await own.page.goto(`${new URL(own.page.url()).origin}/#/collections/pages/new`);
-        await own.page.locator('.konzilo-body-visual .ProseMirror').waitFor();
+        await own.page.locator('.kz-body-visual .ProseMirror').waitFor();
         await own.page.getByRole('textbox', { name: editor.title, exact: true }).fill('Refused');
         await own.page.getByRole('button', { name: /^(?:Show|Visa) Markdown$/ }).click();
-        await own.page.locator('.konzilo-body-source').fill('# A title in the body\n\nText.');
+        await own.page.locator('.kz-body-source').fill('# A title in the body\n\nText.');
         // A draft would be saved with it; a published post is stopped.
         await own.page.getByRole('radio', { name: editor.published }).click();
         await own.page.getByRole('button', { name: editor.save, exact: true }).click();
@@ -756,7 +756,7 @@ describe('the body field, the preview and the publish status in the interface la
   let seen;
 
   const origin = () => new URL(page.url()).origin;
-  const open = (collection) => openNew(page, collection, '.konzilo-body-visual .ProseMirror, .konzilo-tree-host');
+  const open = (collection) => openNew(page, collection, '.kz-body-visual .ProseMirror, .kz-tree-host');
   // Sveltia's own choice of language, in its preferences, from the list of pages, which shows
   // again, named in the language chosen, `to`, once Sveltia has signed in anew.
   const choose = async ({ sveltia }, option, to) => {
@@ -779,19 +779,19 @@ describe('the body field, the preview and the publish status in the interface la
       localStorage.setItem('sveltia-cms.user', JSON.stringify({ ...user, token: 'a-token' }));
     });
     await open('articles');
-    const body = page.locator('.konzilo-body').first();
-    assert.equal(await body.locator('.konzilo-body-toggle').textContent(), words.toggle);
-    assert.equal(await page.locator('.field[data-key-path="image"] .konzilo-pick-choose').first().textContent(), words.image);
+    const body = page.locator('.kz-body').first();
+    assert.equal(await body.locator('.kz-body-toggle').textContent(), words.toggle);
+    assert.equal(await page.locator('.field[data-key-path="image"] .kz-pick-choose').first().textContent(), words.image);
 
     await open('landings');
     // The publishing row, which a type of the site's own keeps.
     await page.getByText(words.notSaved).first().waitFor();
-    assert.equal(await page.locator('.konzilo-tree-search').first().getAttribute('placeholder'), words.find);
+    assert.equal(await page.locator('.kz-tree-search').first().getAttribute('placeholder'), words.find);
     // The question before a block goes names its kind in the middle of it, with a small letter.
-    const tree = page.locator('.konzilo-tree-host').first();
-    await tree.locator('.konzilo-tree-modes button').nth(1).click();
-    await tree.locator('.konzilo-tree-source').fill('Ett stycke.');
-    await tree.locator('.konzilo-tree-modes button').nth(0).click();
+    const tree = page.locator('.kz-tree-host').first();
+    await tree.locator('.kz-tree-modes button').nth(1).click();
+    await tree.locator('.kz-tree-source').fill('Ett stycke.');
+    await tree.locator('.kz-tree-modes button').nth(0).click();
     const asked = new Promise((resolve) => {
       page.once('dialog', (dialog) => {
         resolve(dialog.message());
@@ -799,7 +799,7 @@ describe('the body field, the preview and the publish status in the interface la
       });
     });
     // A row's buttons show while it is pointed at.
-    const row = tree.locator('li[data-kind="paragraph"] > .konzilo-tree-row').first();
+    const row = tree.locator('li[data-kind="paragraph"] > .kz-tree-row').first();
     await row.hover();
     await row.getByRole('button', { name: words.remove, exact: true }).click();
     assert.equal(await asked, words.removeAsk);
@@ -884,7 +884,7 @@ describe('the canonical address in Sveltia, on a site in two languages', () => {
     await page.getByText('Pages', { exact: true }).first().click();
     await page.getByRole('button', { name: 'Create New Entry' }).first().click();
     await page.getByRole('radio', { name: 'English (UK)' }).last().click();
-    await page.locator('.konzilo-body-visual .ProseMirror').nth(1).waitFor();
+    await page.locator('.kz-body-visual .ProseMirror').nth(1).waitFor();
   }, { timeout: 120_000 });
 
   after(() => site?.close());

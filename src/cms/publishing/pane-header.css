@@ -2,7 +2,7 @@
    publish status's tone and its words, or that the language is disabled, with a button to enable
    it. Hidden where it says nothing, so that a site in one language keeps its header as it is. */
 
-.konzilo-pane-state {
+.kz-pane-state {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -12,38 +12,38 @@
   font-size: var(--sui-font-size-default);
 }
 
-.konzilo-pane-state[hidden] {
+.kz-pane-state[hidden] {
   display: none;
 }
 
-.konzilo-pane-state-line {
+.kz-pane-state-line {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
 }
 
-.konzilo-pane-state-dot {
+.kz-pane-state-dot {
   flex: none;
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--konzilo-tone-quiet);
+  background: var(--kz-tone-quiet);
 }
 
-[data-tone="good"] > .konzilo-pane-state-dot {
-  background: var(--konzilo-tone-good);
+[data-tone="good"] > .kz-pane-state-dot {
+  background: var(--kz-tone-good);
 }
 
-[data-tone="busy"] > .konzilo-pane-state-dot {
-  background: var(--konzilo-tone-busy);
+[data-tone="busy"] > .kz-pane-state-dot {
+  background: var(--kz-tone-busy);
 }
 
-[data-tone="bad"] > .konzilo-pane-state-dot {
-  background: var(--konzilo-tone-bad);
+[data-tone="bad"] > .kz-pane-state-dot {
+  background: var(--kz-tone-bad);
 }
 
-.konzilo-pane-state-unseen {
+.kz-pane-state-unseen {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -55,7 +55,7 @@
   border: 0;
 }
 
-.konzilo-pane-state-enable {
+.kz-pane-state-enable {
   padding: 2px 10px;
   border: 1px solid currentcolor;
   border-radius: 4px;
@@ -66,11 +66,11 @@
   cursor: pointer;
 }
 
-.konzilo-pane-state-enable:hover {
+.kz-pane-state-enable:hover {
   background: var(--sui-hover-background-color, rgb(0 0 0 / 6%));
 }
 
-.konzilo-pane-state-enable:focus-visible {
+.kz-pane-state-enable:focus-visible {
   outline: 2px solid var(--sui-primary-accent-color, currentcolor);
   outline-offset: 2px;
 }

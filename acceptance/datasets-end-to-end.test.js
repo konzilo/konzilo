@@ -98,7 +98,7 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
     await session.page.getByRole('heading', { level: 2, name: 'Quarterly results' }).waitFor({ timeout: 30_000 });
     return session;
   };
-  const told = (page, words) => page.locator('.konzilo-datasets-told').filter({ hasText: words }).waitFor({ timeout: 30_000 });
+  const told = (page, words) => page.locator('.kz-datasets-told').filter({ hasText: words }).waitFor({ timeout: 30_000 });
   const takeIn = async (page, name, text, preview) => {
     const section = page.getByRole('region', { name: 'Take in a CSV file' });
     await section.getByLabel('replace every row').check();

@@ -52,14 +52,14 @@ function RuleForm({ initial, held, busy, onSave, onCancel }) {
   const { createElement: h, useState } = react();
   const [form, setForm] = useState(initial);
   const set = (name) => (event) => setForm({ ...form, [name]: event.target.value });
-  const id = (name) => `konzilo-redirects-${name}`;
+  const id = (name) => `kz-redirects-${name}`;
   const redirect = REDIRECTS.includes(Number(form.status));
   const target = form.kind === 'pattern' ? 'address' : form.target;
-  const choice = (name, value, words) => h('label', { className: 'konzilo-redirects-choice' },
+  const choice = (name, value, words) => h('label', { className: 'kz-redirects-choice' },
     h('input', { type: 'radio', name: id(name), value, checked: form[name] === value, onChange: set(name) }), ` ${words}`);
   const byTitle = (list) => [...list].sort((a, b) => a.title.localeCompare(b.title));
   return h('form', {
-    className: 'konzilo-redirects-form',
+    className: 'kz-redirects-form',
     'aria-label': say(initial.source ? 'redirects.changing' : 'redirects.adding'),
     onSubmit: (event) => {
       event.preventDefault();
@@ -71,7 +71,7 @@ function RuleForm({ initial, held, busy, onSave, onCancel }) {
     choice('kind', 'pattern', say('redirects.pattern'))),
   h('label', { htmlFor: id('source') }, say('redirects.source')),
   h('input', { id: id('source'), type: 'text', value: form.source, autoFocus: true, spellCheck: false, autoComplete: 'off', 'aria-describedby': `${id('source')}-hint`, onChange: set('source') }),
-  h('p', { id: `${id('source')}-hint`, className: 'konzilo-redirects-note' }, say(form.kind === 'pattern' ? 'redirects.patternHint' : 'redirects.sourceHint')),
+  h('p', { id: `${id('source')}-hint`, className: 'kz-redirects-note' }, say(form.kind === 'pattern' ? 'redirects.patternHint' : 'redirects.sourceHint')),
   h('label', { htmlFor: id('status') }, say('redirects.answer')),
   h('select', { id: id('status'), value: form.status, onChange: set('status') }, ANSWERS.map(([status, words]) => h('option', { key: status, value: String(status) }, say(words)))),
   ...(redirect
@@ -91,18 +91,18 @@ function RuleForm({ initial, held, busy, onSave, onCancel }) {
         target === 'address'
           ? [h('label', { htmlFor: id('to'), key: 'l' }, say('redirects.to')),
               h('input', { id: id('to'), key: 'i', type: 'text', value: form.to, spellCheck: false, autoComplete: 'off', 'aria-describedby': `${id('to')}-hint`, onChange: set('to') }),
-              h('p', { id: `${id('to')}-hint`, key: 'p', className: 'konzilo-redirects-note' }, say(form.kind === 'pattern' ? 'redirects.patternTargetHint' : 'redirects.toHint'))]
+              h('p', { id: `${id('to')}-hint`, key: 'p', className: 'kz-redirects-note' }, say(form.kind === 'pattern' ? 'redirects.patternTargetHint' : 'redirects.toHint'))]
           : null,
       ]
     : []),
-  h('div', { className: 'konzilo-redirects-ways' },
-    h('button', { type: 'submit', className: 'konzilo-redirects-button', disabled: busy }, say('redirects.save')),
-    h('button', { type: 'button', className: 'konzilo-redirects-button', onClick: onCancel }, say('redirects.cancel'))));
+  h('div', { className: 'kz-redirects-ways' },
+    h('button', { type: 'submit', className: 'kz-redirects-button', disabled: busy }, say('redirects.save')),
+    h('button', { type: 'button', className: 'kz-redirects-button', onClick: onCancel }, say('redirects.cancel'))));
 }
 
 // What a row says of where it leads.
 function targetCell(h, target) {
-  if (target === null) return h('span', { className: 'konzilo-redirects-note' }, say('redirects.noTarget'));
+  if (target === null) return h('span', { className: 'kz-redirects-note' }, say('redirects.noTarget'));
   if (target.post) return h('span', null, say('redirects.leadsToTitle', { title: target.post.title }), target.post.address ? [' ', h('code', { key: 'a' }, target.post.address)] : null);
   if (target.term) return h('span', null, say('redirects.leadsToTitle', { title: target.term.title }), target.term.address ? [' ', h('code', { key: 'a' }, target.term.address)] : null);
   return h('code', null, target.to);
@@ -118,7 +118,7 @@ function notesOf(h, row) {
   else if (by?.kind === 'other') notes.push(say('redirects.shadowedOther', { title: by.target.post.title }));
   else if (by) notes.push(say('redirects.shadowedSite', { source: by.source }));
   if (row.waiting) notes.push(say('redirects.waiting'));
-  return notes.map((words) => h('p', { key: words, className: row.problem || by ? 'konzilo-redirects-warning' : 'konzilo-redirects-note' }, words));
+  return notes.map((words) => h('p', { key: words, className: row.problem || by ? 'kz-redirects-warning' : 'kz-redirects-note' }, words));
 }
 
 // What a row of an import would do, in words.
@@ -141,7 +141,7 @@ function CsvTransfer({ rules, held, free, busy, csv, setCsv, onImport, onTold })
   const [replace, setReplace] = useState(false);
   const [page, setPage] = useState(0);
   const plan = useMemo(() => (csv ? importOf(csv.rows, { rules, ...held }, { replace }) : null), [csv, rules, held, replace]);
-  const choice = (value, words) => h('label', { className: 'konzilo-redirects-choice' },
+  const choice = (value, words) => h('label', { className: 'kz-redirects-choice' },
     h('input', { type: 'radio', name: 'konzilo-redirects-separator', value, checked: separator === value, onChange: () => setSeparator(value) }), ` ${words}`);
   const chosen = async (event) => {
     const [given] = event.target.files ?? [];
@@ -163,26 +163,26 @@ function CsvTransfer({ rules, held, free, busy, csv, setCsv, onImport, onTold })
   for (const { verdict } of plan?.rows ?? []) counts[verdict] += 1;
   const shown = plan ? pageOf(plan.rows, page) : null;
   const first = shown ? shown.page * AT_ONCE : 0;
-  return h('section', { className: 'konzilo-redirects-csv', 'aria-labelledby': 'konzilo-redirects-csv' },
+  return h('section', { className: 'kz-redirects-csv', 'aria-labelledby': 'konzilo-redirects-csv' },
     h('h2', { id: 'konzilo-redirects-csv' }, say('redirects.csv')),
-    h('p', { className: 'konzilo-redirects-note' }, say('redirects.csvHint')),
-    h('div', { className: 'konzilo-redirects-ways' },
+    h('p', { className: 'kz-redirects-note' }, say('redirects.csvHint')),
+    h('div', { className: 'kz-redirects-ways' },
       h('fieldset', null, h('legend', null, say('redirects.separator')), choice('comma', say('redirects.comma')), choice('semicolon', say('redirects.semicolon'))),
-      h('button', { type: 'button', className: 'konzilo-redirects-button', onClick: exported }, say('redirects.export'))),
-    h('div', { className: 'konzilo-redirects-ways' },
+      h('button', { type: 'button', className: 'kz-redirects-button', onClick: exported }, say('redirects.export'))),
+    h('div', { className: 'kz-redirects-ways' },
       h('label', { htmlFor: 'konzilo-redirects-import' }, say('redirects.import')),
       h('input', { id: 'konzilo-redirects-import', type: 'file', accept: '.csv,text/csv', disabled: !free, onChange: chosen })),
-    plan === null ? null : h('div', { className: 'konzilo-redirects-preview', role: 'group', 'aria-label': say('redirects.preview', { name: csv.name }) },
+    plan === null ? null : h('div', { className: 'kz-redirects-preview', role: 'group', 'aria-label': say('redirects.preview', { name: csv.name }) },
       h('p', { role: 'status' }, say('redirects.counts', { added: String(counts.added), unchanged: String(counts.unchanged), replaces: String(counts.replaces), refused: String(counts.refused) })),
-      plan.refusal ? h('p', { className: 'konzilo-redirects-warning', role: 'alert' }, say('redirects.importRefused', { reason: wordsShown(plan.refusal) })) : null,
-      h('label', { className: 'konzilo-redirects-choice' },
+      plan.refusal ? h('p', { className: 'kz-redirects-warning', role: 'alert' }, say('redirects.importRefused', { reason: wordsShown(plan.refusal) })) : null,
+      h('label', { className: 'kz-redirects-choice' },
         h('input', { type: 'checkbox', checked: replace, onChange: (event) => setReplace(event.target.checked) }), ` ${say('redirects.replace')}`),
-      h('div', { className: 'konzilo-redirects-ways' },
-        h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: !free || busy || plan.rules === null, onClick: () => onImport({ rows: csv.rows, replace, verdicts: plan.rows.map(({ verdict }) => verdict) }, counts) }, say('redirects.importSave')),
-        h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: busy, onClick: () => setCsv(null) }, say('redirects.cancel'))),
-      plan.rules === null && !plan.refusal ? h('p', { className: 'konzilo-redirects-note' }, say('redirects.importNothing')) : null,
-      plan.rows.length === 0 ? null : h('p', { className: 'konzilo-redirects-note' }, say('redirects.rowsShown', { from: String(first + 1), to: String(first + shown.rows.length), count: String(plan.rows.length) })),
-      plan.rows.length === 0 ? null : h('table', { className: 'konzilo-redirects-table' },
+      h('div', { className: 'kz-redirects-ways' },
+        h('button', { type: 'button', className: 'kz-redirects-button', disabled: !free || busy || plan.rules === null, onClick: () => onImport({ rows: csv.rows, replace, verdicts: plan.rows.map(({ verdict }) => verdict) }, counts) }, say('redirects.importSave')),
+        h('button', { type: 'button', className: 'kz-redirects-button', disabled: busy, onClick: () => setCsv(null) }, say('redirects.cancel'))),
+      plan.rules === null && !plan.refusal ? h('p', { className: 'kz-redirects-note' }, say('redirects.importNothing')) : null,
+      plan.rows.length === 0 ? null : h('p', { className: 'kz-redirects-note' }, say('redirects.rowsShown', { from: String(first + 1), to: String(first + shown.rows.length), count: String(plan.rows.length) })),
+      plan.rows.length === 0 ? null : h('table', { className: 'kz-redirects-table' },
         h('caption', null, say('redirects.previewList')),
         h('thead', null, h('tr', null,
           h('th', { scope: 'col' }, say('redirects.columnRow')),
@@ -195,11 +195,11 @@ function CsvTransfer({ rules, held, free, busy, csv, setCsv, onImport, onTold })
           h('td', null, h('code', null, one.from)),
           h('td', null, one.status === '' ? '301' : one.status),
           h('td', null, one.to === '' ? null : h('code', null, one.to)),
-          h('td', { className: one.verdict === 'refused' ? 'konzilo-redirects-warning' : undefined }, verdictWords(one)))))),
+          h('td', { className: one.verdict === 'refused' ? 'kz-redirects-warning' : undefined }, verdictWords(one)))))),
       shown.pages > 1
-        ? h('div', { className: 'konzilo-redirects-ways' },
-          h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: shown.page === 0, onClick: () => setPage(shown.page - 1) }, say('redirects.previous')),
-          h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: shown.page === shown.pages - 1, onClick: () => setPage(shown.page + 1) }, say('redirects.next')))
+        ? h('div', { className: 'kz-redirects-ways' },
+          h('button', { type: 'button', className: 'kz-redirects-button', disabled: shown.page === 0, onClick: () => setPage(shown.page - 1) }, say('redirects.previous')),
+          h('button', { type: 'button', className: 'kz-redirects-button', disabled: shown.page === shown.pages - 1, onClick: () => setPage(shown.page + 1) }, say('redirects.next')))
         : null));
 }
 
@@ -273,13 +273,13 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
       setOrder(next);
     };
 
-    const frame = (...children) => h('div', { className: 'konzilo-redirects' }, ...children);
-    if (held === undefined || file === undefined) return frame(h('p', { className: 'konzilo-redirects-note', role: 'status' }, say('redirects.loading')));
-    if (held?.adminOnly) return frame(h('p', { className: 'konzilo-redirects-note' }, say('redirects.adminOnly')));
+    const frame = (...children) => h('div', { className: 'kz-redirects' }, ...children);
+    if (held === undefined || file === undefined) return frame(h('p', { className: 'kz-redirects-note', role: 'status' }, say('redirects.loading')));
+    if (held?.adminOnly) return frame(h('p', { className: 'kz-redirects-note' }, say('redirects.adminOnly')));
     if (held === null || file === null) {
       return frame(
-        h('p', { className: 'konzilo-redirects-note', role: 'alert' }, say('redirects.unknown')),
-        h('button', { type: 'button', className: 'konzilo-redirects-button', onClick: () => setTried(tried + 1) }, say('redirects.retry')));
+        h('p', { className: 'kz-redirects-note', role: 'alert' }, say('redirects.unknown')),
+        h('button', { type: 'button', className: 'kz-redirects-button', onClick: () => setTried(tried + 1) }, say('redirects.retry')));
     }
     const editable = !file.unreadable && !busy;
     const transfer = h(CsvTransfer, {
@@ -296,25 +296,25 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
     const first = shown.page * AT_ONCE;
 
     return frame(
-      h('p', { className: 'konzilo-redirects-note' }, say('redirects.intro')),
-      file.unreadable ? h('p', { className: 'konzilo-redirects-warning', role: 'alert' }, say('redirects.unreadableList')) : null,
-      h('p', { className: 'konzilo-redirects-told', role: told?.alert ? 'alert' : 'status' }, told?.words ?? ''),
-      h('div', { className: 'konzilo-redirects-ways' },
-        h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, onClick: () => setEditing({ was: null, initial: formFor(null) }) }, say('redirects.add')),
+      h('p', { className: 'kz-redirects-note' }, say('redirects.intro')),
+      file.unreadable ? h('p', { className: 'kz-redirects-warning', role: 'alert' }, say('redirects.unreadableList')) : null,
+      h('p', { className: 'kz-redirects-told', role: told?.alert ? 'alert' : 'status' }, told?.words ?? ''),
+      h('div', { className: 'kz-redirects-ways' },
+        h('button', { type: 'button', className: 'kz-redirects-button', disabled: !editable || editing !== null || order !== null, onClick: () => setEditing({ was: null, initial: formFor(null) }) }, say('redirects.add')),
         h('label', { htmlFor: 'konzilo-redirects-search' }, say('redirects.search')),
         h('input', { id: 'konzilo-redirects-search', type: 'search', value: sought, spellCheck: false, autoComplete: 'off', onChange: (event) => { setSought(event.target.value); setPage(0); } })),
       editing?.was === null && !editing.old ? formRow(null, editing.initial) : null,
       file.unreadable ? null : transfer,
       order !== null
-        ? h('div', { className: 'konzilo-redirects-ways', role: 'group', 'aria-label': say('redirects.orderChanged') },
-          h('p', { className: 'konzilo-redirects-warning' }, say('redirects.orderChanged')),
-          h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: busy, onClick: () => save({ order }, say('redirects.orderSaved')) }, say('redirects.saveOrder')),
-          h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: busy, onClick: () => setOrder(null) }, say('redirects.undoOrder')))
+        ? h('div', { className: 'kz-redirects-ways', role: 'group', 'aria-label': say('redirects.orderChanged') },
+          h('p', { className: 'kz-redirects-warning' }, say('redirects.orderChanged')),
+          h('button', { type: 'button', className: 'kz-redirects-button', disabled: busy, onClick: () => save({ order }, say('redirects.orderSaved')) }, say('redirects.saveOrder')),
+          h('button', { type: 'button', className: 'kz-redirects-button', disabled: busy, onClick: () => setOrder(null) }, say('redirects.undoOrder')))
         : null,
       found.length === 0
-        ? h('p', { className: 'konzilo-redirects-note', role: 'status' }, sought.trim() === '' ? say('redirects.none') : say('redirects.noneFound', { sought: sought.trim() }))
-        : h('p', { className: 'konzilo-redirects-note' }, say('redirects.shown', { from: String(first + 1), to: String(first + shown.rows.length), count: String(found.length) })),
-      found.length === 0 ? null : h('table', { className: 'konzilo-redirects-table' },
+        ? h('p', { className: 'kz-redirects-note', role: 'status' }, sought.trim() === '' ? say('redirects.none') : say('redirects.noneFound', { sought: sought.trim() }))
+        : h('p', { className: 'kz-redirects-note' }, say('redirects.shown', { from: String(first + 1), to: String(first + shown.rows.length), count: String(found.length) })),
+      found.length === 0 ? null : h('table', { className: 'kz-redirects-table' },
         h('caption', null, say('redirects.list')),
         h('thead', null, h('tr', null,
           h('th', { scope: 'col' }, say('redirects.columnSource')),
@@ -332,7 +332,7 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
             key,
             'data-kind': row.kind,
             'data-source': row.source,
-            className: [row.shadowedBy || row.problem ? 'konzilo-redirects-shadowed' : '', dragged === row.source ? 'konzilo-redirects-dragged' : ''].filter(Boolean).join(' ') || undefined,
+            className: [row.shadowedBy || row.problem ? 'kz-redirects-shadowed' : '', dragged === row.source ? 'kz-redirects-dragged' : ''].filter(Boolean).join(' ') || undefined,
             ...(at !== -1 && editable && !sought.trim()
               ? {
                   draggable: true,
@@ -356,33 +356,33 @@ export function redirectsPage({ config, credential = signedInCredential, lock = 
           h('td', null, say(KINDS[row.kind]), ...notesOf(h, row)),
           h('td', null, changing
             ? formRow(own ? row.source : null, own ? formFor(row.rule) : editing.initial)
-            : h('div', { className: 'konzilo-redirects-ways' },
+            : h('div', { className: 'kz-redirects-ways' },
               ...(own
                 ? [
-                    h('button', { type: 'button', key: 'c', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.changeOne', { source: row.source }), onClick: () => setEditing({ was: row.source, initial: formFor(row.rule) }) }, say('redirects.change')),
-                    h('button', { type: 'button', key: 'r', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.removeOne', { source: row.source }), onClick: () => save({ remove: row.source }, say('redirects.removed', { source: row.source })) }, say('redirects.remove')),
+                    h('button', { type: 'button', key: 'c', className: 'kz-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.changeOne', { source: row.source }), onClick: () => setEditing({ was: row.source, initial: formFor(row.rule) }) }, say('redirects.change')),
+                    h('button', { type: 'button', key: 'r', className: 'kz-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.removeOne', { source: row.source }), onClick: () => save({ remove: row.source }, say('redirects.removed', { source: row.source })) }, say('redirects.remove')),
                   ]
                 : []),
               ...(row.kind === 'old'
                 ? [
-                    h('button', { type: 'button', key: 'c', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.changeOld', { source: row.source }), onClick: () => setEditing({ was: null, old: key, initial: formFor(changedOld(row)) }) }, say('redirects.change')),
+                    h('button', { type: 'button', key: 'c', className: 'kz-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.changeOld', { source: row.source }), onClick: () => setEditing({ was: null, old: key, initial: formFor(changedOld(row)) }) }, say('redirects.change')),
                     row.target?.post
-                      ? h('button', { type: 'button', key: 'r', className: 'konzilo-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.removeOld', { source: row.source }), onClick: () => save({ release: releaseOf(row) }, say('redirects.released', { source: row.source })) }, say('redirects.remove'))
+                      ? h('button', { type: 'button', key: 'r', className: 'kz-redirects-button', disabled: !editable || editing !== null || order !== null, 'aria-label': say('redirects.removeOld', { source: row.source }), onClick: () => save({ release: releaseOf(row) }, say('redirects.released', { source: row.source })) }, say('redirects.remove'))
                       : null,
                   ]
                 : []),
               ...(at !== -1 && editable && !sought.trim()
                 ? [
-                    h('button', { type: 'button', key: 'u', className: 'konzilo-redirects-button', disabled: at === 0, 'aria-label': say('redirects.upOne', { source: row.source }), onClick: () => move(at, at - 1) }, say('redirects.up')),
-                    h('button', { type: 'button', key: 'd', className: 'konzilo-redirects-button', disabled: at === patterns.length - 1, 'aria-label': say('redirects.downOne', { source: row.source }), onClick: () => move(at, at + 1) }, say('redirects.down')),
+                    h('button', { type: 'button', key: 'u', className: 'kz-redirects-button', disabled: at === 0, 'aria-label': say('redirects.upOne', { source: row.source }), onClick: () => move(at, at - 1) }, say('redirects.up')),
+                    h('button', { type: 'button', key: 'd', className: 'kz-redirects-button', disabled: at === patterns.length - 1, 'aria-label': say('redirects.downOne', { source: row.source }), onClick: () => move(at, at + 1) }, say('redirects.down')),
                   ]
                 : []),
-              ...(leadsTo ? [h('a', { key: 'o', className: 'konzilo-redirects-button', href: formOf(leadsTo) }, say(row.target.post ? 'redirects.openPost' : 'redirects.openTerm'))] : []))));
+              ...(leadsTo ? [h('a', { key: 'o', className: 'kz-redirects-button', href: formOf(leadsTo) }, say(row.target.post ? 'redirects.openPost' : 'redirects.openTerm'))] : []))));
         }))),
       shown.pages > 1
-        ? h('div', { className: 'konzilo-redirects-ways' },
-          h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: shown.page === 0, onClick: () => setPage(shown.page - 1) }, say('redirects.previous')),
-          h('button', { type: 'button', className: 'konzilo-redirects-button', disabled: shown.page === shown.pages - 1, onClick: () => setPage(shown.page + 1) }, say('redirects.next')))
+        ? h('div', { className: 'kz-redirects-ways' },
+          h('button', { type: 'button', className: 'kz-redirects-button', disabled: shown.page === 0, onClick: () => setPage(shown.page - 1) }, say('redirects.previous')),
+          h('button', { type: 'button', className: 'kz-redirects-button', disabled: shown.page === shown.pages - 1, onClick: () => setPage(shown.page + 1) }, say('redirects.next')))
         : null);
   };
 }

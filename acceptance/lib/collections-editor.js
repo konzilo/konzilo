@@ -64,7 +64,7 @@ async function beginEntry(page, form, post) {
 // what the question names `from`, else from what it offers first, the post as its form holds it.
 async function beginVersion(page, form, { from = null } = {}) {
   await page.locator('[data-act="new-version"]:enabled').click({ timeout: WITHIN });
-  const question = page.locator('dialog.konzilo-question[open]');
+  const question = page.locator('dialog.kz-question[open]');
   if (from) await question.getByRole('radio', { name: from }).check();
   await question.getByRole('button', { name: 'Begin', exact: true }).click();
   const store = await formShown(page, { collection: form.collection, entry: null });

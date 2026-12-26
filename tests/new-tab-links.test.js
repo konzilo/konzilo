@@ -74,7 +74,7 @@ test('the link beside the slug to the post\'s page says it opens a new tab, and 
     const links = find(tree, (element) => element.type === 'a');
     assert.equal(links.length, 1, language);
     assertSaysNewTab(links[0], `${SITE}/articles/a-post/`, words, note, language);
-    assert.equal(links[0].props.className, 'konzilo-part-button', language);
+    assert.equal(links[0].props.className, 'kz-part-button', language);
   }
 });
 

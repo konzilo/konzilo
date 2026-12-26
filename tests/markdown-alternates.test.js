@@ -601,7 +601,7 @@ test("writes a table of a body, simple or structured, as the table alone, nothin
     '<table>\n<caption>What we <strong>packed</strong></caption>\n<thead>\n<tr><th>Item</th><th style="text-align: right">Price</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td><td style="text-align: right">120</td></tr>\n</tbody>\n<tfoot>\n<tr><td>Total</td><td style="text-align: right">120</td></tr>\n</tfoot>\n</table>',
   ].join('\n\n');
   const { html } = readContentFile(`---\ntitle: "Tables"\n---\n\n${body}\n`);
-  assert.match(html, /^<div class="konzilo-table"><table>/);
+  assert.match(html, /^<div class="kz-table"><table>/);
   assert.equal(pageMarkdown({ html: `<main>${html}</main>`, url: 'https://example.com/a/', title: 'Tables' }).markdown, `
 # Tables
 
@@ -622,7 +622,7 @@ test("writes a table's note as a paragraph after the table, and nothing of the f
   const { readContentFile } = await import('../src/astro/reader.js');
   const body = '<figure>\n<table>\n<caption>What we packed</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>\n<figcaption>Source: the <em>packing</em> list</figcaption>\n</figure>\n\nAfter.';
   const { html } = readContentFile(`---\ntitle: "Tables"\n---\n\n${body}\n`);
-  assert.match(html, /^<figure class="konzilo-table-figure"><div class="konzilo-table"><table>/);
+  assert.match(html, /^<figure class="kz-table-figure"><div class="kz-table"><table>/);
   assert.equal(pageMarkdown({ html: `<main>${html}</main>`, url: 'https://example.com/a/', title: 'Tables' }).markdown, `
 # Tables
 
@@ -662,9 +662,9 @@ $$
 // ConsentControls.astro, is the visitor's control over the counting, no content of the page.
 test('leaves out the right to object, wherever the page holds it', () => {
   const objection = [
-    '<div class="konzilo-consent-controls"><div class="konzilo-consent-objection" data-konzilo-consent-objection hidden>',
-    '<p class="konzilo-consent-objection-text">We count the visits. If you disagree, you have the right to <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="objection">object</a>.</p>',
-    '<p class="konzilo-consent-objection-objected" data-konzilo-consent-objected hidden>You have objected. <a href="#konzilo-consent-objection" class="konzilo-consent-objection-link" data-konzilo-consent-action="resume">Undo your objection</a></p>',
+    '<div class="kz-consent-controls"><div class="kz-consent-objection" data-konzilo-consent-objection hidden>',
+    '<p class="kz-consent-objection-text">We count the visits. If you disagree, you have the right to <a href="#konzilo-consent-objection" class="kz-consent-objection-link" data-konzilo-consent-action="objection">object</a>.</p>',
+    '<p class="kz-consent-objection-objected" data-konzilo-consent-objected hidden>You have objected. <a href="#konzilo-consent-objection" class="kz-consent-objection-link" data-konzilo-consent-action="resume">Undo your objection</a></p>',
     '</div></div>',
   ].join('');
   const html = `<main><p>We count the visits.</p>${objection}<p>Ask us anything.</p></main>`;

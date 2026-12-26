@@ -517,10 +517,10 @@ describe('the list of a post\'s coming versions', () => {
   test('draws nothing for a post that is not published and has none, and for a post never saved, which it asks nothing of', async () => {
     service({ versions: [] });
     const draft = await editor().list(formOf({ saved: 'draft' }));
-    assert.deepEqual(find(draft, (element) => element.props.className === 'konzilo-coming-versions'), []);
+    assert.deepEqual(find(draft, (element) => element.props.className === 'kz-coming-versions'), []);
     const { asked } = service();
     const fresh = await editor().list(formOf({ saved: null }));
-    assert.deepEqual(find(fresh, (element) => element.props.className === 'konzilo-coming-versions'), []);
+    assert.deepEqual(find(fresh, (element) => element.props.className === 'kz-coming-versions'), []);
     assert.deepEqual(asked, []);
   });
 

@@ -295,7 +295,7 @@ describe('the coming versions\' publish status, and their part of the Publishing
           await page.evaluate((hash) => {
             window.location.hash = hash;
           }, `#/collections/articles/entries/${other.id}`);
-          const editor = page.locator('.konzilo-body-visual .ProseMirror');
+          const editor = page.locator('.kz-body-visual .ProseMirror');
           await editor.waitFor({ timeout: 30_000 });
           const paragraph = editor.locator('> p').first();
           await paragraph.click();

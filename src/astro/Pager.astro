@@ -11,19 +11,19 @@
 // Plain links in a `nav` labelled in the site's language, the current page
 // marked with aria-current, and links to the page before and after, so that
 // it works without JavaScript. A list that fills one page has no pager. The
-// elements carry classes of their own, `konzilo-pager*`, which the site
+// elements carry classes of their own, `kz-pager*`, which the site
 // styles; the component has no style of its own, as Form.astro has none.
 
 const { pager } = Astro.props;
 ---
 {pager && pager.items.length > 1 && (
-  <nav class="konzilo-pager" aria-label={pager.label}>
+  <nav class="kz-pager" aria-label={pager.label}>
     <ul>
-      {pager.previous && <li class="konzilo-pager-previous"><a href={pager.previous.url} rel="prev">{pager.previous.label}</a></li>}
+      {pager.previous && <li class="kz-pager-previous"><a href={pager.previous.url} rel="prev">{pager.previous.label}</a></li>}
       {pager.items.map((item) => (item.gap
-        ? <li class="konzilo-pager-gap" aria-hidden="true">…</li>
+        ? <li class="kz-pager-gap" aria-hidden="true">…</li>
         : <li><a href={item.url} aria-label={item.label} aria-current={item.current ? 'page' : undefined}>{item.number}</a></li>))}
-      {pager.next && <li class="konzilo-pager-next"><a href={pager.next.url} rel="next">{pager.next.label}</a></li>}
+      {pager.next && <li class="kz-pager-next"><a href={pager.next.url} rel="next">{pager.next.label}</a></li>}
     </ul>
   </nav>
 )}

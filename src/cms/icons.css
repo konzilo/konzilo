@@ -2,7 +2,7 @@
    Sveltia loads, named by its words, drawn with the stroke Sveltia gives its own icons, at 20 px,
    the size of the icons in Sveltia's buttons. An inline block, so that a link's underline runs
    under its words alone. */
-.konzilo-icon {
+.kz-icon {
   display: inline-block;
   font-family: 'Material Symbols Outlined', sans-serif;
   font-size: 20px;

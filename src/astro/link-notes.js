@@ -24,7 +24,7 @@
 // heading.
 //
 // The printed line of a paged list. After each pager in the main content,
-// `.konzilo-pager`, whoever drew it, Pager.astro or a presentation's own
+// `.kz-pager`, whoever drew it, Pager.astro or a presentation's own
 // markup from the pager's data, at any depth, in a `nav` too, comes a line
 // that says which page of how many is printed and gives the address of the
 // list's first page, whole, on the public origin, in the page's language. A
@@ -64,12 +64,12 @@ export { PRINT_MARK };
 // which the markup below writes out in full, as tests/site-design.test.js reads them; and of what
 // the rule concerns besides: the pager, the embed's panel, and the address a panel keeps for paper
 // once its player is in (src/consent/client.js).
-const NOTE = 'konzilo-link-note';
-const NOTES = 'konzilo-link-notes';
-const LINE = 'konzilo-printed-page';
-const PAGER = 'konzilo-pager';
-const EMBED = 'konzilo-embed';
-const EMBED_ADDRESS = 'konzilo-embed-printed-address';
+const NOTE = 'kz-link-note';
+const NOTES = 'kz-link-notes';
+const LINE = 'kz-printed-page';
+const PAGER = 'kz-pager';
+const EMBED = 'kz-embed';
+const EMBED_ADDRESS = 'kz-embed-printed-address';
 
 // The core's rule: the notes, the line and an embed's kept address on paper alone, the pager on
 // screen alone.
@@ -206,7 +206,7 @@ export function printedPage(html, { path, origin, base = '/', notes = true, lang
     const lineAfter = (pager) => {
       const says = pagerSays(pager, path);
       const first = says && publicAddress(says.first, pageUrl, origin, base);
-      if (first) insertions.push({ at: pager.sourceCodeLocation.endOffset, html: `<p class="konzilo-printed-page" ${PRINT_MARK}>${escaped(text(lang, 'site.print.page', { page: says.page, count: says.count, address: shown(first) }))}</p>` });
+      if (first) insertions.push({ at: pager.sourceCodeLocation.endOffset, html: `<p class="kz-printed-page" ${PRINT_MARK}>${escaped(text(lang, 'site.print.page', { page: says.page, count: says.count, address: shown(first) }))}</p>` });
     };
     walk(main, (node) => {
       // A pager does not print, so its links take no note, whatever element holds them.
@@ -232,12 +232,12 @@ export function printedPage(html, { path, origin, base = '/', notes = true, lang
       const address = shown(url);
       if (!numbers.has(address)) numbers.set(address, numbers.size + 1);
       concerned.push(node.sourceCodeLocation.startOffset);
-      insertions.push({ at: node.sourceCodeLocation.endOffset, html: `<span class="konzilo-link-note" ${PRINT_MARK}>[${numbers.get(address)}]</span>` });
+      insertions.push({ at: node.sourceCodeLocation.endOffset, html: `<span class="kz-link-note" ${PRINT_MARK}>[${numbers.get(address)}]</span>` });
       return true;
     });
     if (numbers.size > 0) {
-      const items = [...numbers].map(([address, number]) => `<p class="konzilo-link-notes-item"><span class="konzilo-link-notes-number">[${number}]</span> ${escaped(address)}</p>`).join('');
-      insertions.push({ at: main.sourceCodeLocation.endTag.startOffset, html: `<div class="konzilo-link-notes" ${PRINT_MARK}><p class="konzilo-link-notes-heading">${escaped(text(lang, 'site.print.links'))}</p>${items}</div>` });
+      const items = [...numbers].map(([address, number]) => `<p class="kz-link-notes-item"><span class="kz-link-notes-number">[${number}]</span> ${escaped(address)}</p>`).join('');
+      insertions.push({ at: main.sourceCodeLocation.endTag.startOffset, html: `<div class="kz-link-notes" ${PRINT_MARK}><p class="kz-link-notes-heading">${escaped(text(lang, 'site.print.links'))}</p>${items}</div>` });
     }
   }
   if (concerned.length === 0) return html;

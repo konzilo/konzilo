@@ -23,7 +23,7 @@ const texts = page && searchTexts(locale, { ...textsIn(locale).search, ...given 
 const action = page && `${import.meta.env.BASE_URL}${page.address.slice(1)}`;
 ---
 {page && (
-  <form class="konzilo-search-box" role="search" method="get" action={action}>
+  <form class="kz-search-box" role="search" method="get" action={action}>
     <label for="konzilo-search-box-query">{texts.label}</label>
     <input id="konzilo-search-box-query" type="search" name="q" />
     <button type="submit">{texts.submit}</button>

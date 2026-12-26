@@ -33,8 +33,8 @@ export async function searchClient(window, { fetch = (...args) => window.fetch(.
   if (root === null) return;
   const texts = JSON.parse(root.dataset.texts);
   const status = root.querySelector('[role="status"]');
-  const list = root.querySelector('.konzilo-search-results');
-  const nav = root.querySelector('.konzilo-search-pages');
+  const list = root.querySelector('.kz-search-results');
+  const nav = root.querySelector('.kz-search-pages');
 
   const asked = new URLSearchParams(window.location.search);
   const query = (asked.get('q') ?? '').trim();
@@ -114,16 +114,16 @@ export async function searchClient(window, { fetch = (...args) => window.fetch(.
 // snippet: the body's matched words, else the excerpt's, else the excerpt.
 function result(document, { document: found, highlights = [] }, dates) {
   const item = document.createElement('li');
-  item.className = 'konzilo-search-result';
+  item.className = 'kz-search-result';
   const title = document.createElement('a');
   title.href = found.address;
   title.textContent = found.title;
   item.append(title);
 
   const about = document.createElement('p');
-  about.className = 'konzilo-search-about';
+  about.className = 'kz-search-about';
   const type = document.createElement('span');
-  type.className = 'konzilo-search-type';
+  type.className = 'kz-search-type';
   type.textContent = found.label;
   about.append(type);
   if (Number.isFinite(found.date)) {
@@ -142,7 +142,7 @@ function result(document, { document: found, highlights = [] }, dates) {
   const snippet = snippetOf('body') ?? snippetOf('excerpt');
   if (snippet !== undefined || typeof found.excerpt === 'string') {
     const text = document.createElement('p');
-    text.className = 'konzilo-search-snippet';
+    text.className = 'kz-search-snippet';
     if (snippet === undefined) text.textContent = found.excerpt;
     else marked(document, text, snippet);
     item.append(text);

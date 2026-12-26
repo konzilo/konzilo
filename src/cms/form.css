@@ -52,7 +52,7 @@ section.field[data-field-type='konzilo-document-pages'] {
 
 /* A document library entry's cover, which an image document has none of (document/field.js), has no
    place in its form, label and all. */
-section.field[data-field-type='konzilo-document-cover']:has(.konzilo-document-cover[hidden]) {
+section.field[data-field-type='konzilo-document-cover']:has(.kz-document-cover[hidden]) {
   display: none;
 }
 

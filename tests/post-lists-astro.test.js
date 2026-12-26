@@ -410,21 +410,21 @@ describe('a list with pages', () => {
   // The pager, written by hand: each page linked, the current one marked,
   // and the pages before and after it.
   const pagers = {
-    1: '<nav class="konzilo-pager" aria-label="Pages"><ul>'
+    1: '<nav class="kz-pager" aria-label="Pages"><ul>'
       + '<li><a href="/pages/news/" aria-label="Page 1" aria-current="page">1</a></li>'
       + '<li><a href="/pages/news/page/2/" aria-label="Page 2">2</a></li>'
       + '<li><a href="/pages/news/page/3/" aria-label="Page 3">3</a></li>'
-      + '<li class="konzilo-pager-next"><a href="/pages/news/page/2/" rel="next">Next page</a></li>'
+      + '<li class="kz-pager-next"><a href="/pages/news/page/2/" rel="next">Next page</a></li>'
       + '</ul></nav>',
-    2: '<nav class="konzilo-pager" aria-label="Pages"><ul>'
-      + '<li class="konzilo-pager-previous"><a href="/pages/news/" rel="prev">Previous page</a></li>'
+    2: '<nav class="kz-pager" aria-label="Pages"><ul>'
+      + '<li class="kz-pager-previous"><a href="/pages/news/" rel="prev">Previous page</a></li>'
       + '<li><a href="/pages/news/" aria-label="Page 1">1</a></li>'
       + '<li><a href="/pages/news/page/2/" aria-label="Page 2" aria-current="page">2</a></li>'
       + '<li><a href="/pages/news/page/3/" aria-label="Page 3">3</a></li>'
-      + '<li class="konzilo-pager-next"><a href="/pages/news/page/3/" rel="next">Next page</a></li>'
+      + '<li class="kz-pager-next"><a href="/pages/news/page/3/" rel="next">Next page</a></li>'
       + '</ul></nav>',
-    3: '<nav class="konzilo-pager" aria-label="Pages"><ul>'
-      + '<li class="konzilo-pager-previous"><a href="/pages/news/page/2/" rel="prev">Previous page</a></li>'
+    3: '<nav class="kz-pager" aria-label="Pages"><ul>'
+      + '<li class="kz-pager-previous"><a href="/pages/news/page/2/" rel="prev">Previous page</a></li>'
       + '<li><a href="/pages/news/" aria-label="Page 1">1</a></li>'
       + '<li><a href="/pages/news/page/2/" aria-label="Page 2">2</a></li>'
       + '<li><a href="/pages/news/page/3/" aria-label="Page 3" aria-current="page">3</a></li>'
@@ -578,9 +578,9 @@ describe('lists inside components', () => {
   test('pages a list below a panel that holds a list without the panel\'s posts, the panel\'s list the same on every page', () => {
     for (const built of builds) {
       assert.equal(built.status, 0, built.output);
-      assert.ok(built.main('pages/framed').startsWith(`${panel(numbered(1, 2))}${numbered(3, 12)}<nav class="konzilo-pager"`), built.main('pages/framed'));
-      assert.ok(built.main('pages/framed/page/2').startsWith(`${panel(numbered(1, 2))}${numbered(13, 22)}<nav class="konzilo-pager"`), built.main('pages/framed/page/2'));
-      assert.ok(built.main('pages/framed/page/3').startsWith(`${panel(numbered(1, 2))}${numbered(23, 25)}<nav class="konzilo-pager"`), built.main('pages/framed/page/3'));
+      assert.ok(built.main('pages/framed').startsWith(`${panel(numbered(1, 2))}${numbered(3, 12)}<nav class="kz-pager"`), built.main('pages/framed'));
+      assert.ok(built.main('pages/framed/page/2').startsWith(`${panel(numbered(1, 2))}${numbered(13, 22)}<nav class="kz-pager"`), built.main('pages/framed/page/2'));
+      assert.ok(built.main('pages/framed/page/3').startsWith(`${panel(numbered(1, 2))}${numbered(23, 25)}<nav class="kz-pager"`), built.main('pages/framed/page/3'));
       assert.equal(built.has('pages/framed/page/4/index.html'), false);
     }
   });

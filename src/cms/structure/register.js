@@ -42,6 +42,6 @@ export function registerStructureField(CMS, config) {
     React.useEffect(() => {
       live.current?.setValue(value);
     }, [value]);
-    return React.createElement('div', { ref: host, id: forID, className: 'konzilo-tree-host' });
+    return React.createElement('div', { ref: host, id: forID, className: 'kz-tree-host' });
   });
 }

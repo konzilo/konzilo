@@ -5,7 +5,7 @@
 //
 // On the admin host the stylesheet stands beside Sveltia's and Crepe's, so it is made to reach the
 // field's text alone. Every selector is confined to the element the field puts the class
-// `konzilo-site-body` on, its text, and to what in it is no control (`contenteditable=false`): the
+// `kz-site-body` on, its text, and to what in it is no control (`contenteditable=false`): the
 // page's root and body are that element, and a selector that holds only on another page, below
 // `html.dark` say, goes. Each is lifted above the editor's own styles by IDs no element has, and a
 // site's cascade layers, which would rank below every style without one, become such lifts in
@@ -15,7 +15,7 @@
 // A table's caption, which the field holds as a paragraph above its table, takes the site's rules
 // for a caption and no other; where the site has none, it keeps the field's own caption style. A
 // table's note, which the field holds as a figcaption under its table, outside any figure, takes
-// the site's rules for the figcaption of a table's figure, `.konzilo-table-figure > figcaption`,
+// the site's rules for the figcaption of a table's figure, `.kz-table-figure > figcaption`,
 // those for the figcaption of every figure, `figure > figcaption`, and those for every figcaption,
 // as on the page; where the site has none of them, it keeps the field's own note style.
 // Anything on another host is left out, since the admin host loads nothing from one, and a file
@@ -116,8 +116,8 @@ function simplesOf(compound) {
 
 const isRootSimple = (simple) => ROOT_TYPES.has(simple.toLowerCase()) || simple.toLowerCase() === ':root';
 const isType = (name) => (simple) => simple.toLowerCase() === name;
-const TABLE_BOX = '.konzilo-table';
-const TABLE_FIGURE = '.konzilo-table-figure';
+const TABLE_BOX = '.kz-table';
+const TABLE_FIGURE = '.kz-table-figure';
 
 // Whether a selector styles a table's line itself, its caption or its note, as the field holds
 // it: the element of `type`, or the line `line` named, in no figure, since the field's lines stand

@@ -32,7 +32,7 @@ function LanguageChoice({ languages, contentLanguage, onChoose }) {
   const { createElement: h } = react();
   return h('div', { style: CHOICE },
     h('label', { htmlFor: 'konzilo-privacy-language' }, say('privacyTexts.language')),
-    h('select', { id: 'konzilo-privacy-language', className: 'konzilo-privacy-language', value: contentLanguage, onChange: (event) => onChoose(event.target.value) },
+    h('select', { id: 'konzilo-privacy-language', className: 'kz-privacy-language', value: contentLanguage, onChange: (event) => onChoose(event.target.value) },
       languages.map((tag) => h('option', { key: tag, value: tag }, languageName(tag, { alone: true })))));
 }
 
@@ -47,14 +47,14 @@ const stateShown = ({ state, copiedAt }) => {
 function Section({ section, lang, onCopy, told }) {
   const { createElement: h } = react();
   const headingId = `konzilo-privacy-${section.id}`;
-  return h('section', { className: 'konzilo-privacy-section', 'data-section': section.id, 'data-state': section.state, 'aria-labelledby': headingId, style: SECTION },
+  return h('section', { className: 'kz-privacy-section', 'data-section': section.id, 'data-state': section.state, 'aria-labelledby': headingId, style: SECTION },
     h('div', { style: HEAD },
       h('h2', { id: headingId, lang, style: HEADING }, section.heading),
-      h('span', { className: 'konzilo-privacy-state', style: section.state === 'changed' ? CHANGED : STATE }, stateShown(section))),
-    section.paragraphs.map((paragraph, at) => h('p', { key: at, className: 'konzilo-privacy-text', lang, style: SUGGESTION },
+      h('span', { className: 'kz-privacy-state', style: section.state === 'changed' ? CHANGED : STATE }, stateShown(section))),
+    section.paragraphs.map((paragraph, at) => h('p', { key: at, className: 'kz-privacy-text', lang, style: SUGGESTION },
       paragraph.map((part, index) => (typeof part === 'string' ? part : h('mark', { key: index, lang: languageTag(), title: say('privacyTexts.gap', { gap: part.gap }), style: GAP },
         h('span', { lang }, `[${part.gap}]`)))))),
-    h('p', { className: 'konzilo-privacy-explanation', style: EXPLANATION }, section.explanation),
+    h('p', { className: 'kz-privacy-explanation', style: EXPLANATION }, section.explanation),
     h('button', { type: 'button', onClick: () => onCopy(section) }, say('privacyTexts.copy')),
     told ? h('p', { role: 'status', style: LINE }, say(told)) : null);
 }
@@ -67,10 +67,10 @@ export function privacyTextsPage({ credential = signedInCredential, clipboard = 
     const [answer, setAnswer] = useAnswer(() => readPrivacyTexts({ credential, contentLanguage }), [contentLanguage]);
     // What was last said of a section's copy, by its ID: { id, said }.
     const [told, setTold] = useState(null);
-    const held = heldBack(answer, { unknown: 'privacyTexts.unknown', adminOnly: 'privacyTexts.adminOnly', className: 'konzilo-privacy-texts' });
+    const held = heldBack(answer, { unknown: 'privacyTexts.unknown', adminOnly: 'privacyTexts.adminOnly', className: 'kz-privacy-texts' });
     if (held !== undefined) return held;
     const { page } = answer;
-    if (page.unpublished) return pageOf([h('p', { role: 'status', style: LINE }, say('privacyTexts.unpublished'))], 'konzilo-privacy-texts');
+    if (page.unpublished) return pageOf([h('p', { role: 'status', style: LINE }, say('privacyTexts.unpublished'))], 'kz-privacy-texts');
 
     const copy = async (section) => {
       try {
@@ -96,8 +96,8 @@ export function privacyTextsPage({ credential = signedInCredential, clipboard = 
     return pageOf([
       page.languages ? h(LanguageChoice, { languages: page.languages, contentLanguage: page.contentLanguage, onChoose: choose }) : null,
       h('p', { style: LINE }, say('privacyTexts.intro')),
-      page.untranslated ? h('p', { role: 'note', className: 'konzilo-privacy-untranslated', style: { ...LINE, fontWeight: 600 } }, page.contentLanguage ? say('privacyTexts.untranslatedIn', { language: languageName(page.contentLanguage.split('-')[0]) }) : say('privacyTexts.untranslated')) : null,
+      page.untranslated ? h('p', { role: 'note', className: 'kz-privacy-untranslated', style: { ...LINE, fontWeight: 600 } }, page.contentLanguage ? say('privacyTexts.untranslatedIn', { language: languageName(page.contentLanguage.split('-')[0]) }) : say('privacyTexts.untranslated')) : null,
       ...page.sections.map((section) => h(Section, { key: section.id, section, lang, onCopy: copy, told: told?.id === section.id ? told.said : null })),
-    ], 'konzilo-privacy-texts');
+    ], 'kz-privacy-texts');
   };
 }

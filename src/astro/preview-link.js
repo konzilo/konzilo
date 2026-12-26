@@ -20,7 +20,7 @@ export function previewLink(kind, showKind, readyKind) {
   // What a page shows that is no text a person wrote: a footnote's marks, words for screen
   // readers, an embed's panel, a formula, which the field holds as no text, and what a build
   // writes for paper, a link's note among it.
-  const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .konzilo-embed, dialog, math, [data-konzilo-print]';
+  const NOT_WRITTEN = '[data-footnote-ref], [data-footnote-backref], .sr-only, .kz-embed, dialog, math, [data-konzilo-print]';
   const LONGEST = 200;
 
   const textsOf = (block) => {

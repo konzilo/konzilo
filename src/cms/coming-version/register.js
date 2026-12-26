@@ -88,18 +88,18 @@ export function registerComingVersion(CMS, config) {
     // One that has gone out is its post, as the form's lock says (lock/keeper.js): the field says
     // so, by the post's title where it is read, and nothing of what visitors read until then.
     const wentOut = useReadOnlyWhy(React) === 'wentOut';
-    if (wentOut && !post?.known) return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT, 'data-went-out': '' }, say('comingVersion.wentOutUnread')));
+    if (wentOut && !post?.known) return h('div', { ref: host, className: 'kz-version-of' }, h('p', { style: TEXT, 'data-went-out': '' }, say('comingVersion.wentOutUnread')));
     if (wentOut) {
       const link = h('a', { key: 'post', href: `#/collections/${encodeURIComponent(collection)}/entries/${encodeURIComponent(id)}` }, post.known.title);
-      return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT, 'data-went-out': '' }, ...sayParts('comingVersion.wentOut', { post: link })));
+      return h('div', { ref: host, className: 'kz-version-of' }, h('p', { style: TEXT, 'data-went-out': '' }, ...sayParts('comingVersion.wentOut', { post: link })));
     }
     const until = h('p', { style: TEXT }, say('comingVersion.until'));
-    if (post === undefined) return h('div', { ref: host, className: 'konzilo-version-of', ...busyWhile(true) }, readingLine(say('comingVersion.reading'), { style: TEXT }), until);
-    if (post === null) return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT }, say('comingVersion.ofUnread')), until);
-    if (post.known === null) return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT, 'data-no-post': '' }, say('comingVersion.noPost')));
+    if (post === undefined) return h('div', { ref: host, className: 'kz-version-of', ...busyWhile(true) }, readingLine(say('comingVersion.reading'), { style: TEXT }), until);
+    if (post === null) return h('div', { ref: host, className: 'kz-version-of' }, h('p', { style: TEXT }, say('comingVersion.ofUnread')), until);
+    if (post.known === null) return h('div', { ref: host, className: 'kz-version-of' }, h('p', { style: TEXT, 'data-no-post': '' }, say('comingVersion.noPost')));
     const link = h('a', { key: 'post', href: `#/collections/${encodeURIComponent(collection)}/entries/${encodeURIComponent(id)}` }, post.known.title);
     const waits = post.known.unpublished ? h('p', { style: TEXT, 'data-waits-for-post': '' }, say('comingVersion.waitsForPost')) : until;
-    return h('div', { ref: host, className: 'konzilo-version-of' }, h('p', { style: TEXT }, ...sayParts('comingVersion.of', { post: link })), waits);
+    return h('div', { ref: host, className: 'kz-version-of' }, h('p', { style: TEXT }, ...sayParts('comingVersion.of', { post: link })), waits);
   });
 
   CMS.registerFieldType(VERSION_DATE_WIDGET, function KonziloVersionDate(props) {
@@ -121,9 +121,9 @@ export function registerComingVersion(CMS, config) {
     // While it takes nothing, a group named by the field's label, which a screen reader meets with
     // the note that says so.
     const note = `${forID}-set`;
-    return h('div', { ref: host, className: 'konzilo-version-date', ...(byMoment ? { role: 'group', 'aria-labelledby': `${forID}-label`, 'aria-describedby': note } : {}) },
+    return h('div', { ref: host, className: 'kz-version-date', ...(byMoment ? { role: 'group', 'aria-labelledby': `${forID}-label`, 'aria-describedby': note } : {}) },
       h(Datetime, byMoment ? { ...props, value: '', onChange: () => {}, readonly: true } : props),
-      byMoment ? h('p', { id: note, className: 'konzilo-group-hint' }, say('comingVersion.dateSetWhenOut')) : null);
+      byMoment ? h('p', { id: note, className: 'kz-group-hint' }, say('comingVersion.dateSetWhenOut')) : null);
   });
 
   // Off by default: absent, the post keeps the version's date; on, the source file says `true`, and

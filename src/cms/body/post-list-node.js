@@ -62,14 +62,14 @@ export function conditionReader(terms, posts = null, language = null) {
 // term it names that is no longer there.
 function postListControls(initial, view, getPos, lists, reader, within) {
   let node = initial;
-  const dom = made('div', 'konzilo-post-list-field');
+  const dom = made('div', 'kz-post-list-field');
   dom.contentEditable = 'false';
-  made('span', 'konzilo-post-list-label', dom).textContent = say('body.postList');
-  const sentence = made('button', 'konzilo-post-list-sentence', dom);
+  made('span', 'kz-post-list-label', dom).textContent = say('body.postList');
+  const sentence = made('button', 'kz-post-list-sentence', dom);
   sentence.type = 'button';
   sentence.title = say('body.listEdit');
   sentence.addEventListener('mousedown', (event) => event.preventDefault());
-  const warnings = made('ul', 'konzilo-post-list-warnings', dom);
+  const warnings = made('ul', 'kz-post-list-warnings', dom);
   let names = {};
 
   const settingsOf = () => listSettings(node.attrs.value);

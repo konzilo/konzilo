@@ -194,12 +194,12 @@ describe('the site template, built by Astro', () => {
   test('shows the cookie declaration after the body of the post chosen as the cookie policy, a page or an article, and of no other', () => {
     const identity = { title: 'Lantern', logo: null, icon: null };
     const page = build(repository, identity, { settings: { legalPages: { cookiePolicy: '2' } } });
-    assert.match(main(page('pages/about/index.html')), /<p>About us\.<\/p>\s*<div class="konzilo-declaration"/);
-    assert.doesNotMatch(page('harbour-lights/index.html'), /konzilo-declaration"/);
+    assert.match(main(page('pages/about/index.html')), /<p>About us\.<\/p>\s*<div class="kz-declaration"/);
+    assert.doesNotMatch(page('harbour-lights/index.html'), /kz-declaration"/);
 
     const article = build(repository, identity, { settings: { legalPages: { cookiePolicy: '1' } } });
-    assert.match(main(article('harbour-lights/index.html')), /<p>The lantern keeps the harbour\.<\/p>\s*<div class="konzilo-declaration"/);
-    assert.doesNotMatch(article('pages/about/index.html'), /konzilo-declaration"/);
+    assert.match(main(article('harbour-lights/index.html')), /<p>The lantern keeps the harbour\.<\/p>\s*<div class="kz-declaration"/);
+    assert.doesNotMatch(article('pages/about/index.html'), /kz-declaration"/);
   });
 
   // The frame's styles are no body styles: every page has them.
@@ -424,7 +424,7 @@ describe('the site template, built by Astro', () => {
 
     const shown = main(page('404.html'));
     assert.match(shown, /<li><a href="\/harbour-lights\/">Harbour lights<\/a>/);
-    assert.match(shown, /<form class="konzilo-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact"/);
+    assert.match(shown, /<form class="kz-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact"/);
     assert.doesNotMatch(shown, /data-directive/);
   });
 
@@ -473,7 +473,7 @@ describe('the site template, built by Astro', () => {
     assert.match(header(home), /class="site-name"/);
     assert.match(main(home), /<h1>Welcome<\/h1>/);
     assert.match(main(home), /<li><a href="\/harbour-lights\/">Harbour lights<\/a>/);
-    assert.match(main(home), /<form class="konzilo-form" id="konzilo-form-contact"/);
+    assert.match(main(home), /<form class="kz-form" id="konzilo-form-contact"/);
     assert.doesNotMatch(main(home), /<nav aria-label="Breadcrumbs"/);
     // Its own address leads to /, a redirect page there for a host that reads no rules.
     assert.match(page('_redirects'), /^\/pages\/welcome\/ \/ 301$/m);
@@ -555,7 +555,7 @@ describe('the site template, built by Astro', () => {
     assert.deepEqual(titles('pages/news/page/3/index.html'), ['Story 3', 'Story 2', 'Story 1']);
     assert.equal(page('pages/news/page/4/index.html'), null);
 
-    const pager = /<nav class="konzilo-pager" aria-label="Pages">.*?<\/nav>/s.exec(main(page('pages/news/page/2/index.html')))?.[0];
+    const pager = /<nav class="kz-pager" aria-label="Pages">.*?<\/nav>/s.exec(main(page('pages/news/page/2/index.html')))?.[0];
     assert.match(pager, /<a href="\/pages\/news\/page\/2\/" aria-label="Page 2" aria-current="page">2<\/a>/);
     assert.match(pager, /<a href="\/pages\/news\/" rel="prev">Previous page<\/a>/);
     const canonical = (html) => /<link rel="canonical" href="([^"]*)"/.exec(html)?.[1];
@@ -635,8 +635,8 @@ describe('the site template, built by Astro', () => {
     });
     const list = /<ul class="documents"[^>]*>(.*?)<\/ul>/s.exec(main(page('reports/annual/index.html')))?.[1].replace(/ data-astro-[^=]+="[^"]*"/g, '');
     assert.deepEqual(list?.match(/<li>.*?<\/li>/gs), [
-      '<li><a href="/documents/annual-report-2026.pdf">Annual report 2026</a> <span class="kn-content-file">PDF, 2.4\u00a0MB</span></li>',
-      '<li><a href="/documents/annex.pdf">Annex</a> <span class="kn-content-file">PDF, 48\u00a0kB</span></li>',
+      '<li><a href="/documents/annual-report-2026.pdf">Annual report 2026</a> <span class="kz-content-file">PDF, 2.4\u00a0MB</span></li>',
+      '<li><a href="/documents/annex.pdf">Annex</a> <span class="kz-content-file">PDF, 48\u00a0kB</span></li>',
     ]);
     assert.match(main(page('reports/quiet/index.html')), /<h1>A quiet year<\/h1>/);
     assert.doesNotMatch(main(page('reports/quiet/index.html')), /class="documents"/);
@@ -862,11 +862,11 @@ describe('the site template\'s form component, placed by a template and by a pos
   });
 
   test('renders the declared form, posting to its address on the endpoint', () => {
-    assert.match(page, /<form class="konzilo-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact" aria-label="Contact us"/);
+    assert.match(page, /<form class="kz-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact" aria-label="Contact us"/);
   });
 
   test('says on its button the form\'s own text where a template places it, and the editor\'s where a post\'s body does', () => {
-    const button = (html) => /<button type="submit" class="konzilo-form-send"[^>]*>(.*?)<\/button>/s.exec(html ?? '')?.[1];
+    const button = (html) => /<button type="submit" class="kz-form-send"[^>]*>(.*?)<\/button>/s.exec(html ?? '')?.[1];
     assert.equal(button(page), 'Write to us');
     assert.equal(button(placed), 'Book a call');
   });
@@ -875,9 +875,9 @@ describe('the site template\'s form component, placed by a template and by a pos
     const css = [...page.matchAll(/<style[^>]*>(.*?)<\/style>/gs)].map((match) => match[1])
       .concat([...page.matchAll(/<link rel="stylesheet" href="\/([^"]+)"/g)].map((match) => readFileSync(join(repository, 'dist', match[1]), 'utf8')))
       .join('\n');
-    assert.match(css, /\.konzilo-form-outcome:target\s*\{[^}]*display:\s*block/);
-    assert.match(css, /\.konzilo-form-trap\s*\{[^}]*position:\s*absolute/);
-    assert.match(css, /\.konzilo-form \[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
+    assert.match(css, /\.kz-form-outcome:target\s*\{[^}]*display:\s*block/);
+    assert.match(css, /\.kz-form-trap\s*\{[^}]*position:\s*absolute/);
+    assert.match(css, /\.kz-form \[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
   });
 });
 
@@ -1166,8 +1166,8 @@ describe('the site template in Swedish and English, built by Astro', () => {
     assert.match(page('en/search/index.html').match(/<main>(.*?)<\/main>/s)?.[1] ?? '', /<h1>Search<\/h1>/);
     assert.match(page('en/search/index.html').match(/<main>(.*?)<\/main>/s)?.[1] ?? '', /data-language="en_GB"/);
     for (const html of [swedish, english]) assert.match(head(html), /<meta name="robots" content="noindex">/);
-    assert.match(header(page('en/harbour-lights/index.html')), /<form class="konzilo-search-box" role="search" method="get" action="\/en\/search\/">/);
-    assert.match(header(page('sv/hamnljus/index.html')), /<form class="konzilo-search-box" role="search" method="get" action="\/sv\/search\/">/);
+    assert.match(header(page('en/harbour-lights/index.html')), /<form class="kz-search-box" role="search" method="get" action="\/en\/search\/">/);
+    assert.match(header(page('sv/hamnljus/index.html')), /<form class="kz-search-box" role="search" method="get" action="\/sv\/search\/">/);
     assert.deepEqual(choices(english), [
       '<a href="/sv/search/" hreflang="sv-SE" lang="sv-SE">Svenska</a>',
       '<span aria-current="page" lang="en-GB">English</span>',
@@ -1197,10 +1197,10 @@ describe('the site template in Swedish and English, built by Astro', () => {
   });
 
   test('asks for consent to an embed in the page\'s language', () => {
-    const button = (html) => /<button type="button" class="konzilo-embed-allow">([^<]*)<\/button>/.exec(html)?.[1];
+    const button = (html) => /<button type="button" class="kz-embed-allow">([^<]*)<\/button>/.exec(html)?.[1];
     assert.equal(button(page('sv/hamnljus/index.html')), 'Tillåt och spela upp');
     assert.equal(button(page('en/harbour-lights/index.html')), 'Allow and play');
-    const noScript = (html) => /<p class="konzilo-embed-no-script">([^<]*)<\/p>/.exec(html)?.[1];
+    const noScript = (html) => /<p class="kz-embed-no-script">([^<]*)<\/p>/.exec(html)?.[1];
     assert.match(noScript(page('sv/hamnljus/index.html')), /^Webbplatsens skript/);
     assert.match(noScript(page('en/harbour-lights/index.html')), /^The site&#39;s script|^The site’s script/);
   });

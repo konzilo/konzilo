@@ -241,7 +241,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await openNew(page, 'articles');
       // Each language's pane, with the name and main headline each requires.
       await page.getByRole('radio', { name: 'English (UK)' }).last().click();
-      await page.locator('.konzilo-body-visual .ProseMirror').nth(1).waitFor();
+      await page.locator('.kz-body-visual .ProseMirror').nth(1).waitFor();
       for (const [at, words] of [[0, 'Rapporten'], [1, 'The report']]) {
         await page.getByRole('textbox', { name: 'Working name', exact: true }).nth(at).fill(words);
         await page.getByRole('textbox', { name: 'Main headline', exact: true }).nth(at).fill(words);

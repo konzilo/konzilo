@@ -248,7 +248,7 @@ test('in a preview, the search page says that search is not in the preview, and 
   assert.equal(built.status, 0, built.log);
   const { document } = built.page('/search/').window;
   assert.equal(document.querySelector('[data-konzilo-search]'), null);
-  assert.equal(document.querySelector('.konzilo-search-preview').textContent, 'Search is not in the preview.');
+  assert.equal(document.querySelector('.kz-search-preview').textContent, 'Search is not in the preview.');
   assert.equal(built.page('/hello/').window.document.querySelector('header form').getAttribute('action'), '/preview/search/');
 });
 
@@ -297,22 +297,22 @@ describe('the search page\'s script', () => {
     assert.deepEqual(asked, ['/_konzilo/search?q=quetzal+bird&page=1']);
     assert.equal(document.querySelector('[data-konzilo-search] input[name="q"]').value, 'quetzal bird');
     assert.equal(status, '2 results for ‘quetzal bird’');
-    const links = [...document.querySelectorAll('.konzilo-search-results li a')];
+    const links = [...document.querySelectorAll('.kz-search-results li a')];
     assert.deepEqual(links.map((link) => [link.textContent, link.getAttribute('href')]), [['Hello', '/hello/'], ['About <us>', '/pages/about/']]);
-    assert.deepEqual(texts('.konzilo-search-results .konzilo-search-type'), ['Article', 'Page']);
-    assert.deepEqual(texts('.konzilo-search-results time'), ['1 October 2026']);
-    assert.equal(document.querySelector('.konzilo-search-results time').getAttribute('datetime'), '2026-10-01T08:00:00.000Z');
-    assert.deepEqual(texts('.konzilo-search-results .konzilo-search-snippet'), ['A word only this post holds: quetzal.', 'Who we are.']);
-    assert.deepEqual(texts('.konzilo-search-results mark'), ['quetzal']);
-    assert.equal(document.querySelector('.konzilo-search-pages').hidden, true);
+    assert.deepEqual(texts('.kz-search-results .kz-search-type'), ['Article', 'Page']);
+    assert.deepEqual(texts('.kz-search-results time'), ['1 October 2026']);
+    assert.equal(document.querySelector('.kz-search-results time').getAttribute('datetime'), '2026-10-01T08:00:00.000Z');
+    assert.deepEqual(texts('.kz-search-results .kz-search-snippet'), ['A word only this post holds: quetzal.', 'Who we are.']);
+    assert.deepEqual(texts('.kz-search-results mark'), ['quetzal']);
+    assert.equal(document.querySelector('.kz-search-pages').hidden, true);
   });
 
   test('writes a result\'s date in the site\'s time zone, which the page names, and in UTC where it names none', async () => {
     const hit = { document: { address: '/hello/', title: 'Hello', type: 'post', label: 'Article', date: Date.parse('2026-11-04T23:30:00Z') / 1000 }, highlights: [] };
     assert.doesNotMatch(page, /data-time-zone/, 'a site that declares no zone');
-    assert.deepEqual((await searched(page, '?q=hello', () => found([hit]))).texts('.konzilo-search-results time'), ['4 November 2026']);
+    assert.deepEqual((await searched(page, '?q=hello', () => found([hit]))).texts('.kz-search-results time'), ['4 November 2026']);
     const zoned = page.replace('data-konzilo-search=', 'data-time-zone="Europe/Stockholm" data-konzilo-search=');
-    assert.deepEqual((await searched(zoned, '?q=hello', () => found([hit]))).texts('.konzilo-search-results time'), ['5 November 2026']);
+    assert.deepEqual((await searched(zoned, '?q=hello', () => found([hit]))).texts('.kz-search-results time'), ['5 November 2026']);
   });
 
   test('passes a filter by type on to the route, and leads to the other pages of results', async () => {
@@ -322,7 +322,7 @@ describe('the search page\'s script', () => {
 
     assert.deepEqual(asked, ['/_konzilo/search?q=p&page=2&filter_by=type%3A%3Dpost']);
     assert.equal(status, '25 results for ‘p’, page 2 of 3');
-    const pages = document.querySelector('.konzilo-search-pages');
+    const pages = document.querySelector('.kz-search-pages');
     assert.equal(pages.hidden, false);
     assert.equal(pages.getAttribute('aria-label'), 'Pages of results');
     assert.deepEqual([...pages.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('rel')]), [
@@ -339,7 +339,7 @@ describe('the search page\'s script', () => {
     const { asked, texts } = await searched(swedish, '?q=hej&type=post', () => found([hit]));
 
     assert.deepEqual(asked, ['/_konzilo/search?q=hej&page=1&filter_by=language%3A%3Dsv_SE+%26%26+type%3A%3Dpost']);
-    assert.deepEqual(texts('.konzilo-search-results .konzilo-search-snippet'), ['Hej på dig.']);
+    assert.deepEqual(texts('.kz-search-results .kz-search-snippet'), ['Hej på dig.']);
   });
 
   test('says plainly when nothing matched, and when search does not answer', async () => {
@@ -350,7 +350,7 @@ describe('the search page\'s script', () => {
     assert.equal(nothing.status, 'Nothing matched your search.');
     assert.equal(down.status, 'Search does not answer right now. Try again in a while.');
     assert.equal(away.status, 'Search does not answer right now. Try again in a while.');
-    for (const { document } of [nothing, down, away]) assert.equal(document.querySelectorAll('.konzilo-search-results li').length, 0);
+    for (const { document } of [nothing, down, away]) assert.equal(document.querySelectorAll('.kz-search-results li').length, 0);
   });
 
   test('asks nothing without a query', async () => {
@@ -445,7 +445,7 @@ describe('the search page\'s script, narrowing by terms as a filtered list sends
     ]);
     form.querySelector('input[name="q"]').value = 'harbour';
     assert.equal(new URLSearchParams(new document.defaultView.FormData(form)).toString(), 'q=harbour&type=article&category=harbour-news&topics=rivers&topics=lights');
-    assert.deepEqual([...document.querySelectorAll('.konzilo-search-pages a')].map((link) => link.getAttribute('href')), [
+    assert.deepEqual([...document.querySelectorAll('.kz-search-pages a')].map((link) => link.getAttribute('href')), [
       '?type=article&category=harbour-news&topics=rivers&topics=lights&page=1',
       '?type=article&category=harbour-news&topics=rivers&topics=lights&page=3',
     ]);

@@ -297,7 +297,7 @@ describe('a coming version in the live preview', () => {
           assert.equal(shown.pathname, of.address);
           assert.equal(shown.searchParams.get('konzilo-version'), `articles-coming/${of.draft}`);
           await until(async () => assert.deepEqual(await marksIn(page), ['1 problem']));
-          await page.locator('.konzilo-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor({ timeout: ON_THE_PAGE });
+          await page.locator('.kz-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor({ timeout: ON_THE_PAGE });
 
           // A change typed in the form shows on the post's page in the pane, and the public page is
           // as it was.

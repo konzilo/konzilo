@@ -166,7 +166,7 @@ describe("a post's body as a tree, from its entry", () => {
       'div[dataDirective=aside][dataAnchor=in-short]',
       'div[dataDirective=panel]',
       'div[dataDirective=post-list]',
-      'figure.konzilo-table-figure',
+      'figure.kz-table-figure',
     ]);
     const aside = elements(tree)[3];
     assert.deepEqual(elements(aside).map(named), ['h3#facts', 'p']);
@@ -176,8 +176,8 @@ describe("a post's body as a tree, from its entry", () => {
     assert.equal(published.status, 0, published.output);
     for (const tree of [published.json('tree'), published.json('rendered')]) {
       const figure = elements(tree).at(-1);
-      assert.equal(named(figure), 'figure.konzilo-table-figure');
-      assert.deepEqual(elements(figure).map(named), ['div.konzilo-table', 'figcaption']);
+      assert.equal(named(figure), 'figure.kz-table-figure');
+      assert.deepEqual(elements(figure).map(named), ['div.kz-table', 'figcaption']);
       assert.deepEqual(elements(elements(figure)[0]).map(named), ['table']);
       assert.equal(words(elements(figure)[1]), 'Source: the price list');
     }
@@ -207,7 +207,7 @@ describe("a post's body as a tree, from its entry", () => {
       'div[dataDirective=aside][dataAnchor=in-short][dataKonziloBlock=3]',
       'div[dataDirective=panel][dataKonziloBlock=4]',
       'div[dataDirective=post-list][dataKonziloBlock=5]',
-      'figure.konzilo-table-figure[dataKonziloBlock=6]',
+      'figure.kz-table-figure[dataKonziloBlock=6]',
     ]);
     const panel = elements(tree)[4];
     const [content] = previewed.contents();
@@ -221,7 +221,7 @@ describe('the tree of the HTML a template rendered through Body', () => {
     assert.equal(published.status, 0, published.output);
     const tree = published.json('rendered');
     assert.equal(tree.type, 'root');
-    assert.deepEqual(elements(tree).map(named), ['p', 'h2#start', 'h3#getting-there', 'aside#in-short.fact', 'section.panel', 'ul.list', 'figure.konzilo-table-figure']);
+    assert.deepEqual(elements(tree).map(named), ['p', 'h2#start', 'h3#getting-there', 'aside#in-short.fact', 'section.panel', 'ul.list', 'figure.kz-table-figure']);
     assert.deepEqual(elements(elements(tree)[5]).map(words), ['Alpha', 'Bravo']);
     assert.equal(marked(tree), 0);
   });
@@ -274,7 +274,7 @@ describe("the live preview's dev server", () => {
       'div[dataDirective=aside][dataAnchor=in-short][dataKonziloBlock=3]',
       'div[dataDirective=panel][dataKonziloBlock=4]',
       'div[dataDirective=post-list][dataKonziloBlock=5]',
-      'figure.konzilo-table-figure[dataKonziloBlock=6]',
+      'figure.kz-table-figure[dataKonziloBlock=6]',
     ]);
     const [content] = contentsOf(html);
     assert.deepEqual(elements(tree)[4].children, content.children);
