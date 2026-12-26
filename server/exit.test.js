@@ -23,7 +23,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test as nodeTest } from 'node:test';
@@ -38,6 +38,7 @@ import { publishes, sendsForm } from '../raise/lib/filled.js';
 import { runningIn } from '../raise/lib/running.js';
 import { givenRun } from '../scripts/gate-report.js';
 import { pinsNow } from '../scripts/pins.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { removeByName } from '../scripts/teardown.js';
 import { takeTurn } from '../scripts/turn.js';
 import { cosignImage, dockerHere, verifyImages } from '../src/core-signatures.js';
@@ -158,7 +159,7 @@ describe(`a site taken off its server and brought up on this machine by ${THIS},
     releases = handedReleases(process.env.KONZILO_SERVER_RELEASES, { wanted: wantedReleases({ focus: focusFrom(process.env), versions: VERSIONS, file: 'budgets' }), input: inputOf(core), publicKey: process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub') });
     address = await releaseAddress({ folder: releases.releases, published: [`v${THIS}`] });
     say(`the log is ${log}; bringing the site up as the Compose project ${project}`);
-    home = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-exit-')));
+    home = realpathSync(runFolder('exit'));
     // The computer's own programs, by where they are, from which no folder of theirs follows.
     const found = (name) => spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim() || assert.fail(`${name} is not on this machine's PATH`);
     const plugins = JSON.parse(spoken(['info', '--format', '{{json .ClientInfo.Plugins}}'], 'docker, naming its plugins'));

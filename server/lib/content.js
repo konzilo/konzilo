@@ -9,12 +9,12 @@
 // editor names an upload, its alternative text saying what it shows. The same articles at every run.
 
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import sharp from 'sharp';
 
+import { runFolder } from '../../scripts/run-folders.js';
 import { demoContentOf } from '../../src/demo-content.js';
 import { demoSource } from '../../src/demo-source.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../../src/site-description.js';
@@ -163,7 +163,7 @@ function titles(count, taken) {
 // site's source repository: { articles }, each source file of an article, { path, title, address },
 // the test's own among them.
 export async function budgetContent({ site, articles, into }) {
-  const published = mkdtempSync(join(tmpdir(), 'konzilo-budget-published-'));
+  const published = runFolder('budget-published');
   try {
     cpSync(demoContentOf(site), published, { recursive: true });
     const authors = names(join(published, 'authors'));

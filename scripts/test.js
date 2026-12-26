@@ -7,7 +7,7 @@
 // fails the run. A run that is stopped stops its tests, and its folder goes once
 // they have ended; one killed outright leaves its folder to the next, which takes
 // it away, as it does each folder a test run alone left by its process's number
-// (own-folder.js). Every Node the run starts, the tests' own and each build and
+// (run-folders.js). Every Node the run starts, the tests' own and each build and
 // command they start in turn, loads the core's src/node-exit.js first, without
 // which one that exits may never end.
 
@@ -16,7 +16,7 @@ import { readdirSync, realpathSync, rmSync } from 'node:fs';
 import { constants } from 'node:os';
 import { isatty } from 'node:tty';
 
-import { ownFolder, sweepFolders } from './own-folder.js';
+import { runFolder, sweepFolders } from './run-folders.js';
 import { onPinnedNode } from './pinned-node.js';
 
 // The one folder of the temporary folder that every program shares, not a test's: Node's own cache
@@ -26,7 +26,7 @@ const SHARED = 'node-compile-cache';
 await onPinnedNode();
 
 sweepFolders();
-const folder = realpathSync(ownFolder('tests'));
+const folder = realpathSync(runFolder('tests'));
 const given = process.argv.slice(2);
 const first = `--import=${new URL('../src/node-exit.js', import.meta.url).href}`;
 const run = spawn(process.execPath, ['--test', '--test-concurrency=3', ...(given.length > 0 ? given : ['tests/**/*.test.js'])], {

@@ -22,12 +22,11 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 import { check, localRegistry, release as makeImages, STEPS } from '../../scripts/images.js';
-import { ownFolder } from '../../scripts/own-folder.js';
+import { runFolder } from '../../scripts/run-folders.js';
 import { takeTurn } from '../../scripts/turn.js';
 import { ROLES } from './candidate.js';
 import { changedFiles, CHANGES, mountChanged } from './changed-core.js';
@@ -41,7 +40,7 @@ const BSD_TAR = /bsdtar/.test(execFileSync('tar', ['--version'], { encoding: 'ut
 // folder `into`: its path. The checkout's own version keeps the bytes `npm pack` made, which a
 // release publishes; a stand-in's version is written into the package's manifest.
 export function pack(core, version, into) {
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-server-pack-'));
+  const work = runFolder('server-pack');
   try {
     execFileSync('npm', ['pack', '--pack-destination', work], { cwd: core, stdio: 'ignore' });
     const [packed] = readdirSync(work);
@@ -87,7 +86,7 @@ export function breakEditors(text) {
 // compose/compose.yaml as `change(text)` gives it, every other file as it was, in its order, and
 // `more`, each { path, body }, after them.
 export function rewriteCompose(asset, change, more = []) {
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-server-compose-'));
+  const work = runFolder('server-compose');
   try {
     const files = execFileSync('tar', ['-t', '-z', '-f', asset], { encoding: 'utf8' }).trim().split('\n');
     execFileSync('tar', ['-x', '-z', '-f', asset, '-C', work]);
@@ -119,7 +118,7 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub');
   const turn = await takeTurn();
   // Made in the turn, so that a run that stops while it waits for it leaves nothing.
-  const folder = ownFolder('server-release');
+  const folder = runFolder('server-release');
   const stageName = `${name}-stage`;
   // Each registry by its name, which goes whether or not this run made it.
   const remove = () => {

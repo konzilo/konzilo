@@ -17,7 +17,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { ownFolder } from '../scripts/own-folder.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { writeArchive } from '../src/archive/index.js';
 import { coreVersion } from '../src/archive/version.js';
 import { listedReleases } from '../src/launcher/address.js';
@@ -34,7 +34,7 @@ let folder;
 let key;
 let address;
 before(async () => {
-  folder = realpathSync(ownFolder('hand-over'));
+  folder = realpathSync(runFolder('hand-over'));
   key = signingKey();
   const releases = join(folder, 'releases');
   for (const version of ['0.42.1', '0.42.3', '0.43.0']) makeRelease({ folder: releases, version, key });

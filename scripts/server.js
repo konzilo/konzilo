@@ -57,7 +57,7 @@ import { focusFrom, outside, SCENARIOS, wantedReleases } from '../server/lib/sce
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
 import { liveCopyRefusal, ranOnServer } from './live-run.js';
-import { ownFolder, sweepFolders } from './own-folder.js';
+import { runFolder, sweepFolders } from './run-folders.js';
 import { onPinnedNode } from './pinned-node.js';
 
 await onPinnedNode();
@@ -99,10 +99,10 @@ const name = `konzilo-server-test-${process.pid}`;
 // What an earlier run that was killed outright left goes first. Then where the release before is
 // fetched to, for the raise.
 sweepFolders();
-const before = ownFolder('server-before');
+const before = runFolder('server-before');
 // A signal stops the files, each of which removes what it made as it stops, and the releases go
 // once they have. Before the files, it ends the invocation, the releases' registries going by
-// their names, and its folders as it exits (own-folder.js); a place in the queue for the turn, or
+// their names, and its folders as it exits (run-folders.js); a place in the queue for the turn, or
 // the turn, goes at the exit too (scripts/turn.js), which leaves this answer alone as long as it is
 // there.
 const stop = new AbortController();

@@ -64,7 +64,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -76,6 +76,7 @@ import { freePort } from '../acceptance/lib/taken-port.js';
 import { fetchBy } from '../raise/lib/fetch-by.js';
 import { brokenBudget, budgetReport, readBudgets, serverBudgets } from '../scripts/budgets.js';
 import { givenRun } from '../scripts/gate-report.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { majorOf } from '../src/launcher/pick.js';
 import { releaseAddress } from '../tests/lib/launcher-releases.js';
 import { serverBrowsers } from './lib/browsers.js';
@@ -128,7 +129,7 @@ const PUBLIC_KEY = process.env.KONZILO_SIGNING_PUBLIC_KEY ? readFileSync(process
 
 describe(`the budgets of a site on a server of its own, with ${wanted.content}`, { skip: outside(focus, 'budgets') }, () => {
   // The run's own folder here: the server's key, and the content pushed to it.
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-budgets-test-'));
+  const work = runFolder('budgets-test');
   const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-budgets-test-${process.pid}.log`);
   const say = (line) => {
     appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);

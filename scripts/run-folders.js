@@ -27,7 +27,7 @@ const removeMade = () => {
 
 // A new folder of this process's own, `konzilo-<name>-<its number>-` and six signs, which goes as the
 // process exits, where nothing took it away before.
-export function ownFolder(name) {
+export function runFolder(name) {
   if (made.size === 0) process.on('exit', removeMade);
   const folder = mkdtempSync(join(tmpdir(), `konzilo-${name}-${process.pid}-`));
   made.add(folder);

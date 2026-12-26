@@ -10,13 +10,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { readOfClone, searchOfClone } from '../acceptance/lib/cloned.js';
-import { ownFolder } from '../scripts/own-folder.js';
+import { runFolder } from '../scripts/run-folders.js';
 
 const environment = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 
 // A folder of the test `t`'s own, which goes with it.
 const folderOf = (t) => {
-  const folder = ownFolder('cloned');
+  const folder = runFolder('cloned');
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   return folder;
 };

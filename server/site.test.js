@@ -73,7 +73,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,6 +87,7 @@ import { openEditor, openNew, signIn, usedCode } from '../acceptance/lib/editor.
 import { handIn, serviceRuns, shellWords, sourceProbe, standInMail, version } from '../acceptance/lib/own-server.js';
 import { freePort } from '../acceptance/lib/site.js';
 import { givenRun } from '../scripts/gate-report.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { totp } from '../src/totp.js';
 import { serverBrowsers } from './lib/browsers.js';
 import { majorOf } from '../src/launcher/pick.js';
@@ -139,7 +140,7 @@ const PRIVATE_HOST = 'source-stand-in';
 const TAG_MANAGER = { manager: 'Matomo Tag Manager', address: 'https://matomo.example.com/', container: 'aBcD1234' };
 
 describe('a site on a server of its own', { skip: outside(focus, 'site', 'install') }, () => {
-  const keys = mkdtempSync(join(tmpdir(), 'konzilo-server-test-'));
+  const keys = runFolder('server-test');
   const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-server-test-${process.pid}.log`);
   const say = (line) => {
     appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);

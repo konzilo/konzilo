@@ -20,7 +20,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test as nodeTest } from 'node:test';
@@ -30,6 +30,7 @@ import { mailsTo } from '../acceptance/lib/mailbox.js';
 import { standInMail } from '../acceptance/lib/own-server.js';
 import { freePort } from '../acceptance/lib/site.js';
 import { givenRun } from '../scripts/gate-report.js';
+import { runFolder } from '../scripts/run-folders.js';
 import { releaseAddress } from '../tests/lib/launcher-releases.js';
 import { handedReleases, inputOf, VERSIONS } from './lib/candidate.js';
 import { siteNames } from './lib/certificates.js';
@@ -68,7 +69,7 @@ const UPDATE = 40 * MINUTE;
 const site = PLACES.site;
 
 describe('the update timer on a server of its own', { skip: outside(focus, 'timer') }, () => {
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-timer-test-'));
+  const work = runFolder('timer-test');
   const log = process.env.KONZILO_TEST_LOG || join(tmpdir(), `konzilo-timer-test-${process.pid}.log`);
   const say = (line) => {
     appendFileSync(log, `\n# ${new Date().toISOString()} ${line}\n`);
