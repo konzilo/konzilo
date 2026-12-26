@@ -169,7 +169,7 @@
     }
   },
   "callout": {
-    "label": { "en": "Callout", "sv": "Informationsruta" },
+    "label": { "en": "Callout", "sv": "Meddelanderuta" },
     "form": "container",
     "body": "blocks",
     "attributes": {
@@ -202,7 +202,7 @@
         },
         "how": {
           "en": "Move it out of the sidenote, or write it as a paragraph. A fact box or a callout takes any block.",
-          "sv": "Flytta ut det ur marginalnoten, eller skriv det som ett stycke. En faktaruta eller en informationsruta tar alla slags block."
+          "sv": "Flytta ut det ur marginalnoten, eller skriv det som ett stycke. En faktaruta eller en meddelanderuta tar alla slags block."
         }
       }
     }

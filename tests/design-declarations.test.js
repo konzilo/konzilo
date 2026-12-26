@@ -86,7 +86,7 @@ test('a section takes the type cta, none where it is left out, and refuses any o
 
 test('a callout takes a status and a style, info and filled where they are left out, and refuses any other value by name', () => {
   const { status, style } = components.callout.attributes;
-  assert.deepEqual(components.callout.label, { en: 'Callout', sv: 'Informationsruta' });
+  assert.deepEqual(components.callout.label, { en: 'Callout', sv: 'Meddelanderuta' });
   assert.deepEqual([status.values, status.default], [['info', 'success', 'warning', 'error'], 'info']);
   assert.deepEqual([style.values, style.default], [['filled', 'outlined'], 'filled']);
   assert.equal(status.refusal.replaceAll('{value}', 'danger'), 'A callout\'s status is info, success, warning or error, and info where this is left out, not danger.');
