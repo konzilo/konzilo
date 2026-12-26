@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
+import { sumOf } from '../src/developer/demo-laid.js';
 import { asideOf, partOf } from '../src/developer/follow.js';
 import { clearParts, entriesOf, giveBack, standingOf } from '../src/developer/give-back.js';
 import { saidInTheWay } from '../src/developer/in-the-way.js';
@@ -60,6 +61,32 @@ test('gives back what a script wrote, changed or removed in the copy, and nothin
   assert.deepEqual(files(site), ['content/posts/a.md', 'content/posts/b.md', 'generated/list.json', 'package.json'], 'the built-in templates laid in stay the copy\'s');
   assert.equal(read(site, 'generated/list.json'), '[]\n');
   assert.equal(read(site, 'content/posts/a.md'), 'rewritten\n');
+});
+
+// The copy of a site with no content of its own holds the demo content. A tool that writes every file
+// anew, as a formatter does, touches each, and what tells whose a post is then is what it holds.
+test('gives none of the demo content back where a script wrote it anew as it was and took some of it away, but content put in its place', async () => {
+  const demo = new Map();
+  for (const path of ['content/posts/a.md', 'content/posts/b.md', 'content/posts/c.md']) {
+    rmSync(join(site, path), { force: true });
+    write(copy, path, `demo ${path}\n`);
+    demo.set(path, sumOf(join(copy, path)));
+  }
+  stood = standingOf(site);
+  before = entriesOf(copy);
+  const anew = (path, text) => {
+    rmSync(join(copy, path));
+    write(copy, path, text);
+  };
+  rmSync(join(copy, 'content/posts/c.md'));
+  for (const path of ['content/posts/a.md', 'content/posts/b.md']) anew(path, read(copy, path));
+  assert.deepEqual(await back({ demo }), NOTHING);
+  assert.deepEqual(files(site), ['notes.txt', 'package.json']);
+  // One that holds what it did is the demo's still, so that it cannot be told whose the other is.
+  anew('content/posts/a.md', 'the site\'s own\n');
+  assert.deepEqual(await back({ demo }), { ...NOTHING, fictions: ['content/posts/a.md'] });
+  anew('content/posts/b.md', 'the site\'s own too\n');
+  assert.deepEqual(await back({ demo }), { ...NOTHING, given: ['content/posts/a.md', 'content/posts/b.md'] });
 });
 
 // As where the command that made the copy again emptied it, or is laying the files in once more: before

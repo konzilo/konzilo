@@ -638,6 +638,23 @@ test('keeps a purge made after another run collected the archive it has yet to s
   assert.deepEqual(destination.held.purges.map(({ id }) => id), ['p-1'], 'the first run\'s archive, collected before it, is yet to come');
 });
 
+// A command of a person's that waits half an hour is not taken for one that hangs.
+test('says that it waits for the lock another program holds on a destination, which one, and for how long at the most, before it waits', () => {
+  const key = join(folder, 'locked-backup-key');
+  writeFileSync(key, 'the backup\'s key\n');
+  const bin = join(folder, 'locked-bin');
+  mkdirSync(bin);
+  // restic, which answers a call that waits for no lock that there is one, and lists nothing to one that does.
+  writeFileSync(join(bin, 'restic'), '#!/bin/sh\ncase " $* " in *" --retry-lock "*) echo "restic waited" >&2; echo "[]" ;; *) exit 11 ;; esac\n', { mode: 0o755 });
+  const repository = join(folder, 'locked-repository');
+  const done = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/konzilo-backup.js', import.meta.url)), 'snapshots', '1'], {
+    encoding: 'utf8',
+    env: { PATH: `${bin}:${process.env.PATH}`, TMPDIR: folder, KONZILO_SITE: 'acme', KONZILO_BACKUP_1: repository, KONZILO_BACKUP_KEY_FILE: key },
+  });
+  assert.deepEqual([done.status, done.stderr], [0, `konzilo-backup: waiting for the lock another program holds on KONZILO_BACKUP_1, ${repository}, to go, for 30 minutes at the most\n`]);
+  assert.deepEqual(JSON.parse(done.stdout), { destination: repository, snapshots: [] });
+});
+
 test('says an SSH key file that is not there as a Unix program says a file it cannot read, after its name, and ends with 1', () => {
   const key = join(folder, 'bin-backup-key');
   writeFileSync(key, 'the backup\'s key\n');

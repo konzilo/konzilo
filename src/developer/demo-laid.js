@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const CONTENT = 'content';
+export const CONTENT_FOLDER = 'content';
 const NOTE = 'demo-laid';
 
 // The files of the demo content laid in the copy in the work folder `work`, by their paths in it; none
@@ -38,7 +38,7 @@ export function sumOf(path) {
 // the folder and nowhere in the image.
 export function hasContent(site) {
   try {
-    lstatSync(join(site, CONTENT));
+    lstatSync(join(site, CONTENT_FOLDER));
     return true;
   } catch {
     return false;

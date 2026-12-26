@@ -124,12 +124,13 @@ const isStill = async (path, was) => {
 // them, the site's then standing as `stood`, by standingOf(). `laid`: the entries the copy holds that
 // are not the site's, such as the built-in templates; `demo`: the files of the demo content laid in there
 // (demo-in-copy.js), which are not either, though what is written beside them is, each path to what
-// sumOf() gave of it then. Where the script took some of them away and left none of the rest as it was,
-// it put content of its own in their place, and that is the site's by whatever names. `id`: the run's
-// own; `sole()`: whether nothing but this run's script has written in the copy; `still`: whether no
-// command makes the copy now, so that what is gone from it was removed; `followed`: whether a `konzilo dev` has
-// kept the copy following the site's folder since, which takes files out of it too, so that none is
-// taken out of the site's folder; `lasts(count)`: called with how many files it is about, where that takes more than
+// sumOf() gave of it then. Where the script took some of them away and none of the rest holds what it
+// did, it put content of its own in their place, and that is the site's by whatever names; one written
+// anew as it was is the demo's still. `id`: the run's own; `sole()`: whether nothing but this run's
+// script has written in the copy; `still`: whether no command makes the copy now, so that what is gone
+// from it was removed; `followed`: whether a `konzilo dev` has kept the copy following the site's folder
+// since, which takes files out of it too, so that none is taken out of the site's folder;
+// `lasts(count)`: called with how many files it is about, where that takes more than
 // `saidAfter`, in ms; `linkFile`: what gives a file a second name, link() but for a test, and
 // `moveAside` as putRenamed() takes it. Gives:
 //
@@ -151,13 +152,14 @@ export async function giveBack({ copy, site, before, stood, laid = [], demo = ne
   const whole = trusted && sole();
   const within = (entries) => (path) => entries.some((entry) => path === entry || path.startsWith(`${entry}/`));
   const isTheirs = within(laid);
-  const shown = [...before].filter(([path]) => demo.has(path));
-  const isReplaced = whole && shown.some(([path]) => !now.has(path)) && shown.every(([path, stamp]) => now.get(path) !== stamp);
+  const isRewritten = (path) => before.get(path) !== now.get(path) && sumOf(join(copy, path)) !== demo.get(path);
+  const shown = [...before.keys()].filter((path) => demo.has(path));
+  const isReplaced = whole && shown.some((path) => !now.has(path)) && shown.every((path) => !now.has(path) || isRewritten(path));
   const isDemo = (path) => demo.has(path) && !(isReplaced && now.has(path));
   const isLaid = (path) => isDemo(path) || isTheirs(path);
   const changed = [...now].filter(([path, stamp]) => !isLaid(path) && before.get(path) !== stamp);
   const missing = [...before].filter(([path]) => !isLaid(path) && !now.has(path));
-  const fictions = [...now].filter(([path, stamp]) => isDemo(path) && before.get(path) !== stamp && sumOf(join(copy, path)) !== demo.get(path)).map(([path]) => path).sort();
+  const fictions = [...now.keys()].filter((path) => isDemo(path) && isRewritten(path)).sort();
   const links = [
     ...changed.filter(([path, stamp]) => isLink(stamp) || isLink(before.get(path))),
     // Of a link missing it may be known no more than of a file: see take().

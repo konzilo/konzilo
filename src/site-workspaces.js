@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 // By code units, since a sort by the machine's language would differ between machines.
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 // The folders of the workspaces that `manifest`, the package.json of the site's folder `site`, names, by
 // their paths in it, in order: by npm's rule, each folder that a pattern finds with a package.json in it,

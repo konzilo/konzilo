@@ -18,9 +18,10 @@ import { buildControl } from '../build/record.js';
 // them, or `say({ refused })`, why not, after which the claim is given up. What a collection that was
 // killed left it takes away, since the builder waits for any mark there. `goesOn`: whether the claim
 // stands though they are still held then, `say({ taken: true, despite })` with what holds them, said, as
-// where an update that was stopped is finished: the site may be down until it is, and what holds the
-// builds, such as a purge whose program is down with it, may end only once the site is up.
-export async function claimWhileAsked({ folder, input, say, every = LOOK, within = WAIT_FOR_OTHER, goesOn = false, now = Date.now }) {
+// where an update that was stopped is finished: the site may be down until it is. `purges`: whether the
+// purge's program runs. Where it does not, a purge that holds the builds ends only once the site is up,
+// so that such an update does not wait for one at all, though it does for an export or a backup.
+export async function claimWhileAsked({ folder, input, say, every = LOOK, within = WAIT_FOR_OTHER, goesOn = false, purges = true, now = Date.now }) {
   const control = buildControl(folder);
   const claim = control.beginUpdate();
   try {
@@ -43,7 +44,7 @@ export async function claimWhileAsked({ folder, input, say, every = LOOK, within
         continue;
       }
       const holder = holding === HOLDER.purge ? 'purge' : collectorOf(read);
-      if (now() >= until) {
+      if (now() >= until || (goesOn && !purges && holding === HOLDER.purge)) {
         if (!goesOn) return void say({ refused: heldFor({ holder, atMost: within }) });
         despite = stillHeld(holder);
         break;
