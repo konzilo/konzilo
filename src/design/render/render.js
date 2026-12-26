@@ -36,7 +36,7 @@ import { allElements, childElements, endOf, hasClass, retagged, topElements } fr
 import components from '../../format/konzilo-components.json' with { type: 'json' };
 
 // The components Konzilo draws, by their names.
-export const DIRECTIVES = Object.freeze(['hero', 'section', 'aside', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
+export const DIRECTIVES = Object.freeze(['hero', 'section', 'aside', 'callout', 'sidenote', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
 
 const within = (ctx, ground) => ({ ...ctx, ground });
 // What a part draws from its tree stands in it, `part`, besides the parts around it, `ctx.parts`, from the outermost in: a
@@ -362,10 +362,11 @@ export function raisedHtml(html) {
 }
 
 // What each element of a part's markup stands for as a part a block stands in, as placed() names it: an accordion's
-// answer, a tab's panel, a choice's panel, a fact box, a table of contents' flow and a hero's text. A card's, a step's or
+// answer, a tab's panel, a choice's panel, a fact box, a callout's text, a table of contents' flow and a hero's text. A card's, a step's or
 // a reason's words stand in an item of its series, which partsAround() counts.
 const PARTS = Object.freeze({
   'kz-accordion-content': 'accordion', 'kz-tabs-panel': 'tabs', 'kz-choice-panel': 'choice', 'kz-fact-box': 'aside',
+  'kz-callout-content': 'callout',
   'kz-reading-area-flow': 'toc', 'kz-hero-text': 'hero',
 });
 const ITEMS = Object.freeze(['kz-card', 'kz-timeline-item', 'kz-reason']);
@@ -464,11 +465,11 @@ export function withMark(html, block) {
 // A heading's attributes as the core wrote them, its id and its mark, under a class of the design's.
 const headingAttributes = (node) => attributesFrom(node, { omit: ['className'] });
 
-// A run of eyebrows and the heading after it, in a heading group.
-function headingGroup(eyebrows, heading) {
+// A run of eyebrows and the heading after it, in a heading group, the heading as `drawn` where its part draws it itself.
+function headingGroup(eyebrows, heading, drawn = tag(heading.tagName, { class: 'kz-heading-group-heading', ...headingAttributes(heading) }, inner(heading))) {
   return tag('hgroup', { class: 'kz-heading-group' },
     eyebrows.map((eyebrow) => tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label', ...markOf(eyebrow) }, inner(eyebrow))),
-    tag(heading.tagName, { class: 'kz-heading-group-heading', ...headingAttributes(heading) }, inner(heading)));
+    drawn);
 }
 
 // A block passed through as the core wrote it; a figure of one picture in a part drawn from its tree, with
@@ -720,6 +721,43 @@ function aside(attrs, blocks, ctx) {
       }
       return renderBlocks([node], inside);
     }));
+}
+
+// ---------- callout ----------
+
+// The icon of each status.
+const STATUS_ICONS = Object.freeze({ info: 'info', success: 'circle-check', warning: 'triangle-alert', error: 'circle-x' });
+
+// The status is told by its icon's name where the callout has a title of its own, and else in words in the title's place,
+// beside an icon that then is decoration. Its title is the heading it begins with, after any eyebrows; a heading further
+// down belongs to the text.
+function callout(attrs, blocks, ctx) {
+  const status = Object.hasOwn(STATUS_ICONS, attrs.status) ? attrs.status : 'info';
+  const style = attrs.style === 'outlined' ? 'outlined' : 'filled';
+  const surface = style === 'filled' ? `status-${status}` : undefined;
+  const at = blocks.findIndex((node) => !isEyebrow(node));
+  const title = isHeading(blocks[at]) ? blocks[at] : null;
+  const eyebrows = title ? blocks.slice(0, at) : [];
+  const look = { class: 'kz-callout-title', 'data-konzilo-type': 'heading-6' };
+  const heading = title && tag(title.tagName, { ...look, ...headingAttributes(title) }, inner(title));
+  const text = renderBlocks(title ? blocks.slice(at + 1) : blocks, placed(within(ctx, surface ?? ctx.ground), 'callout'));
+  return tag('div', { class: 'kz-callout', role: 'note', 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
+    tag('div', { class: 'kz-callout-heading' },
+      iconHtml(STATUS_ICONS[status], 'kz-callout-icon', title ? ctx.words[status] : undefined),
+      eyebrows.length ? headingGroup(eyebrows, title, heading) : heading ?? tag('p', look, escapeText(ctx.words[status]))),
+    text === '' ? '' : tag('div', { class: 'kz-callout-content kz-body-text' }, text));
+}
+
+// ---------- sidenote ----------
+
+// Its own paragraphs and the heading it may begin with, which is all the checks let it hold. A part's plate is drawn
+// where the note stands in the text; beside it, the stylesheet takes the plate away (sidenote.css).
+function sidenote(attrs, blocks, ctx) {
+  const plate = surfaceOf('sidenote', ctx.ground);
+  return tag('aside', { class: 'kz-sidenote', role: 'note', 'data-konzilo-type': 'small', 'data-konzilo-surface': plate },
+    blocks.map((node, index) => (index === 0 && isHeading(node)
+      ? tag(node.tagName, { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes(node) }, inner(node))
+      : renderBlocks([node], within(ctx, plate)))));
 }
 
 // ---------- list ----------
@@ -1036,7 +1074,7 @@ export function breadcrumbsHtml(ctx) {
 }
 
 const RENDERERS = {
-  hero, section, aside, list, cards, accordion, tabs, toc, choice,
+  hero, section, aside, callout, sidenote, list, cards, accordion, tabs, toc, choice,
   eyebrow: (attrs, children) => tag('p', { 'data-konzilo-type': 'label' }, inner({ children })),
   small: (attrs, children) => tag('p', { class: 'kz-fine-print', 'data-konzilo-type': 'small' }, inner({ children })),
   breadcrumbs: (attrs, children, ctx) => breadcrumbsHtml(ctx),

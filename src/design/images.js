@@ -391,9 +391,9 @@ function rowAndGap(design, place) {
   return [sum(bodyRow(design, place.accordion), times(body, -padding)), componentGap];
 }
 // The parts a component draws what it holds in, by the names their renderer gives them: an
-// accordion's answer, a tab's panel, a choice's panel, a fact box, a table of contents' flow, a
-// hero's text and a list's intro.
-const PARTS = Object.freeze(['accordion', 'tabs', 'choice', 'aside', 'toc', 'hero', 'list']);
+// accordion's answer, a tab's panel, a choice's panel, a fact box, a callout, a table of contents'
+// flow, a hero's text and a list's intro.
+const PARTS = Object.freeze(['accordion', 'tabs', 'choice', 'aside', 'callout', 'toc', 'hero', 'list']);
 
 // Whether `place` is a place for a post list, as a component hands it on as it renders a block's
 // slot, and the presentation there takes it as the prop `place`: one of SERIES_ROWS but `head`,

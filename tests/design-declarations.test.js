@@ -16,7 +16,7 @@ test('the core reads each component, its label in both languages, and a page may
   const problems = [];
   const read = readComponents(components, rules, 'components', problems, label);
   assert.deepEqual(problems, []);
-  assert.deepEqual(Object.keys(read), ['hero', 'section', 'aside', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
+  assert.deepEqual(Object.keys(read), ['hero', 'section', 'aside', 'callout', 'sidenote', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
   assert.deepEqual(Object.values(read).map(({ element }) => element), Object.keys(read).map((name) => (name === 'list' ? 'list-directive' : name)), 'only the list is named as an element of the core\'s');
   const registry = directiveRegistry(withComponents(rules, read));
   for (const name of Object.keys(components)) assert.ok(registry.has(name), name);
@@ -54,7 +54,7 @@ test('the presentations are declared with a label in both languages and the opti
 });
 
 test('what stands in a column of text is a part of the components, and nothing changes the data', () => {
-  assert.deepEqual([...COLUMN_COMPONENTS], ['aside', 'list', 'accordion', 'tabs', 'choice', 'small']);
+  assert.deepEqual([...COLUMN_COMPONENTS], ['aside', 'callout', 'sidenote', 'list', 'accordion', 'tabs', 'choice', 'small']);
   for (const name of COLUMN_COMPONENTS) assert.ok(Object.hasOwn(components, name), name);
   assert.throws(() => { components.hero.attributes.height.values.push('any'); }, TypeError);
   assert.throws(() => { presentations.rows.options.group.options.push('month'); }, TypeError);
@@ -82,6 +82,19 @@ test('a section takes the type cta, none where it is left out, and refuses any o
   assert.deepEqual(type.values, ['cta']);
   assert.equal(Object.hasOwn(type, 'default'), false);
   assert.equal(type.refusal.replaceAll('{value}', 'banner'), 'A section\'s type is cta, a call to action, not banner. Leave the type out for an ordinary section.');
+});
+
+test('a callout takes a status and a style, info and filled where they are left out, and refuses any other value by name', () => {
+  const { status, style } = components.callout.attributes;
+  assert.deepEqual(components.callout.label, { en: 'Callout', sv: 'Informationsruta' });
+  assert.deepEqual([status.values, status.default], [['info', 'success', 'warning', 'error'], 'info']);
+  assert.deepEqual([style.values, style.default], [['filled', 'outlined'], 'filled']);
+  assert.equal(status.refusal.replaceAll('{value}', 'danger'), 'A callout\'s status is info, success, warning or error, and info where this is left out, not danger.');
+  assert.equal(style.refusal.replaceAll('{value}', 'boxed'), 'A callout\'s style is filled or outlined, and filled where this is left out, not boxed.');
+});
+
+test('a sidenote is a container with no setting', () => {
+  assert.deepEqual([components.sidenote.label, components.sidenote.form, components.sidenote.body, components.sidenote.attributes], [{ en: 'Sidenote', sv: 'Marginalnot' }, 'container', 'blocks', undefined]);
 });
 
 // A styled list's types, key figures among them.
