@@ -136,15 +136,30 @@ export function certificatesIn(text) {
   return found;
 }
 
-// The certificates of one server, counted from its web server's log as `read` gives it at each
-// look(), each certificate once, by its line, which holds its moment: a server's journal lets its
-// oldest lines go to keep within its bounds, so the last look alone may find none of them. A look
-// that fails finds nothing more. found() gives what the looks found, as certificatesIn() does.
-export function certificateCount(read) {
+// The command by which a server's journal gives what certificatesIn() reads of the site `site`: it
+// keeps a container's log across the container's making again.
+export const certificateJournal = (site) => `journalctl --no-pager -o cat CONTAINER_NAME=${site}-web-1 | grep -F 'certificate obtained successfully' || true`;
+
+// The certificates of the server `server()` of the file `file`, counted from its web server's log as
+// `read` gives it at each look(), each certificate once, by its line, which holds its moment: a
+// server's journal lets its oldest lines go to keep within its bounds, so the last look alone may
+// find none of them. What a look finds that none before it did it marks at once by `note`, so that
+// the record has it however the file ends, and the marks together hold each certificate once. A look
+// that fails, or has no answer within `within` milliseconds, finds nothing, and holds up no removal.
+// found() gives what the looks found, as certificatesIn() does.
+export function certificateCount({ file, server, read, note = () => {}, within = 60_000 }) {
   const lines = new Set();
   return {
     look: async () => {
-      for (const line of (await read().catch(() => '')).split('\n')) lines.add(line);
+      let over;
+      const text = await Promise.race([
+        (async () => read())().catch(() => ''),
+        new Promise((go) => { over = setTimeout(go, within, ''); }),
+      ]).finally(() => clearTimeout(over));
+      const fresh = new Set(text.split('\n').filter((line) => !lines.has(line)));
+      for (const line of fresh) lines.add(line);
+      const found = certificatesIn([...fresh].join('\n'));
+      if (found.length > 0) note({ mark: 'certificates', file, server: server(), found });
     },
     found: () => certificatesIn([...lines].join('\n')),
   };

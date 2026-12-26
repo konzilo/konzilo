@@ -91,7 +91,7 @@ import { cameThrough, copyFor, leftOutLine, markThrowaway, outsideLines, PARTS, 
 import { heldBy, lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, COMPOSE, install, PLACES, reached, upload } from './lib/prepare.js';
 import { changeOf, heldBack, READ, readingsOf } from './lib/readings.js';
-import { certificateCount, certificatesLine, summaryOf, timerOf } from './lib/record.js';
+import { certificateCount, certificateJournal, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, forgejoApi, removedOnce, together, until, wait } from './lib/run.js';
@@ -186,10 +186,10 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
     `preview=$(${COMPOSE} ps -q preview)`,
     'docker logs --since "$(docker inspect --format \'{{.State.StartedAt}}\' "$preview")" "$preview" 2>&1 | grep -c "The preview made its first run over the site" || true',
   ].join('\n'), { quiet: true })).trim()) > 0;
-  // Each certificate the web server obtained, from the server's journal, which keeps a container's
-  // log across its making again, but holds none of them any more after an update with its trial and
-  // 1,000 articles: so it is read as they are obtained, and at the end.
-  const certificates = certificateCount(() => remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }));
+  // Each certificate the web server obtained, from the server's journal, which holds none of them any
+  // more after an update with its trial and 1,000 articles: so it is read as they are obtained, and
+  // at the end.
+  const certificates = certificateCount({ file: 'budgets', server: () => lab.label, read: () => remote.run(certificateJournal(SITE), { quiet: true }), note: (mark) => run?.mark(mark) });
   // The memory each of the site's containers holds, as `docker stats` says it, in MiB, but the test's
   // own stand-in SMTP server's: { total, each }.
   const memory = async () => {
@@ -223,7 +223,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
       releases?.remove();
     }
     rmSync(work, { recursive: true, force: true });
-  });
+  }, { first: () => certificates.look() });
 
   before(async () => {
     lab = labFrom(process.env, 'budgets');
@@ -314,9 +314,7 @@ describe(`the budgets of a site on a server of its own, with ${wanted.content}`,
         await cleanup('logs', () => compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {}));
         await cleanup('certificates counted', async () => {
           await certificates.look();
-          const found = certificates.found();
-          run?.mark({ mark: 'certificates', file: 'budgets', server: lab.label, found });
-          say(`certificates: ${certificatesLine(found)}`);
+          say(`certificates: ${certificatesLine(certificates.found())}`);
         });
       }
     } finally {

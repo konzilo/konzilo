@@ -39,7 +39,7 @@ import { budgetContent } from './lib/content.js';
 import { labFrom, leftOf, made as makings } from './lib/lab.js';
 import { lookupsLine, lookupsOf } from './lib/lookups.js';
 import { asOwner, compose, install, PLACES, reached } from './lib/prepare.js';
-import { certificatesIn, certificatesLine, summaryOf, timerOf } from './lib/record.js';
+import { certificateCount, certificateJournal, certificatesLine, summaryOf, timerOf } from './lib/record.js';
 import { makeReleases } from './lib/release.js';
 import { remoteServer } from './lib/remote.js';
 import { asking, certificateAuthority, removedOnce, until, wait } from './lib/run.js';
@@ -156,6 +156,8 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
     address.publish(`v${version}`);
   };
 
+  // Each certificate the web server obtained, from the server's journal.
+  const certificates = certificateCount({ file: 'timer', server: () => lab.label, read: () => remote.run(certificateJournal(SITE), { quiet: true }), note: (mark) => run?.mark(mark) });
   const removeAll = removedOnce(async () => {
     tunnel?.close();
     tunnelBack?.close();
@@ -166,7 +168,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
       releases?.remove();
     }
     rmSync(work, { recursive: true, force: true });
-  });
+  }, { first: () => certificates.look() });
 
   before(async () => {
     lab = labFrom(process.env, 'timer');
@@ -245,9 +247,8 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
           await compose(remote, site, 'logs --no-color', { quiet: true }).then((said) => appendFileSync(log, `\n# Compose's logs\n${said}`), () => {});
         });
         await cleanup('certificates counted', async () => {
-          const found = certificatesIn(await remote.run(`journalctl --no-pager -o cat CONTAINER_NAME=${SITE}-web-1 | grep -F 'certificate obtained successfully' || true`, { quiet: true }).catch(() => ''));
-          run?.mark({ mark: 'certificates', file: 'timer', server: lab.label, found });
-          say(`certificates: ${certificatesLine(found)}`);
+          await certificates.look();
+          say(`certificates: ${certificatesLine(certificates.found())}`);
         });
       }
     } finally {
