@@ -24,7 +24,7 @@ Thomas left the division into two repositories to the agent, who chose to keep t
 - how an Admin does it in the editor, as *The Design page* below has it (2026-12-26, #373):
   - *who:* the page is in the menu of an Admin alone, and the service refuses each of its requests to anyone else. A save is made by the Admin's own credential, so that the source's history names them;
   - *one at a time:* an import or a bringing back that comes while another is being saved is told so, and nothing of it is kept;
-  - *how large:* a design's file is 50 MB at most, at the import's own address and no other, and the service hands it on to Forgejo a piece at a time, so that it keeps within its 384 MB;
+  - *how large:* a design's file is 50 MB at most, at the import's own address and no other, and the service hands it on to Forgejo a piece at a time and reads Forgejo's answer, which gives every file back, in the same way, so that it keeps within its 384 MB;
   - *what it says:* what is replaced, before anything is sent; every fault of a refused design at once; and how far the design is on its way to visitors. It asks before it brings a design back, naming it;
   - *what it has not:* a list of older designs, and a design's name of its own: a design goes by its file's name.
 
