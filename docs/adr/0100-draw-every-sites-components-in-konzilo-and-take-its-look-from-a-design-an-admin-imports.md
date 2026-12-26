@@ -1,6 +1,6 @@
 # ADR 0100: Draw every site's components in Konzilo, and take its look from a design an Admin imports
 
-**Date:** 2026-12-20 · **Status:** Accepted. Settled by Thomas on 2026-12-20, in the triage of Package 04D (#360, #361):
+**Date:** 2026-12-20, amended 2026-12-26 · **Status:** Accepted. Settled by Thomas on 2026-12-20, in the triage of Package 04D (#360, #361):
 - Konzilo has, out of the box, every common component with a good default look, so that whoever installs it can build a site that looks good, both in its look and in its content.
 - Konzilo decides which components there are and their HTML, and a new one is added in Konzilo.
 - Konzilo Design is the tool in which a design is made, and it shows the design on exactly Konzilo's HTML.
@@ -18,7 +18,8 @@
 Thomas left the division into two repositories to the agent, who chose to keep them apart with Konzilo Design depending on Konzilo; he let it stand. Technical choices he may veto:
 - what an import takes from a design file;
 - that the design file names the Konzilo release it is made for, and Konzilo refuses one made for a newer release or another major;
-- that Konzilo writes each value unchanged and works out only what it writes itself where CSS takes no custom property, an image's `sizes` and widths and the one window from which a reading area has two columns, for which it reads the few lengths these stand on as a browser does, and takes the default design's, with a warning in the build's log, for one it cannot read (2026-12-26, #369).
+- that Konzilo writes each value unchanged and works out only what it writes itself where CSS takes no custom property, an image's `sizes` and widths and the one window from which a reading area has two columns, for which it reads the few lengths these stand on as a browser does, and takes the default design's, with a warning in the build's log, for one it cannot read (2026-12-26, #369);
+- the design file's format, as *The design file* below has it (2026-12-26, #369): a value for each colour of each kind of Surface in each mode, by one pattern of names; that a brand colour a design lacks is its own primary's; that a type size is one formula; that a design brings each typeface with its licence; that a value may lead to no address but a file that came with the design; and that the default design has no icon, so that Konzilo's placeholder does not become a site's mark in a browser's tab.
 
 ## Decision
 
@@ -33,11 +34,19 @@ Thomas left the division into two repositories to the agent, who chose to keep t
 - **A site's look is its design:** a design file and the assets it names by paths relative to itself, its typefaces, logo, icon and pictures. A design is made in Konzilo Design or by hand.
 - **An Admin imports a design whole, in the editor.** Konzilo takes it in and keeps it with the site's settings and content, outside its images, so that the files uploaded are needed no more. A new import replaces every value of the design before it. Konzilo exports the site's design as it stands, for Konzilo Design to open.
 - **Konzilo reads three things in a design file:**
-  - **Values.** There is one for each custom property Konzilo's components read, each a CSS value as it is to stand: a colour, a `clamp()` formula, or a formula over another value. Konzilo writes each into one stylesheet unchanged, and calculates none. It checks only that each is one CSS value, so that a file cannot write outside it.
+  - **Values.** There is one for each custom property Konzilo's components read, each a CSS value as it is to stand: a colour, a `clamp()` formula, or a formula over another value. Konzilo writes each into one stylesheet unchanged, and calculates none. It checks only that each is one CSS value, so that a file cannot write outside it, and that what the value names, a file or another value, is there.
   - **Settings of the components,** which change their HTML or behaviour, such as the header's arrangement or where the hero's picture stands. Konzilo refuses one it does not know.
   - **The rest,** Konzilo Design's own choices, which Konzilo keeps unread and gives back at an export.
 
-  A value or a setting a file lacks is the default design's.
+  A value or a setting a file lacks is the default design's, with one exception: a colour of a second or third brand colour that the design lacks is its own primary's, since the default design's would put another site's colour among its own.
+- **The design file** has a JSON Schema, `src/design/schema.json`, which says what each value and each setting is for, and which any tool can read.
+  - **A Surface's colours** have a name for each kind, role and mode, `--kz-tint-background-light`. One name with `light-dark()` would not do: a brand band is dark in both modes, and `light-dark()` goes by the band's own scheme, not the page's mode.
+  - **A shadow** has a value for a light ground and one for a dark, since every kind of Surface on the same ground has the same shadows.
+  - **What a media query decides** is a setting where a design chooses it, such as the window from which a text style has its features, since a media query reads no custom property.
+  - **A type size** is one value, which may be a formula over `--kz-type-window` and `--kz-type-base`. On paper Konzilo sets the first to 0. A browser that cannot work out such a formula gets a plain size.
+  - **A typeface** is an asset with its family, its weights and the path to its licence, and Konzilo writes its rule. STIX Two Math, for formulas, always comes along.
+  - **An address in a value** is a file that came with the design. Any other is refused, so that a design loads nothing from elsewhere before a visitor consents.
+- **Two stylesheets draw a design.** One is the design's own, every value as it stands. The other, `src/design/css/surfaces.css`, is the same on every site and holds no value: it makes each kind of Surface, in each mode, on each ground and on paper, of the design's. A component reads only what the second makes, such as `--kz-background`, and never a value of one kind.
 - **The logo and the icon are the site's content.** An import puts the design's into the site's settings. An Admin changes them in the editor, and an export carries those that stand. The colours, typefaces, spacing and the components' settings are the design's, and change only by an import.
 - **The default design is the demo's.** Konzilo carries it and its typefaces alone: Mona Sans, Mona Sans Mono, and STIX Two Math for formulas. A new site has it, with the demo's mark, without its words, as its logo until an Admin chooses one. The demo holds no design of its own.
 - **The names of the values and the settings are part of Konzilo's public API** (ADR 0011).

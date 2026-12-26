@@ -1,0 +1,143 @@
+// The check of a design before Konzilo takes it in (ADR 0100): that it is written in the format, that
+// each value is one CSS value, which can be written into a stylesheet unchanged without reaching
+// outside its declaration, and that every file it names came with it. Each fault is a refusal by a
+// name of the catalogues with its values (refusals.js), the whole design's at once, so that whoever
+// made it can put everything right in one go.
+
+import { quoted } from '../refusals.js';
+import { readValue } from './css-value.js';
+import { DESIGN_SCHEMA, ruleOf, SETTINGS, VALUE_NAMES } from './format.js';
+import { wholeDesign } from './whole.js';
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const refusal = (name, values = {}) => ({ name, values });
+const shown = (value) => (typeof value === 'string' ? value : JSON.stringify(value) ?? String(value));
+
+const parts = DESIGN_SCHEMA.properties;
+const known = new Set(VALUE_NAMES);
+const matches = (rule, value) => typeof value === 'string' && new RegExp(rule.pattern).test(value);
+
+// What a value leaves open, by what it is.
+const OPEN = {
+  bracket: 'refusal.design-value-bracket',
+  string: 'refusal.design-value-string',
+  comment: 'refusal.design-value-comment',
+  escape: 'refusal.design-value-backslash',
+};
+
+function valueRefusals(name, value, files) {
+  if (!known.has(name)) return [refusal('refusal.design-value-unknown', { value: name })];
+  if (typeof value !== 'string') return [refusal('refusal.design-value-text', { value: name })];
+  const { fault, properties, addresses } = readValue(value);
+  if (fault?.kind === 'mark') return [refusal('refusal.design-value-mark', { value: name, mark: fault.mark })];
+  if (fault?.kind === 'open') return [refusal(OPEN[fault.what], { value: name })];
+  if (fault?.kind === 'empty') return [refusal('refusal.design-value-empty', { value: name })];
+  if (fault) return [refusal('refusal.design-value-unreadable', { value: name, given: value })];
+  return [
+    ...[...new Set(properties)].filter((one) => !known.has(one)).map((property) => refusal('refusal.design-value-reference', { value: name, property })),
+    ...[...new Set(addresses)].filter((one) => !files.has(one)).map((address) => refusal('refusal.design-value-address', { value: name, address })),
+  ];
+}
+
+// The values that are written over one another in a ring, each ring the names in it, in the format's
+// order: a browser gives none of them a value. They are looked for in the whole design, since a
+// value the default design fills in may close one.
+function ringsIn(values) {
+  const over = new Map(Object.entries(values).map(([name, value]) => [name, readValue(value).properties.filter((one) => Object.hasOwn(values, one))]));
+  // Each name's place in the order the search met them, and the first place it leads back to.
+  const met = new Map();
+  const path = [];
+  const rings = [];
+  const search = (name) => {
+    const place = met.size;
+    met.set(name, place);
+    path.push(name);
+    let first = place;
+    for (const next of over.get(name)) {
+      if (!met.has(next)) first = Math.min(first, search(next));
+      else if (path.includes(next)) first = Math.min(first, met.get(next));
+    }
+    if (first === place) {
+      const ring = path.splice(path.indexOf(name));
+      if (ring.length > 1 || over.get(name).includes(name)) rings.push(VALUE_NAMES.filter((one) => ring.includes(one)));
+    }
+    return first;
+  };
+  for (const name of over.keys()) if (!met.has(name)) search(name);
+  return rings;
+}
+
+const ringRefusals = (values) => ringsIn(values).map((ring) => (ring.length === 1
+  ? refusal('refusal.design-value-itself', { value: ring[0] })
+  : refusal('refusal.design-value-ring', { values: { and: ring.map(quoted) } })));
+
+// The faults of a group of settings, its rule the schema's, at its path from the settings.
+function settingRefusals(given, rule, at) {
+  if (!isObject(given)) return [refusal('refusal.design-object', { part: ['settings', ...at].join('.') })];
+  return Object.entries(given).flatMap(([key, value]) => {
+    const path = [...at, key];
+    const setting = path.join('.');
+    if (!Object.hasOwn(rule.properties, key)) return [refusal('refusal.design-setting-unknown', { setting })];
+    const own = SETTINGS.get(setting);
+    if (own === undefined) return settingRefusals(value, rule.properties[key], path);
+    if (own.pattern) return matches(own, value) ? [] : [refusal('refusal.design-setting-width', { setting, given: shown(value) })];
+    const words = own.enum ?? [true, false];
+    return words.includes(value) ? [] : [refusal('refusal.design-setting-word', { setting, given: shown(value), words: { or: words.map(quoted) } })];
+  });
+}
+
+const TYPEFACES = 'assets.typefaces';
+const typefaceRule = parts.assets.properties.typefaces.items;
+
+function typefaceRefusals(given, index, files) {
+  if (!isObject(given)) return [refusal('refusal.design-object', { part: `${TYPEFACES}.${index + 1}` })];
+  const typeface = shown(given.family ?? index + 1);
+  return [
+    ...typefaceRule.required.filter((key) => !Object.hasOwn(given, key)).map((key) => refusal('refusal.design-typeface-lacks', { typeface, key })),
+    ...Object.entries(given).flatMap(([key, value]) => {
+      if (!Object.hasOwn(typefaceRule.properties, key)) return [refusal('refusal.design-typeface-unknown', { typeface, key })];
+      const rule = ruleOf(typefaceRule.properties[key]);
+      const about = { typeface, key, given: shown(value) };
+      if (!matches(rule, value)) return [refusal(key === 'upright' || key === 'italic' ? 'refusal.design-typeface-font' : 'refusal.design-typeface-value', about)];
+      const named = ['upright', 'italic', 'license'].includes(key);
+      return named && !files.has(value) ? [refusal('refusal.design-typeface-missing', about)] : [];
+    }),
+  ];
+}
+
+function assetRefusals(assets, files) {
+  return Object.entries(assets).flatMap(([key, value]) => {
+    if (!Object.hasOwn(parts.assets.properties, key)) return [refusal('refusal.design-asset-unknown', { asset: key })];
+    if (key === 'typefaces') {
+      return Array.isArray(value) ? value.flatMap((one, index) => typefaceRefusals(one, index, files)) : [refusal('refusal.design-list', { part: TYPEFACES })];
+    }
+    if (!matches(ruleOf(parts.assets.properties[key]), value)) return [refusal('refusal.design-asset-path', { asset: key, given: shown(value) })];
+    return files.has(value) ? [] : [refusal('refusal.design-asset-missing', { asset: key, given: value })];
+  });
+}
+
+/**
+ * Every fault of a design.
+ * @param {unknown} design The design, as its file's JSON gives it.
+ * @param {Iterable<string>} [files] The files that came with it, each by its path from the design's
+ *   file; none, for a design's file alone.
+ * @returns {{ name: string, values: object }[]} A refusal for each, by a name of the catalogues, with
+ *   the values that fill it in; none where Konzilo can take the design in. Whether the release it is
+ *   made for is one Konzilo can read is not looked at here.
+ */
+export function checkDesign(design, files = []) {
+  if (!isObject(design)) return [refusal('refusal.design-shape')];
+  const came = new Set(files);
+  const { konzilo, values = {}, settings = {}, assets = {} } = design;
+  const found = [
+    ...(matches(parts.konzilo, konzilo) ? [] : [refusal('refusal.design-release')]),
+    ...Object.keys(design).filter((key) => !Object.hasOwn(parts, key)).map((key) => refusal('refusal.design-part', { part: key })),
+  ];
+  const readable = isObject(values) ? Object.entries(values).flatMap(([name, value]) => valueRefusals(name, value, came)) : [refusal('refusal.design-object', { part: 'values' })];
+  // A ring can be told only once every value is read.
+  found.push(...readable, ...(readable.length === 0 ? ringRefusals(wholeDesign({ values }).values) : []));
+  found.push(...settingRefusals(settings, parts.settings, []));
+  found.push(...(isObject(assets) ? assetRefusals(assets, came) : [refusal('refusal.design-object', { part: 'assets' })]));
+  if (design.tool !== undefined && !isObject(design.tool)) found.push(refusal('refusal.design-object', { part: 'tool' }));
+  return found;
+}
