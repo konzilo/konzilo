@@ -19,15 +19,11 @@ import { saveAgain } from '../forgejo-saves.js';
 import { MEDIA_FOLDER, mediaOriginal, uploadedName } from '../format/masters.js';
 import { kindOf } from '../format/originals.js';
 import { MIGRATOR } from '../migrations/migrator.js';
-import { checkedDesign, DESIGN_FILE, filesNamed, readDesign, SITE_IMAGES } from './read.js';
+import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, designText, filesNamed, inOrder, keptDesign, SITE_IMAGES, storedFiles } from './files.js';
+import { checkedDesign, readDesign } from './read.js';
 import { broughtForward, DESIGN_STEPS, runningRelease } from './steps.js';
 import { DEFAULT_DESIGN } from './whole.js';
 import { zipFiles } from './zip.js';
-
-/** The folder of the source repository that holds the site's design. */
-export const DESIGN_FOLDER = 'design';
-/** The design's file there. */
-export const DESIGN_PATH = `${DESIGN_FOLDER}/${DESIGN_FILE}`;
 
 const BRANCH = 'main';
 const SETTINGS_PATH = 'settings.json';
@@ -81,26 +77,7 @@ function said(text) {
   };
 }
 
-// ---------- A design and the site's images ----------
-
-const PARTS = ['$schema', 'konzilo', 'values', 'settings', 'assets', 'tool'];
-// The design's parts in the order Konzilo writes them, without those it lacks.
-const inOrder = (design) => Object.fromEntries(PARTS.filter((part) => design[part] !== undefined).map((part) => [part, design[part]]));
-
-// The design as Konzilo keeps it: without the images that are the site's.
-function kept(design) {
-  const assets = Object.fromEntries(Object.entries(design.assets ?? {}).filter(([name]) => !SITE_IMAGES.includes(name)));
-  return inOrder({ ...design, assets: Object.keys(assets).length === 0 ? undefined : assets });
-}
-
-// The files of `design/` that hold a design, by their paths in the source: its own and those it names.
-function filesOf(design, files) {
-  const own = kept(design);
-  return new Map([
-    [DESIGN_PATH, Buffer.from(textOf(own))],
-    ...filesNamed(own).map((path) => [`${DESIGN_FOLDER}/${path}`, files.get(path)]),
-  ]);
-}
+// ---------- The site's images ----------
 
 // What an import makes of the site's images, `{ [asset]: src | null }`, `null` for none, each only
 // where the design has a say. The logo and the one for dark ground are one mark in two forms, so a
@@ -301,7 +278,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
     importDesign: (bytes, { by, file } = {}) => answered(async () => {
       const read = await readDesign(bytes, reading);
       if (read.refusals) return { refusals: read.refusals };
-      const files = filesOf(read.design, read.files);
+      const files = storedFiles(read.design, read.files);
       const { images, originals } = await imagesOf(read.design, read.files);
       const about = message(file ? IMPORTED : 'Import a design', { file, by }, 'Imported');
       return { saved: await saved(() => ({ files, images, originals, about })) };
@@ -316,7 +293,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
     exportDesign: () => answered(async () => {
       const source = await latest();
       const stored = await designAt(source);
-      const own = stored === null ? kept(DEFAULT_DESIGN) : JSON.parse(stored.file.toString('utf8'));
+      const own = stored === null ? keptDesign(DEFAULT_DESIGN) : JSON.parse(stored.file.toString('utf8'));
       const files = new Map(filesNamed(own).map((path) => [path, stored === null ? readFileSync(new URL(path, DEFAULT_FOLDER)) : stored.files.get(path)]));
       const settings = settingsIn(source);
       const images = {};
@@ -335,7 +312,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
       }
       const assets = { ...images, ...own.assets };
       const design = inOrder({ ...broughtForward(own, { runs, steps }), assets: Object.keys(assets).length === 0 ? undefined : assets });
-      const content = [[DESIGN_FILE, textOf(design)], ...originals, ...files].map(([name, held]) => ({ name, content: held }));
+      const content = [[DESIGN_FILE, designText(design)], ...originals, ...files].map(([name, held]) => ({ name, content: held }));
       return { file: `${repository.split('/')[0]}-design.zip`, bytes: zipFiles(content) };
     }),
 
@@ -380,7 +357,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
         if (design !== null) {
           const read = await checkedDesign(design.file, design.files, reading);
           if (read.refusals) throw new Refused(read.refusals);
-          files = filesOf(read.design, read.files);
+          files = storedFiles(read.design, read.files);
         }
         const [settings, put, had] = [source, came, then].map((one) => (one === null ? {} : settingsIn(one)));
         const moved = SITE_IMAGES.filter((name) => srcOf(put, name) !== srcOf(had, name) && srcOf(settings, name) === srcOf(put, name));
