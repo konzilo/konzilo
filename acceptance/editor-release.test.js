@@ -14,8 +14,9 @@
 // acceptance/lock.test.js closes the editor's own tab against the service itself.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -24,12 +25,16 @@ import { ENGINES, openEditor, reported } from './lib/editor.js';
 const FORM = 'articles/a-post';
 const OPEN = `#/collections/articles/entries/a-post`;
 
-// The editor's lock client, served as the editor loads it, and a page that opens and leaves the
-// form its address names, and ends its tab as its page goes, as src/cms/lock/register.js does.
-const MODULES = {
-  '/cms/lock/client.js': fileURLToPath(new URL('../src/cms/lock/client.js', import.meta.url)),
-  '/cms/service.js': fileURLToPath(new URL('../src/cms/service.js', import.meta.url)),
-};
+// The editor's own modules, the lock client and whatever it imports, each served at its place below
+// src/cms: the file of one, or null where there is none.
+const CMS = fileURLToPath(new URL('../src/cms/', import.meta.url));
+function moduleAt(path) {
+  const file = /^\/cms\/((?:[\w-]+\/)*[\w-]+\.js)$/.exec(path)?.[1];
+  return file && existsSync(join(CMS, file)) ? join(CMS, file) : null;
+}
+
+// A page that opens and leaves the form its address names, and ends its tab as its page goes, as
+// src/cms/lock/register.js does.
 const EDITOR = `<!doctype html><title>The editor</title><h1>The editor</h1><script type="module">
   import { lockClient, newTab } from '/cms/lock/client.js';
   const client = lockClient({ tab: newTab(), credential: () => 'token a-token' });
@@ -68,9 +73,10 @@ describe('the editor\'s session helper, as a test ends its page', () => {
   before(async () => {
     admin = createServer((incoming, outgoing) => {
       const url = new URL(incoming.url, 'http://admin');
-      if (Object.hasOwn(MODULES, url.pathname)) {
+      const file = moduleAt(url.pathname);
+      if (file) {
         outgoing.writeHead(200, { 'Content-Type': 'text/javascript' });
-        outgoing.end(readFileSync(MODULES[url.pathname]));
+        outgoing.end(readFileSync(file));
         return;
       }
       if (url.pathname.startsWith('/_konzilo/locks')) {
