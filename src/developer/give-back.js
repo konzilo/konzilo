@@ -117,9 +117,9 @@ const isAsItStood = (there, was) => ['stamp', 'moment', 'node'].every((what) => 
 // are not the site's, such as the built-in templates; `demo`: the files of the demo content laid in there
 // (demo-in-copy.js), which are not either, though what is written beside them is; `id`: the run's own;
 // `sole()`: whether nothing but this run's script has written in the copy; `still`: whether no command
-// makes the copy now, so that what is gone from it was removed; `followed`: whether a `konzilo dev` has kept the copy following
-// the site's folder since, which takes files out of it too, so that none is taken out of the site's
-// folder; `lasts(count)`: called with how many files it is about, where that takes more than
+// makes the copy now, so that what is gone from it was removed; `followed`: whether a `konzilo dev` has
+// kept the copy following the site's folder since, which takes files out of it too, so that none is
+// taken out of the site's folder; `lasts(count)`: called with how many files it is about, where that takes more than
 // `saidAfter`, in ms; `linkFile`: what gives a file a second name, link() but for a test. Gives:
 //
 // - `given`, the paths given back;

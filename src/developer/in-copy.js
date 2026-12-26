@@ -74,8 +74,8 @@ export async function buildInCopy(args, { work, site, env, log, builds = astroIn
 // Runs the site's own script that `args` ask for, as `konzilo run <args>` does, in the copy in `work`
 // of the site's folder `site`, in the environment `env`, and gives back what it wrote: its exit status,
 // or 1 where the script gave 0 and not all it did is given back, or may not be, since another command
-// has made the copy again. A signal ends the script, once it has
-// had its time, and a second one ends it at once; what it wrote is given back all the same, until a
+// has made the copy again. A signal ends the script, once it has had its time, and a second one ends it
+// at once; what it wrote is given back all the same, until a
 // third ends this process too. `log(line)` says what a person is told, `terminal` is whether the
 // script's streams are a terminal's, `saidAfter` is giveBack()'s own, and `more` runScript()'s.
 export async function runInCopy(args, { work, site, env, log, terminal = process.stdout.isTTY === true, saidAfter, ...more }) {
