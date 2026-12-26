@@ -10,6 +10,7 @@ import { RUN_TIME, SOURCE_FAILURES } from '../../sources/failures.js';
 import { interfaceLanguage, languageTag, say } from '../interface-language.js';
 import { wordsShown } from '../refusals.js';
 import { askAsAdmin, fetching } from '../service.js';
+import { momentShown } from '../submissions/client.js';
 
 const SOURCES_PATH = '/_konzilo/sources';
 const withJson = (method, given) => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(given) });
@@ -90,6 +91,13 @@ export function countShown(names, count, values = {}) {
   const name = new Intl.PluralRules(languageTag()).select(count) === 'one' ? names.one : names.other;
   return wordsShown({ name, values: { ...values, number: { number: count } } });
 }
+
+// The posts a held run would take off the site, { titles, dated }, one text of each: those withdrawn,
+// and then those dated ahead, each with when it would be back.
+export const heldPostsShown = ({ titles = [], dated = [] }) => [
+  ...titles.map((title) => say('sources.heldWithdrawnPost', { title })),
+  ...dated.map(({ title, date }) => say('sources.heldDatedPost', { title, moment: momentShown(date) })),
+];
 
 // What a held run's count holds that went before that run in a change not published yet, as while
 // Forgejo has not named who pushed an earlier one, or a build under way brings what it took away,

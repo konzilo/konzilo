@@ -1,12 +1,13 @@
 // The editor's *Sources* page as it is drawn, on a React of a few lines: a run held back says what
-// it would take off the site, and how much of that went before the run while the site still shows it
-// (ADR 0028). What the page asks of the service is proved in sources-client.test.js.
+// it would take off the site, of each post whether it has been withdrawn or dated ahead, and how
+// much of that went before the run while the site still shows it (ADR 0028). What the page asks of the service is proved in sources-client.test.js.
 
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { sourcesPage } from '../src/cms/sources/view.js';
+import { momentShown } from '../src/cms/submissions/client.js';
 import { aReact, find, textOf } from './lib/react.js';
 
 const source = (held) => ({ name: 'exchange', label: 'Stock exchange', every: 15, staleAfter: 60, off: false, runAt: null, successAt: null, changeAt: null, failure: null, failing: false, stale: false, settings: [], refused: { posts: [], datasets: [] }, held: { at: '2026-12-20T12:00:00.000Z', ...held } });
@@ -30,10 +31,30 @@ test('a run held back tells what went before it, below the posts and beside the 
   useInterfaceLanguage('en');
   const titles = ['One', 'Two', 'Three', 'Four'];
   const both = await drawn({ posts: { count: 4, total: 6, titles, earlier: 2 }, datasets: [{ name: 'share-price', label: 'Share price', count: 4, total: 6, earlier: 1 }] });
-  assert.ok(both.lines.includes('It would withdraw 4 of its 6 posts:'));
-  assert.ok(both.lines.includes('That includes 2 posts withdrawn before this run, a change not published yet.'));
-  assert.deepEqual(both.items, [...titles, 'Share price: it would remove 4 of the dataset’s 6 rows. That includes 1 row removed before this run, a change not published yet.']);
+  assert.ok(both.lines.includes('It would take 4 of the source’s 6 posts off the site:'));
+  assert.ok(both.lines.includes('That includes 2 posts taken off before this run, a change not published yet.'));
+  assert.deepEqual(both.items, [...titles.map((title) => `‘${title}’ has been withdrawn.`), 'Share price: it would remove 4 of the dataset’s 6 rows. That includes 1 row removed before this run, a change not published yet.']);
   const alone = await drawn({ posts: { count: 4, total: 6, titles }, datasets: [{ name: 'share-price', label: 'Share price', count: 4, total: 6 }] });
   assert.ok(!alone.lines.some((line) => /before this run/.test(line)));
   assert.equal(alone.items.at(-1), 'Share price: it would remove 4 of the dataset’s 6 rows.');
+});
+
+test('a run held back tells of each post whether the source has withdrawn it or dated it ahead, and to when, in each language', async () => {
+  const posts = { count: 4, total: 6, titles: ['One', 'Two'], dated: [{ title: 'Four', date: '2099-01-01T07:00:00Z' }, { title: 'Three', date: '2099-07-01T07:00:00Z' }] };
+  useInterfaceLanguage('en');
+  const english = await drawn({ posts, datasets: [] });
+  assert.ok(english.lines.includes('It would take 4 of the source’s 6 posts off the site:'));
+  assert.deepEqual(english.items, [
+    '‘One’ has been withdrawn.',
+    '‘Two’ has been withdrawn.',
+    `‘Four’ has been dated ${momentShown(posts.dated[0].date)}, and would leave the site until then.`,
+    `‘Three’ has been dated ${momentShown(posts.dated[1].date)}, and would leave the site until then.`,
+  ]);
+  assert.match(english.items[2], /dated 1 January 2099 at \d\d:\d\d, and/);
+  useInterfaceLanguage('sv');
+  const swedish = await drawn({ posts: { ...posts, earlier: 1 }, datasets: [] });
+  assert.ok(swedish.lines.includes('Den skulle ta bort 4 av datakällans 6 inlägg från webbplatsen:'));
+  assert.ok(swedish.lines.includes('Där ingår 1 inlägg som togs bort före den här körningen, en ändring som inte är publicerad än.'));
+  assert.equal(swedish.items[0], '”One” har dragits tillbaka.');
+  assert.match(swedish.items[2], /^”Four” har fått datumet 1 januari 2099 kl\. \d\d:\d\d och skulle försvinna från webbplatsen till dess\.$/);
 });
