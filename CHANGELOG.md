@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Forgejo is 17.0.5, with its makers' fixes for four vulnerabilities in Forgejo itself, among them a second way for a user who may create repositories to write files where they should not, and so run code on the server, and a pull request that could run a workflow of its sender's with the repository's secrets. A site runs no such workflows.
+
 ## [0.44.0] – 2026-12-24
 
 ### Added
