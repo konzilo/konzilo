@@ -63,6 +63,7 @@ import { backupProgram } from '../src/backup/program.js';
 import { purgesFile, recordWith } from '../src/backup/purges.js';
 import { readySsh, resticCalls, resticOf } from '../src/backup/restic.js';
 import { updateHeldIn } from '../src/backup/update-hold.js';
+import { waitSaid } from '../src/backup/waiting.js';
 import { buildControl } from '../src/build/record.js';
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
@@ -131,7 +132,7 @@ async function ready() {
   await mkdir(HOME, { recursive: true });
 }
 
-const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls });
+const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls, onWait: (wait) => say(waitSaid({ ...wait, what: `the lock another program holds on ${destination.setting}, ${destination.repository}, to go` })) });
 const numbered = (number) => {
   const destination = destinations.find((one) => String(one.number) === String(number));
   if (!destination) refused(`there is no destination ${number}: ${destinations.length === 0 ? 'the site names none' : `the site names ${destinations.map((one) => one.number).join(', ')}`}${refusals.length > 0 ? `, and refuses ${refusals.map(({ setting }) => setting).join(', ')}` : ''}`);

@@ -14,7 +14,8 @@
 //                  site's files take
 //   build [bytes]  the trial build, `bytes` what is written beside it on the same disk meanwhile, as
 //                  a line of JSON for each thing it has to say: { copied: true }
-//                  once the live site's builds are let go, and last { result }, as trialBuild() of
+//                  once the live site's builds are let go, { waits } for each thing that holds them
+//                  that it waits for first, said, and last { result }, as trialBuild() of
 //                  src/trial/build.js gives it with `refused`, why there was none though nothing is
 //                  wrong with the new version, else null, and `what`, which refusal it is
 //   hand-over      the pages of the trial that passed put in the live builder's work folder, which
@@ -42,6 +43,7 @@ import { promisify } from 'node:util';
 
 import { commandTimeLimit } from '../src/arrangement.js';
 import { holdWhileAsked } from '../src/backup/update-holder.js';
+import { waitTeller } from '../src/backup/waiting.js';
 import { nodeOptions } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { siteCommands, siteFolderIn } from '../src/build/site-commands.js';
@@ -135,6 +137,7 @@ const COMMANDS = {
         describe: () => described(folder),
         sources: (site) => unloadedSources(site, folder),
         core: join(folder, 'node_modules/@kntnt/konzilo'),
+        onWait: waitTeller((waits) => say({ waits })),
         onCopied: () => {
           since = Date.now();
           say({ copied: true });

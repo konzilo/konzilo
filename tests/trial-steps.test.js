@@ -82,6 +82,14 @@ test('builds with the site\'s files at the commit to be taken, in a folder of th
   assert.deepEqual([asked[1].release, asked[1].words[0], asked[1].options.volumes], ['next', 'web', ['site_trial-work:/srv/trial:ro']]);
 });
 
+test('says what the trial waits for before it takes its copy', async () => {
+  const words = 'waiting for the export that runs to end, for 30 minutes at the most';
+  const { trial } = trialWith({ 'trial build': `${line({ waits: words })}${built()}`, web: '' });
+  const said = [];
+  await trial.build('next', { to: null, log: (one) => said.push(one) });
+  assert.deepEqual(said, [words]);
+});
+
 // The live builder takes the site's folder as it stands, what the repository does not hold among it,
 // such as a data file the server's own program writes; the update leaves that in place.
 test('lays what the folder holds beside its repository with the commit\'s files, but for what the live builder leaves out', () => {

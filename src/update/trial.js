@@ -244,6 +244,7 @@ export function trialOn({ folder, current, projectAt, git }) {
             copied = true;
             Promise.resolve(tellCopied()).catch(endFor);
           }
+          if (said?.waits) log(said.waits);
           if (said?.result) result = said.result;
         });
         if (failedBeside) throw failedBeside;

@@ -68,6 +68,10 @@ export const collectionMark = (collection, at) => JSON.stringify({ backup: markO
 // Whether the mark that holds the builds back, as buildsHeldBy() reads it, is `collection`'s own.
 export const markOfCollection = (mark, collection) => json(mark ?? '')?.backup?.id === collection.id;
 
+// Whom the collection collects for whose mark holds the builds back, as buildsHeldBy() reads it, or
+// null where the mark is no collection's.
+export const collectorOf = (mark) => collectionIn(json(mark ?? '')?.backup)?.by ?? null;
+
 // Whose the mark that holds the builds back is, by what it says, as buildsHeldBy() reads it:
 // nobody's, where there is none; a purge's, which says nothing of a collection; a collection's that
 // runs; or one a collection left, which has not been renewed for STALE.

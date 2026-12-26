@@ -43,6 +43,7 @@ import { copyDatabase, copyServiceData, holdBuilds, purgeStanding, releaseInUse 
 import { LOOK, RENEW, WAIT_FOR_OTHER } from './limits.js';
 import { backupMarks, collectionMark, HOLDER, holderOf, STALE } from './marks.js';
 import { REASON } from './reasons.js';
+import { waitTeller } from './waiting.js';
 
 const run = promisify(execFile);
 
@@ -215,11 +216,13 @@ async function holdingSaves(marks, collection, { atMost, take }) {
 // CollectRefusal where it is not made.
 export async function collectParts({ into, work, collection, holds = ['site', 'release'], whole = true, folders = FOLDERS, settle = 3000, holdAtMost = HOLD_AT_MOST, onHeld = async () => {}, renewEvery = RENEW, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
   const marks = backupMarks(folders.backupControl, { now });
+  const onWait = waitTeller(log);
   for (const until = now() + WAIT_FOR_OTHER; ;) {
     const { taken, left } = marks.take(collection);
     if (left) log(`the collection of ${named(left.by)} that was stopped before it ended, last renewed ${left.at}, is taken over`);
     if (taken) break;
     if (now() > until) throw new CollectRefusal(REASON.busy, `${named(marks.collecting()?.by)} has collected the site's parts for longer than another waits for it. Try again once it is done`);
+    onWait({ holder: marks.collecting()?.by, atMost: WAIT_FOR_OTHER });
     await sleep(LOOK);
   }
   const control = buildControl(folders.control);
@@ -238,7 +241,7 @@ export async function collectParts({ into, work, collection, holds = ['site', 'r
     await mkdir(work, { recursive: true });
     const before = purgeStanding(folders.purgeControl);
     if (holds.includes('site') && before.standing) throw new CollectRefusal(REASON.purge, purgeWords(before));
-    const held = await holdBuilds(folders.control, { mark: buildsMark, sleep, now });
+    const held = await holdBuilds(folders.control, { mark: buildsMark, sleep, now, onWait });
     if (held.purging) throw new CollectRefusal(REASON.purge, 'a purge holds the builds, and an archive made now could hold half of it. Try again once it is done, as the Purge page says');
     if (held.building) throw new CollectRefusal(REASON.building, 'a build has run for longer than a collection waits for one. Try again once it is done');
     if (held.collecting) throw new CollectRefusal(REASON.busy, 'another collection holds the builds. Try again once it is done');

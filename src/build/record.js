@@ -4,7 +4,9 @@
 // each data source last succeeded, and the build log (ADR 0031); and what a purge needs of them, which
 // the purge's own program shares too (ADR 0078): two marks, one while a purge holds the builds back
 // and one while a build runs, so that neither runs while the other does, and when the last purge was
-// done, by which a backup tells a release built before it (ADR 0099). What the service asks of the
+// done, by which a backup tells a release built before it (ADR 0099). The builder locks a file beside
+// its mark for as long as it builds, so that the mark of one that was killed is told at once from
+// that of a build that runs, however long. What the service asks of the
 // purge's program is in a folder the builder does not share (purge/control.js). Written whole and then
 // moved into place, so that a reader never meets half a file.
 
@@ -13,6 +15,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { dirname, join } from 'node:path';
 
 import { commandTimeLimit } from '../arrangement.js';
+import { isLocked, lockFile } from '../file-lock.js';
 import { grantedOf } from '../granted.js';
 import { removeMarkIf } from '../mark-file.js';
 
@@ -25,6 +28,9 @@ const SUCCESSES = 'source-successes.json';
 const LOG = 'build-log.jsonl';
 const PURGING = 'purging';
 const BUILDING = 'building';
+// The file the builder locks while it builds, and the line of what it notes as it starts that says so.
+const BUILDING_LOCK = 'building-lock';
+const LOCKS = 'locks its builds';
 const STARTED = 'builder-started';
 const PURGED = 'purged';
 
@@ -37,6 +43,10 @@ export function buildControl(folder) {
     if (at !== null) utimesSync(`${place(name)}.new`, at, at);
     renameSync(`${place(name)}.new`, place(name));
   };
+  // The lock of the build under way, where this process builds.
+  let lock = null;
+  // What the builder noted as it last started, a line each, none before a first start.
+  const started = () => (existsSync(place(STARTED)) ? readFileSync(place(STARTED), 'utf8').split('\n') : []);
   // What last() gives of the record, with what told the file apart when it was read: its inode,
   // which each whole write changes, its size and its time.
   let seen = null;
@@ -218,8 +228,23 @@ export function buildControl(folder) {
         throw error;
       }
     },
-    building: (now) => (now ? whole(BUILDING, '') : rmSync(place(BUILDING), { force: true })),
-    isBuilding: () => existsSync(place(BUILDING)),
+    // The builder says that it builds, or that it does not: locked before the mark is there, and until
+    // it is gone, so that a mark with no lock is always one left behind.
+    building: (now) => {
+      if (now) {
+        mkdirSync(folder, { recursive: true });
+        lock ??= lockFile(place(BUILDING_LOCK));
+        whole(BUILDING, '');
+        return;
+      }
+      rmSync(place(BUILDING), { force: true });
+      lock?.release();
+      lock = null;
+    },
+    // Whether a build runs: its mark is there, and its builder has not gone, as where it was killed,
+    // which leaves the mark until its next start. Of a builder of an earlier release, which locks
+    // nothing and says so by what it noted as it started, the mark is all there is to go by.
+    isBuilding: () => existsSync(place(BUILDING)) && (isLocked(place(BUILDING_LOCK)) || !started().includes(LOCKS)),
     // The builder says which source commit the build under way has read, in the mark that says it
     // builds, so that the one never outlives the other: a build that fails takes both away, and so
     // does the builder's next start after one that was killed. It says so again where it reads the
@@ -230,15 +255,15 @@ export function buildControl(folder) {
       if (began !== undefined) whole(BUILDING, commit, began);
     },
     // The builder notes, as it starts, how long it waits for a command of a build, `limit`, in ms,
-    // which is its own setting, for the service to tell a build that takes too long by.
-    noteStart: (limit) => whole(STARTED, `${limit}\n`),
+    // which is its own setting, for the service to tell a build that takes too long by, and that it
+    // locks each build it makes.
+    noteStart: (limit) => whole(STARTED, `${limit}\n${LOCKS}\n`),
     // Since when, in ms, a build is asked for, one runs and the builds are held back, each null
     // where it is not so; when the builder started, null where it has not said; and how long it
     // waits for a command of a build (service/status-address.js).
     since: () => {
-      const started = madeAt(STARTED);
-      const limit = started === null ? NaN : Number(readFileSync(place(STARTED), 'utf8'));
-      return { asked: madeAt(REQUEST), building: madeAt(BUILDING), held: madeAt(PURGING), started, limit: limit > 0 ? limit : commandTimeLimit({}) };
+      const limit = Number(started()[0]);
+      return { asked: madeAt(REQUEST), building: madeAt(BUILDING), held: madeAt(PURGING), started: madeAt(STARTED), limit: limit > 0 ? limit : commandTimeLimit({}) };
     },
     // What the builds not over yet bring to the site, in the order they come: the source commit the
     // one under way has read, and null, for the source as it stands, where one is asked for or the
