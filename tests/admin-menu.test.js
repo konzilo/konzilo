@@ -39,7 +39,7 @@ test('the pages are put in the menu for an Admin alone, the service asked again 
   signedIn = 'token ebba';
   await next();
   await next();
-  assert.deepEqual(asked, [['/_konzilo/role', 'token ebba']], 'an Editor is asked about once');
+  assert.deepEqual(asked, [['/_konzilo/is-admin', 'token ebba']], 'an Editor is asked about once');
   assert.deepEqual(registered, [], 'and has no way to the pages');
   signedIn = 'token down';
   await next();

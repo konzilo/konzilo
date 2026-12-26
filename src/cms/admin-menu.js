@@ -8,7 +8,7 @@
 import { signedInCredential } from './credential.js';
 import { askSignedIn, fetching } from './service.js';
 
-const ROLE_PATH = '/_konzilo/role';
+const IS_ADMIN_PATH = '/_konzilo/is-admin';
 // How often the sign-in is looked at, and how long to wait where the service could not tell.
 const LOOK_EVERY = 1000;
 const ASK_AGAIN_AFTER = 30_000;
@@ -16,7 +16,7 @@ const ASK_AGAIN_AFTER = 30_000;
 // Whether the credential `held` is an Admin's, or null where the service cannot tell.
 async function isAdmin(held, ask) {
   try {
-    const answer = await askSignedIn(ROLE_PATH, { method: 'GET' }, { credential: () => held, ask });
+    const answer = await askSignedIn(IS_ADMIN_PATH, { method: 'GET' }, { credential: () => held, ask });
     const { admin } = answer.ok ? await answer.json() : {};
     return typeof admin === 'boolean' ? admin : null;
   } catch {

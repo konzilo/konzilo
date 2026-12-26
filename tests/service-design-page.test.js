@@ -97,12 +97,12 @@ describe('the Design page', () => {
 
   // What the editor asks as it loads, to put this page and *Sources* in an Admin's menu alone: an
   // answer to everyone, so that no other's browser logs a request refused at each load.
-  test('/_konzilo/role says whether the one asking is an Admin, and no more of anyone else', async () => {
+  test('/_konzilo/is-admin says whether the one asking is an Admin, and no more of anyone else', async () => {
     const { ask } = await running();
     for (const [who, admin] of [['token anna', true], ['token operator', true], ['token ebba', false], ['token rut', false], ['token nobody', false], [null, false]]) {
-      assert.deepEqual([who, await json(await ask('/_konzilo/role', { who }))], [who, { status: 200, body: { admin } }]);
+      assert.deepEqual([who, await json(await ask('/_konzilo/is-admin', { who }))], [who, { status: 200, body: { admin } }]);
     }
-    assert.equal((await ask('/_konzilo/role', { method: 'POST' })).status, 405);
+    assert.equal((await ask('/_konzilo/is-admin', { method: 'POST' })).status, 405);
   });
 
   const routes = [['GET', ''], ['POST', '/import?file=teal.json'], ['GET', '/export'], ['POST', '/previous']];

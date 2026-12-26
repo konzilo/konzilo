@@ -123,7 +123,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
       test('an Editor and a Reviewer have no way to the page, nor to a route of it', async () => {
         const ebba = await sessionAs(engine, site, 'ebba');
         try {
-          await Promise.all([ebba.page.waitForResponse((answer) => answer.url().endsWith('/_konzilo/role')), ebba.page.reload()]);
+          await Promise.all([ebba.page.waitForResponse((answer) => answer.url().endsWith('/_konzilo/is-admin')), ebba.page.reload()]);
           await ebba.page.getByRole('radio', { name: 'Users', exact: true }).waitFor({ timeout: 60_000 });
           assert.equal(await ebba.page.getByRole('radio', { name: 'Design', exact: true }).count(), 0);
           await ebba.page.evaluate(() => {
