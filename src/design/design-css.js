@@ -16,7 +16,7 @@ import { readingColumnQueries } from './lengths.js';
 const FRAME = {
   text: ['--kz-frame-color: var(--kz-text);'],
   border: ['--kz-frame-color: var(--kz-border);', '--kz-frame-ring: var(--kz-button-background-hover);'],
-  own: ['--kz-frame-color: var(--kz-on-light, var(--kz-frame-color-light)) var(--kz-on-dark, var(--kz-frame-color-dark));'],
+  own: ['--kz-frame-color: var(--kz-on-light, var(--kz-frame-color-light))var(--kz-on-dark, var(--kz-frame-color-dark));'],
 };
 
 function typefaceRules({ family, weight, stretch, slant, upright, italic }) {
@@ -57,7 +57,7 @@ export function designCss(design) {
     '@layer kz-core.values, kz-core.surfaces;',
     '@layer kz-core.values {',
     `:root {\n${lines(root)}\n}`,
-    `:root,\n[data-konzilo-surface] {\n${lines(surface)}\n}`,
+    `:root,\n[data-konzilo-surface],\n[data-konzilo-mode] {\n${lines(surface)}\n}`,
     ...[...staged].map(([name, from]) => `@media (min-width: ${from}) {\n  :root { ${name}: ${values[name]}; }\n}`),
     ...readingColumnQueries(design).map((query) => `@media screen and ${query} {\n  :root { --kz-reading-columns: 2; }\n}`),
     '}',
