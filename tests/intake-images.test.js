@@ -117,6 +117,36 @@ describe('a raster original', () => {
     assert.ok(most > 1 && most <= 3, `read ${most} at once`);
   });
 
+  // The live preview keeps each master as it is made, so that one stopped on the way makes only the
+  // rest at its next start (ADR 0032).
+  test('each master made is told of as it is made, whole, before another original is read, and one already there or refused is not', async () => {
+    const given = Object.fromEntries(await Promise.all(['there', 'first', 'second'].map(async (name, place) => [name, await picture({ width: 310 + place, format: 'png' }).toBuffer()])));
+    const met = [];
+    const original = (path, bytes) => ({ path, contents: () => {
+      met.push(`read ${path}`);
+      return bytes;
+    } });
+    const there = await sharp(given.there).webp().toBuffer();
+    const digits = createHash('sha256').update(given.there).digest('hex').slice(0, 10);
+    const told = [];
+    const images = await imagesFrom([
+      original('media/there.png', given.there),
+      original('media/first.png', given.first),
+      original('media/moving.gif', Buffer.from('GIF89a')),
+      original('media/drawing.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="4" height="4"/></svg>')),
+      original('media/second.png', given.second),
+    ], new Map([[`there-${digits}.webp`, there]]), { made: async (one) => {
+      await new Promise((go) => setTimeout(go, 5));
+      told.push(one);
+      met.push(`made ${one.path}`);
+    } });
+    assert.deepEqual(met, ['read media/there.png', 'read media/first.png', 'made media/first.png', 'read media/moving.gif', 'read media/drawing.svg', 'made media/drawing.svg', 'read media/second.png', 'made media/second.png']);
+    for (const { path, ...one } of told) {
+      const { hash, extension, contents } = images(path);
+      assert.deepEqual(one, { hash, extension, contents }, path);
+    }
+  });
+
   // As many as the container has processors, each original, up to 30 MB, with its master and
   // sharp's work on it, given 128 MiB of the memory left beside the program's own share, 896 MiB
   // (ADR 0005): in the live preview's 1.5 GB five at most, and in the builder's 3 GB seventeen.

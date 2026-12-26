@@ -119,7 +119,10 @@ export const mastersAtOnce = (given) => atOnce({ own: PROGRAM_BYTES, each: MASTE
 // that reads them, so that a site's originals are in memory `atOnce` at a time, one by default,
 // as they can be 30 MB each, and a master only when its original is at hand. Several at once
 // make a site's masters in a fraction of the time, since sharp encodes each WebP on one thread.
-export async function imagesFrom(originals, masters = new Map(), { atOnce = 1 } = {}) {
+// `made`, where it is given, is told of each master made here as it is made, { path, hash,
+// extension, contents }, `path` its original's, and waited for before another original is read, so
+// that a program that may be stopped on the way can keep what it has made (the live preview's).
+export async function imagesFrom(originals, masters = new Map(), { atOnce = 1, made = null } = {}) {
   const read = (contents) => (typeof contents === 'function' ? contents() : Buffer.from(contents));
   const byHash = new Map();
   for (const [name, contents] of masters) {
@@ -134,7 +137,9 @@ export async function imagesFrom(originals, masters = new Map(), { atOnce = 1 } 
       next += 1;
       const bytes = read(contents);
       const existing = byHash.get(hashDigits(createHash('sha256').update(bytes).digest('hex')));
-      facts.set(path, await originalFacts(bytes, existing === undefined ? null : read(existing)));
+      const fact = await originalFacts(bytes, existing === undefined ? null : read(existing));
+      facts.set(path, fact);
+      if (made !== null && existing === undefined && fact.contents) await made({ path, hash: fact.hash, extension: fact.extension, contents: fact.contents });
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(atOnce, originals.length)) }, work));

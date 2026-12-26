@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync
 import { basename, dirname, join, relative } from 'node:path';
 import { DATASETS_FOLDER } from '../format/datasets.js';
 import { documentOfAddress, DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts } from '../format/documents.js';
-import { MEDIA_FOLDER } from '../format/masters.js';
+import { masterName, masterStem, MEDIA_FOLDER } from '../format/masters.js';
 import { startPageFiles } from '../format/start-page.js';
 
 export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -53,14 +53,40 @@ function factsHash(content, path) {
 // Writes `bytes` to `target` by a sibling of its own, named with a leading dot, renamed over it, so
 // that whatever reads the file reads it whole, as it was or as it is now: a dev server that streams a
 // document from the folder goes on with the file it opened while the next one is written.
-function replaceFile(target, bytes) {
+// `onDisk`: that the disk has all of it before it is renamed, so that a server that loses its power
+// leaves no file under its name with half its bytes, or none.
+function replaceFile(target, bytes, { onDisk = false } = {}) {
   const written = join(dirname(target), `.${basename(target)}.${randomBytes(6).toString('hex')}.tmp`);
   try {
-    writeFileSync(written, bytes);
+    writeFileSync(written, bytes, { flush: onDisk });
     renameSync(written, target);
   } finally {
     rmSync(written, { force: true });
   }
+}
+
+// A sibling replaceFile() writes, by its name.
+const UNFINISHED = /^\..+\.[0-9a-f]{12}\.tmp$/;
+
+// Removes from `folder`, and the folders in it, each file replaceFile() had begun as its program was
+// killed. Only a program that alone writes the folder may ask for it, before it writes anything.
+export function sweepUnfinished(folder) {
+  if (!existsSync(folder)) return;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory() && !entry.name.startsWith('.')) sweepUnfinished(path);
+    else if (entry.isFile() && UNFINISHED.test(entry.name)) rmSync(path, { force: true });
+  }
+}
+
+// Puts a master just made, as imagesFrom() tells of it, in the content folder at once, whole or not
+// at all, named as the intake names it by its original, for a run stopped before its end: the next
+// one finds it by the hash its name holds. writeContent() leaves it where a content file names it,
+// and removes it otherwise, as any master.
+export function keepMaster(content, { path, contents, ...facts }) {
+  const media = join(content, MEDIA_FOLDER);
+  mkdirSync(media, { recursive: true });
+  replaceFile(join(media, masterName(masterStem(path), facts)), contents, { onDisk: true });
 }
 
 // Writes what `result`, the intake's, holds, and removes what the site owns that it no

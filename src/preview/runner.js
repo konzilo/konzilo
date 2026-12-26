@@ -23,7 +23,7 @@ import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { keyOf } from '../format/redirects.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { componentChecksOf } from '../intake/component-checks.js';
-import { walk, writeContent } from '../intake/content-folder.js';
+import { keepMaster, sweepUnfinished, walk, writeContent } from '../intake/content-folder.js';
 import { namedDocumentOriginals } from '../intake/document-originals.js';
 import { imagesFrom, mastersAtOnce, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
@@ -228,6 +228,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   // What the content folder holds: a run's key and version, or null.
   let held = null;
   let images = { key: null, of: () => null };
+  // Whether what an earlier program had begun to write as it was killed is gone from the folder.
+  let swept = false;
   // Every image the content folder has held since the preview began.
   const shownImages = new Set();
   let queue = Promise.resolve();
@@ -235,9 +237,13 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   const imagesFor = async (originals, head) => {
     const key = `${head}\n${originals.map(({ path, unsaved: is }) => `${is ? '+' : ''}${path}`).sort().join('\n')}`;
     if (images.key === key) return images.of;
+    if (!swept) sweepUnfinished(content);
+    swept = true;
     const media = join(content, 'media');
     const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
-    images = { key, of: await imagesOf(originals, masters, { atOnce: MASTERS_AT_ONCE }) };
+    // Each master is kept as it is made, so that a preview stopped before its first run over a site
+    // with many ends makes only the rest at its next start.
+    images = { key, of: await imagesOf(originals, masters, { atOnce: MASTERS_AT_ONCE, made: (master) => keepMaster(content, master) }) };
     return images.of;
   };
 

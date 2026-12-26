@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The live preview keeps the images it has prepared when it is stopped before its first run over the site is over, such as by an update or a restart of the server, and prepares only the rest at its next start. On a site with a thousand photographs that run takes minutes, and it began anew each time. (ADR 0032)
+
 ## [0.44.0] – 2026-12-24
 
 ### Added

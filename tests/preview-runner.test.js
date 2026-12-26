@@ -2,20 +2,22 @@
 // content folder, and what comes back to the pane.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { after, beforeEach, describe, test } from 'node:test';
+import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { parse } from 'yaml';
 
 import { runnerStandIn } from '../acceptance/lib/runner.js';
 import { keyOfPath } from '../src/format/write.js';
+import { imagesFrom } from '../src/intake/images.js';
 import { draftFile, pathProblem, unsavedImage } from '../src/preview/draft.js';
 import { STAND_IN } from '../src/preview/refused-draft.js';
 import { firstRun, previewRunner } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
 import { siteDescription } from '../src/site-description.js';
+import { sharp, shortHash } from './lib/images.js';
 import { namedImages, run, sourcePost, written } from './lib/intake.js';
 
 const site = {
@@ -946,6 +948,75 @@ describe('an unsaved image, through the real seam', () => {
     const shown = await preview.take({ path: 'pages/one.md', fields: fields('/media/new.svg'), images: [{ name: 'new.svg', data: Buffer.from(SVG).toString('base64') }] });
     assert.ok(shown.refusals.length > 0, JSON.stringify(shown));
     assert.ok(shown.refusals.some(({ reason }) => /script/i.test(reason)), JSON.stringify(shown));
+  });
+});
+
+// The masters of a run stopped before its end, as the container is by a new release or a server that
+// starts anew: a site with a thousand photographs waits minutes for them (ADR 0032).
+describe('a run stopped before every master is made', () => {
+  const STEMS = ['one', 'two', 'three', 'four'];
+  const pictures = new Map();
+  before(async () => {
+    for (const [at, stem] of STEMS.entries()) pictures.set(stem, await sharp({ create: { width: 40 + at, height: 30, channels: 3, background: '#a33' } }).png().toBuffer());
+  });
+  const nameOf = (stem) => `${stem}-${shortHash(pictures.get(stem))}.webp`;
+  const page = (stem) => [`pages/${stem}.md`, sourcePost({ title: stem, status: 'published', image: { src: `/media/${stem}.png`, alt: 'A picture' } }, 'Words.')];
+  const inMedia = (content) => (existsSync(join(content, 'media')) ? readdirSync(join(content, 'media')).sort() : []);
+
+  // A preview over `content` whose source holds `files` and the originals of `stems`, which makes
+  // one master at a time, and notes in `making` each original as its master is made. `stopsAt`: the
+  // stem whose original, once asked for, ends the run.
+  const previewOver = (content, { files = Object.fromEntries(STEMS.map(page)), making = [], stopsAt = null } = {}) => previewRunner({
+    site,
+    content,
+    source: {
+      refresh: async () => {},
+      head: () => 'a-commit',
+      files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })),
+      originals: () => [...pictures].map(([stem, bytes]) => ({ path: `media/${stem}.png`, contents: () => {
+        if (stem === stopsAt) throw new Error('stopped here');
+        return bytes;
+      } })),
+    },
+    images: (originals, masters, { made, ...options }) => imagesFrom(originals, masters, { ...options, atOnce: 1, made: (one) => {
+      making.push(one.path);
+      return made?.(one);
+    } }),
+  });
+
+  test('leaves those it made, and the next run makes the rest alone', async () => {
+    const content = makeFolder();
+    await assert.rejects(previewOver(content, { stopsAt: 'three' }).show(null), /stopped here/);
+    assert.deepEqual(inMedia(content), [nameOf('one'), nameOf('two')].sort());
+    const making = [];
+    await previewOver(content, { making }).show(null);
+    assert.deepEqual(making, ['media/three.png', 'media/four.png']);
+    assert.deepEqual(inMedia(content), STEMS.map(nameOf).sort());
+  });
+
+  // A program killed as it writes leaves the file it had begun, by whatever name it began it.
+  test('takes no master half written for one that is made, and leaves nothing of it', async () => {
+    const content = makeFolder();
+    const whole = await sharp(pictures.get('three')).webp({ quality: 90 }).toBuffer();
+    mkdirSync(join(content, 'media'));
+    mkdirSync(join(content, 'pages'));
+    writeFileSync(join(content, `media/.${nameOf('three')}.0123456789ab.tmp`), whole.subarray(0, whole.length / 2));
+    writeFileSync(join(content, 'pages/.three.md.ba9876543210.tmp'), '---\ntitle: ');
+    const making = [];
+    await previewOver(content, { making }).show(null);
+    assert.deepEqual(making, STEMS.map((stem) => `media/${stem}.png`), 'each is made');
+    assert.deepEqual(readdirSync(join(content, 'media')).sort(), STEMS.map(nameOf).sort());
+    assert.deepEqual(readdirSync(join(content, 'pages')).sort(), STEMS.map((stem) => `${stem}.md`).sort());
+    assert.equal((await sharp(readFileSync(join(content, 'media', nameOf('three')))).stats()).isOpaque, true, 'and whole');
+  });
+
+  test('keeps no master that no post names once the next run is over', async () => {
+    const content = makeFolder();
+    await assert.rejects(previewOver(content, { stopsAt: 'three' }).show(null), /stopped here/);
+    // Its post left the site meanwhile.
+    const files = Object.fromEntries(STEMS.filter((stem) => stem !== 'one').map(page));
+    await previewOver(content, { files }).show(null);
+    assert.deepEqual(inMedia(content), STEMS.filter((stem) => stem !== 'one').map(nameOf).sort());
   });
 });
 
