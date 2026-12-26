@@ -1,14 +1,13 @@
 // The data sources' duty (ADR 0044, ADR 0079), against a stand-in for Forgejo and a stand-in for the
-// container `sources`, reaching no outside address: a source is run at its interval, handed the
-// state of its last success and its settings; what its answer puts, its posts, its dataset's rows
-// and the files it attaches, is written in one commit by the source's own account, and a run that
-// changes nothing writes none; a withdrawn post is deleted, an unchanged one left as it is, and a
-// removed row leaves the dataset; each kind of failure is recorded and changes nothing; a run that
-// would withdraw most of the source's posts, or remove most of a dataset's rows, is held until an
-// Admin confirms it, which leaves the build guard's yes for what it removes; a run made while a
-// build is not over waits for it, no longer than it may, and is then counted by what that build
-// brings; and nothing runs while an Admin's purge waits or runs, nor on a site that declares no
-// source.
+// container `sources`, reaching no outside address: a source is run at its interval, handed the state
+// of its last success and its settings; what its answer puts, its posts, its dataset's rows and the
+// files it attaches, is written in one commit by the source's own account, and a run that changes
+// nothing writes none; a withdrawn post is deleted, an unchanged one left as it is, and a removed row
+// leaves the dataset; each kind of failure is recorded and changes nothing; a run that would take
+// most of the source's posts off the site, or remove most of a dataset's rows, is held until an Admin
+// confirms it, which leaves the build guard's yes for what it removes; a run made while a build is
+// not over waits for it, no longer than it may, and is then counted by what that build brings; and
+// nothing runs while an Admin's purge waits or runs, nor on a site that declares no source.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

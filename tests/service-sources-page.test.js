@@ -2,7 +2,7 @@
 // the service in its role for editors, against a stand-in for Forgejo and a stand-in for the data
 // sources' duty: an Admin alone sees each source the site declares, with its last run, success,
 // change and failure, whether it is stale and whether it is off, its settings, a secret one never
-// shown back, and its run held back, by the titles of the posts it withdraws; an Admin sets its
+// shown back, and its run held back, by the titles of the posts it takes off; an Admin sets its
 // settings, a secret left blank keeping its value, turns it off and on, and runs it at once; and
 // everyone who may write sees on the *Publishing* page each source that fails or is stale, but
 // none an Admin turned off. What the service keeps of each source is in the service's data alone,

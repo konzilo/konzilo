@@ -7,19 +7,20 @@
 // it attaches, as documents. A site that declares no source runs nothing and reaches nothing.
 //
 // A run that fails, whose answer the core's check refuses, or that would make a dataset larger than
-// the build takes, changes nothing the source wrote, and the next run is handed the state of the
-// last success. A run that would withdraw most of the source's posts, or remove most of a dataset's
-// rows, as the site shows them or as a build not over yet, or one that failed, brings them, with
-// what earlier runs removed that it still shows, and as the build's deletion guard counts most (ADR
-// 0028), is held back, nothing of it written and its state not kept, until an Admin confirms it,
-// which writes it and is the build guard's yes for exactly what it removes; a later run that would
-// not is written as usual and ends the hold, and one that still would takes its place. Nothing is
-// run while an Admin's purge waits or runs, as a save would start it again (ADR 0078), and a run a
-// purge comes in the middle of is no failure: it is run again as soon as the purge is over. A
-// source an Admin turned off is not run at all, and what it wrote stays as it is: a run it is
-// turned off in the middle of is kept as no run at all, nothing of it written, and one being
-// written just then is written and kept before the Admin is told the source is off. One turned on
-// an Admin may also run at once, outside its interval, so that a key just set is tried.
+// the build takes, changes nothing the source wrote, and the next run is handed the state of the last
+// success. A run that would take most of the source's posts off the site, by withdrawing them or by
+// dating them ahead, or remove most of a dataset's rows, as the site shows them or as a build not
+// over yet, or one that failed, brings them, with what earlier runs removed that it still shows, and
+// as the build's deletion guard counts most (ADR 0028), is held back, nothing of it written and its
+// state not kept, until an Admin confirms it, which writes it and is the build guard's yes for
+// exactly what it removes; a later run that would not is written as usual and ends the hold, and one
+// that still would takes its place. Nothing is run while an Admin's purge waits or runs, as a save
+// would start it again (ADR 0078), and a run a purge comes in the middle of is no failure: it is run
+// again as soon as the purge is over. A source an Admin turned off is not run at all, and what it
+// wrote stays as it is: a run it is turned off in the middle of is kept as no run at all, nothing of
+// it written, and one being written just then is written and kept before the Admin is told the source
+// is off. One turned on an Admin may also run at once, outside its interval, so that a key just set
+// is tried.
 
 import { randomUUID } from 'node:crypto';
 
@@ -113,26 +114,27 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
   for (const { name, id, commit } of build.grants()) if (commit === null) build.ungrant(name, id);
 
   // What `answer`, checked, writes for the source `name`, against what the source repository holds
-  // now and the posts the source wrote before: { changes, items, gone, posts, datasets, granted, ahead },
-  // `changes` as forgejoWriter() commits them, `items` the posts it puts and `gone` the keys of those
-  // it withdraws, as the records keep them, `posts` how many of the source's posts the site shows
-  // would be gone of how many, with the titles of those gone, `datasets` how many of the rows of
-  // each dataset the site shows would be gone of how many, both with `earlier`, where any were, how
-  // many of those gone were removed before this run, and `granted` those gone, as the build's
-  // deletion guard is told them: each counted once, whichever run removed it, and none an Admin has
-  // said yes to already, neither among those gone nor among how many, so that what reaches one build
-  // is held once. What the site shows is what the last release published, and what it keeps though
-  // the source no longer says it, as while a removal waits for Forgejo to name its push or is refused
-  // (build/kept.js); that is counted only where this run withdraws a post, or changes the dataset,
-  // itself, and so is what the content repository holds, by which the guard counts, where a build that
-  // failed or that the guard stopped left it other than the last record says, and what each build not
-  // over yet brings, `coming`, as coming() of build/record.js gives it. Where most goes by one of
-  // those, the count is by that one (source-gone.js). `coming` is asked for before the record is read
-  // here, so that a build that ends in between is counted by the one or the other. `ahead` says that
-  // the run removes something an earlier one added that the site does not show yet, and which a build
-  // under way may be bringing to it. Or { failure }, `dataset-too-large`, where the run would make a
-  // dataset larger than the build takes, so that nothing of it is to be written. Throws where the
-  // source repository cannot be read, or holds a dataset's file that cannot be read.
+  // now and the posts the source wrote before: { changes, items, gone, posts, datasets, granted,
+  // ahead }, `changes` as forgejoWriter() commits them, `items` the posts it puts and `gone` the keys
+  // of those it withdraws, as the records keep them, `posts` how many of the source's posts the site
+  // shows would be gone of how many, with the `titles` of those withdrawn and, where there are any,
+  // those `dated` ahead, each { title, date }, gone until then (source-dates.js), `datasets` how many
+  // of the rows of each dataset the site shows would be gone of how many, both with `earlier`, where
+  // any were, how many of those gone were removed before this run, and `granted` those gone, as the
+  // build's deletion guard is told them: each counted once, whichever run removed it, and none an
+  // Admin has said yes to already, neither among those gone nor among how many, so that what reaches
+  // one build is held once. What the site shows is what the last release published, and what it keeps
+  // though the source no longer says it, as while a removal waits for Forgejo to name its push or is
+  // refused (build/kept.js); that is counted only where this run takes a post off, or changes the
+  // dataset, itself, and so is what the content repository holds, by which the guard counts, where a
+  // build that failed or that the guard stopped left it other than the last record says, and what
+  // each build not over yet brings, `coming`, as coming() of build/record.js gives it. Where most
+  // goes by one of those, the count is by that one (source-gone.js). `coming` is asked for before the
+  // record is read here, so that a build that ends in between is counted by the one or the other.
+  // `ahead` says that the run removes something an earlier one added that the site does not show yet,
+  // and which a build under way may be bringing to it. Or { failure }, `dataset-too-large`, where the
+  // run would make a dataset larger than the build takes, so that nothing of it is to be written.
+  // Throws where the source repository cannot be read, or holds a dataset's file that cannot be read.
   const planOf = async (name, answer, described, coming) => {
     const writer = writerOf(name);
     writer.forget();
