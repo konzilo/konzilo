@@ -219,7 +219,14 @@ async function holdingSaves(marks, collection, { atMost, take }) {
 export async function collectParts({ into, work, collection, ofUpdate = false, holds = ['site', 'release'], whole = true, folders = FOLDERS, settle = 3000, holdAtMost = HOLD_AT_MOST, onHeld = async () => {}, renewEvery = RENEW, now = Date.now, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), log = () => {} }) {
   const marks = backupMarks(folders.backupControl, { now });
   const onWait = waitTeller(log);
+  const control = buildControl(folders.control);
+  // Asked before it takes or waits for anything, and again once it holds the builds, so that it and an
+  // update that claims them meanwhile never pass each other by.
+  const refusedForUpdate = () => {
+    if (!ofUpdate && control.isUpdating()) throw new CollectRefusal(REASON.busy, 'an update of the site is starting its new version, whose first build would wait for this. Try again once it is done');
+  };
   for (const until = now() + WAIT_FOR_OTHER; ;) {
+    refusedForUpdate();
     const { taken, left } = marks.take(collection);
     if (left) log(`the collection of ${named(left.by)} that was stopped before it ended, last renewed ${left.at}, is taken over`);
     if (taken) break;
@@ -227,7 +234,6 @@ export async function collectParts({ into, work, collection, ofUpdate = false, h
     onWait({ holder: marks.collecting()?.by, atMost: WAIT_FOR_OTHER });
     await sleep(LOOK);
   }
-  const control = buildControl(folders.control);
   // Its mark on the builds, renewed from the moment holdBuilds() takes it, while it waits for a
   // build too, so that it never stands unrenewed for long enough to be taken for one left behind.
   let buildsMark = collectionMark(collection, now());
@@ -247,7 +253,7 @@ export async function collectParts({ into, work, collection, ofUpdate = false, h
     if (held.purging) throw new CollectRefusal(REASON.purge, 'a purge holds the builds, and an archive made now could hold half of it. Try again once it is done, as the Purge page says');
     if (held.building) throw new CollectRefusal(REASON.building, 'a build has run for longer than a collection waits for one. Try again once it is done');
     if (held.collecting) throw new CollectRefusal(REASON.busy, 'another collection holds the builds. Try again once it is done');
-    if (!ofUpdate && control.isUpdating()) throw new CollectRefusal(REASON.busy, 'an update of the site is starting its new version, whose first build would wait for this. Try again once it is done');
+    refusedForUpdate();
     // The release in use, which no build changes while the builds are held, left out where there is
     // none yet, or where a purge done since it was built may have taken what it holds and the build
     // the purge asked for, which makes it anew, has not run yet, or keeps failing.

@@ -132,6 +132,26 @@ test('refuses while a purge waits, holding neither the builds nor the saves', as
   }
 });
 
+test('refuses at once where an update has a claim on the builds, though a build runs, and another collection, that it would else wait for', async () => {
+  const control = buildControl(folders.control);
+  const marks = backupMarks(folders.backupControl);
+  const claim = control.beginUpdate();
+  control.building(true);
+  try {
+    for (const running of [null, collectionFor('backup')]) {
+      if (running) marks.take(running);
+      const into = fresh();
+      await assert.rejects(collectParts({ into, work: `${into}-work`, collection: collectionFor('export'), folders, sleep: async () => assert.fail('it waits') }), (error) => error instanceof CollectRefusal && error.reason === 'busy' && /^an update of the site is starting its new version/.test(error.message));
+      assert.equal(control.buildsHeld(), false);
+      assert.equal(marks.collecting()?.by ?? null, running === null ? null : 'backup');
+      if (running) marks.release(running);
+    }
+  } finally {
+    control.building(false);
+    claim.release();
+  }
+});
+
 // The new version an update starts is up once it has built the site, which a collection holds back.
 test('refuses while an update has a claim on the builds, letting them go again, but for the update\'s own backup, which a purge that waits for the update does not hold up', async () => {
   const purges = purgeControl(folders.purgeControl);
