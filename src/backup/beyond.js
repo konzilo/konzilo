@@ -8,12 +8,27 @@
 // changes and whoever holds it takes away; what its parts were made of, as collectParts() gives it;
 // and each of them, { path, size, sha256, at }, `at` where its bytes begin in the file.
 
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { writeArchive } from '../archive/index.js';
 import { inOrder } from './collect.js';
 
-// What of `left`, as an archive leaves it, a collection in another process is told: all but where
-// the file is and where in it each part lies, which whoever writes the archive knows.
-export const toldOf = (left) => (left === null ? null : { madeOf: left.madeOf, parts: left.parts.map(({ path, size, sha256 }) => ({ path, size, sha256 })) });
+// The line by which whoever writes the archive on the host tells the backup's program, which
+// collects its parts in a container, what the archive before it holds: `left`, or null, but for
+// where its parts lie, which the collection has no use for.
+export const earlierLine = (left) => `${JSON.stringify(left && { madeOf: left.madeOf, parts: left.parts.map(({ path, size, sha256 }) => ({ path, size, sha256 })) })}\n`;
+
+// The file beside the parts by which the program says in turn which it left out, and what they are
+// all made of: no part of the archive, and taken away as it is read.
+const COLLECTION = 'collection.json';
+export const noteCollection = (folder, { kept, madeOf }) => writeFile(join(folder, COLLECTION), JSON.stringify({ kept, madeOf }));
+export async function collectionIn(folder) {
+  const file = join(folder, COLLECTION);
+  const said = JSON.parse(await readFile(file, 'utf8'));
+  await rm(file);
+  return said;
+}
 
 // Writes the archive `file` of `collected`, { parts, kept, madeOf } as collectParts() gives them,
 // each of `kept` taken from within `earlier`, what the archive before it left, or null where none is
