@@ -49,12 +49,15 @@ test('every class, property, layer and keyframe begins with kz-, and every data 
   // the lists and the colours of the code.
   for (const name of files) {
     const css = uncommented(read(name));
-    for (const [, one] of css.replace(/url\([^)]*\)|"[^"]*"/g, '').matchAll(/\.(-?[a-zA-Z_][\w-]*)/g)) assert.ok(name === 'core.css' ? !/^(?:kn|konzilo)-/.test(one) : one.startsWith('kz-'), `${name}: .${one}`);
+    for (const [, one] of css.replace(/url\([^)]*\)|"[^"]*"|@layer[^{;]*/g, '').matchAll(/\.(-?[a-zA-Z_][\w-]*)/g)) assert.ok(name === 'core.css' ? !/^(?:kn|konzilo)-/.test(one) : one.startsWith('kz-'), `${name}: .${one}`);
     for (const one of properties(css)) assert.match(one, name === 'core.css' ? /^--(?:kz|astro-code)-/ : /^--kz-/, name);
     for (const [, names] of css.matchAll(/@(?:layer|keyframes)\s+([\w\s,-]+)[;{]/g)) for (const one of names.split(',')) assert.match(one.trim(), /^kz-/, name);
-    for (const [, one] of css.matchAll(/\[(data-[\w-]+)/g)) assert.match(one, name === 'core.css' ? /^data-(?:konzilo-|footnote)/ : /^data-konzilo-/, name);
+    for (const [, one] of css.matchAll(/\[(data-[\w-]+)/g)) assert.ok(one.startsWith('data-konzilo-') || WRITTEN_BY_THE_CORE.includes(one), `${name}: ${one}`);
   }
 });
+
+// A table's cell says its column's alignment so, and the notes of a text their list.
+const WRITTEN_BY_THE_CORE = ['data-align', 'data-footnotes'];
 
 test('each style stands in a layer: the reset first, and what the core writes in a body last', () => {
   assert.match(read('index.css'), /@layer kz-core, kz-base, kz-components, kz-konzilo;/);
