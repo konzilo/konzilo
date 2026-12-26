@@ -9,9 +9,14 @@
 // archive's files in their place, which replaces no one's work, as a site is brought back onto a
 // new server (ADR 0099); where they name another major than this release's, the import is handed to
 // the newest release of theirs, and where a later release made the archive, to one that reads it,
-// before anything is changed (src/update/hand-over.js). A site renamed
-// on the move takes its new name, which its organisation in Forgejo takes too. Then each volume is
-// filled by a step of its own, through a throwaway container with no network:
+// before anything is changed (src/update/hand-over.js).
+//
+// Those files name the site, and so the project a start then opens, which is the one it fills
+// (project-filled.js): what the folder's own name held is taken away first, while the folder still
+// names it, and then what the project of the archive's name held. A site renamed on the move, whose
+// folder's own files give it another name than the archive's, takes its new name, which its
+// organisation in Forgejo takes too. Then each volume is filled by a step of its own, through a
+// throwaway container with no network:
 //
 //   Forgejo's data   its database, each repository made bare from its bundle, its LFS objects,
 //                    its pictures and, in a whole archive, its keys (forgejo-data.js); then
@@ -254,8 +259,9 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     try {
       if (archived) {
         // While the folder still names it: once it holds the archive's files, Compose finds another.
-        if (project.name !== own.name && docker.existing(Object.values(own.volumes)).length > 0) {
-          doing(`stopping ${own.name} and removing its data, since the site goes by the ${source}'s name from here, ${project.name}`);
+        const holding = project.name === own.name ? [] : docker.existing(Object.values(own.volumes));
+        if (holding.length > 0) {
+          doing(`${holding.every((name) => empty.includes(name)) ? `removing the empty volumes of ${own.name} the ${source}'s reading made` : `stopping ${own.name} and removing its data`}, since the site goes by the ${source}'s name from here, ${project.name}`);
           clear(own);
         }
         takingFiles();

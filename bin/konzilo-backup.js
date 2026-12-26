@@ -26,10 +26,13 @@
 //                          yet, it says `without the release in use:` and why. It runs in a
 //                          container of the `collect` service's, which has neither the backup's
 //                          secrets nor its way out
-//   snapshots <n>          the archives' snapshots destination <n> holds, oldest first, as JSON,
-//                          { destination, snapshots: [{ id, short, time }] }
+//   snapshots <n> [--every-site]
+//                          the archives' snapshots destination <n> holds, oldest first, as JSON,
+//                          { destination, snapshots: [{ id, short, time }] }; with --every-site
+//                          whatever site each is of, its name with it, `site`, as a restore reads
+//                          them, whose folder may go by another name than its site
 //   dump <n> <ID>          the archive the snapshot <ID> of destination <n> holds, on its standard
-//                          output
+//                          output, of the site KONZILO_SITE names, as each of these is
 //   purges <n>             the record of purges destination <n> holds, as JSON, { purges }
 //   unsent                 the purges handed over and not yet noted at every destination, as a
 //                          record of purges in JSON, which it leaves where they are; run, as
@@ -257,7 +260,7 @@ try {
   } else if (command === 'snapshots') {
     const destination = numbered(rest[0]);
     const restic = resticFor(destination);
-    process.stdout.write(`${JSON.stringify({ destination: destination.repository, snapshots: await restic.snapshots() })}\n`);
+    process.stdout.write(`${JSON.stringify({ destination: destination.repository, snapshots: await restic.snapshots({ everySite: rest.includes('--every-site') }) })}\n`);
   } else if (command === 'dump') {
     const restic = resticFor(numbered(rest[0]));
     if (!/^[0-9a-f]{8,64}$/.test(rest[1] ?? '')) refused(`${JSON.stringify(rest[1] ?? '')} names no snapshot: give its ID, as snapshots lists it`);

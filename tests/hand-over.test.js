@@ -138,7 +138,7 @@ test('keeps the release a command is handed to in the store for as long as it ru
   }
 });
 
-test('hands a command whose run before may have made the project\'s volumes, empty, the --replace that takes them', () => {
+test('gives the command that does an import or a restore again, over what one that did not finish left, the --replace that takes it', () => {
   assert.deepEqual(handedArgs(['restore']), ['restore', '--replace']);
   assert.deepEqual(handedArgs(['restore', '--replace', 'a1b2c3d4']), ['restore', '--replace', 'a1b2c3d4']);
   assert.deepEqual(handedArgs(['import', '--identity', 'key.txt', 'site.konzilo']), ['import', '--replace', '--identity', 'key.txt', 'site.konzilo']);
@@ -346,6 +346,19 @@ test('refuses each command that changes the site by another account than the one
   assert.deepEqual([git(site, 'rev-parse', 'HEAD'), git(site, 'status', '--porcelain')], [head, '?? server.env']);
 });
 
+test('lists a site\'s backups under whatever name each was made, which it gives where that is not the folder\'s own', async () => {
+  const { bin, publicKey, run } = await serverSite({ listed: [] });
+  const one = (site, digit) => ({ id: digit.repeat(64), short: digit.repeat(8), time: '2026-12-17T03:00:01Z', site });
+  const list = async (...snapshots) => {
+    writeFileSync(join(bin, 'snapshots'), JSON.stringify({ destination: 'sftp:backup@example.net:/site', snapshots }));
+    const done = await run('restore', '--list', '--key', publicKey);
+    assert.equal(done.status, 0, done.stderr);
+    return [done.stdout, done.stderr.trim().split('\n').at(-1)];
+  };
+  assert.deepEqual(await list(one('acme', 'a')), ['aaaaaaaa  2026-12-17T03:00:01Z\n', 'konzilo: destination 1, sftp:backup@example.net:/site, holds one snapshot, oldest first, each by its ID and when it was taken']);
+  assert.deepEqual(await list(one('quay', 'a'), one('acme', 'b')), ['aaaaaaaa  2026-12-17T03:00:01Z  quay\nbbbbbbbb  2026-12-17T03:00:01Z\n', 'konzilo: destination 1, sftp:backup@example.net:/site, holds 2 snapshots, oldest first, each by its ID and when it was taken, and its site where that is another than acme']);
+});
+
 // Konzilo's command runs it by the owner's store then (src/launcher/owners-release.js).
 test('lists a site\'s backups for another account that can read what it needs, and says what it cannot, changing nothing', async () => {
   const { store, site, bin, publicKey, runIn } = await serverSite({ listed: [] });
@@ -538,7 +551,8 @@ test('takes the first release that reads it where what it brings back was made b
   assert.equal(siteRecord(store, site).release, inUse);
 });
 
-// Handed on, it is told to replace what the backup's program may have made, and nobody else's data.
+// Handed on, it is told what the person told it, so that the release that takes it asks of the data
+// under the archive's name too.
 test('refuses a later release\'s archive on a site that holds data, where it is not told to replace it, as it refuses any', async () => {
   const { site, bin, run } = await serverSite({ listed: [failed] });
   const needing = await archiveOf(site, join(bin, 'later.konzilo'), { core: failed });
@@ -556,7 +570,7 @@ test('takes the release of the major a later release\'s archive was made of, on 
   siteIn(at, '99', 'The developer\'s own');
   const { took, stderr } = await run('import', await archiveOf(at, join(folder, `other-${made}.konzilo`), { core: '99.0.0' }));
   assert.equal(took?.version, NEWER, stderr);
-  assert.deepEqual(took.args.slice(0, 2), ['import', '--replace']);
+  assert.deepEqual([took.args[0], took.args.includes('--replace')], ['import', false]);
   assert.equal(took.cwd, site);
 });
 
@@ -672,7 +686,7 @@ test('refuses a later major\'s backup or archive on a server that holds nothing 
   change();
   const aside = await refused(/have been changed by hand since: package\.json/, ...restore);
   assert.deepEqual(aside, ['git stash', restoring]);
-  await takes(aside, ['restore', '--replace', '--key', publicKey, short]);
+  await takes(aside, ['restore', '--key', publicKey, short]);
 
   // A site with no developer, on the built-in templates, whose folder holds commits of its own.
   git(site, 'stash', 'drop', '--quiet');
@@ -927,7 +941,7 @@ test('hands an import whose files name another major to the newest release of th
   const { archive } = await anotherArchive('0.1');
   const handed = await run('import', archive);
   assert.equal(handed.took?.version, '0.1.0', handed.stderr);
-  assert.deepEqual(handed.took.args, ['import', '--replace', archive]);
+  assert.deepEqual(handed.took.args, ['import', archive]);
   assert.match(handed.stderr, new RegExp(`^konzilo: the archive's site files name 0\\.1, another major than that of Konzilo ${inUse}: Konzilo 0\\.1\\.0 takes the import from here$`, 'm'));
   assert.equal(git(site, 'rev-parse', 'HEAD'), head, 'the files as they were, which the release it is handed to takes');
   assert.deepEqual(siteRecord(store, site), { folder: site, release: inUse, before: null });

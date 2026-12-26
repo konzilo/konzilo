@@ -15,7 +15,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { dockerOf } from '../src/archive/compose-project.js';
+import { LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { writeArchive } from '../src/archive/index.js';
+import { RestoreRefusal, restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
 import { majorOf } from '../src/launcher/pick.js';
 import { flockIn } from './lib/flock.js';
@@ -274,4 +277,160 @@ test('says what to run where the import breaks, whichever step it breaks in, and
     assert.equal(existsSync(join(on.site, '..', 'restore-unfinished')), false);
     opensAcme(on);
   }
+});
+
+// The backups a destination holds on `on`, a machine: `snapshots`, each { id, time, site, file }, and
+// the record of `purges`, by each site's name.
+const holdsBackups = (on, snapshots, purges = {}) => writeFileSync(join(on.at, 'backups.json'), JSON.stringify({ snapshots, purges }));
+const snapshotOf = (site, file, day, id = `${day}`.repeat(32)) => ({ id, time: `2026-12-${day}T03:00:01Z`, site, file });
+const aPurge = (id, done) => ({ id, at: done, done, by: { login: 'anna', name: 'Anna' }, request: { path: `articles/${id}.md` } });
+
+// A restore in the folder of `on`, a machine, as Konzilo's command runs one on a server once it has
+// checked the images: what it gave, with `lines`, what it logged, and `marked`, whether it left the
+// site marked as half made.
+async function restores(on, given = {}) {
+  const lines = [];
+  let marked = false;
+  try {
+    const restored = await restoreSite({ folder: on.site, docker: dockerOf({ folder: on.site, env: on.env }), server: true, log: (line) => lines.push(line), changing: () => (marked = true), unchanged: () => (marked = false), ...given });
+    return { ...restored, lines };
+  } catch (error) {
+    throw Object.assign(error, { lines, marked });
+  }
+}
+const purgedIn = (on) => (existsSync(join(on.at, 'purged.json')) ? JSON.parse(readFileSync(join(on.at, 'purged.json'), 'utf8')) : null);
+
+test('restores a backup by the name its site goes by into the project a start then opens, in a new server\'s folder of another name', async () => {
+  const on = machine();
+  const { file, commit } = await archiveOfAcme(acme);
+  holdsBackups(on, [snapshotOf('acme', file, 16), snapshotOf('acme', file, 17)], { acme: [aPurge('p-1', '2026-12-17T10:00:00Z')], site: [aPurge('p-9', '2026-12-17T10:00:00Z')] });
+  const { snapshot, lines } = await restores(on);
+  assert.equal(snapshot.id, '17'.repeat(32));
+  assert.ok(lines.some((line) => /^reading the snapshot 17171717 of destination 1, .*, taken 2026-12-17T03:00:01Z, of the site acme$/.test(line)), lines.join('\n'));
+  assert.equal(git(on.site, 'rev-parse', 'HEAD'), commit);
+  assert.deepEqual(purgedIn(on), { project: 'acme', ids: ['p-1'] }, 'the purges of its own record, made again in it');
+  opensAcme(on);
+});
+
+test('restores it with --replace over a site that runs under the folder\'s name, whose own purges are none of its', async () => {
+  const on = machine();
+  on.compose('up');
+  writeFileSync(join(on.at, 'volumes/site_purges-made/unsent.json'), JSON.stringify([aPurge('p-8', '2026-12-17T11:00:00Z')]));
+  const { file } = await archiveOfAcme(acme);
+  holdsBackups(on, [snapshotOf('site', 'none', 17), snapshotOf('acme', file, 16)]);
+  await assert.rejects(restores(on, { snapshot: '1616' }), (error) => error instanceof RestoreRefusal && /this site's Compose project, site, holds data already/.test(error.message));
+  await restores(on, { snapshot: '1616', replace: true });
+  assert.equal(purgedIn(on), null);
+  opensAcme(on);
+});
+
+test('refuses a restore over data that is there already under the backup\'s name, the folder\'s project as it was, and replaces it with --replace, making again the purges it had not sent', async () => {
+  const on = machine();
+  const { file } = await archiveOfAcme(acme);
+  holdsBackups(on, [snapshotOf('acme', file, 17)]);
+  for (const name of ['service-data', 'purges-made']) mkdirSync(join(on.at, `volumes/acme_${name}`));
+  writeFileSync(join(on.at, 'volumes/acme_service-data/service.sqlite'), 'an earlier acme');
+  writeFileSync(join(on.at, 'volumes/acme_purges-made/unsent.json'), JSON.stringify([aPurge('p-7', '2026-12-17T12:00:00Z')]));
+  await assert.rejects(restores(on), (error) => {
+    assert.ok(error instanceof RestoreRefusal, error.stack);
+    assert.equal(error.message, 'the backup\'s site goes by the name acme, and a Compose project of that name holds data here already, in acme_service-data, acme_purges-made, so nothing is changed. Give --replace to replace its data with the backup\'s');
+    assert.equal(error.marked, false);
+    return true;
+  });
+  assert.deepEqual([on.volumes(), on.service('acme'), on.starts()], [['acme_purges-made', 'acme_service-data'], 'an earlier acme', 'site']);
+  await restores(on, { replace: true });
+  assert.deepEqual(purgedIn(on), { project: 'acme', ids: ['p-7'] });
+  assert.ok(existsSync(join(on.at, 'volumes/acme_purges-made/unsent.json')), 'left where it is, for the backup to send');
+  opensAcme(on);
+});
+
+test('asks which site to bring back where the destination holds several sites\' backups and the folder holds none of them yet, and lists each by its site', async () => {
+  const on = machine();
+  const { file } = await archiveOfAcme(acme);
+  holdsBackups(on, [snapshotOf('site', 'none', 15), snapshotOf('acme', file, 16), snapshotOf('acme', file, 17)]);
+  await assert.rejects(restores(on), (error) => {
+    assert.ok(error instanceof RestoreRefusal, error.stack);
+    assert.equal(error.message, 'destination 1, sftp:backup@example.net:/site, holds backups of several sites, and this folder holds none of them yet: site (newest 15151515, taken 2026-12-15T03:00:01Z) and acme (newest 17171717, taken 2026-12-17T03:00:01Z). Give the one to bring back, such as konzilo restore 17171717');
+    assert.equal(error.marked, false);
+    return true;
+  });
+  assert.deepEqual(on.volumes(), [], 'as it was, so that the restore it names needs no --replace');
+  const { snapshots } = await snapshotsOf({ folder: on.site, docker: dockerOf({ folder: on.site, env: on.env }) });
+  assert.deepEqual(snapshots.map(({ short, site }) => [short, site]), [['15151515', 'site'], ['16161616', 'acme'], ['17171717', 'acme']]);
+  for (const name of on.volumes()) rmSync(join(on.at, 'volumes', name), { recursive: true });
+  await restores(on, { snapshot: '17171717' });
+  opensAcme(on);
+});
+
+test('takes the newest backup of the folder\'s own site where it has any, whatever others the destination holds', async () => {
+  const on = machine({ site: siteIn(join(work, 'own-acme'), 'acme', { message: 'The developer\'s own, too' }) });
+  const { file } = await archiveOfAcme(on.site);
+  holdsBackups(on, [snapshotOf('acme', file, 16), snapshotOf('site', 'none', 17)]);
+  const { snapshot } = await restores(on);
+  assert.equal(snapshot.site, 'acme');
+  assert.deepEqual([on.starts(), on.service('acme')], ['acme', 'acme\'s own']);
+});
+
+test('restores a site renamed since its backup under its new name, with the purges noted under either', async () => {
+  const { file } = await archiveOfAcme(acme);
+  const renamed = join(work, 'lantern');
+  git(work, 'clone', '--quiet', acme, renamed);
+  writeFileSync(join(renamed, '.env'), 'KONZILO_SITE=lantern\n');
+  git(renamed, 'commit', '--quiet', '--all', '--message=Rename the site');
+  const on = machine({ site: renamed });
+  holdsBackups(on, [snapshotOf('acme', file, 16)], { acme: [aPurge('p-1', '2026-12-16T10:00:00Z')], lantern: [aPurge('p-2', '2026-12-17T10:00:00Z')] });
+  await restores(on);
+  assert.deepEqual([on.starts(), on.service('lantern'), organisationIn(on, 'lantern')], ['lantern', 'acme\'s own', ['lantern']]);
+  assert.deepEqual(purgedIn(on), { project: 'lantern', ids: ['p-1', 'p-2'] });
+  assert.deepEqual(on.volumes().filter((volume) => !volume.startsWith('lantern_')), []);
+});
+
+test('brings a site in whole by the same restore again, whichever step it broke in', async () => {
+  const { file } = await archiveOfAcme(acme);
+  for (const words of ['down --volumes', 'acme_forgejo-data:/var/lib/gitea', 'acme_state:/state', 'konzilo-purge.js']) {
+    const on = machine();
+    holdsBackups(on, [snapshotOf('acme', file, 17)], { acme: [aPurge('p-1', '2026-12-17T10:00:00Z')] });
+    on.fails(words);
+    await assert.rejects(restores(on), (error) => error instanceof RestoreRefusal && error.marked && /The site is left stopped/.test(error.message), words);
+    assert.deepEqual(on.docker().containers.filter(({ project, running }) => running && project !== 'beside'), [], words);
+    on.fails(null);
+    // As the mark has it, which a start gives (src/update/hand-over.js, handedArgs()).
+    await restores(on, { replace: true });
+    assert.deepEqual(purgedIn(on), { project: 'acme', ids: ['p-1'] });
+    opensAcme(on);
+  }
+});
+
+test('hands a restore on with nothing left of what it made, so that the release that takes it asks of the data there itself', async () => {
+  const { file } = await archiveOfAcme(siteIn(join(work, 'newer'), 'acme', { message: 'The developer\'s own', files: { 'package.json': '{"engines":{"konzilo":"99"}}\n' } }));
+  const on = machine();
+  holdsBackups(on, [snapshotOf('acme', file, 17)]);
+  await assert.rejects(restores(on, { files: { releaseOf: async () => '99.0.1' } }), (error) => error instanceof OtherMajor && error.version === '99.0.1' && error.marked === false);
+  assert.deepEqual([on.volumes(), on.starts()], [[], 'site']);
+  const later = { importArchive: async () => {
+    throw new LaterRelease({ version: '99.0.1', why: 'the backup was made by Konzilo 99.0.1' });
+  } };
+  await assert.rejects(restores(on, later), (error) => error instanceof LaterRelease && error.marked === false);
+  assert.deepEqual(on.volumes(), []);
+});
+
+test('restores under the name, or into the project, the server\'s own settings give, and takes no other site\'s purges for its own there', async () => {
+  const { file } = await archiveOfAcme(acme);
+  const named = machine();
+  writeFileSync(join(named.site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\nKONZILO_SITE=quay\n');
+  // A project of the backup's name is none of what this one fills.
+  mkdirSync(join(named.at, 'volumes/acme_service-data'));
+  writeFileSync(join(named.at, 'volumes/acme_service-data/service.sqlite'), 'another\'s');
+  holdsBackups(named, [snapshotOf('acme', file, 17)]);
+  await restores(named);
+  assert.deepEqual([named.starts(), named.service('quay'), organisationIn(named, 'quay'), named.service('acme')], ['quay', 'acme\'s own', ['quay'], 'another\'s']);
+
+  const projected = machine();
+  writeFileSync(join(projected.site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\nCOMPOSE_PROJECT_NAME=live\n');
+  projected.compose('up');
+  writeFileSync(join(projected.at, 'volumes/live_purges-made/unsent.json'), JSON.stringify([aPurge('p-8', '2026-12-17T11:00:00Z')]));
+  holdsBackups(projected, [snapshotOf('acme', file, 17)]);
+  await restores(projected, { snapshot: '1717', replace: true });
+  assert.deepEqual([projected.starts(), projected.service('live'), organisationIn(projected, 'live'), purgedIn(projected)], ['live', 'acme\'s own', ['acme'], null]);
+  assert.equal(existsSync(join(projected.at, 'volumes/live_purges-made/unsent.json')), false);
 });

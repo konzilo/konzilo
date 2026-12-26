@@ -29,7 +29,7 @@ import { join } from 'node:path';
 
 import { autoUpdateRequest, exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
-import { startOf } from '../src/archive/compose-project.js';
+import { dockerOf, startOf } from '../src/archive/compose-project.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { ImportBroke, importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
@@ -137,9 +137,13 @@ try {
     // restore is marked until it has finished, so that nothing starts a site it left half made.
     if (onServer) await checkImages(serverOf({ folder, key: request.key }), { log });
     if (request.list) {
-      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination });
-      log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? ', oldest first, each by its ID and when it was taken' : ''}`);
-      for (const { short, id, time } of snapshots) process.stdout.write(`${short ?? id.slice(0, 8)}  ${momentOf(time)}\n`);
+      const docker = dockerOf({ folder });
+      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination, docker });
+      // A site whose folder goes by another name, or another's in the same destination, by its name.
+      const own = docker.project().site;
+      const isOther = ({ site: of }) => (of ?? own) !== own;
+      log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? `, oldest first, each by its ID and when it was taken${snapshots.some(isOther) ? `, and its site where that is another than ${own}` : ''}` : ''}`);
+      for (const one of snapshots) process.stdout.write(`${shortOf(one)}  ${momentOf(one.time)}${isOther(one) ? `  ${one.site}` : ''}\n`);
     } else {
       const restore = async (begins, unchanged) => {
         const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing: begins, unchanged, files: handing.files, server: onServer });

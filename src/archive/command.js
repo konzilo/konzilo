@@ -46,11 +46,14 @@ const USAGES = {
     text: `import   makes this folder's Compose project the site the archive holds, refusing a project that
          holds data unless given --replace, which stops it and removes its data first. A locked
          archive opens with the secret key in the file --identity names, or with its passphrase,
-         typed when asked. On a server it runs at the release in use, and hands itself to another,
-         saying which and why, only where the archive or the site's files need one, or the one in
-         use did not come up on the site. It marks the import beside the site's folder while it has
-         begun to replace what the site holds and not finished, while which neither start nor
-         update starts the site.`,
+         typed when asked. On a server, a folder that holds nothing but what konzilo new-site
+         made takes the archive's files, and the site's name with them, so that it fills the
+         project of that name. That project's data too is replaced with --replace alone, and never
+         where another folder's site is that project. There it runs at the release in use, and
+         hands itself to another, saying which and why, only where the archive or the site's files
+         need one, or the one in use did not come up on the site. It marks the import beside the
+         site's folder while it has begun to replace what the site holds and not finished, while
+         which neither start nor update starts the site.`,
   },
   restore: {
     lines: [
@@ -61,12 +64,14 @@ const USAGES = {
          backup destination 1 unless a snapshot's ID, or the start of it, or another destination is
          given, and then makes again every purge made since the snapshot, before the site opens,
          refusing a project that holds data unless given --replace, which stops it and removes its
-         data first. --list lists the snapshots a destination holds, oldest first. On a server, it
-         first checks the signatures of the images of the release in use against the core's
-         maintainers' public key, /etc/konzilo/image-signing-key.pub, unless --key names another
-         file, as start does, before it runs any of them, and marks the restore beside the site's
-         folder until it has finished, while which neither start nor update starts the site; and it
-         runs at the release in use, or another where it needs one, as import does.`,
+         data first. On a server, a folder that holds nothing but what konzilo new-site made
+         takes the backup's files, and the site's name with them, as import does. --list lists the
+         snapshots a destination holds, oldest first, each with its site where that is not this
+         folder's. On a server, it first checks the signatures of the images of the release in use
+         against the core's maintainers' public key, /etc/konzilo/image-signing-key.pub, unless
+         --key names another file, as start does, before it runs any of them, and marks the restore
+         beside the site's folder until it has finished, while which neither start nor update
+         starts the site; and it runs at the release in use, or another where it needs one, as import does.`,
   },
   start: {
     lines: ['konzilo start [--key <file>] [--replace]'],

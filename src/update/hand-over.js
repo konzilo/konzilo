@@ -149,9 +149,8 @@ export async function releaseForData({ major, core, why, what, say = () => {}, .
   return version;
 }
 
-// The arguments `args` of `konzilo import` or `konzilo restore`, handed on by a run that may have
-// made the project's volumes, empty, as the backup's program does as it first runs: with --replace,
-// which takes them.
+// The arguments `args` of `konzilo import` or `konzilo restore` that do it again, over what a run that
+// did not finish left: with --replace, which takes that.
 export const handedArgs = ([command, ...rest]) => [command, ...(rest.includes('--replace') ? [] : ['--replace']), ...rest];
 
 // The option `--key` of a restore's arguments `args`, as it was given, for the commands to be typed
@@ -310,7 +309,7 @@ export function commandHandOver({ folder, args, env = process.env, running = cor
     } : {},
     async toRelease(other) {
       log(`${other.message}: Konzilo ${other.version} takes the ${command} from here`);
-      return to(other.version, handedArgs(args));
+      return to(other.version, args);
     },
     done(manifest, again) {
       if (released) recordUse(store, folder, running, { untried: true, brought: { by: command, core: manifest.core, again } });

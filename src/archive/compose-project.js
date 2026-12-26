@@ -7,6 +7,10 @@
 // `.env`, as the server's own `docker compose` does.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
+
 import { letContainersRead } from '../developer/person-overlay.js';
 import { thisPerson, userOn } from '../developer/person.js';
 import { isLocalName } from '../local-names.js';
@@ -133,8 +137,13 @@ export function dockerOf({ folder, env: given = process.env, person }) {
       }
       return projectOf(JSON.parse(done.stdout));
     },
-    // The same Docker, whose Compose has the site go by the name `site`, whatever the folder's files say.
-    named: (site) => dockerOf({ folder, env: { ...given, KONZILO_SITE: site }, person }),
+    // The same Docker, whose Compose has the site go by the name `site`, as if the folder's `.env` said
+    // it: a server's own settings, which Compose reads after that, name it still where they do.
+    named(site) {
+      const settings = join(folder, 'server.env');
+      const own = given.KONZILO_SITE ?? (existsSync(settings) ? parseEnv(readFileSync(settings, 'utf8')).KONZILO_SITE : undefined);
+      return dockerOf({ folder, env: { ...given, KONZILO_SITE: own ?? site }, person });
+    },
     // Reads anew which files Compose is given, once the site's folder holds others.
     filesTaken() {
       env = environmentOf(folder);
