@@ -39,13 +39,16 @@ const filledIn = (path) => `${FILLED_IN}${path}`;
 const FILES_OF_A_TYPEFACE = ['upright', 'italic', 'license'];
 const filledInTypeface = (typeface) => ({ ...typeface, ...Object.fromEntries(FILES_OF_A_TYPEFACE.filter((key) => typeface[key] !== undefined).map((key) => [key, filledIn(typeface[key])])) });
 
+// The families a value of font-family names, in small letters, as a browser compares them.
+const familiesIn = (stack) => stack.split(',').map((one) => one.trim().replace(/^(["'])(.*)\1$/s, '$2').toLowerCase());
+
 // The design's own assets, with the default design's typefaces that a value names or a formula takes
 // and the design does not bring, and the default design's logos where it has none.
 function wholeAssets(assets = {}, values) {
-  const stacks = Object.entries(values).filter(([name]) => name.startsWith('--kz-typeface-')).map(([, value]) => value.toLowerCase()).join('\n');
+  const named = new Set(Object.entries(values).filter(([name]) => name.startsWith('--kz-typeface-')).flatMap(([, stack]) => familiesIn(stack)));
   const own = assets.typefaces ?? [];
   const brought = new Set(own.map(({ family }) => family.toLowerCase()));
-  const taken = standard.assets.typefaces.filter(({ family }) => !brought.has(family.toLowerCase()) && (family === FORMULAS || stacks.includes(family.toLowerCase())));
+  const taken = standard.assets.typefaces.filter(({ family }) => !brought.has(family.toLowerCase()) && (family === FORMULAS || named.has(family.toLowerCase())));
   const { logo, 'logo-dark': dark } = standard.assets;
   const logos = assets.logo === undefined && assets['logo-dark'] === undefined ? { logo: filledIn(logo), 'logo-dark': filledIn(dark) } : {};
   return { ...assets, ...logos, typefaces: [...own, ...taken.map(filledInTypeface)] };

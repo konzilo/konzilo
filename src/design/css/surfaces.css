@@ -1,0 +1,1126 @@
+/* What Konzilo makes of a design's values on every site. No value of a design's stands here: they are in the
+   stylesheet designCss() writes (src/design/design-css.js), and the two may be loaded in either order.
+
+   Written by scripts/surfaces-css.js. Change that, and run it. */
+@layer kz-core, kz-base, kz-components, kz-konzilo;
+@layer kz-core.values, kz-core.surfaces;
+@layer kz-core.surfaces {
+/* The mode, light until an element says otherwise. Of the two switches, the one of the mode is `initial`, so that
+   var() takes its fallback, and the other is empty, so that var() gives nothing. */
+:root {
+  --kz-mode: light;
+  --kz-in-light: initial;
+  --kz-in-dark: ;
+}
+[data-konzilo-mode="light"] {
+  --kz-mode: light;
+  --kz-in-light: initial;
+  --kz-in-dark: ;
+  color-scheme: light;
+}
+[data-konzilo-mode="dark"] {
+  --kz-mode: dark;
+  --kz-in-light: ;
+  --kz-in-dark: initial;
+  color-scheme: dark;
+}
+
+/* The widest a page's content is in a window. */
+:root {
+  --kz-layout-content-area: min(calc(100% - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide));
+}
+
+/* What every Surface has, by the colours, the mode and the ground its kind gives it below. A shadow goes by the ground
+   it falls on, light or dark, whatever the mode. */
+:root,
+[data-konzilo-surface] {
+  color-scheme: var(--kz-polarity);
+  --kz-background-translucent: rgb(from var(--kz-background) r g b / var(--kz-background-opacity));
+  --kz-shadow-header: var(--kz-on-light, var(--kz-shadow-header-light)) var(--kz-on-dark, var(--kz-shadow-header-dark));
+  --kz-shadow-header-panel: var(--kz-on-light, var(--kz-shadow-header-panel-light)) var(--kz-on-dark, var(--kz-shadow-header-panel-dark));
+  --kz-shadow-panel: var(--kz-on-light, var(--kz-shadow-panel-light)) var(--kz-on-dark, var(--kz-shadow-panel-dark));
+  --kz-shadow-page: var(--kz-on-light, var(--kz-shadow-page-light)) var(--kz-on-dark, var(--kz-shadow-page-dark));
+  --kz-shadow-box: var(--kz-on-light, var(--kz-shadow-box-light)) var(--kz-on-dark, var(--kz-shadow-box-dark));
+  --kz-shadow-box-lifted: var(--kz-on-light, var(--kz-shadow-box-lifted-light)) var(--kz-on-dark, var(--kz-shadow-box-lifted-dark));
+  background: var(--kz-background);
+  color: var(--kz-text);
+}
+
+/* The kinds. */
+:root,
+[data-konzilo-surface="page"] {
+  --kz-surface-kind: page;
+  --kz-background: light-dark(var(--kz-page-background-light), var(--kz-page-background-dark));
+  --kz-background-alt: light-dark(var(--kz-page-background-alt-light), var(--kz-page-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-page-background-hover-light), var(--kz-page-background-hover-dark));
+  --kz-text: light-dark(var(--kz-page-text-light), var(--kz-page-text-dark));
+  --kz-text-muted: light-dark(var(--kz-page-text-muted-light), var(--kz-page-text-muted-dark));
+  --kz-border: light-dark(var(--kz-page-border-light), var(--kz-page-border-dark));
+  --kz-border-strong: light-dark(var(--kz-page-border-strong-light), var(--kz-page-border-strong-dark));
+  --kz-link: light-dark(var(--kz-page-link-light), var(--kz-page-link-dark));
+  --kz-accent: light-dark(var(--kz-page-accent-light), var(--kz-page-accent-dark));
+  --kz-focus: light-dark(var(--kz-page-focus-light), var(--kz-page-focus-dark));
+  --kz-info: light-dark(var(--kz-page-info-light), var(--kz-page-info-dark));
+  --kz-success: light-dark(var(--kz-page-success-light), var(--kz-page-success-dark));
+  --kz-warning: light-dark(var(--kz-page-warning-light), var(--kz-page-warning-dark));
+  --kz-error: light-dark(var(--kz-page-error-light), var(--kz-page-error-dark));
+  --kz-button-background: light-dark(var(--kz-page-button-background-light), var(--kz-page-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-page-button-text-light), var(--kz-page-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-page-button-background-hover-light), var(--kz-page-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-page-opacity-light)) var(--kz-in-dark, var(--kz-page-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="raised"] {
+  --kz-surface-kind: raised;
+  --kz-background: light-dark(var(--kz-raised-background-light), var(--kz-raised-background-dark));
+  --kz-background-alt: light-dark(var(--kz-raised-background-alt-light), var(--kz-raised-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-raised-background-hover-light), var(--kz-raised-background-hover-dark));
+  --kz-text: light-dark(var(--kz-raised-text-light), var(--kz-raised-text-dark));
+  --kz-text-muted: light-dark(var(--kz-raised-text-muted-light), var(--kz-raised-text-muted-dark));
+  --kz-border: light-dark(var(--kz-raised-border-light), var(--kz-raised-border-dark));
+  --kz-border-strong: light-dark(var(--kz-raised-border-strong-light), var(--kz-raised-border-strong-dark));
+  --kz-link: light-dark(var(--kz-raised-link-light), var(--kz-raised-link-dark));
+  --kz-accent: light-dark(var(--kz-raised-accent-light), var(--kz-raised-accent-dark));
+  --kz-focus: light-dark(var(--kz-raised-focus-light), var(--kz-raised-focus-dark));
+  --kz-info: light-dark(var(--kz-raised-info-light), var(--kz-raised-info-dark));
+  --kz-success: light-dark(var(--kz-raised-success-light), var(--kz-raised-success-dark));
+  --kz-warning: light-dark(var(--kz-raised-warning-light), var(--kz-raised-warning-dark));
+  --kz-error: light-dark(var(--kz-raised-error-light), var(--kz-raised-error-dark));
+  --kz-button-background: light-dark(var(--kz-raised-button-background-light), var(--kz-raised-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-raised-button-text-light), var(--kz-raised-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-raised-button-background-hover-light), var(--kz-raised-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-raised-opacity-light)) var(--kz-in-dark, var(--kz-raised-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="tint"] {
+  --kz-surface-kind: tint;
+  --kz-background: light-dark(var(--kz-tint-background-light), var(--kz-tint-background-dark));
+  --kz-background-alt: light-dark(var(--kz-tint-background-alt-light), var(--kz-tint-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-tint-background-hover-light), var(--kz-tint-background-hover-dark));
+  --kz-text: light-dark(var(--kz-tint-text-light), var(--kz-tint-text-dark));
+  --kz-text-muted: light-dark(var(--kz-tint-text-muted-light), var(--kz-tint-text-muted-dark));
+  --kz-border: light-dark(var(--kz-tint-border-light), var(--kz-tint-border-dark));
+  --kz-border-strong: light-dark(var(--kz-tint-border-strong-light), var(--kz-tint-border-strong-dark));
+  --kz-link: light-dark(var(--kz-tint-link-light), var(--kz-tint-link-dark));
+  --kz-accent: light-dark(var(--kz-tint-accent-light), var(--kz-tint-accent-dark));
+  --kz-focus: light-dark(var(--kz-tint-focus-light), var(--kz-tint-focus-dark));
+  --kz-info: light-dark(var(--kz-tint-info-light), var(--kz-tint-info-dark));
+  --kz-success: light-dark(var(--kz-tint-success-light), var(--kz-tint-success-dark));
+  --kz-warning: light-dark(var(--kz-tint-warning-light), var(--kz-tint-warning-dark));
+  --kz-error: light-dark(var(--kz-tint-error-light), var(--kz-tint-error-dark));
+  --kz-button-background: light-dark(var(--kz-tint-button-background-light), var(--kz-tint-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-tint-button-text-light), var(--kz-tint-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-tint-button-background-hover-light), var(--kz-tint-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-tint-opacity-light)) var(--kz-in-dark, var(--kz-tint-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="brand"] {
+  --kz-surface-kind: brand;
+  --kz-background: var(--kz-in-light, var(--kz-brand-background-light)) var(--kz-in-dark, var(--kz-brand-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-brand-background-alt-light)) var(--kz-in-dark, var(--kz-brand-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-brand-background-hover-light)) var(--kz-in-dark, var(--kz-brand-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-brand-text-light)) var(--kz-in-dark, var(--kz-brand-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-brand-text-muted-light)) var(--kz-in-dark, var(--kz-brand-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-brand-border-light)) var(--kz-in-dark, var(--kz-brand-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-brand-border-strong-light)) var(--kz-in-dark, var(--kz-brand-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-brand-link-light)) var(--kz-in-dark, var(--kz-brand-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-brand-accent-light)) var(--kz-in-dark, var(--kz-brand-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-brand-focus-light)) var(--kz-in-dark, var(--kz-brand-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-brand-info-light)) var(--kz-in-dark, var(--kz-brand-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-brand-success-light)) var(--kz-in-dark, var(--kz-brand-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-brand-warning-light)) var(--kz-in-dark, var(--kz-brand-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-brand-error-light)) var(--kz-in-dark, var(--kz-brand-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-brand-button-background-light)) var(--kz-in-dark, var(--kz-brand-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-brand-button-text-light)) var(--kz-in-dark, var(--kz-brand-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-brand-button-background-hover-light)) var(--kz-in-dark, var(--kz-brand-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-brand-opacity-light)) var(--kz-in-dark, var(--kz-brand-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface="inverse"] {
+  --kz-surface-kind: inverse;
+  --kz-background: var(--kz-in-light, var(--kz-inverse-background-light)) var(--kz-in-dark, var(--kz-inverse-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-inverse-background-alt-light)) var(--kz-in-dark, var(--kz-inverse-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-inverse-background-hover-light)) var(--kz-in-dark, var(--kz-inverse-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-inverse-text-light)) var(--kz-in-dark, var(--kz-inverse-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-inverse-text-muted-light)) var(--kz-in-dark, var(--kz-inverse-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-inverse-border-light)) var(--kz-in-dark, var(--kz-inverse-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-inverse-border-strong-light)) var(--kz-in-dark, var(--kz-inverse-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-inverse-link-light)) var(--kz-in-dark, var(--kz-inverse-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-inverse-accent-light)) var(--kz-in-dark, var(--kz-inverse-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-inverse-focus-light)) var(--kz-in-dark, var(--kz-inverse-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-inverse-info-light)) var(--kz-in-dark, var(--kz-inverse-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-inverse-success-light)) var(--kz-in-dark, var(--kz-inverse-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-inverse-warning-light)) var(--kz-in-dark, var(--kz-inverse-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-inverse-error-light)) var(--kz-in-dark, var(--kz-inverse-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-inverse-button-background-light)) var(--kz-in-dark, var(--kz-inverse-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-inverse-button-text-light)) var(--kz-in-dark, var(--kz-inverse-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-inverse-button-background-hover-light)) var(--kz-in-dark, var(--kz-inverse-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-inverse-opacity-light)) var(--kz-in-dark, var(--kz-inverse-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface="accent"] {
+  --kz-surface-kind: accent;
+  --kz-background: var(--kz-in-light, var(--kz-accent-background-light)) var(--kz-in-dark, var(--kz-accent-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-accent-background-alt-light)) var(--kz-in-dark, var(--kz-accent-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-accent-background-hover-light)) var(--kz-in-dark, var(--kz-accent-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-accent-text-light)) var(--kz-in-dark, var(--kz-accent-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-accent-text-muted-light)) var(--kz-in-dark, var(--kz-accent-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-accent-border-light)) var(--kz-in-dark, var(--kz-accent-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-accent-border-strong-light)) var(--kz-in-dark, var(--kz-accent-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-accent-link-light)) var(--kz-in-dark, var(--kz-accent-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-accent-accent-light)) var(--kz-in-dark, var(--kz-accent-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-accent-focus-light)) var(--kz-in-dark, var(--kz-accent-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-accent-info-light)) var(--kz-in-dark, var(--kz-accent-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-accent-success-light)) var(--kz-in-dark, var(--kz-accent-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-accent-warning-light)) var(--kz-in-dark, var(--kz-accent-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-accent-error-light)) var(--kz-in-dark, var(--kz-accent-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-accent-button-background-light)) var(--kz-in-dark, var(--kz-accent-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-accent-button-text-light)) var(--kz-in-dark, var(--kz-accent-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-accent-button-background-hover-light)) var(--kz-in-dark, var(--kz-accent-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-accent-opacity-light)) var(--kz-in-dark, var(--kz-accent-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface="picture-light"] {
+  --kz-surface-kind: picture-light;
+  --kz-background: var(--kz-in-light, var(--kz-picture-light-background-light)) var(--kz-in-dark, var(--kz-picture-light-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-picture-light-background-alt-light)) var(--kz-in-dark, var(--kz-picture-light-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-picture-light-background-hover-light)) var(--kz-in-dark, var(--kz-picture-light-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-picture-light-text-light)) var(--kz-in-dark, var(--kz-picture-light-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-picture-light-text-muted-light)) var(--kz-in-dark, var(--kz-picture-light-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-picture-light-border-light)) var(--kz-in-dark, var(--kz-picture-light-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-picture-light-border-strong-light)) var(--kz-in-dark, var(--kz-picture-light-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-picture-light-link-light)) var(--kz-in-dark, var(--kz-picture-light-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-picture-light-accent-light)) var(--kz-in-dark, var(--kz-picture-light-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-picture-light-focus-light)) var(--kz-in-dark, var(--kz-picture-light-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-picture-light-info-light)) var(--kz-in-dark, var(--kz-picture-light-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-picture-light-success-light)) var(--kz-in-dark, var(--kz-picture-light-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-picture-light-warning-light)) var(--kz-in-dark, var(--kz-picture-light-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-picture-light-error-light)) var(--kz-in-dark, var(--kz-picture-light-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-picture-light-button-background-light)) var(--kz-in-dark, var(--kz-picture-light-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-picture-light-button-text-light)) var(--kz-in-dark, var(--kz-picture-light-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-picture-light-button-background-hover-light)) var(--kz-in-dark, var(--kz-picture-light-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-picture-light-opacity-light)) var(--kz-in-dark, var(--kz-picture-light-opacity-dark));
+  --kz-polarity: light;
+  --kz-on-light: initial;
+  --kz-on-dark: ;
+}
+[data-konzilo-surface="picture-dark"] {
+  --kz-surface-kind: picture-dark;
+  --kz-background: var(--kz-in-light, var(--kz-picture-dark-background-light)) var(--kz-in-dark, var(--kz-picture-dark-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-picture-dark-background-alt-light)) var(--kz-in-dark, var(--kz-picture-dark-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-picture-dark-background-hover-light)) var(--kz-in-dark, var(--kz-picture-dark-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-picture-dark-text-light)) var(--kz-in-dark, var(--kz-picture-dark-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-picture-dark-text-muted-light)) var(--kz-in-dark, var(--kz-picture-dark-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-picture-dark-border-light)) var(--kz-in-dark, var(--kz-picture-dark-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-picture-dark-border-strong-light)) var(--kz-in-dark, var(--kz-picture-dark-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-picture-dark-link-light)) var(--kz-in-dark, var(--kz-picture-dark-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-picture-dark-accent-light)) var(--kz-in-dark, var(--kz-picture-dark-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-picture-dark-focus-light)) var(--kz-in-dark, var(--kz-picture-dark-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-picture-dark-info-light)) var(--kz-in-dark, var(--kz-picture-dark-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-picture-dark-success-light)) var(--kz-in-dark, var(--kz-picture-dark-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-picture-dark-warning-light)) var(--kz-in-dark, var(--kz-picture-dark-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-picture-dark-error-light)) var(--kz-in-dark, var(--kz-picture-dark-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-picture-dark-button-background-light)) var(--kz-in-dark, var(--kz-picture-dark-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-picture-dark-button-text-light)) var(--kz-in-dark, var(--kz-picture-dark-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-picture-dark-button-background-hover-light)) var(--kz-in-dark, var(--kz-picture-dark-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-picture-dark-opacity-light)) var(--kz-in-dark, var(--kz-picture-dark-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface="status-info"] {
+  --kz-surface-kind: status-info;
+  --kz-background: light-dark(var(--kz-status-info-background-light), var(--kz-status-info-background-dark));
+  --kz-background-alt: light-dark(var(--kz-status-info-background-alt-light), var(--kz-status-info-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-status-info-background-hover-light), var(--kz-status-info-background-hover-dark));
+  --kz-text: light-dark(var(--kz-status-info-text-light), var(--kz-status-info-text-dark));
+  --kz-text-muted: light-dark(var(--kz-status-info-text-muted-light), var(--kz-status-info-text-muted-dark));
+  --kz-border: light-dark(var(--kz-status-info-border-light), var(--kz-status-info-border-dark));
+  --kz-border-strong: light-dark(var(--kz-status-info-border-strong-light), var(--kz-status-info-border-strong-dark));
+  --kz-link: light-dark(var(--kz-status-info-link-light), var(--kz-status-info-link-dark));
+  --kz-accent: light-dark(var(--kz-status-info-accent-light), var(--kz-status-info-accent-dark));
+  --kz-focus: light-dark(var(--kz-status-info-focus-light), var(--kz-status-info-focus-dark));
+  --kz-info: light-dark(var(--kz-status-info-info-light), var(--kz-status-info-info-dark));
+  --kz-success: light-dark(var(--kz-status-info-success-light), var(--kz-status-info-success-dark));
+  --kz-warning: light-dark(var(--kz-status-info-warning-light), var(--kz-status-info-warning-dark));
+  --kz-error: light-dark(var(--kz-status-info-error-light), var(--kz-status-info-error-dark));
+  --kz-button-background: light-dark(var(--kz-status-info-button-background-light), var(--kz-status-info-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-status-info-button-text-light), var(--kz-status-info-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-status-info-button-background-hover-light), var(--kz-status-info-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-status-info-opacity-light)) var(--kz-in-dark, var(--kz-status-info-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="status-success"] {
+  --kz-surface-kind: status-success;
+  --kz-background: light-dark(var(--kz-status-success-background-light), var(--kz-status-success-background-dark));
+  --kz-background-alt: light-dark(var(--kz-status-success-background-alt-light), var(--kz-status-success-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-status-success-background-hover-light), var(--kz-status-success-background-hover-dark));
+  --kz-text: light-dark(var(--kz-status-success-text-light), var(--kz-status-success-text-dark));
+  --kz-text-muted: light-dark(var(--kz-status-success-text-muted-light), var(--kz-status-success-text-muted-dark));
+  --kz-border: light-dark(var(--kz-status-success-border-light), var(--kz-status-success-border-dark));
+  --kz-border-strong: light-dark(var(--kz-status-success-border-strong-light), var(--kz-status-success-border-strong-dark));
+  --kz-link: light-dark(var(--kz-status-success-link-light), var(--kz-status-success-link-dark));
+  --kz-accent: light-dark(var(--kz-status-success-accent-light), var(--kz-status-success-accent-dark));
+  --kz-focus: light-dark(var(--kz-status-success-focus-light), var(--kz-status-success-focus-dark));
+  --kz-info: light-dark(var(--kz-status-success-info-light), var(--kz-status-success-info-dark));
+  --kz-success: light-dark(var(--kz-status-success-success-light), var(--kz-status-success-success-dark));
+  --kz-warning: light-dark(var(--kz-status-success-warning-light), var(--kz-status-success-warning-dark));
+  --kz-error: light-dark(var(--kz-status-success-error-light), var(--kz-status-success-error-dark));
+  --kz-button-background: light-dark(var(--kz-status-success-button-background-light), var(--kz-status-success-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-status-success-button-text-light), var(--kz-status-success-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-status-success-button-background-hover-light), var(--kz-status-success-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-status-success-opacity-light)) var(--kz-in-dark, var(--kz-status-success-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="status-warning"] {
+  --kz-surface-kind: status-warning;
+  --kz-background: light-dark(var(--kz-status-warning-background-light), var(--kz-status-warning-background-dark));
+  --kz-background-alt: light-dark(var(--kz-status-warning-background-alt-light), var(--kz-status-warning-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-status-warning-background-hover-light), var(--kz-status-warning-background-hover-dark));
+  --kz-text: light-dark(var(--kz-status-warning-text-light), var(--kz-status-warning-text-dark));
+  --kz-text-muted: light-dark(var(--kz-status-warning-text-muted-light), var(--kz-status-warning-text-muted-dark));
+  --kz-border: light-dark(var(--kz-status-warning-border-light), var(--kz-status-warning-border-dark));
+  --kz-border-strong: light-dark(var(--kz-status-warning-border-strong-light), var(--kz-status-warning-border-strong-dark));
+  --kz-link: light-dark(var(--kz-status-warning-link-light), var(--kz-status-warning-link-dark));
+  --kz-accent: light-dark(var(--kz-status-warning-accent-light), var(--kz-status-warning-accent-dark));
+  --kz-focus: light-dark(var(--kz-status-warning-focus-light), var(--kz-status-warning-focus-dark));
+  --kz-info: light-dark(var(--kz-status-warning-info-light), var(--kz-status-warning-info-dark));
+  --kz-success: light-dark(var(--kz-status-warning-success-light), var(--kz-status-warning-success-dark));
+  --kz-warning: light-dark(var(--kz-status-warning-warning-light), var(--kz-status-warning-warning-dark));
+  --kz-error: light-dark(var(--kz-status-warning-error-light), var(--kz-status-warning-error-dark));
+  --kz-button-background: light-dark(var(--kz-status-warning-button-background-light), var(--kz-status-warning-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-status-warning-button-text-light), var(--kz-status-warning-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-status-warning-button-background-hover-light), var(--kz-status-warning-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-status-warning-opacity-light)) var(--kz-in-dark, var(--kz-status-warning-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="status-error"] {
+  --kz-surface-kind: status-error;
+  --kz-background: light-dark(var(--kz-status-error-background-light), var(--kz-status-error-background-dark));
+  --kz-background-alt: light-dark(var(--kz-status-error-background-alt-light), var(--kz-status-error-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-status-error-background-hover-light), var(--kz-status-error-background-hover-dark));
+  --kz-text: light-dark(var(--kz-status-error-text-light), var(--kz-status-error-text-dark));
+  --kz-text-muted: light-dark(var(--kz-status-error-text-muted-light), var(--kz-status-error-text-muted-dark));
+  --kz-border: light-dark(var(--kz-status-error-border-light), var(--kz-status-error-border-dark));
+  --kz-border-strong: light-dark(var(--kz-status-error-border-strong-light), var(--kz-status-error-border-strong-dark));
+  --kz-link: light-dark(var(--kz-status-error-link-light), var(--kz-status-error-link-dark));
+  --kz-accent: light-dark(var(--kz-status-error-accent-light), var(--kz-status-error-accent-dark));
+  --kz-focus: light-dark(var(--kz-status-error-focus-light), var(--kz-status-error-focus-dark));
+  --kz-info: light-dark(var(--kz-status-error-info-light), var(--kz-status-error-info-dark));
+  --kz-success: light-dark(var(--kz-status-error-success-light), var(--kz-status-error-success-dark));
+  --kz-warning: light-dark(var(--kz-status-error-warning-light), var(--kz-status-error-warning-dark));
+  --kz-error: light-dark(var(--kz-status-error-error-light), var(--kz-status-error-error-dark));
+  --kz-button-background: light-dark(var(--kz-status-error-button-background-light), var(--kz-status-error-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-status-error-button-text-light), var(--kz-status-error-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-status-error-button-background-hover-light), var(--kz-status-error-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-status-error-opacity-light)) var(--kz-in-dark, var(--kz-status-error-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="tint-secondary"] {
+  --kz-surface-kind: tint-secondary;
+  --kz-background: light-dark(var(--kz-tint-secondary-background-light), var(--kz-tint-secondary-background-dark));
+  --kz-background-alt: light-dark(var(--kz-tint-secondary-background-alt-light), var(--kz-tint-secondary-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-tint-secondary-background-hover-light), var(--kz-tint-secondary-background-hover-dark));
+  --kz-text: light-dark(var(--kz-tint-secondary-text-light), var(--kz-tint-secondary-text-dark));
+  --kz-text-muted: light-dark(var(--kz-tint-secondary-text-muted-light), var(--kz-tint-secondary-text-muted-dark));
+  --kz-border: light-dark(var(--kz-tint-secondary-border-light), var(--kz-tint-secondary-border-dark));
+  --kz-border-strong: light-dark(var(--kz-tint-secondary-border-strong-light), var(--kz-tint-secondary-border-strong-dark));
+  --kz-link: light-dark(var(--kz-tint-secondary-link-light), var(--kz-tint-secondary-link-dark));
+  --kz-accent: light-dark(var(--kz-tint-secondary-accent-light), var(--kz-tint-secondary-accent-dark));
+  --kz-focus: light-dark(var(--kz-tint-secondary-focus-light), var(--kz-tint-secondary-focus-dark));
+  --kz-info: light-dark(var(--kz-tint-secondary-info-light), var(--kz-tint-secondary-info-dark));
+  --kz-success: light-dark(var(--kz-tint-secondary-success-light), var(--kz-tint-secondary-success-dark));
+  --kz-warning: light-dark(var(--kz-tint-secondary-warning-light), var(--kz-tint-secondary-warning-dark));
+  --kz-error: light-dark(var(--kz-tint-secondary-error-light), var(--kz-tint-secondary-error-dark));
+  --kz-button-background: light-dark(var(--kz-tint-secondary-button-background-light), var(--kz-tint-secondary-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-tint-secondary-button-text-light), var(--kz-tint-secondary-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-tint-secondary-button-background-hover-light), var(--kz-tint-secondary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-tint-secondary-opacity-light)) var(--kz-in-dark, var(--kz-tint-secondary-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="brand-secondary"] {
+  --kz-surface-kind: brand-secondary;
+  --kz-background: var(--kz-in-light, var(--kz-brand-secondary-background-light)) var(--kz-in-dark, var(--kz-brand-secondary-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-brand-secondary-background-alt-light)) var(--kz-in-dark, var(--kz-brand-secondary-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-brand-secondary-background-hover-light)) var(--kz-in-dark, var(--kz-brand-secondary-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-brand-secondary-text-light)) var(--kz-in-dark, var(--kz-brand-secondary-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-brand-secondary-text-muted-light)) var(--kz-in-dark, var(--kz-brand-secondary-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-brand-secondary-border-light)) var(--kz-in-dark, var(--kz-brand-secondary-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-brand-secondary-border-strong-light)) var(--kz-in-dark, var(--kz-brand-secondary-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-brand-secondary-link-light)) var(--kz-in-dark, var(--kz-brand-secondary-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-brand-secondary-accent-light)) var(--kz-in-dark, var(--kz-brand-secondary-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-brand-secondary-focus-light)) var(--kz-in-dark, var(--kz-brand-secondary-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-brand-secondary-info-light)) var(--kz-in-dark, var(--kz-brand-secondary-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-brand-secondary-success-light)) var(--kz-in-dark, var(--kz-brand-secondary-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-brand-secondary-warning-light)) var(--kz-in-dark, var(--kz-brand-secondary-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-brand-secondary-error-light)) var(--kz-in-dark, var(--kz-brand-secondary-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-brand-secondary-button-background-light)) var(--kz-in-dark, var(--kz-brand-secondary-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-brand-secondary-button-text-light)) var(--kz-in-dark, var(--kz-brand-secondary-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-brand-secondary-button-background-hover-light)) var(--kz-in-dark, var(--kz-brand-secondary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-brand-secondary-opacity-light)) var(--kz-in-dark, var(--kz-brand-secondary-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface="accent-secondary"] {
+  --kz-surface-kind: accent-secondary;
+  --kz-background: var(--kz-in-light, var(--kz-accent-secondary-background-light)) var(--kz-in-dark, var(--kz-accent-secondary-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-accent-secondary-background-alt-light)) var(--kz-in-dark, var(--kz-accent-secondary-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-accent-secondary-background-hover-light)) var(--kz-in-dark, var(--kz-accent-secondary-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-accent-secondary-text-light)) var(--kz-in-dark, var(--kz-accent-secondary-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-accent-secondary-text-muted-light)) var(--kz-in-dark, var(--kz-accent-secondary-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-accent-secondary-border-light)) var(--kz-in-dark, var(--kz-accent-secondary-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-accent-secondary-border-strong-light)) var(--kz-in-dark, var(--kz-accent-secondary-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-accent-secondary-link-light)) var(--kz-in-dark, var(--kz-accent-secondary-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-accent-secondary-accent-light)) var(--kz-in-dark, var(--kz-accent-secondary-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-accent-secondary-focus-light)) var(--kz-in-dark, var(--kz-accent-secondary-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-accent-secondary-info-light)) var(--kz-in-dark, var(--kz-accent-secondary-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-accent-secondary-success-light)) var(--kz-in-dark, var(--kz-accent-secondary-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-accent-secondary-warning-light)) var(--kz-in-dark, var(--kz-accent-secondary-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-accent-secondary-error-light)) var(--kz-in-dark, var(--kz-accent-secondary-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-accent-secondary-button-background-light)) var(--kz-in-dark, var(--kz-accent-secondary-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-accent-secondary-button-text-light)) var(--kz-in-dark, var(--kz-accent-secondary-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-accent-secondary-button-background-hover-light)) var(--kz-in-dark, var(--kz-accent-secondary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-accent-secondary-opacity-light)) var(--kz-in-dark, var(--kz-accent-secondary-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface="tint-tertiary"] {
+  --kz-surface-kind: tint-tertiary;
+  --kz-background: light-dark(var(--kz-tint-tertiary-background-light), var(--kz-tint-tertiary-background-dark));
+  --kz-background-alt: light-dark(var(--kz-tint-tertiary-background-alt-light), var(--kz-tint-tertiary-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-tint-tertiary-background-hover-light), var(--kz-tint-tertiary-background-hover-dark));
+  --kz-text: light-dark(var(--kz-tint-tertiary-text-light), var(--kz-tint-tertiary-text-dark));
+  --kz-text-muted: light-dark(var(--kz-tint-tertiary-text-muted-light), var(--kz-tint-tertiary-text-muted-dark));
+  --kz-border: light-dark(var(--kz-tint-tertiary-border-light), var(--kz-tint-tertiary-border-dark));
+  --kz-border-strong: light-dark(var(--kz-tint-tertiary-border-strong-light), var(--kz-tint-tertiary-border-strong-dark));
+  --kz-link: light-dark(var(--kz-tint-tertiary-link-light), var(--kz-tint-tertiary-link-dark));
+  --kz-accent: light-dark(var(--kz-tint-tertiary-accent-light), var(--kz-tint-tertiary-accent-dark));
+  --kz-focus: light-dark(var(--kz-tint-tertiary-focus-light), var(--kz-tint-tertiary-focus-dark));
+  --kz-info: light-dark(var(--kz-tint-tertiary-info-light), var(--kz-tint-tertiary-info-dark));
+  --kz-success: light-dark(var(--kz-tint-tertiary-success-light), var(--kz-tint-tertiary-success-dark));
+  --kz-warning: light-dark(var(--kz-tint-tertiary-warning-light), var(--kz-tint-tertiary-warning-dark));
+  --kz-error: light-dark(var(--kz-tint-tertiary-error-light), var(--kz-tint-tertiary-error-dark));
+  --kz-button-background: light-dark(var(--kz-tint-tertiary-button-background-light), var(--kz-tint-tertiary-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-tint-tertiary-button-text-light), var(--kz-tint-tertiary-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-tint-tertiary-button-background-hover-light), var(--kz-tint-tertiary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-tint-tertiary-opacity-light)) var(--kz-in-dark, var(--kz-tint-tertiary-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface="brand-tertiary"] {
+  --kz-surface-kind: brand-tertiary;
+  --kz-background: var(--kz-in-light, var(--kz-brand-tertiary-background-light)) var(--kz-in-dark, var(--kz-brand-tertiary-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-brand-tertiary-background-alt-light)) var(--kz-in-dark, var(--kz-brand-tertiary-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-brand-tertiary-background-hover-light)) var(--kz-in-dark, var(--kz-brand-tertiary-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-brand-tertiary-text-light)) var(--kz-in-dark, var(--kz-brand-tertiary-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-brand-tertiary-text-muted-light)) var(--kz-in-dark, var(--kz-brand-tertiary-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-brand-tertiary-border-light)) var(--kz-in-dark, var(--kz-brand-tertiary-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-brand-tertiary-border-strong-light)) var(--kz-in-dark, var(--kz-brand-tertiary-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-brand-tertiary-link-light)) var(--kz-in-dark, var(--kz-brand-tertiary-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-brand-tertiary-accent-light)) var(--kz-in-dark, var(--kz-brand-tertiary-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-brand-tertiary-focus-light)) var(--kz-in-dark, var(--kz-brand-tertiary-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-brand-tertiary-info-light)) var(--kz-in-dark, var(--kz-brand-tertiary-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-brand-tertiary-success-light)) var(--kz-in-dark, var(--kz-brand-tertiary-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-brand-tertiary-warning-light)) var(--kz-in-dark, var(--kz-brand-tertiary-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-brand-tertiary-error-light)) var(--kz-in-dark, var(--kz-brand-tertiary-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-brand-tertiary-button-background-light)) var(--kz-in-dark, var(--kz-brand-tertiary-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-brand-tertiary-button-text-light)) var(--kz-in-dark, var(--kz-brand-tertiary-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-brand-tertiary-button-background-hover-light)) var(--kz-in-dark, var(--kz-brand-tertiary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-brand-tertiary-opacity-light)) var(--kz-in-dark, var(--kz-brand-tertiary-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface="accent-tertiary"] {
+  --kz-surface-kind: accent-tertiary;
+  --kz-background: var(--kz-in-light, var(--kz-accent-tertiary-background-light)) var(--kz-in-dark, var(--kz-accent-tertiary-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-accent-tertiary-background-alt-light)) var(--kz-in-dark, var(--kz-accent-tertiary-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-accent-tertiary-background-hover-light)) var(--kz-in-dark, var(--kz-accent-tertiary-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-accent-tertiary-text-light)) var(--kz-in-dark, var(--kz-accent-tertiary-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-accent-tertiary-text-muted-light)) var(--kz-in-dark, var(--kz-accent-tertiary-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-accent-tertiary-border-light)) var(--kz-in-dark, var(--kz-accent-tertiary-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-accent-tertiary-border-strong-light)) var(--kz-in-dark, var(--kz-accent-tertiary-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-accent-tertiary-link-light)) var(--kz-in-dark, var(--kz-accent-tertiary-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-accent-tertiary-accent-light)) var(--kz-in-dark, var(--kz-accent-tertiary-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-accent-tertiary-focus-light)) var(--kz-in-dark, var(--kz-accent-tertiary-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-accent-tertiary-info-light)) var(--kz-in-dark, var(--kz-accent-tertiary-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-accent-tertiary-success-light)) var(--kz-in-dark, var(--kz-accent-tertiary-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-accent-tertiary-warning-light)) var(--kz-in-dark, var(--kz-accent-tertiary-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-accent-tertiary-error-light)) var(--kz-in-dark, var(--kz-accent-tertiary-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-accent-tertiary-button-background-light)) var(--kz-in-dark, var(--kz-accent-tertiary-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-accent-tertiary-button-text-light)) var(--kz-in-dark, var(--kz-accent-tertiary-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-accent-tertiary-button-background-hover-light)) var(--kz-in-dark, var(--kz-accent-tertiary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-accent-tertiary-opacity-light)) var(--kz-in-dark, var(--kz-accent-tertiary-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+
+/* The veil between a picture and what is written on it, as strong as the design has it: over the whole Surface, or for a
+   component whose text stands on part of the picture one layer in this colour, with these as its masks. Masks add up to
+   at most the whole layer, so however they overlap it is never stronger than that. A component turns the fade round, to
+   have it strongest at the top, by --kz-scrim-fade-direction. */
+[data-konzilo-surface="picture-light"],
+[data-konzilo-surface="picture-dark"] {
+  --kz-scrim: var(--kz-background-translucent);
+  --kz-scrim-fade: linear-gradient(var(--kz-scrim-fade-direction, to bottom), rgb(0 0 0 / 0) 0, rgb(0 0 0 / 0.16) calc(var(--kz-scrim-fade-length) * 0.25), rgb(0 0 0 / 0.5) calc(var(--kz-scrim-fade-length) * 0.5), rgb(0 0 0 / 0.84) calc(var(--kz-scrim-fade-length) * 0.75), rgb(0 0 0 / 1) var(--kz-scrim-fade-length));
+  --kz-scrim-header: linear-gradient(to bottom, rgb(0 0 0 / 1) var(--kz-header-height), rgb(0 0 0 / 0) calc(var(--kz-header-height) + 6rem));
+  background-image: linear-gradient(var(--kz-scrim), var(--kz-scrim)), var(--kz-picture-image, none);
+}
+
+/* A part on a plate of its own that stands on a ground of the plate's own kind, or on one the plate would not stand out
+   from, takes another. A part written for its ground has that plate already. The ground is what the part stands in, whose
+   kind it inherits. */
+@container style(--kz-surface-kind: raised) or style(--kz-surface-kind: tint) or style(--kz-surface-kind: tint-secondary) or style(--kz-surface-kind: tint-tertiary) or style(--kz-surface-kind: brand) or style(--kz-surface-kind: brand-secondary) or style(--kz-surface-kind: brand-tertiary) or style(--kz-surface-kind: accent) or style(--kz-surface-kind: accent-secondary) or style(--kz-surface-kind: accent-tertiary) {
+:is(.kz-card:has(> .kz-card-heading .kz-card-link), .kz-choice-answer, .kz-choice-panel)[data-konzilo-surface="raised"] {
+  --kz-surface-kind: page;
+  --kz-background: light-dark(var(--kz-page-background-light), var(--kz-page-background-dark));
+  --kz-background-alt: light-dark(var(--kz-page-background-alt-light), var(--kz-page-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-page-background-hover-light), var(--kz-page-background-hover-dark));
+  --kz-text: light-dark(var(--kz-page-text-light), var(--kz-page-text-dark));
+  --kz-text-muted: light-dark(var(--kz-page-text-muted-light), var(--kz-page-text-muted-dark));
+  --kz-border: light-dark(var(--kz-page-border-light), var(--kz-page-border-dark));
+  --kz-border-strong: light-dark(var(--kz-page-border-strong-light), var(--kz-page-border-strong-dark));
+  --kz-link: light-dark(var(--kz-page-link-light), var(--kz-page-link-dark));
+  --kz-accent: light-dark(var(--kz-page-accent-light), var(--kz-page-accent-dark));
+  --kz-focus: light-dark(var(--kz-page-focus-light), var(--kz-page-focus-dark));
+  --kz-info: light-dark(var(--kz-page-info-light), var(--kz-page-info-dark));
+  --kz-success: light-dark(var(--kz-page-success-light), var(--kz-page-success-dark));
+  --kz-warning: light-dark(var(--kz-page-warning-light), var(--kz-page-warning-dark));
+  --kz-error: light-dark(var(--kz-page-error-light), var(--kz-page-error-dark));
+  --kz-button-background: light-dark(var(--kz-page-button-background-light), var(--kz-page-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-page-button-text-light), var(--kz-page-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-page-button-background-hover-light), var(--kz-page-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-page-opacity-light)) var(--kz-in-dark, var(--kz-page-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+}
+@container style(--kz-surface-kind: tint) {
+:is(.kz-card:has(.kz-actions), .kz-fact-box)[data-konzilo-surface="tint"] {
+  --kz-surface-kind: raised;
+  --kz-background: light-dark(var(--kz-raised-background-light), var(--kz-raised-background-dark));
+  --kz-background-alt: light-dark(var(--kz-raised-background-alt-light), var(--kz-raised-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-raised-background-hover-light), var(--kz-raised-background-hover-dark));
+  --kz-text: light-dark(var(--kz-raised-text-light), var(--kz-raised-text-dark));
+  --kz-text-muted: light-dark(var(--kz-raised-text-muted-light), var(--kz-raised-text-muted-dark));
+  --kz-border: light-dark(var(--kz-raised-border-light), var(--kz-raised-border-dark));
+  --kz-border-strong: light-dark(var(--kz-raised-border-strong-light), var(--kz-raised-border-strong-dark));
+  --kz-link: light-dark(var(--kz-raised-link-light), var(--kz-raised-link-dark));
+  --kz-accent: light-dark(var(--kz-raised-accent-light), var(--kz-raised-accent-dark));
+  --kz-focus: light-dark(var(--kz-raised-focus-light), var(--kz-raised-focus-dark));
+  --kz-info: light-dark(var(--kz-raised-info-light), var(--kz-raised-info-dark));
+  --kz-success: light-dark(var(--kz-raised-success-light), var(--kz-raised-success-dark));
+  --kz-warning: light-dark(var(--kz-raised-warning-light), var(--kz-raised-warning-dark));
+  --kz-error: light-dark(var(--kz-raised-error-light), var(--kz-raised-error-dark));
+  --kz-button-background: light-dark(var(--kz-raised-button-background-light), var(--kz-raised-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-raised-button-text-light), var(--kz-raised-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-raised-button-background-hover-light), var(--kz-raised-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-raised-opacity-light)) var(--kz-in-dark, var(--kz-raised-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+}
+
+/* The page casts its shadow on the footer's first band, whose ground it goes by. A band whose ground follows the mode has
+   the page's. */
+[data-konzilo-surface]:has(> footer > :is([data-konzilo-surface="brand"], [data-konzilo-surface="inverse"], [data-konzilo-surface="accent"], [data-konzilo-surface="picture-dark"], [data-konzilo-surface="brand-secondary"], [data-konzilo-surface="accent-secondary"], [data-konzilo-surface="brand-tertiary"], [data-konzilo-surface="accent-tertiary"]):first-child) > main {
+  --kz-shadow-page: var(--kz-shadow-page-dark);
+}
+[data-konzilo-surface]:has(> footer > :is([data-konzilo-surface="picture-light"]):first-child) > main {
+  --kz-shadow-page: var(--kz-shadow-page-light);
+}
+
+/* A header the page starts under is clear at the page's top, and has there the mode and the colours of the page's first
+   band, which it stands on. */
+@container style(--kz-header-clear: 1) {
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-mode="light"]) > [data-konzilo-start="under"] {
+  --kz-mode: light;
+  --kz-in-light: initial;
+  --kz-in-dark: ;
+  color-scheme: light;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-mode="dark"]) > [data-konzilo-start="under"] {
+  --kz-mode: dark;
+  --kz-in-light: ;
+  --kz-in-dark: initial;
+  color-scheme: dark;
+}
+[data-konzilo-surface]:has(> main > :first-child:is(:not([data-konzilo-surface]), [data-konzilo-surface="page"])) > [data-konzilo-start="under"] {
+  --kz-surface-kind: page;
+  --kz-background: light-dark(var(--kz-page-background-light), var(--kz-page-background-dark));
+  --kz-background-alt: light-dark(var(--kz-page-background-alt-light), var(--kz-page-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-page-background-hover-light), var(--kz-page-background-hover-dark));
+  --kz-text: light-dark(var(--kz-page-text-light), var(--kz-page-text-dark));
+  --kz-text-muted: light-dark(var(--kz-page-text-muted-light), var(--kz-page-text-muted-dark));
+  --kz-border: light-dark(var(--kz-page-border-light), var(--kz-page-border-dark));
+  --kz-border-strong: light-dark(var(--kz-page-border-strong-light), var(--kz-page-border-strong-dark));
+  --kz-link: light-dark(var(--kz-page-link-light), var(--kz-page-link-dark));
+  --kz-accent: light-dark(var(--kz-page-accent-light), var(--kz-page-accent-dark));
+  --kz-focus: light-dark(var(--kz-page-focus-light), var(--kz-page-focus-dark));
+  --kz-info: light-dark(var(--kz-page-info-light), var(--kz-page-info-dark));
+  --kz-success: light-dark(var(--kz-page-success-light), var(--kz-page-success-dark));
+  --kz-warning: light-dark(var(--kz-page-warning-light), var(--kz-page-warning-dark));
+  --kz-error: light-dark(var(--kz-page-error-light), var(--kz-page-error-dark));
+  --kz-button-background: light-dark(var(--kz-page-button-background-light), var(--kz-page-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-page-button-text-light), var(--kz-page-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-page-button-background-hover-light), var(--kz-page-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-page-opacity-light)) var(--kz-in-dark, var(--kz-page-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="raised"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: raised;
+  --kz-background: light-dark(var(--kz-raised-background-light), var(--kz-raised-background-dark));
+  --kz-background-alt: light-dark(var(--kz-raised-background-alt-light), var(--kz-raised-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-raised-background-hover-light), var(--kz-raised-background-hover-dark));
+  --kz-text: light-dark(var(--kz-raised-text-light), var(--kz-raised-text-dark));
+  --kz-text-muted: light-dark(var(--kz-raised-text-muted-light), var(--kz-raised-text-muted-dark));
+  --kz-border: light-dark(var(--kz-raised-border-light), var(--kz-raised-border-dark));
+  --kz-border-strong: light-dark(var(--kz-raised-border-strong-light), var(--kz-raised-border-strong-dark));
+  --kz-link: light-dark(var(--kz-raised-link-light), var(--kz-raised-link-dark));
+  --kz-accent: light-dark(var(--kz-raised-accent-light), var(--kz-raised-accent-dark));
+  --kz-focus: light-dark(var(--kz-raised-focus-light), var(--kz-raised-focus-dark));
+  --kz-info: light-dark(var(--kz-raised-info-light), var(--kz-raised-info-dark));
+  --kz-success: light-dark(var(--kz-raised-success-light), var(--kz-raised-success-dark));
+  --kz-warning: light-dark(var(--kz-raised-warning-light), var(--kz-raised-warning-dark));
+  --kz-error: light-dark(var(--kz-raised-error-light), var(--kz-raised-error-dark));
+  --kz-button-background: light-dark(var(--kz-raised-button-background-light), var(--kz-raised-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-raised-button-text-light), var(--kz-raised-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-raised-button-background-hover-light), var(--kz-raised-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-raised-opacity-light)) var(--kz-in-dark, var(--kz-raised-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="tint"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: tint;
+  --kz-background: light-dark(var(--kz-tint-background-light), var(--kz-tint-background-dark));
+  --kz-background-alt: light-dark(var(--kz-tint-background-alt-light), var(--kz-tint-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-tint-background-hover-light), var(--kz-tint-background-hover-dark));
+  --kz-text: light-dark(var(--kz-tint-text-light), var(--kz-tint-text-dark));
+  --kz-text-muted: light-dark(var(--kz-tint-text-muted-light), var(--kz-tint-text-muted-dark));
+  --kz-border: light-dark(var(--kz-tint-border-light), var(--kz-tint-border-dark));
+  --kz-border-strong: light-dark(var(--kz-tint-border-strong-light), var(--kz-tint-border-strong-dark));
+  --kz-link: light-dark(var(--kz-tint-link-light), var(--kz-tint-link-dark));
+  --kz-accent: light-dark(var(--kz-tint-accent-light), var(--kz-tint-accent-dark));
+  --kz-focus: light-dark(var(--kz-tint-focus-light), var(--kz-tint-focus-dark));
+  --kz-info: light-dark(var(--kz-tint-info-light), var(--kz-tint-info-dark));
+  --kz-success: light-dark(var(--kz-tint-success-light), var(--kz-tint-success-dark));
+  --kz-warning: light-dark(var(--kz-tint-warning-light), var(--kz-tint-warning-dark));
+  --kz-error: light-dark(var(--kz-tint-error-light), var(--kz-tint-error-dark));
+  --kz-button-background: light-dark(var(--kz-tint-button-background-light), var(--kz-tint-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-tint-button-text-light), var(--kz-tint-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-tint-button-background-hover-light), var(--kz-tint-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-tint-opacity-light)) var(--kz-in-dark, var(--kz-tint-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="brand"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: brand;
+  --kz-background: var(--kz-in-light, var(--kz-brand-background-light)) var(--kz-in-dark, var(--kz-brand-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-brand-background-alt-light)) var(--kz-in-dark, var(--kz-brand-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-brand-background-hover-light)) var(--kz-in-dark, var(--kz-brand-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-brand-text-light)) var(--kz-in-dark, var(--kz-brand-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-brand-text-muted-light)) var(--kz-in-dark, var(--kz-brand-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-brand-border-light)) var(--kz-in-dark, var(--kz-brand-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-brand-border-strong-light)) var(--kz-in-dark, var(--kz-brand-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-brand-link-light)) var(--kz-in-dark, var(--kz-brand-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-brand-accent-light)) var(--kz-in-dark, var(--kz-brand-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-brand-focus-light)) var(--kz-in-dark, var(--kz-brand-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-brand-info-light)) var(--kz-in-dark, var(--kz-brand-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-brand-success-light)) var(--kz-in-dark, var(--kz-brand-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-brand-warning-light)) var(--kz-in-dark, var(--kz-brand-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-brand-error-light)) var(--kz-in-dark, var(--kz-brand-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-brand-button-background-light)) var(--kz-in-dark, var(--kz-brand-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-brand-button-text-light)) var(--kz-in-dark, var(--kz-brand-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-brand-button-background-hover-light)) var(--kz-in-dark, var(--kz-brand-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-brand-opacity-light)) var(--kz-in-dark, var(--kz-brand-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="inverse"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: inverse;
+  --kz-background: var(--kz-in-light, var(--kz-inverse-background-light)) var(--kz-in-dark, var(--kz-inverse-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-inverse-background-alt-light)) var(--kz-in-dark, var(--kz-inverse-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-inverse-background-hover-light)) var(--kz-in-dark, var(--kz-inverse-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-inverse-text-light)) var(--kz-in-dark, var(--kz-inverse-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-inverse-text-muted-light)) var(--kz-in-dark, var(--kz-inverse-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-inverse-border-light)) var(--kz-in-dark, var(--kz-inverse-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-inverse-border-strong-light)) var(--kz-in-dark, var(--kz-inverse-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-inverse-link-light)) var(--kz-in-dark, var(--kz-inverse-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-inverse-accent-light)) var(--kz-in-dark, var(--kz-inverse-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-inverse-focus-light)) var(--kz-in-dark, var(--kz-inverse-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-inverse-info-light)) var(--kz-in-dark, var(--kz-inverse-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-inverse-success-light)) var(--kz-in-dark, var(--kz-inverse-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-inverse-warning-light)) var(--kz-in-dark, var(--kz-inverse-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-inverse-error-light)) var(--kz-in-dark, var(--kz-inverse-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-inverse-button-background-light)) var(--kz-in-dark, var(--kz-inverse-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-inverse-button-text-light)) var(--kz-in-dark, var(--kz-inverse-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-inverse-button-background-hover-light)) var(--kz-in-dark, var(--kz-inverse-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-inverse-opacity-light)) var(--kz-in-dark, var(--kz-inverse-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="accent"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: accent;
+  --kz-background: var(--kz-in-light, var(--kz-accent-background-light)) var(--kz-in-dark, var(--kz-accent-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-accent-background-alt-light)) var(--kz-in-dark, var(--kz-accent-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-accent-background-hover-light)) var(--kz-in-dark, var(--kz-accent-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-accent-text-light)) var(--kz-in-dark, var(--kz-accent-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-accent-text-muted-light)) var(--kz-in-dark, var(--kz-accent-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-accent-border-light)) var(--kz-in-dark, var(--kz-accent-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-accent-border-strong-light)) var(--kz-in-dark, var(--kz-accent-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-accent-link-light)) var(--kz-in-dark, var(--kz-accent-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-accent-accent-light)) var(--kz-in-dark, var(--kz-accent-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-accent-focus-light)) var(--kz-in-dark, var(--kz-accent-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-accent-info-light)) var(--kz-in-dark, var(--kz-accent-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-accent-success-light)) var(--kz-in-dark, var(--kz-accent-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-accent-warning-light)) var(--kz-in-dark, var(--kz-accent-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-accent-error-light)) var(--kz-in-dark, var(--kz-accent-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-accent-button-background-light)) var(--kz-in-dark, var(--kz-accent-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-accent-button-text-light)) var(--kz-in-dark, var(--kz-accent-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-accent-button-background-hover-light)) var(--kz-in-dark, var(--kz-accent-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-accent-opacity-light)) var(--kz-in-dark, var(--kz-accent-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="picture-light"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: picture-light;
+  --kz-background: var(--kz-in-light, var(--kz-picture-light-background-light)) var(--kz-in-dark, var(--kz-picture-light-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-picture-light-background-alt-light)) var(--kz-in-dark, var(--kz-picture-light-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-picture-light-background-hover-light)) var(--kz-in-dark, var(--kz-picture-light-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-picture-light-text-light)) var(--kz-in-dark, var(--kz-picture-light-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-picture-light-text-muted-light)) var(--kz-in-dark, var(--kz-picture-light-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-picture-light-border-light)) var(--kz-in-dark, var(--kz-picture-light-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-picture-light-border-strong-light)) var(--kz-in-dark, var(--kz-picture-light-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-picture-light-link-light)) var(--kz-in-dark, var(--kz-picture-light-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-picture-light-accent-light)) var(--kz-in-dark, var(--kz-picture-light-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-picture-light-focus-light)) var(--kz-in-dark, var(--kz-picture-light-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-picture-light-info-light)) var(--kz-in-dark, var(--kz-picture-light-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-picture-light-success-light)) var(--kz-in-dark, var(--kz-picture-light-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-picture-light-warning-light)) var(--kz-in-dark, var(--kz-picture-light-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-picture-light-error-light)) var(--kz-in-dark, var(--kz-picture-light-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-picture-light-button-background-light)) var(--kz-in-dark, var(--kz-picture-light-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-picture-light-button-text-light)) var(--kz-in-dark, var(--kz-picture-light-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-picture-light-button-background-hover-light)) var(--kz-in-dark, var(--kz-picture-light-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-picture-light-opacity-light)) var(--kz-in-dark, var(--kz-picture-light-opacity-dark));
+  --kz-polarity: light;
+  --kz-on-light: initial;
+  --kz-on-dark: ;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="picture-dark"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: picture-dark;
+  --kz-background: var(--kz-in-light, var(--kz-picture-dark-background-light)) var(--kz-in-dark, var(--kz-picture-dark-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-picture-dark-background-alt-light)) var(--kz-in-dark, var(--kz-picture-dark-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-picture-dark-background-hover-light)) var(--kz-in-dark, var(--kz-picture-dark-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-picture-dark-text-light)) var(--kz-in-dark, var(--kz-picture-dark-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-picture-dark-text-muted-light)) var(--kz-in-dark, var(--kz-picture-dark-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-picture-dark-border-light)) var(--kz-in-dark, var(--kz-picture-dark-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-picture-dark-border-strong-light)) var(--kz-in-dark, var(--kz-picture-dark-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-picture-dark-link-light)) var(--kz-in-dark, var(--kz-picture-dark-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-picture-dark-accent-light)) var(--kz-in-dark, var(--kz-picture-dark-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-picture-dark-focus-light)) var(--kz-in-dark, var(--kz-picture-dark-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-picture-dark-info-light)) var(--kz-in-dark, var(--kz-picture-dark-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-picture-dark-success-light)) var(--kz-in-dark, var(--kz-picture-dark-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-picture-dark-warning-light)) var(--kz-in-dark, var(--kz-picture-dark-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-picture-dark-error-light)) var(--kz-in-dark, var(--kz-picture-dark-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-picture-dark-button-background-light)) var(--kz-in-dark, var(--kz-picture-dark-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-picture-dark-button-text-light)) var(--kz-in-dark, var(--kz-picture-dark-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-picture-dark-button-background-hover-light)) var(--kz-in-dark, var(--kz-picture-dark-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-picture-dark-opacity-light)) var(--kz-in-dark, var(--kz-picture-dark-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="status-info"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: status-info;
+  --kz-background: light-dark(var(--kz-status-info-background-light), var(--kz-status-info-background-dark));
+  --kz-background-alt: light-dark(var(--kz-status-info-background-alt-light), var(--kz-status-info-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-status-info-background-hover-light), var(--kz-status-info-background-hover-dark));
+  --kz-text: light-dark(var(--kz-status-info-text-light), var(--kz-status-info-text-dark));
+  --kz-text-muted: light-dark(var(--kz-status-info-text-muted-light), var(--kz-status-info-text-muted-dark));
+  --kz-border: light-dark(var(--kz-status-info-border-light), var(--kz-status-info-border-dark));
+  --kz-border-strong: light-dark(var(--kz-status-info-border-strong-light), var(--kz-status-info-border-strong-dark));
+  --kz-link: light-dark(var(--kz-status-info-link-light), var(--kz-status-info-link-dark));
+  --kz-accent: light-dark(var(--kz-status-info-accent-light), var(--kz-status-info-accent-dark));
+  --kz-focus: light-dark(var(--kz-status-info-focus-light), var(--kz-status-info-focus-dark));
+  --kz-info: light-dark(var(--kz-status-info-info-light), var(--kz-status-info-info-dark));
+  --kz-success: light-dark(var(--kz-status-info-success-light), var(--kz-status-info-success-dark));
+  --kz-warning: light-dark(var(--kz-status-info-warning-light), var(--kz-status-info-warning-dark));
+  --kz-error: light-dark(var(--kz-status-info-error-light), var(--kz-status-info-error-dark));
+  --kz-button-background: light-dark(var(--kz-status-info-button-background-light), var(--kz-status-info-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-status-info-button-text-light), var(--kz-status-info-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-status-info-button-background-hover-light), var(--kz-status-info-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-status-info-opacity-light)) var(--kz-in-dark, var(--kz-status-info-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="status-success"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: status-success;
+  --kz-background: light-dark(var(--kz-status-success-background-light), var(--kz-status-success-background-dark));
+  --kz-background-alt: light-dark(var(--kz-status-success-background-alt-light), var(--kz-status-success-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-status-success-background-hover-light), var(--kz-status-success-background-hover-dark));
+  --kz-text: light-dark(var(--kz-status-success-text-light), var(--kz-status-success-text-dark));
+  --kz-text-muted: light-dark(var(--kz-status-success-text-muted-light), var(--kz-status-success-text-muted-dark));
+  --kz-border: light-dark(var(--kz-status-success-border-light), var(--kz-status-success-border-dark));
+  --kz-border-strong: light-dark(var(--kz-status-success-border-strong-light), var(--kz-status-success-border-strong-dark));
+  --kz-link: light-dark(var(--kz-status-success-link-light), var(--kz-status-success-link-dark));
+  --kz-accent: light-dark(var(--kz-status-success-accent-light), var(--kz-status-success-accent-dark));
+  --kz-focus: light-dark(var(--kz-status-success-focus-light), var(--kz-status-success-focus-dark));
+  --kz-info: light-dark(var(--kz-status-success-info-light), var(--kz-status-success-info-dark));
+  --kz-success: light-dark(var(--kz-status-success-success-light), var(--kz-status-success-success-dark));
+  --kz-warning: light-dark(var(--kz-status-success-warning-light), var(--kz-status-success-warning-dark));
+  --kz-error: light-dark(var(--kz-status-success-error-light), var(--kz-status-success-error-dark));
+  --kz-button-background: light-dark(var(--kz-status-success-button-background-light), var(--kz-status-success-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-status-success-button-text-light), var(--kz-status-success-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-status-success-button-background-hover-light), var(--kz-status-success-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-status-success-opacity-light)) var(--kz-in-dark, var(--kz-status-success-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="status-warning"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: status-warning;
+  --kz-background: light-dark(var(--kz-status-warning-background-light), var(--kz-status-warning-background-dark));
+  --kz-background-alt: light-dark(var(--kz-status-warning-background-alt-light), var(--kz-status-warning-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-status-warning-background-hover-light), var(--kz-status-warning-background-hover-dark));
+  --kz-text: light-dark(var(--kz-status-warning-text-light), var(--kz-status-warning-text-dark));
+  --kz-text-muted: light-dark(var(--kz-status-warning-text-muted-light), var(--kz-status-warning-text-muted-dark));
+  --kz-border: light-dark(var(--kz-status-warning-border-light), var(--kz-status-warning-border-dark));
+  --kz-border-strong: light-dark(var(--kz-status-warning-border-strong-light), var(--kz-status-warning-border-strong-dark));
+  --kz-link: light-dark(var(--kz-status-warning-link-light), var(--kz-status-warning-link-dark));
+  --kz-accent: light-dark(var(--kz-status-warning-accent-light), var(--kz-status-warning-accent-dark));
+  --kz-focus: light-dark(var(--kz-status-warning-focus-light), var(--kz-status-warning-focus-dark));
+  --kz-info: light-dark(var(--kz-status-warning-info-light), var(--kz-status-warning-info-dark));
+  --kz-success: light-dark(var(--kz-status-warning-success-light), var(--kz-status-warning-success-dark));
+  --kz-warning: light-dark(var(--kz-status-warning-warning-light), var(--kz-status-warning-warning-dark));
+  --kz-error: light-dark(var(--kz-status-warning-error-light), var(--kz-status-warning-error-dark));
+  --kz-button-background: light-dark(var(--kz-status-warning-button-background-light), var(--kz-status-warning-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-status-warning-button-text-light), var(--kz-status-warning-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-status-warning-button-background-hover-light), var(--kz-status-warning-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-status-warning-opacity-light)) var(--kz-in-dark, var(--kz-status-warning-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="status-error"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: status-error;
+  --kz-background: light-dark(var(--kz-status-error-background-light), var(--kz-status-error-background-dark));
+  --kz-background-alt: light-dark(var(--kz-status-error-background-alt-light), var(--kz-status-error-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-status-error-background-hover-light), var(--kz-status-error-background-hover-dark));
+  --kz-text: light-dark(var(--kz-status-error-text-light), var(--kz-status-error-text-dark));
+  --kz-text-muted: light-dark(var(--kz-status-error-text-muted-light), var(--kz-status-error-text-muted-dark));
+  --kz-border: light-dark(var(--kz-status-error-border-light), var(--kz-status-error-border-dark));
+  --kz-border-strong: light-dark(var(--kz-status-error-border-strong-light), var(--kz-status-error-border-strong-dark));
+  --kz-link: light-dark(var(--kz-status-error-link-light), var(--kz-status-error-link-dark));
+  --kz-accent: light-dark(var(--kz-status-error-accent-light), var(--kz-status-error-accent-dark));
+  --kz-focus: light-dark(var(--kz-status-error-focus-light), var(--kz-status-error-focus-dark));
+  --kz-info: light-dark(var(--kz-status-error-info-light), var(--kz-status-error-info-dark));
+  --kz-success: light-dark(var(--kz-status-error-success-light), var(--kz-status-error-success-dark));
+  --kz-warning: light-dark(var(--kz-status-error-warning-light), var(--kz-status-error-warning-dark));
+  --kz-error: light-dark(var(--kz-status-error-error-light), var(--kz-status-error-error-dark));
+  --kz-button-background: light-dark(var(--kz-status-error-button-background-light), var(--kz-status-error-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-status-error-button-text-light), var(--kz-status-error-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-status-error-button-background-hover-light), var(--kz-status-error-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-status-error-opacity-light)) var(--kz-in-dark, var(--kz-status-error-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="tint-secondary"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: tint-secondary;
+  --kz-background: light-dark(var(--kz-tint-secondary-background-light), var(--kz-tint-secondary-background-dark));
+  --kz-background-alt: light-dark(var(--kz-tint-secondary-background-alt-light), var(--kz-tint-secondary-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-tint-secondary-background-hover-light), var(--kz-tint-secondary-background-hover-dark));
+  --kz-text: light-dark(var(--kz-tint-secondary-text-light), var(--kz-tint-secondary-text-dark));
+  --kz-text-muted: light-dark(var(--kz-tint-secondary-text-muted-light), var(--kz-tint-secondary-text-muted-dark));
+  --kz-border: light-dark(var(--kz-tint-secondary-border-light), var(--kz-tint-secondary-border-dark));
+  --kz-border-strong: light-dark(var(--kz-tint-secondary-border-strong-light), var(--kz-tint-secondary-border-strong-dark));
+  --kz-link: light-dark(var(--kz-tint-secondary-link-light), var(--kz-tint-secondary-link-dark));
+  --kz-accent: light-dark(var(--kz-tint-secondary-accent-light), var(--kz-tint-secondary-accent-dark));
+  --kz-focus: light-dark(var(--kz-tint-secondary-focus-light), var(--kz-tint-secondary-focus-dark));
+  --kz-info: light-dark(var(--kz-tint-secondary-info-light), var(--kz-tint-secondary-info-dark));
+  --kz-success: light-dark(var(--kz-tint-secondary-success-light), var(--kz-tint-secondary-success-dark));
+  --kz-warning: light-dark(var(--kz-tint-secondary-warning-light), var(--kz-tint-secondary-warning-dark));
+  --kz-error: light-dark(var(--kz-tint-secondary-error-light), var(--kz-tint-secondary-error-dark));
+  --kz-button-background: light-dark(var(--kz-tint-secondary-button-background-light), var(--kz-tint-secondary-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-tint-secondary-button-text-light), var(--kz-tint-secondary-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-tint-secondary-button-background-hover-light), var(--kz-tint-secondary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-tint-secondary-opacity-light)) var(--kz-in-dark, var(--kz-tint-secondary-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="brand-secondary"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: brand-secondary;
+  --kz-background: var(--kz-in-light, var(--kz-brand-secondary-background-light)) var(--kz-in-dark, var(--kz-brand-secondary-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-brand-secondary-background-alt-light)) var(--kz-in-dark, var(--kz-brand-secondary-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-brand-secondary-background-hover-light)) var(--kz-in-dark, var(--kz-brand-secondary-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-brand-secondary-text-light)) var(--kz-in-dark, var(--kz-brand-secondary-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-brand-secondary-text-muted-light)) var(--kz-in-dark, var(--kz-brand-secondary-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-brand-secondary-border-light)) var(--kz-in-dark, var(--kz-brand-secondary-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-brand-secondary-border-strong-light)) var(--kz-in-dark, var(--kz-brand-secondary-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-brand-secondary-link-light)) var(--kz-in-dark, var(--kz-brand-secondary-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-brand-secondary-accent-light)) var(--kz-in-dark, var(--kz-brand-secondary-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-brand-secondary-focus-light)) var(--kz-in-dark, var(--kz-brand-secondary-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-brand-secondary-info-light)) var(--kz-in-dark, var(--kz-brand-secondary-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-brand-secondary-success-light)) var(--kz-in-dark, var(--kz-brand-secondary-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-brand-secondary-warning-light)) var(--kz-in-dark, var(--kz-brand-secondary-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-brand-secondary-error-light)) var(--kz-in-dark, var(--kz-brand-secondary-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-brand-secondary-button-background-light)) var(--kz-in-dark, var(--kz-brand-secondary-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-brand-secondary-button-text-light)) var(--kz-in-dark, var(--kz-brand-secondary-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-brand-secondary-button-background-hover-light)) var(--kz-in-dark, var(--kz-brand-secondary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-brand-secondary-opacity-light)) var(--kz-in-dark, var(--kz-brand-secondary-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="accent-secondary"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: accent-secondary;
+  --kz-background: var(--kz-in-light, var(--kz-accent-secondary-background-light)) var(--kz-in-dark, var(--kz-accent-secondary-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-accent-secondary-background-alt-light)) var(--kz-in-dark, var(--kz-accent-secondary-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-accent-secondary-background-hover-light)) var(--kz-in-dark, var(--kz-accent-secondary-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-accent-secondary-text-light)) var(--kz-in-dark, var(--kz-accent-secondary-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-accent-secondary-text-muted-light)) var(--kz-in-dark, var(--kz-accent-secondary-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-accent-secondary-border-light)) var(--kz-in-dark, var(--kz-accent-secondary-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-accent-secondary-border-strong-light)) var(--kz-in-dark, var(--kz-accent-secondary-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-accent-secondary-link-light)) var(--kz-in-dark, var(--kz-accent-secondary-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-accent-secondary-accent-light)) var(--kz-in-dark, var(--kz-accent-secondary-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-accent-secondary-focus-light)) var(--kz-in-dark, var(--kz-accent-secondary-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-accent-secondary-info-light)) var(--kz-in-dark, var(--kz-accent-secondary-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-accent-secondary-success-light)) var(--kz-in-dark, var(--kz-accent-secondary-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-accent-secondary-warning-light)) var(--kz-in-dark, var(--kz-accent-secondary-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-accent-secondary-error-light)) var(--kz-in-dark, var(--kz-accent-secondary-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-accent-secondary-button-background-light)) var(--kz-in-dark, var(--kz-accent-secondary-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-accent-secondary-button-text-light)) var(--kz-in-dark, var(--kz-accent-secondary-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-accent-secondary-button-background-hover-light)) var(--kz-in-dark, var(--kz-accent-secondary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-accent-secondary-opacity-light)) var(--kz-in-dark, var(--kz-accent-secondary-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="tint-tertiary"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: tint-tertiary;
+  --kz-background: light-dark(var(--kz-tint-tertiary-background-light), var(--kz-tint-tertiary-background-dark));
+  --kz-background-alt: light-dark(var(--kz-tint-tertiary-background-alt-light), var(--kz-tint-tertiary-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-tint-tertiary-background-hover-light), var(--kz-tint-tertiary-background-hover-dark));
+  --kz-text: light-dark(var(--kz-tint-tertiary-text-light), var(--kz-tint-tertiary-text-dark));
+  --kz-text-muted: light-dark(var(--kz-tint-tertiary-text-muted-light), var(--kz-tint-tertiary-text-muted-dark));
+  --kz-border: light-dark(var(--kz-tint-tertiary-border-light), var(--kz-tint-tertiary-border-dark));
+  --kz-border-strong: light-dark(var(--kz-tint-tertiary-border-strong-light), var(--kz-tint-tertiary-border-strong-dark));
+  --kz-link: light-dark(var(--kz-tint-tertiary-link-light), var(--kz-tint-tertiary-link-dark));
+  --kz-accent: light-dark(var(--kz-tint-tertiary-accent-light), var(--kz-tint-tertiary-accent-dark));
+  --kz-focus: light-dark(var(--kz-tint-tertiary-focus-light), var(--kz-tint-tertiary-focus-dark));
+  --kz-info: light-dark(var(--kz-tint-tertiary-info-light), var(--kz-tint-tertiary-info-dark));
+  --kz-success: light-dark(var(--kz-tint-tertiary-success-light), var(--kz-tint-tertiary-success-dark));
+  --kz-warning: light-dark(var(--kz-tint-tertiary-warning-light), var(--kz-tint-tertiary-warning-dark));
+  --kz-error: light-dark(var(--kz-tint-tertiary-error-light), var(--kz-tint-tertiary-error-dark));
+  --kz-button-background: light-dark(var(--kz-tint-tertiary-button-background-light), var(--kz-tint-tertiary-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-tint-tertiary-button-text-light), var(--kz-tint-tertiary-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-tint-tertiary-button-background-hover-light), var(--kz-tint-tertiary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-tint-tertiary-opacity-light)) var(--kz-in-dark, var(--kz-tint-tertiary-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="brand-tertiary"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: brand-tertiary;
+  --kz-background: var(--kz-in-light, var(--kz-brand-tertiary-background-light)) var(--kz-in-dark, var(--kz-brand-tertiary-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-brand-tertiary-background-alt-light)) var(--kz-in-dark, var(--kz-brand-tertiary-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-brand-tertiary-background-hover-light)) var(--kz-in-dark, var(--kz-brand-tertiary-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-brand-tertiary-text-light)) var(--kz-in-dark, var(--kz-brand-tertiary-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-brand-tertiary-text-muted-light)) var(--kz-in-dark, var(--kz-brand-tertiary-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-brand-tertiary-border-light)) var(--kz-in-dark, var(--kz-brand-tertiary-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-brand-tertiary-border-strong-light)) var(--kz-in-dark, var(--kz-brand-tertiary-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-brand-tertiary-link-light)) var(--kz-in-dark, var(--kz-brand-tertiary-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-brand-tertiary-accent-light)) var(--kz-in-dark, var(--kz-brand-tertiary-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-brand-tertiary-focus-light)) var(--kz-in-dark, var(--kz-brand-tertiary-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-brand-tertiary-info-light)) var(--kz-in-dark, var(--kz-brand-tertiary-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-brand-tertiary-success-light)) var(--kz-in-dark, var(--kz-brand-tertiary-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-brand-tertiary-warning-light)) var(--kz-in-dark, var(--kz-brand-tertiary-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-brand-tertiary-error-light)) var(--kz-in-dark, var(--kz-brand-tertiary-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-brand-tertiary-button-background-light)) var(--kz-in-dark, var(--kz-brand-tertiary-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-brand-tertiary-button-text-light)) var(--kz-in-dark, var(--kz-brand-tertiary-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-brand-tertiary-button-background-hover-light)) var(--kz-in-dark, var(--kz-brand-tertiary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-brand-tertiary-opacity-light)) var(--kz-in-dark, var(--kz-brand-tertiary-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="accent-tertiary"]) > [data-konzilo-start="under"] {
+  --kz-surface-kind: accent-tertiary;
+  --kz-background: var(--kz-in-light, var(--kz-accent-tertiary-background-light)) var(--kz-in-dark, var(--kz-accent-tertiary-background-dark));
+  --kz-background-alt: var(--kz-in-light, var(--kz-accent-tertiary-background-alt-light)) var(--kz-in-dark, var(--kz-accent-tertiary-background-alt-dark));
+  --kz-background-hover: var(--kz-in-light, var(--kz-accent-tertiary-background-hover-light)) var(--kz-in-dark, var(--kz-accent-tertiary-background-hover-dark));
+  --kz-text: var(--kz-in-light, var(--kz-accent-tertiary-text-light)) var(--kz-in-dark, var(--kz-accent-tertiary-text-dark));
+  --kz-text-muted: var(--kz-in-light, var(--kz-accent-tertiary-text-muted-light)) var(--kz-in-dark, var(--kz-accent-tertiary-text-muted-dark));
+  --kz-border: var(--kz-in-light, var(--kz-accent-tertiary-border-light)) var(--kz-in-dark, var(--kz-accent-tertiary-border-dark));
+  --kz-border-strong: var(--kz-in-light, var(--kz-accent-tertiary-border-strong-light)) var(--kz-in-dark, var(--kz-accent-tertiary-border-strong-dark));
+  --kz-link: var(--kz-in-light, var(--kz-accent-tertiary-link-light)) var(--kz-in-dark, var(--kz-accent-tertiary-link-dark));
+  --kz-accent: var(--kz-in-light, var(--kz-accent-tertiary-accent-light)) var(--kz-in-dark, var(--kz-accent-tertiary-accent-dark));
+  --kz-focus: var(--kz-in-light, var(--kz-accent-tertiary-focus-light)) var(--kz-in-dark, var(--kz-accent-tertiary-focus-dark));
+  --kz-info: var(--kz-in-light, var(--kz-accent-tertiary-info-light)) var(--kz-in-dark, var(--kz-accent-tertiary-info-dark));
+  --kz-success: var(--kz-in-light, var(--kz-accent-tertiary-success-light)) var(--kz-in-dark, var(--kz-accent-tertiary-success-dark));
+  --kz-warning: var(--kz-in-light, var(--kz-accent-tertiary-warning-light)) var(--kz-in-dark, var(--kz-accent-tertiary-warning-dark));
+  --kz-error: var(--kz-in-light, var(--kz-accent-tertiary-error-light)) var(--kz-in-dark, var(--kz-accent-tertiary-error-dark));
+  --kz-button-background: var(--kz-in-light, var(--kz-accent-tertiary-button-background-light)) var(--kz-in-dark, var(--kz-accent-tertiary-button-background-dark));
+  --kz-button-text: var(--kz-in-light, var(--kz-accent-tertiary-button-text-light)) var(--kz-in-dark, var(--kz-accent-tertiary-button-text-dark));
+  --kz-button-background-hover: var(--kz-in-light, var(--kz-accent-tertiary-button-background-hover-light)) var(--kz-in-dark, var(--kz-accent-tertiary-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-accent-tertiary-opacity-light)) var(--kz-in-dark, var(--kz-accent-tertiary-opacity-dark));
+  --kz-polarity: dark;
+  --kz-on-light: ;
+  --kz-on-dark: initial;
+}
+}
+
+/* On paper a page is in light mode, whatever mode it or a part of it has on screen, and what is a dark ground there has
+   the page's colours and no background, so that a page prints alike with or without backgrounds. The type scale is at its
+   narrow end, whatever the sheet. */
+@media print {
+:root {
+  --kz-type-window: 0;
+}
+[data-konzilo-mode="dark"] {
+  --kz-mode: light;
+  --kz-in-light: initial;
+  --kz-in-dark: ;
+  color-scheme: light;
+}
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-mode="dark"]) > [data-konzilo-start="under"] {
+  --kz-mode: light;
+  --kz-in-light: initial;
+  --kz-in-dark: ;
+  color-scheme: light;
+}
+[data-konzilo-surface="brand"],
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="brand"]) > [data-konzilo-start="under"],
+[data-konzilo-surface="inverse"],
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="inverse"]) > [data-konzilo-start="under"],
+[data-konzilo-surface="accent"],
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="accent"]) > [data-konzilo-start="under"],
+[data-konzilo-surface="picture-dark"],
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="picture-dark"]) > [data-konzilo-start="under"],
+[data-konzilo-surface="brand-secondary"],
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="brand-secondary"]) > [data-konzilo-start="under"],
+[data-konzilo-surface="accent-secondary"],
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="accent-secondary"]) > [data-konzilo-start="under"],
+[data-konzilo-surface="brand-tertiary"],
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="brand-tertiary"]) > [data-konzilo-start="under"],
+[data-konzilo-surface="accent-tertiary"],
+[data-konzilo-surface]:has(> main > :first-child[data-konzilo-surface="accent-tertiary"]) > [data-konzilo-start="under"] {
+  --kz-background: light-dark(var(--kz-page-background-light), var(--kz-page-background-dark));
+  --kz-background-alt: light-dark(var(--kz-page-background-alt-light), var(--kz-page-background-alt-dark));
+  --kz-background-hover: light-dark(var(--kz-page-background-hover-light), var(--kz-page-background-hover-dark));
+  --kz-text: light-dark(var(--kz-page-text-light), var(--kz-page-text-dark));
+  --kz-text-muted: light-dark(var(--kz-page-text-muted-light), var(--kz-page-text-muted-dark));
+  --kz-border: light-dark(var(--kz-page-border-light), var(--kz-page-border-dark));
+  --kz-border-strong: light-dark(var(--kz-page-border-strong-light), var(--kz-page-border-strong-dark));
+  --kz-link: light-dark(var(--kz-page-link-light), var(--kz-page-link-dark));
+  --kz-accent: light-dark(var(--kz-page-accent-light), var(--kz-page-accent-dark));
+  --kz-focus: light-dark(var(--kz-page-focus-light), var(--kz-page-focus-dark));
+  --kz-info: light-dark(var(--kz-page-info-light), var(--kz-page-info-dark));
+  --kz-success: light-dark(var(--kz-page-success-light), var(--kz-page-success-dark));
+  --kz-warning: light-dark(var(--kz-page-warning-light), var(--kz-page-warning-dark));
+  --kz-error: light-dark(var(--kz-page-error-light), var(--kz-page-error-dark));
+  --kz-button-background: light-dark(var(--kz-page-button-background-light), var(--kz-page-button-background-dark));
+  --kz-button-text: light-dark(var(--kz-page-button-text-light), var(--kz-page-button-text-dark));
+  --kz-button-background-hover: light-dark(var(--kz-page-button-background-hover-light), var(--kz-page-button-background-hover-dark));
+  --kz-background-opacity: var(--kz-in-light, var(--kz-page-opacity-light)) var(--kz-in-dark, var(--kz-page-opacity-dark));
+  --kz-polarity: var(--kz-mode);
+  --kz-on-light: var(--kz-in-light);
+  --kz-on-dark: var(--kz-in-dark);
+  --kz-scrim: transparent;
+  background: none;
+}
+}
+
+/* For a visitor who asks for less motion. */
+@media (prefers-reduced-motion: reduce) {
+:root {
+  --kz-duration-feedback: 0ms;
+  --kz-duration-movement: 0ms;
+}
+}
+
+/* A browser that cannot work out the type scale's formulas has a plain size for each text style. */
+@supports not (width: calc(1rem * pow(tan(atan2(100vw, 1rem)), 2))) {
+:root {
+  --kz-type-body-size: 1.125rem;
+  --kz-type-lead-size: 1.25rem;
+  --kz-type-small-size: 0.9375rem;
+  --kz-type-heading-1-size: 2.25rem;
+  --kz-type-heading-2-size: 1.75rem;
+  --kz-type-heading-3-size: 1.5rem;
+  --kz-type-heading-4-size: 1.375rem;
+  --kz-type-heading-5-size: 1.25rem;
+  --kz-type-heading-6-size: 1.125rem;
+  --kz-type-display-size: 3rem;
+  --kz-type-label-size: 0.8125rem;
+  --kz-type-mono-size: 1.125rem;
+}
+}
+
+/* The widths a part of the page takes: the reading column's, the content's, or the window's, from one side or both. It
+   stands in a parent as wide as the window, or centred in it. */
+[data-konzilo-width] {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+[data-konzilo-width="narrow"] {
+  inline-size: min(100%, var(--kz-layout-narrow));
+  margin-inline: auto;
+}
+[data-konzilo-width="wide"] {
+  inline-size: min(calc(100vw - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide));
+  margin-inline: calc((100% - min(calc(100vw - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide))) / 2);
+}
+[data-konzilo-width="full"] {
+  inline-size: 100vw;
+  margin-inline: calc((100% - 100vw) / 2);
+}
+[data-konzilo-width="bleed-start"] {
+  inline-size: calc((100vw + min(calc(100vw - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide))) / 2);
+  margin-inline-start: calc((100% - 100vw) / 2);
+  margin-inline-end: calc((100% - min(calc(100vw - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide))) / 2);
+}
+[data-konzilo-width="bleed-end"] {
+  inline-size: calc((100vw + min(calc(100vw - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide))) / 2);
+  margin-inline-start: calc((100% - min(calc(100vw - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide))) / 2);
+  margin-inline-end: calc((100% - 100vw) / 2);
+}
+}
