@@ -153,7 +153,7 @@ describe('a post list in a body', () => {
     const lists = listsIn('en');
     assert.deepEqual(lists.types.article.fields.power, { type: 'choice', options: ['battery', 'mains'], optionLabels: { battery: 'Battery', mains: 'mains' }, label: 'Power' });
     assert.deepEqual(listsIn('sv').types.article.fields.power.optionLabels, { battery: 'Batteri', mains: 'mains' });
-    assert.equal(listSentence(listSettings('::post-list{type="article" where="power=battery" presentation="list"}'), lists, () => null), '10 articles where power is Battery, as List.');
+    assert.equal(listSentence(listSettings('::post-list{type="article" where="power=battery" presentation="rows"}'), lists, () => null), '10 articles where power is Battery, as Rows.');
   });
 });
 
