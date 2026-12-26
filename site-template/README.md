@@ -68,6 +68,16 @@ A site that has ejected its templates changes how it looks in one of these ways,
 
 An image is drawn in the widths and the ratio of the design, by where it stands. A template of the site's own that draws one takes them from `imageVersions()`, with the image, for its focal point, and `images` in `astro.config.mjs` gives a context others ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)).
 
+**A site from before Konzilo drew every site** ran built-in templates with styles of their own and two presentations of a post list, `list` and `cards`. A site that is to keep that look writes them out as its own, with `konzilo eject`, before it takes the version that draws it otherwise. In one that takes the new look, a post that names `list`, or gives `cards` its `columns`, stops the update, which names the post and leaves the site as it is. A migration step in the same change gives the lists Konzilo's names ([below](#a-sites-migration-steps)):
+
+   ```js
+   // migrations/0001-name-the-lists.js
+   const named = (list) => list.replace(' presentation="list"', ' presentation="rows"').replace(/ (?:date|excerpt|columns)="[^"]*"/g, '');
+   const lists = ({ data, body }) => ({ data, body: body.replace(/^::post-list\{.*\}$/gm, named) });
+
+   export const posts = { page: lists, canvas: lists };
+   ```
+
 ## The start page
 
 An Admin may choose a page as the start page in the editor's *Site settings*, under *Start page*, and edit it as any page. `src/pages/[...start].astro` draws it at the root, through Konzilo's `Body`, from the `entry` that Konzilo's `startPages()` gives it, a canvas without header and footer, and its post list's later pages at `/page/2/` and on; where none is chosen, as on a site in several languages, it draws a start page of its own, with the site's title, its description and the newest articles ([ADR 0033](../docs/adr/0033-keep-menus-settings-and-the-sites-identity-in-files-an-admin-edits.md)). A site whose start route draws only a page of its own shows that, and the chosen page nowhere, so a start route draws `entry` where it has one.
