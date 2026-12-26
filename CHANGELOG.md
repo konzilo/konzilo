@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site's look has a file format of its own, a design file, which can be written by hand: a CSS value for each colour, typeface, size and space, which Konzilo writes into the site's stylesheet as it stands, formulas included, the settings of the components, and the typefaces, logo and icon that come with it. Its JSON Schema says what each is for. What a design leaves out is the default design's, which Konzilo now has, with its typefaces and a logo without words. Konzilo finds what is wrong in a design and says each fault in words, in English and Swedish. (ADR 0100)
+
 ### Changed
 
 - Konzilo's package is named `@konzilo/core`, and a site's own templates import from it, such as `@konzilo/core/astro` and `@konzilo/core/astro/Body.astro`, with the same entry points as before. The name it had, `@kntnt/konzilo`, resolves nowhere: in a site with templates of its own, write the new name in place of it in every import, `astro.config.mjs` and `src/content.config.mjs` among them. Where one is left, `konzilo up`, `konzilo dev`, `konzilo build`, `konzilo run` and an update refuse the site before anything of it runs, and the first four name each file and line, with the import to write there. A site on the built-in templates changes nothing. (ADR 0011, ADR 0100)

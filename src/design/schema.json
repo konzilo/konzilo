@@ -1,0 +1,910 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A Konzilo design",
+  "description": "The look of a Konzilo site: the values of its custom properties, the settings of its components, and the assets it is drawn with. A design names only what it changes. A value or a setting it lacks is the default design's, except that a colour of a second or third brand colour it lacks is the design's own of the primary.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Where this schema is, for an editor of JSON that checks the file against it. Konzilo does not read it."
+    },
+    "konzilo": {
+      "type": "string",
+      "pattern": "^(?:0\\.(?:0|[1-9][0-9]*)|[1-9][0-9]*)$",
+      "description": "The Konzilo release the design is made for: its major, such as 1, and below 1.0.0 its minor too, such as 0.45."
+    },
+    "values": {
+      "type": "object",
+      "description": "The values, each named by the custom property it sets on the page's root. Konzilo writes each unchanged into the site's stylesheet, and calculates none.",
+      "properties": {
+        "--kz-typeface-main": {
+          "$ref": "#/$defs/value",
+          "description": "The typefaces of the body text, as font-family takes them, a generic family last."
+        },
+        "--kz-typeface-monospace": {
+          "$ref": "#/$defs/value",
+          "description": "The typefaces of code."
+        },
+        "--kz-typeface-heading": {
+          "$ref": "#/$defs/value",
+          "description": "The typefaces of headings of level 2 to 6."
+        },
+        "--kz-typeface-heading-1": {
+          "$ref": "#/$defs/value",
+          "description": "The typefaces of a heading of level 1."
+        },
+        "--kz-typeface-display": {
+          "$ref": "#/$defs/value",
+          "description": "The typefaces of display text, larger than any heading."
+        },
+        "--kz-typeface-label": {
+          "$ref": "#/$defs/value",
+          "description": "The typefaces of labels, such as an eyebrow."
+        },
+        "--kz-type-window": {
+          "$ref": "#/$defs/value",
+          "description": "How far the window has come between the two widths the type scale runs between, a number from 0 to 1, for the sizes to be written with. On paper it is always 0."
+        },
+        "--kz-type-base": {
+          "$ref": "#/$defs/value",
+          "description": "The type scale's base: the number each step up multiplies a size by, for the sizes to be written with."
+        },
+        "--kz-space-component-gap": {
+          "$ref": "#/$defs/value",
+          "description": "The space between two blocks of a text, and between the parts of a component."
+        },
+        "--kz-space-column-gap": {
+          "$ref": "#/$defs/value",
+          "description": "The space between two columns."
+        },
+        "--kz-space-band": {
+          "$ref": "#/$defs/value",
+          "description": "The space above and under a band's content."
+        },
+        "--kz-space-plate": {
+          "$ref": "#/$defs/value",
+          "description": "The space within a plate, such as a card or a fact box, round its content."
+        },
+        "--kz-space-table-cell": {
+          "$ref": "#/$defs/value",
+          "description": "The space at each side of the text in a table's cell."
+        },
+        "--kz-radius-control": {
+          "$ref": "#/$defs/value",
+          "description": "The radius of the corners of buttons and fields."
+        },
+        "--kz-radius-card": {
+          "$ref": "#/$defs/value",
+          "description": "The radius of the corners of plates and pictures."
+        },
+        "--kz-frame-width": {
+          "$ref": "#/$defs/value",
+          "description": "The width of the line round a plate and a button. 0px draws none."
+        },
+        "--kz-frame-color-light": {
+          "$ref": "#/$defs/value",
+          "description": "The colour of that line on a light ground, where the setting frame.color is own."
+        },
+        "--kz-frame-color-dark": {
+          "$ref": "#/$defs/value",
+          "description": "The colour of that line on a dark ground, where the setting frame.color is own."
+        },
+        "--kz-layout-wide": {
+          "$ref": "#/$defs/value",
+          "description": "The widest a page's content is."
+        },
+        "--kz-layout-narrow": {
+          "$ref": "#/$defs/value",
+          "description": "The widest a column of running text is."
+        },
+        "--kz-layout-aside-min": {
+          "$ref": "#/$defs/value",
+          "description": "The narrowest the column beside the text may be. In a window with room for no such column, what would stand in it stands in the text."
+        },
+        "--kz-layout-side-margin": {
+          "$ref": "#/$defs/value",
+          "description": "The least space between a page's content and each side of the window."
+        },
+        "--kz-header-logo-height": {
+          "$ref": "#/$defs/value",
+          "description": "The height of the logo in the header and the footer."
+        },
+        "--kz-page-fill-light": {
+          "$ref": "#/$defs/value",
+          "description": "What the page is filled with in light mode, as background takes it: a colour or a gradient."
+        },
+        "--kz-page-fill-dark": {
+          "$ref": "#/$defs/value",
+          "description": "What the page is filled with in dark mode, as background takes it: a colour or a gradient."
+        },
+        "--kz-duration-feedback": {
+          "$ref": "#/$defs/value",
+          "description": "How long an answer to a click or a hover takes. For a visitor who asks for less motion it is always 0."
+        },
+        "--kz-duration-movement": {
+          "$ref": "#/$defs/value",
+          "description": "How long something takes to move. For a visitor who asks for less motion it is always 0."
+        },
+        "--kz-easing-standard": {
+          "$ref": "#/$defs/value",
+          "description": "How a movement gains and loses speed, as transition-timing-function takes it."
+        },
+        "--kz-theme-primary": {
+          "$ref": "#/$defs/value",
+          "description": "The site's colour where something other than a page shows it, such as a browser's bar: one opaque colour, never light-dark()."
+        },
+        "--kz-theme-base": {
+          "$ref": "#/$defs/value",
+          "description": "The site's ground where something other than a page shows it, such as an installed site as it opens: one opaque colour, never light-dark()."
+        }
+      },
+      "patternProperties": {
+        "^--kz-(page|raised|tint|brand|inverse|accent|picture-light|picture-dark|status-info|status-success|status-warning|status-error|tint-secondary|brand-secondary|accent-secondary|tint-tertiary|brand-tertiary|accent-tertiary)-(background|background-alt|background-hover|text|text-muted|border|border-strong|link|accent|focus|info|success|warning|error|button-background|button-text|button-background-hover)-(light|dark)$": {
+          "$ref": "#/$defs/value",
+          "title": "A Surface's colour",
+          "description": "A colour on a kind of Surface, in light or dark mode: the kind, the colour's role, and the mode. page, raised, tint and the four statuses are light grounds in light mode and dark in dark mode. brand, inverse, accent and picture-dark are dark grounds in both modes, and picture-light is a light one. A kind that ends in secondary or tertiary is that of a second or third brand colour, and one the design lacks is its tint, brand or accent."
+        },
+        "^--kz-(page|raised|tint|brand|inverse|accent|picture-light|picture-dark|status-info|status-success|status-warning|status-error|tint-secondary|brand-secondary|accent-secondary|tint-tertiary|brand-tertiary|accent-tertiary)-(opacity)-(light|dark)$": {
+          "$ref": "#/$defs/value",
+          "title": "A Surface's opacity",
+          "description": "How opaque a Surface's background is, a number from 0 to 1, where something lies under it: the page under a translucent header, and for picture-light and picture-dark the picture."
+        },
+        "^--kz-shadow-(header|header-panel|panel|page|box|box-lifted)-(light|dark)$": {
+          "$ref": "#/$defs/value",
+          "title": "A shadow",
+          "description": "A shadow, as box-shadow takes it, on a light or a dark ground: the header's, that of a panel opened from the header, that of another panel, the page's on the footer under it, a box's, and a box's under the pointer. none draws none."
+        },
+        "^--kz-type-(body|lead|small|heading-1|heading-2|heading-3|heading-4|heading-5|heading-6|display|label|mono)-(size|line-height|weight|letter-spacing|features|stretch|variation)$": {
+          "$ref": "#/$defs/value",
+          "title": "A text style's type",
+          "description": "A text style's size, line height, weight, letter spacing, features as font-feature-settings takes them, stretch as font-stretch takes it, and variation as font-variation-settings takes it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "description": "The components' settings, which change what a component writes or does, by component.",
+      "properties": {
+        "type": {
+          "type": "object",
+          "description": "The text styles' settings, by text style.",
+          "properties": {
+            "body": {
+              "type": "object",
+              "description": "The text style body.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "lead": {
+              "type": "object",
+              "description": "The text style lead.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "small": {
+              "type": "object",
+              "description": "The text style small.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "heading-1": {
+              "type": "object",
+              "description": "The text style heading-1.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                },
+                "color": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "accent"
+                  ],
+                  "description": "The colour of a heading of level 1: the Surface's text or its accent."
+                }
+              },
+              "additionalProperties": false
+            },
+            "heading-2": {
+              "type": "object",
+              "description": "The text style heading-2.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "heading-3": {
+              "type": "object",
+              "description": "The text style heading-3.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "heading-4": {
+              "type": "object",
+              "description": "The text style heading-4.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "heading-5": {
+              "type": "object",
+              "description": "The text style heading-5.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "heading-6": {
+              "type": "object",
+              "description": "The text style heading-6.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "display": {
+              "type": "object",
+              "description": "The text style display.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "label": {
+              "type": "object",
+              "description": "The text style label.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            },
+            "mono": {
+              "type": "object",
+              "description": "The text style mono.",
+              "properties": {
+                "features-from": {
+                  "$ref": "#/$defs/window"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "frame": {
+          "type": "object",
+          "description": "The line round a plate and a button.",
+          "properties": {
+            "color": {
+              "type": "string",
+              "enum": [
+                "text",
+                "border",
+                "own"
+              ],
+              "description": "Its colour: the Surface's text, the Surface's border, or the design's own, --kz-frame-color-light and --kz-frame-color-dark."
+            }
+          },
+          "additionalProperties": false
+        },
+        "page": {
+          "type": "object",
+          "description": "The page as a sheet between the header and the footer.",
+          "properties": {
+            "shadow": {
+              "type": "boolean",
+              "description": "Whether the page casts its shadow on the footer."
+            },
+            "edge-line": {
+              "type": "boolean",
+              "description": "Whether a line parts the page from the footer."
+            },
+            "band-line": {
+              "type": "boolean",
+              "description": "Whether a line parts two bands on one background, each then keeping its whole space."
+            }
+          },
+          "additionalProperties": false
+        },
+        "header": {
+          "type": "object",
+          "description": "The header.",
+          "properties": {
+            "arrangement": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B",
+                "C"
+              ],
+              "description": "Where the header's parts stand: A, all but the site's name at the end; B, the link menu after the name; C, the link menu and the search after the name."
+            },
+            "attachment": {
+              "type": "string",
+              "enum": [
+                "flow",
+                "sticky"
+              ],
+              "description": "Whether the header scrolls away with the page, flow, or stays at the window's top, sticky."
+            },
+            "start": {
+              "type": "string",
+              "enum": [
+                "below",
+                "under"
+              ],
+              "description": "Whether the page starts below a sticky header or under it, the header then clear until the visitor scrolls."
+            },
+            "autohide": {
+              "type": "boolean",
+              "description": "Whether a sticky header leaves as the visitor scrolls down, and comes back as they scroll up."
+            },
+            "surface": {
+              "type": "string",
+              "enum": [
+                "page",
+                "brand",
+                "brand-secondary",
+                "brand-tertiary"
+              ],
+              "description": "The Surface the header stands on."
+            },
+            "translucent": {
+              "type": "boolean",
+              "description": "Whether the header and the opened menu let the page under them show through, blurred."
+            },
+            "identity": {
+              "type": "string",
+              "enum": [
+                "logo",
+                "name",
+                "both"
+              ],
+              "description": "What names the site: its logo, its name or both."
+            },
+            "brand-axis": {
+              "type": "string",
+              "enum": [
+                "row",
+                "column"
+              ],
+              "description": "Whether the logo and the name stand beside each other, row, or one above the other, column."
+            },
+            "slogan-place": {
+              "type": "string",
+              "enum": [
+                "beside",
+                "below"
+              ],
+              "description": "Whether the slogan stands beside the logo and the name, or below them."
+            },
+            "link-menu": {
+              "type": "boolean",
+              "description": "Whether the header shows the menu's first level as links."
+            },
+            "menu-button": {
+              "type": "string",
+              "enum": [
+                "word",
+                "icon",
+                "off"
+              ],
+              "description": "The button that opens the menu: a word, an icon, or off, where the header has one only once its other parts no longer fit."
+            },
+            "search": {
+              "type": "boolean",
+              "description": "Whether the header has a search."
+            },
+            "cta": {
+              "type": "boolean",
+              "description": "Whether the header has the site's call to action, a button."
+            },
+            "numbered": {
+              "type": "boolean",
+              "description": "Whether the menu's first level is numbered."
+            },
+            "menu-above": {
+              "type": "boolean",
+              "description": "Whether the opened menu has a row above its columns."
+            },
+            "menu-below": {
+              "type": "boolean",
+              "description": "Whether the opened menu has a row below its columns."
+            },
+            "search-surface": {
+              "type": "string",
+              "enum": [
+                "page",
+                "raised",
+                "tint",
+                "brand",
+                "inverse",
+                "tint-secondary",
+                "tint-tertiary",
+                "brand-secondary",
+                "brand-tertiary"
+              ],
+              "description": "The Surface the opened search stands on."
+            },
+            "search-blur": {
+              "type": "boolean",
+              "description": "Whether the page is blurred behind the opened search."
+            },
+            "search-heading": {
+              "type": "boolean",
+              "description": "Whether the opened search has a heading."
+            },
+            "search-links": {
+              "type": "boolean",
+              "description": "Whether the opened search has links to start from."
+            },
+            "search-close": {
+              "type": "boolean",
+              "description": "Whether the opened search has a button that closes it."
+            },
+            "search-placeholder": {
+              "type": "string",
+              "enum": [
+                "none",
+                "word",
+                "icon"
+              ],
+              "description": "What the search field shows while it is empty: nothing, a word or an icon."
+            }
+          },
+          "additionalProperties": false
+        },
+        "footer": {
+          "type": "object",
+          "description": "The footer, of two bands.",
+          "properties": {
+            "attachment": {
+              "type": "string",
+              "enum": [
+                "flow",
+                "reveal"
+              ],
+              "description": "Whether the footer follows the page, flow, or lies still at the window's bottom while the page slides off it, reveal."
+            },
+            "fill": {
+              "type": "string",
+              "enum": [
+                "column",
+                "row"
+              ],
+              "description": "Which cell takes the room of an empty one: the one above or below it, column, or the one beside it, row."
+            },
+            "b-align": {
+              "type": "string",
+              "enum": [
+                "start",
+                "end"
+              ],
+              "description": "Where the text in column B stands in a wide window: at the start or at the end."
+            },
+            "upper": {
+              "type": "object",
+              "description": "The footer's upper band.",
+              "properties": {
+                "surface": {
+                  "type": "string",
+                  "enum": [
+                    "page",
+                    "raised",
+                    "tint",
+                    "brand",
+                    "inverse",
+                    "tint-secondary",
+                    "tint-tertiary",
+                    "brand-secondary",
+                    "brand-tertiary"
+                  ],
+                  "description": "The Surface the band stands on."
+                },
+                "cells": {
+                  "type": "object",
+                  "description": "The band's cells: columns A and B, each with a first and a second row.",
+                  "properties": {
+                    "a1": {
+                      "type": "boolean",
+                      "description": "Whether the band has this cell, where the site has something to put in it."
+                    },
+                    "b1": {
+                      "type": "boolean",
+                      "description": "Whether the band has this cell, where the site has something to put in it."
+                    },
+                    "a2": {
+                      "type": "boolean",
+                      "description": "Whether the band has this cell, where the site has something to put in it."
+                    },
+                    "b2": {
+                      "type": "boolean",
+                      "description": "Whether the band has this cell, where the site has something to put in it."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "lower": {
+              "type": "object",
+              "description": "The footer's lower band.",
+              "properties": {
+                "surface": {
+                  "type": "string",
+                  "enum": [
+                    "page",
+                    "raised",
+                    "tint",
+                    "brand",
+                    "inverse",
+                    "tint-secondary",
+                    "tint-tertiary",
+                    "brand-secondary",
+                    "brand-tertiary"
+                  ],
+                  "description": "The Surface the band stands on."
+                },
+                "cells": {
+                  "type": "object",
+                  "description": "The band's cells: columns A and B, each with a first and a second row.",
+                  "properties": {
+                    "a1": {
+                      "type": "boolean",
+                      "description": "Whether the band has this cell, where the site has something to put in it."
+                    },
+                    "b1": {
+                      "type": "boolean",
+                      "description": "Whether the band has this cell, where the site has something to put in it."
+                    },
+                    "a2": {
+                      "type": "boolean",
+                      "description": "Whether the band has this cell, where the site has something to put in it."
+                    },
+                    "b2": {
+                      "type": "boolean",
+                      "description": "Whether the band has this cell, where the site has something to put in it."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "horizontal-rules": {
+              "type": "boolean",
+              "description": "Whether a line parts two rows of one colour."
+            },
+            "vertical-rule": {
+              "type": "boolean",
+              "description": "Whether a line parts the footer's columns."
+            },
+            "rule-extent": {
+              "type": "string",
+              "enum": [
+                "content",
+                "full"
+              ],
+              "description": "Whether those lines are as wide as the content or the window."
+            }
+          },
+          "additionalProperties": false
+        },
+        "breadcrumbs": {
+          "type": "object",
+          "description": "The breadcrumbs.",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Whether every page but the start page has breadcrumbs."
+            },
+            "separator": {
+              "type": "string",
+              "enum": [
+                "slash",
+                "chevron",
+                "arrow",
+                "dot"
+              ],
+              "description": "The mark between two of them."
+            },
+            "home": {
+              "type": "string",
+              "enum": [
+                "word",
+                "name",
+                "icon"
+              ],
+              "description": "What the first of them shows: a word, the site's name or an icon."
+            },
+            "current": {
+              "type": "boolean",
+              "description": "Whether the page itself is the last of them."
+            },
+            "narrow": {
+              "type": "string",
+              "enum": [
+                "trail",
+                "parent",
+                "fit"
+              ],
+              "description": "What a narrow window shows: the whole trail, on several lines where it needs them; the page above alone, parent; or as much as fits on one line."
+            }
+          },
+          "additionalProperties": false
+        },
+        "hero": {
+          "type": "object",
+          "description": "A hero, where the content does not say otherwise.",
+          "properties": {
+            "picture": {
+              "type": "string",
+              "enum": [
+                "none",
+                "behind",
+                "start",
+                "end",
+                "start-bleed",
+                "end-bleed"
+              ],
+              "description": "Where its picture stands: nowhere, behind the text, or at the start or end of it, bleed out to the window's edge."
+            },
+            "surface": {
+              "type": "string",
+              "enum": [
+                "none",
+                "page",
+                "raised",
+                "tint",
+                "brand",
+                "inverse",
+                "accent",
+                "tint-secondary",
+                "tint-tertiary",
+                "brand-secondary",
+                "brand-tertiary",
+                "accent-secondary",
+                "accent-tertiary"
+              ],
+              "description": "The Surface it stands on. none leaves it the page's."
+            },
+            "overlay": {
+              "type": "string",
+              "enum": [
+                "dark",
+                "light"
+              ],
+              "description": "Whether a dark or a light veil lies between the text and a picture behind it."
+            },
+            "height": {
+              "type": "string",
+              "enum": [
+                "third",
+                "half",
+                "two-thirds",
+                "full"
+              ],
+              "description": "The least share of the window's height it takes."
+            },
+            "place": {
+              "type": "string",
+              "enum": [
+                "top",
+                "center",
+                "bottom"
+              ],
+              "description": "Where its text stands in its height."
+            },
+            "align": {
+              "type": "string",
+              "enum": [
+                "start",
+                "center",
+                "end"
+              ],
+              "description": "Where its text stands in its width."
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "heading-1",
+                "display"
+              ],
+              "description": "The text style of its heading."
+            },
+            "h1": {
+              "type": "string",
+              "enum": [
+                "hero",
+                "below"
+              ],
+              "description": "Whether the page's title stands in the hero or below it."
+            }
+          },
+          "additionalProperties": false
+        },
+        "tabs": {
+          "type": "object",
+          "description": "Tabs.",
+          "properties": {
+            "rule-place": {
+              "type": "string",
+              "enum": [
+                "below",
+                "above"
+              ],
+              "description": "Whether the line across the whole width stands below the row of tabs or above it."
+            }
+          },
+          "additionalProperties": false
+        },
+        "section": {
+          "type": "object",
+          "description": "A section.",
+          "properties": {
+            "picture-side": {
+              "type": "string",
+              "enum": [
+                "start",
+                "alternate",
+                "corners",
+                "corners-bleed"
+              ],
+              "description": "Where its picture beside its text stands: at the start, alternating from one section to the next, or alternating with pictures that meet corner to corner, within the content or out to the window's edge."
+            }
+          },
+          "additionalProperties": false
+        },
+        "logos": {
+          "type": "object",
+          "description": "The logos in the content, a hero's and those of a list of logos.",
+          "properties": {
+            "colors": {
+              "type": "string",
+              "enum": [
+                "one",
+                "own"
+              ],
+              "description": "Whether they are drawn in one colour, the text's, or in their own."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "assets": {
+      "type": "object",
+      "description": "The files the design is drawn with, each by its path from the design file.",
+      "properties": {
+        "logo": {
+          "$ref": "#/$defs/image",
+          "description": "The logo. An import makes it the site's, and an Admin changes it from then on."
+        },
+        "logo-dark": {
+          "$ref": "#/$defs/image",
+          "description": "The logo for a dark ground, where the design has one of its own."
+        },
+        "icon": {
+          "$ref": "#/$defs/image",
+          "description": "The site's icon."
+        },
+        "typefaces": {
+          "type": "array",
+          "description": "The typefaces' font files, for Konzilo to write their @font-face rules from. One family may have several, such as one for each weight. A family named by a value but by none of these is the default design's, or else the visitor's own computer's. STIX Two Math, for formulas, is there without being named.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "family": {
+                "type": "string",
+                "pattern": "^[^\"\\\\\\u0000-\\u001f\\u007f]+$",
+                "description": "The family's name, as the values name it."
+              },
+              "weight": {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}(?: [0-9]{1,4})?$",
+                "description": "The weight the files hold, such as 400, or the lightest and the heaviest of a variable font, such as 200 900."
+              },
+              "stretch": {
+                "type": "string",
+                "pattern": "^[0-9]+(?:\\.[0-9]+)?%(?: [0-9]+(?:\\.[0-9]+)?%)?$",
+                "description": "The widths a variable font holds, such as 75% 125%."
+              },
+              "slant": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?deg(?: -?[0-9]+(?:\\.[0-9]+)?deg)?$",
+                "description": "The slants the upright font holds, where it is variable and has no italic of its own, such as 0deg 10deg."
+              },
+              "upright": {
+                "$ref": "#/$defs/font",
+                "description": "The upright font."
+              },
+              "italic": {
+                "$ref": "#/$defs/font",
+                "description": "The italic font, where the family has one."
+              },
+              "license": {
+                "$ref": "#/$defs/path",
+                "description": "The licence the fonts are used under, which stands beside them."
+              }
+            },
+            "required": [
+              "family",
+              "weight",
+              "upright",
+              "license"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "tool": {
+      "type": "object",
+      "description": "What the tool that made the design keeps for itself. Konzilo gives it back at an export, and does not read it."
+    }
+  },
+  "required": [
+    "konzilo"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "value": {
+      "type": "string",
+      "minLength": 1,
+      "description": "One CSS value, as it is to stand: a colour, a length, a formula, or another value of the design by var(). A url() leads to a file of the design, by its path from the design file."
+    },
+    "window": {
+      "type": "string",
+      "pattern": "^(?:0|[0-9]+(?:\\.[0-9]+)?(?:rem|em|px))$",
+      "description": "The width of window, in rem, em or px, from which the text style takes its features. In a narrower one it has none. 0 is every window."
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+      "description": "A path from the design file, of names parted by /, each of letters, digits, -, _ and ., and none beginning with a full stop."
+    },
+    "image": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.(?:svg|png|jpe?g|webp)$",
+      "description": "The path of an SVG, a PNG, a JPEG or a WebP."
+    },
+    "font": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.woff2$",
+      "description": "The path of a WOFF2 font."
+    }
+  }
+}
