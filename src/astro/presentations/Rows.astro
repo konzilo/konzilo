@@ -1,0 +1,11 @@
+---
+// The presentation `rows` of a post list: a row for each post, a picture at its start where the list asks for one,
+// `pictures`. The core hands it `posts`, `options`, `empty`, `pager` and `list`, and a term's page `settled` too.
+import { getEntry } from 'astro:content';
+import { getImage } from 'astro:assets';
+import { contextOf } from '../../design/render/context.js';
+import { presentationHtml } from '../../design/render/teasers.js';
+
+const html = await presentationHtml('rows', Astro.props, contextOf(Astro), { getEntry, getImage });
+---
+<Fragment set:html={html} />

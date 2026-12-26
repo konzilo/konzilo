@@ -1,0 +1,18 @@
+@layer kz-components {
+  .kz-search-panel { position: relative; display: grid; gap: 0.875rem; inline-size: min(36rem, 100%); margin-inline: auto; padding: 1.5rem; border-radius: var(--kz-radius-card); box-shadow: var(--kz-shadow-panel); border: 1px solid var(--kz-border); }
+  .kz-search-panel > :is(h1, h2, h3, h4, h5, h6) { margin: 0; }
+  .kz-search-row { display: flex; gap: 0.625rem; }
+  .kz-search-row input { flex: 1; min-inline-size: 0; inline-size: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--kz-border-strong); border-radius: var(--kz-radius-control); background: var(--kz-background); color: var(--kz-text); font: inherit; }
+  /* The field and what its empty state shows. It is on the page Surface, as the field is, without painting it: a
+     magnifier stands where the words would begin, and goes as the visitor types, as a placeholder does. */
+  .kz-search-field { position: relative; display: flex; flex: 1; min-inline-size: 0; background: none; }
+  .kz-search-field > .kz-icon { position: absolute; inset-inline-start: 0.8125rem; inset-block-start: 50%; translate: 0 -50%; pointer-events: none; color: var(--kz-text-muted); }
+  .kz-search-field > input:not(:placeholder-shown) + .kz-icon { display: none; }
+  .kz-search-links { display: flex; flex-wrap: wrap; gap: 0.375rem 1.125rem; margin: 0; padding: 0; list-style: none; font-size: var(--kz-type-small-size); }
+  .kz-search-links a, .kz-header .kz-search-links a { color: var(--kz-link); text-decoration: underline; text-underline-offset: 0.22em; }
+  @media (width <= 37.5rem) { .kz-search-panel { gap: 0.75rem; padding: 1.25rem; } }
+  @media (width <= 22.5rem) { .kz-search-panel .kz-search-row { flex-direction: column; } }
+  @media print {
+    .kz-search-panel { display: none; }
+  }
+}

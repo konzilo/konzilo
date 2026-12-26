@@ -1,0 +1,11 @@
+---
+// The presentation `cards` of a post list: teaser cards in a series, laid out as every series of cards. The core hands
+// it `posts`, `options`, `empty`, `pager` and `list`, and a term's page `settled` too.
+import { getEntry } from 'astro:content';
+import { getImage } from 'astro:assets';
+import { contextOf } from '../../design/render/context.js';
+import { presentationHtml } from '../../design/render/teasers.js';
+
+const html = await presentationHtml('cards', Astro.props, contextOf(Astro), { getEntry, getImage });
+---
+<Fragment set:html={html} />

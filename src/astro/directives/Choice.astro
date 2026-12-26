@@ -1,0 +1,11 @@
+---
+// The component `choice`: a choice of answers, drawn from its tree with the page's context, and the blocks the core
+// draws better through their slots.
+import { contextOf, renderedSlots } from '../../design/render/context.js';
+import { blockSlots, renderDirective } from '../../design/render/render.js';
+
+const { content, place, 'data-konzilo-block': block, ...attributes } = Astro.props;
+const ctx = contextOf(Astro);
+const slots = await renderedSlots(Astro, blockSlots('choice', attributes, content, ctx, { place }));
+---
+<Fragment set:html={renderDirective('choice', attributes, content, ctx, { block, slots, place })} />

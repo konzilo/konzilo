@@ -1,0 +1,76 @@
+@layer kz-components {
+  .kz-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--kz-space-component-gap);
+    block-size: 100%;
+    min-inline-size: 0;
+    padding-block-start: var(--kz-space-component-gap);
+    border-block-start: 1px solid var(--kz-border);
+    transition: box-shadow var(--kz-duration-feedback) var(--kz-easing-standard), translate var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+  .kz-card > * { margin-block: 0; }
+  /* A teaser's words together, as beside its picture in a list that asked for one post (post-list.css). */
+  .kz-card-body { display: flex; flex-direction: column; gap: var(--kz-space-component-gap); min-inline-size: 0; }
+  .kz-card-body > * { margin-block: 0; }
+  .kz-card:has(> .kz-card-picture) { border: 0; padding-block-start: 0; }
+  /* A card's inline padding, none unplated, is stated once, in `--kz-part-inline-start` and `-end`, which a table that
+     scrolls in it reaches across (table.css). */
+  .kz-card { --kz-part-inline-start: 0rem; --kz-part-inline-end: 0rem; }
+  .kz-card[data-konzilo-surface] {
+    --kz-part-inline-start: var(--kz-space-plate);
+    --kz-part-inline-end: var(--kz-space-plate);
+    padding-block: var(--kz-space-plate);
+    padding-inline: var(--kz-part-inline-start) var(--kz-part-inline-end);
+    border: var(--kz-frame-width) solid var(--kz-frame-color);
+    border-radius: var(--kz-radius-card);
+    box-shadow: var(--kz-shadow-box);
+  }
+  .kz-card-picture { display: block; inline-size: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--kz-radius-card); }
+  .kz-card[data-konzilo-variant="person"] > .kz-card-picture { aspect-ratio: 1; }
+  .kz-card[data-konzilo-surface] > .kz-card-picture {
+    max-inline-size: none;
+    inline-size: calc(100% + 2 * var(--kz-space-plate));
+    margin-inline: calc(-1 * var(--kz-space-plate));
+    margin-block-start: calc(-1 * var(--kz-space-plate));
+    border-radius: 0;
+    border-start-start-radius: max(0rem, calc(var(--kz-radius-card) - var(--kz-frame-width)));
+    border-start-end-radius: max(0rem, calc(var(--kz-radius-card) - var(--kz-frame-width)));
+  }
+  .kz-card-heading { text-wrap: balance; }
+  .kz-card-eyebrow, .kz-card-text { color: var(--kz-text-muted); }
+  /* An eyebrow stands closer to its heading than the heading to the card's text: a quarter of the component gap from
+     it, as in a heading group. */
+  :is(.kz-card, .kz-card-body) > .kz-card-eyebrow:has(+ .kz-card-heading) { margin-block-end: calc(var(--kz-space-component-gap) * -0.75); }
+  /* Two classes, so a card in body text keeps its own link: a part with a class of its own takes the part's look. */
+  .kz-card .kz-card-link { color: inherit; text-decoration: none; text-underline-offset: 0.18em; }
+  .kz-card-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  .kz-card:has(.kz-card-link:focus-visible) { outline: 2px solid var(--kz-focus); outline-offset: 2px; }
+  .kz-card-link:focus-visible { outline: none; }
+  /* A card that leads somewhere answers the pointer and the keyboard alike, wherever it stands: its heading turns
+     `link` and underlined, and where it casts a shadow it rises a hair, its shadow lifting to `box-lifted` with it.
+     A card that casts none, without a Surface or in a design without shadows, does not move, since a rise with no
+     shadow under it reads as a jump rather than as depth; nor does one where the visitor asks for reduced motion,
+     whose shadow still lifts. */
+  .kz-card:has(.kz-card-link):is(:hover, :focus-within) .kz-card-link { color: var(--kz-link); text-decoration: underline; }
+  .kz-card[data-konzilo-surface]:has(.kz-card-link):is(:hover, :focus-within) { box-shadow: var(--kz-shadow-box-lifted); }
+  @container not style(--kz-shadow-box: none) {
+    .kz-card[data-konzilo-surface]:has(.kz-card-link):is(:hover, :focus-within) { translate: 0 -0.125rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .kz-card[data-konzilo-surface]:has(.kz-card-link):is(:hover, :focus-within) { translate: none; }
+  }
+  /* The mark that a card leads on stays still under the pointer, as a word such as "Read more" would, with or
+     without an icon after it: the three are one idea and behave alike, and the card itself answers the pointer. */
+  .kz-card-arrow { margin-block-start: auto; color: var(--kz-link); align-self: flex-start; }
+  .kz-card:dir(rtl) .kz-card-arrow { transform: scaleX(-1); }
+  .kz-card-contacts { display: grid; gap: 0.5em; list-style: none; padding: 0; }
+  .kz-card-contacts a { display: inline-flex; align-items: center; gap: 0.5em; color: var(--kz-link); text-underline-offset: 0.18em; overflow-wrap: anywhere; }
+  /* On paper a card stays on one sheet, and a card on a plate of its own, whose fill and shadow may not print, keeps its
+     edge by a hairline. */
+  @media print {
+    .kz-card { break-inside: avoid; }
+    .kz-card[data-konzilo-surface] { border: 1px solid var(--kz-border); box-shadow: none; }
+  }
+}

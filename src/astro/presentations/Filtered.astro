@@ -1,0 +1,11 @@
+---
+// The presentation `filtered` of a post list: teaser cards under rows of pills and a search row. The core hands it
+// `posts`, `options`, `empty`, `pager` and `list`, and a term's page `settled` too.
+import { getEntry } from 'astro:content';
+import { getImage } from 'astro:assets';
+import { contextOf } from '../../design/render/context.js';
+import { presentationHtml } from '../../design/render/teasers.js';
+
+const html = await presentationHtml('filtered', Astro.props, contextOf(Astro), { getEntry, getImage });
+---
+<Fragment set:html={html} />

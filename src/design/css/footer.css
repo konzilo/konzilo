@@ -1,0 +1,123 @@
+@layer kz-components {
+  .kz-footer { container-type: inline-size; position: relative; z-index: 0; font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); }
+  /* At the edge of the screen: while the footer fits in the window, a footer exactly as tall included, it lies still
+     at the window's bottom edge, under the page, which scrolls off it. footer-fit.js says whether it fits, as
+     data-konzilo-fit; without it, or before it has run, or where the footer is taller than the window, the footer
+     stands in the flow at the page's end. Keyboard focus in it puts it back in the flow, where the browser shows
+     what has focus. */
+  .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"] { position: sticky; inset-block-end: 0; }
+  .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]:has(:focus-visible) { position: relative; }
+
+  /* A band is a grid on the content area's rail, with its background running edge to edge. B's content
+     track is as wide as its widest content box, so a hairline over column B alone can stop at the content. */
+  .kz-footer-band {
+    --kz-footer-inner: var(--kz-layout-content-area);
+    --kz-footer-side: calc((100% - var(--kz-footer-inner)) / 2);
+    --kz-footer-edge-start: var(--kz-space-band);
+    --kz-footer-edge-end: var(--kz-space-band);
+    /* The rows stand the component gap apart in the upper band, and twice that round a hairline between them, which
+       stands in the middle. */
+    --kz-footer-row-space: var(--kz-space-component-gap);
+    --kz-footer-row-gap: var(--kz-footer-row-space);
+    display: grid;
+    grid-template-columns: [full-start] var(--kz-footer-side) [a-start] calc((var(--kz-footer-inner) - var(--kz-space-column-gap)) / 3) [a-end] var(--kz-space-column-gap) [b-start] minmax(0, 1fr) [bc-start] auto [b-end] var(--kz-footer-side) [full-end];
+    grid-template-rows: auto;
+    row-gap: var(--kz-footer-row-gap);
+    /* The end takes more where something floats over it, by as much as `--kz-footer-end-room` says. */
+    --kz-footer-padding-end: max(var(--kz-footer-edge-end), var(--kz-footer-end-room, 0rem));
+    padding-block: var(--kz-footer-edge-start) var(--kz-footer-padding-end);
+  }
+  .kz-footer-band[data-konzilo-rows="2"] { grid-template-rows: auto auto; }
+  .kz-footer-band[data-konzilo-band="lower"] { --kz-footer-edge-start: 1.25rem; --kz-footer-edge-end: 1.25rem; --kz-footer-row-space: 0.5rem; font-size: var(--kz-type-label-size); }
+  .kz-footer-band:has(> .kz-footer-rule:not([data-konzilo-join])) { --kz-footer-row-gap: calc(2 * var(--kz-footer-row-space)); }
+  /* Two bands on one colour stand twice the upper band's row gap apart, with or without the hairline that may part
+     them in the middle: unlike the Bands of the main content, they never take a band's space from each other. */
+  .kz-footer-band[data-konzilo-joined][data-konzilo-band="upper"] { --kz-footer-edge-end: 0rem; }
+  .kz-footer-band[data-konzilo-joined][data-konzilo-band="lower"] { --kz-footer-edge-start: calc(2 * var(--kz-space-component-gap)); }
+
+  /* A cell takes all it covers. Its content box is as small as its content allows, at the top, against the
+     cell's start edge in column A and its end edge in column B, whatever else the cell has come to cover. */
+  .kz-footer-cell { display: flex; align-items: flex-start; min-inline-size: 0; overflow-wrap: anywhere; }
+  .kz-footer-cell:where([data-konzilo-column="A"]) { grid-column: a-start / a-end; }
+  .kz-footer-cell:where([data-konzilo-column="B"]) { grid-column: bc-start / b-end; justify-content: flex-end; }
+  .kz-footer-cell:where([data-konzilo-columns="2"]) { grid-column: a-start / b-end; }
+  .kz-footer-cell:where([data-konzilo-row="1"]) { grid-row: 1; }
+  .kz-footer-cell:where([data-konzilo-row="2"]) { grid-row: 2; }
+  .kz-footer-cell:where([data-konzilo-row="all"]) { grid-row: 1 / -1; }
+  .kz-footer-box { display: grid; justify-items: start; row-gap: var(--kz-space-component-gap); min-inline-size: 0; text-align: start; }
+  .kz-footer-box > * { margin-block: 0; max-inline-size: 100%; }
+  /* The list's start overhangs the box by one separator, which hides the separators at line starts. */
+  .kz-footer-box > .kz-footer-links { max-inline-size: none; }
+
+  .kz-footer-muted { color: var(--kz-text-muted); }
+  .kz-footer-box > .kz-footer-muted { max-inline-size: 30em; }
+  /* An address, such as the publisher's details a wired site gives in a slot, reads as the cell's other text. */
+  .kz-footer address { font-style: normal; }
+  /* A hair more than the box needs, or a box whose width is rounded down breaks a line that fits. */
+  .kz-footer-links { --kz-footer-separator: 1.4em; display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; margin-inline-start: calc(-1 * var(--kz-footer-separator)); inline-size: calc(100% + var(--kz-footer-separator) + 0.0625rem); clip-path: inset(-0.25rem -0.25rem -0.25rem calc(var(--kz-footer-separator) - 0.25rem)); }
+  .kz-footer-links:dir(rtl) { clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem); }
+  .kz-footer-links li::before { content: "•"; display: inline-block; inline-size: var(--kz-footer-separator); text-align: center; color: var(--kz-text-muted); }
+  .kz-footer a { color: var(--kz-text); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.22em; }
+  .kz-footer a:is(:hover, [aria-current]) { text-decoration-color: currentColor; }
+  /* A link in a line of text, a paragraph's or an address's, stands among words that are no links: it is underlined
+     at rest, in its own colour, and the line grows thicker under the pointer, as in body text, so it is told from the
+     words round it without the pointer on whatever Surface its band has, where colour alone told it from muted words
+     at about 2:1. A row of links, which holds links alone, keeps its line for the pointer. */
+  .kz-footer :is(p, address) a { text-decoration-color: currentColor; text-decoration-thickness: 0.06em; }
+  .kz-footer :is(p, address) a:hover { text-decoration-thickness: 0.12em; }
+  /* A row of icon links, such as social media. Each is at least the size a finger or pointer needs. The icons are a
+     little larger than a text icon and stand 1rem apart, so each reads as a link of its own. */
+  .kz-footer-social { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; margin: 0; }
+  .kz-footer-social a { display: grid; place-items: center; min-inline-size: 1.75rem; min-block-size: 1.75rem; }
+  .kz-footer-social .kz-icon { inline-size: 1.75rem; block-size: 1.75rem; }
+
+  /* A very wide logo keeps its shape within the cell. */
+  .kz-footer .kz-brand-logo :is(img, svg) { max-inline-size: 14rem; object-fit: contain; }
+  /* A logo for each mode, on a band whose colour follows the mode. */
+  .kz-footer-logo[data-konzilo-logo="dark"], [data-konzilo-mode="dark"] .kz-footer-logo[data-konzilo-logo="light"] { display: none; }
+  [data-konzilo-mode="dark"] .kz-footer-logo[data-konzilo-logo="dark"] { display: block; }
+
+  /* Hairlines never part two colours or cross a merged cell, and stop at the content unless told otherwise. */
+  .kz-footer-rule { grid-column: a-start / b-end; grid-row: 2; align-self: start; margin-block-start: calc(var(--kz-footer-row-gap) / -2); border-block-start: 1px solid var(--kz-border); }
+  .kz-footer-rule[data-konzilo-only="a"] { grid-column: a-start / a-end; }
+  .kz-footer-rule[data-konzilo-only="b"] { grid-column: bc-start / b-end; }
+  .kz-footer-rule[data-konzilo-join] { grid-row: 1; margin-block-start: calc(var(--kz-footer-edge-start) / -2); }
+  .kz-footer-vertical-rule { grid-column: a-end / b-start; grid-row: 1 / -1; justify-self: center; border-inline-start: 1px solid var(--kz-border); }
+  .kz-footer-vertical-rule[data-konzilo-row="1"] { grid-row: 1; }
+  .kz-footer-vertical-rule[data-konzilo-row="2"] { grid-row: 2; }
+  .kz-footer[data-konzilo-rules="full"] .kz-footer-rule { grid-column: full-start / full-end; }
+  .kz-footer[data-konzilo-rules="full"] .kz-footer-rule[data-konzilo-only="a"] { grid-column: full-start / a-end; }
+  .kz-footer[data-konzilo-rules="full"] .kz-footer-rule[data-konzilo-only="b"] { grid-column: b-start / full-end; }
+  .kz-footer[data-konzilo-rules="full"] .kz-footer-vertical-rule:not([data-konzilo-row="2"]) { margin-block-start: calc(-1 * var(--kz-footer-edge-start)); }
+  .kz-footer[data-konzilo-rules="full"] .kz-footer-vertical-rule:not([data-konzilo-row="1"]) { margin-block-end: calc(-1 * var(--kz-footer-padding-end)); }
+
+  /* Column B's text at the end, where the design says so: in a box of column B, which stands at the column's end,
+     every line ends at the box's end, and a row of links or icons wraps from the end. A row of links then carries
+     its separators after each link and overhangs the box's end by one, so that no line ends with one, as at the
+     start it overhangs the start. On a narrow screen, where every box stands at the start, its text does too. */
+  @container (inline-size > 37.5rem) {
+    .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-box { justify-items: end; text-align: end; }
+    .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-social { justify-content: flex-end; }
+    .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-links {
+      justify-content: flex-end;
+      margin-inline: -0.0625rem calc(-1 * var(--kz-footer-separator));
+      clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem);
+    }
+    .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-links:dir(rtl) { clip-path: inset(-0.25rem -0.25rem -0.25rem calc(var(--kz-footer-separator) - 0.25rem)); }
+    .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-links li::before { content: none; }
+    .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-links li::after { content: "•"; display: inline-block; inline-size: var(--kz-footer-separator); text-align: center; color: var(--kz-text-muted); }
+  }
+
+  /* On a narrow screen one column, with the cells in document order and every box at the start edge. */
+  @container (inline-size <= 37.5rem) {
+    .kz-footer-band { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; padding-inline: var(--kz-layout-side-margin); }
+    /* No hairline here, so no room for one. */
+    .kz-footer-band:has(> .kz-footer-rule:not([data-konzilo-join])) { --kz-footer-row-gap: var(--kz-footer-row-space); }
+    .kz-footer-band .kz-footer-cell { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+    .kz-footer-rule, .kz-footer-vertical-rule { display: none; }
+  }
+  /* Nothing of the footer prints, both its bands. */
+  @media print {
+    .kz-footer { display: none; }
+  }
+}

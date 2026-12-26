@@ -1,0 +1,14 @@
+---
+// A page's header, from the props headerProps() makes of the design's settings and the site's content
+// (../../design/frame/design-props.js). ../../design/frame/header-html.js writes it, and says what it takes. The large
+// menu's rows above and below its columns hold what the page gives in the slots `menu-above` and `menu-below`.
+import { headerHtml } from '../../design/frame/header-html.js';
+import fit from '../../design/frame/header-fit.js?raw';
+import scrollTimeline from '../../design/frame/scroll-timeline-polyfill.js?url&no-inline';
+import scrollState from '../../design/frame/scroll-state-polyfill.js?url&no-inline';
+
+const slot = async (name) => (Astro.slots.has(name) ? String((await Astro.slots.render(name)) ?? '') : '');
+const above = await slot('menu-above');
+const below = await slot('menu-below');
+---
+<Fragment set:html={headerHtml(Astro.props, { above, below, fit, scrollTimeline, scrollState })} />

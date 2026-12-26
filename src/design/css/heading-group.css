@@ -1,0 +1,31 @@
+@layer kz-components {
+  .kz-heading-group { display: grid; gap: calc(var(--kz-space-component-gap) / 2); }
+  .kz-heading-group > * { margin: 0; }
+  /* An eyebrow stands closer to its heading than the heading to what follows it, a quarter of the component gap from
+     it against half: it labels the heading, while the deck is the next thing said. */
+  .kz-heading-group > .kz-heading-group-eyebrow { margin-block-end: calc(var(--kz-space-component-gap) / -4); }
+  /* A band of a heading and its content: the heading stands a column-gap above what follows it in the band's flow. */
+  .kz-band-content > .kz-heading-group:not(:last-child) { margin-block-end: var(--kz-space-column-gap); }
+  /* In body text, as in a section's body or a tab's panel, a heading group is spaced as a heading there is: room above it,
+     and a little under it, so it stays with what it heads. It weighs nothing, so a flow's first child keeps no room above. */
+  :where(.kz-body-text .kz-heading-group) { margin-block: 1.6em 0.6em; }
+  .kz-heading-group-heading { text-wrap: balance; }
+  .kz-heading-group-eyebrow, .kz-heading-group-deck { color: var(--kz-text-muted); }
+  /* An article's subheadline, the headline's third part under the main headline. It has no type of its own in the markup:
+     its step is set here, by its place, between the headline's and the standfirst's. */
+  .kz-heading-group-subheadline {
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-4-size);
+    line-height: var(--kz-type-heading-4-line-height);
+    font-weight: var(--kz-type-heading-4-weight);
+    letter-spacing: var(--kz-type-heading-4-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-4-features);
+    font-stretch: var(--kz-type-heading-4-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-4-variation, normal);
+    text-wrap: balance;
+  }
+  /* A deck may hold a link or words in bold, as the editor wrote them. */
+  .kz-heading-group-deck a { color: var(--kz-link); text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.06em; }
+  .kz-heading-group-deck a:hover { text-decoration-thickness: 0.12em; }
+  .kz-heading-group-deck :is(strong, b) { font-weight: var(--kz-type-heading-6-weight); color: var(--kz-text); }
+}

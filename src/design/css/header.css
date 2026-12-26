@@ -1,0 +1,434 @@
+/* The header in HTML and CSS. Native dialogs and a popover are its panels; hidden copies of the bar and container
+   queries give way; a sticky header's look follows three flags that scroll-driven animations set on the root, and
+   sliding away follows a scroll-state query on the root scroller. Where a browser lacks one of these two scroll
+   features, a polyfill sets the same flags or a parallel attribute, and nothing else. */
+@property --kz-header-height { syntax: '<length>'; inherits: true; initial-value: 0; }
+@property --kz-header-scrolled-at { syntax: '<length>'; inherits: true; initial-value: 0; }
+@property --kz-header-past-at { syntax: '<length>'; inherits: true; initial-value: 0; }
+@property --kz-header-beyond-at { syntax: '<length>'; inherits: true; initial-value: 0; }
+@layer kz-components {
+  /* The bar's height is the design's, not measured: the tallest of a control and the identity, with 0.75rem above
+     and below, and its hairline. A line of words counts from baseline to cap height, taken as 0.66 of its size, a
+     little under most typefaces' caps, so the bar is never taller than the identity needs; where the caps are taller,
+     the identity takes a pixel or two of the bar's padding. Each header works out its own height, and the root the
+     one of the page's header, for what lies outside it. */
+  :root { --kz-header-height: 0rem; --kz-header-visible-height: 0rem; --kz-header-cap: 0.66; }
+  :is(:root:has(.kz-page > .kz-header), .kz-header) {
+    --kz-header-logo: 0rem; --kz-header-name: 0rem; --kz-header-slogan: 0rem; --kz-header-slogan-gap: 0rem;
+    --kz-header-brand: max(var(--kz-header-logo), var(--kz-header-name));
+    --kz-header-identity: max(var(--kz-header-brand), var(--kz-header-slogan));
+    --kz-header-height: calc(max(4rem, var(--kz-header-identity) + 1.5rem) + 0.0625rem);
+  }
+  :is(:root:has(.kz-page > .kz-header .kz-brand-logo), .kz-header:has(.kz-brand-logo)) { --kz-header-logo: var(--kz-header-logo-height); }
+  :is(:root:has(.kz-page > .kz-header .kz-brand-name), .kz-header:has(.kz-brand-name)) { --kz-header-name: calc(var(--kz-type-heading-5-size) * var(--kz-header-cap)); }
+  :is(:root:has(.kz-page > .kz-header .kz-header-slogan), .kz-header:has(.kz-header-slogan)) { --kz-header-slogan: calc(var(--kz-type-small-size) * var(--kz-header-cap)); --kz-header-slogan-gap: 0.5rem; }
+  :is(:root:has(.kz-page > .kz-header .kz-brand[data-konzilo-axis="column"] > .kz-brand-logo + .kz-brand-name), .kz-header:has(.kz-brand[data-konzilo-axis="column"] > .kz-brand-logo + .kz-brand-name)) { --kz-header-brand: calc(var(--kz-header-logo) + 0.5rem + var(--kz-header-name)); }
+  :is(:root:has(.kz-page > .kz-header .kz-header-identity[data-konzilo-slogan-place="below"]), .kz-header:has(.kz-header-identity[data-konzilo-slogan-place="below"])) { --kz-header-identity: calc(var(--kz-header-brand) + var(--kz-header-slogan-gap) + var(--kz-header-slogan)); }
+  :is(:root:has(.kz-page > .kz-header .kz-header-identity[data-konzilo-slogan-place="below"] > .kz-brand[data-konzilo-axis="row"] > .kz-brand-logo + .kz-brand-name), .kz-header:has(.kz-header-identity[data-konzilo-slogan-place="below"] > .kz-brand[data-konzilo-axis="row"] > .kz-brand-logo + .kz-brand-name)) { --kz-header-identity: max(var(--kz-header-logo), var(--kz-header-name) + var(--kz-header-slogan-gap) + var(--kz-header-slogan)); }
+  /* Nothing hidden behind a sticky header: the scroll padding is its height. */
+  :root:has(.kz-page > .kz-header[data-konzilo-attachment="sticky"]) { scroll-padding-block-start: var(--kz-header-height); --kz-header-visible-height: var(--kz-header-height); }
+
+  /* The veil the header lays over the page, the search box's and a translucent bar's and panels' alike: their
+     Surface's `--kz-background-translucent` over the page blurred by this one value. */
+  .kz-header {
+    --kz-header-veil-blur: 1rem;
+    --kz-header-identity-scale: 1;
+    --kz-header-menu-columns: 4;
+    --kz-header-under: 0;
+    --kz-header-same: 0;
+    position: relative;
+    z-index: 3;
+    anchor-scope: --kz-header-bar;
+    background: none;
+    color: var(--kz-text);
+    transition: translate var(--kz-duration-movement) var(--kz-easing-standard);
+  }
+  .kz-header-bar {
+    position: relative;
+    z-index: 2;
+    anchor-name: --kz-header-bar;
+    block-size: var(--kz-header-height);
+    overflow-x: clip;
+    background: var(--kz-background);
+    color: var(--kz-text);
+    border-block-end: 1px solid transparent;
+    transition: background-color var(--kz-duration-feedback) var(--kz-easing-standard), color var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+
+  /* ---------- Attachment and page start ---------- */
+  .kz-header[data-konzilo-attachment="sticky"] { position: sticky; inset-block-start: 0; }
+  .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"] { margin-block-end: calc(-1 * var(--kz-header-height)); }
+  .kz-page:has(> .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"]) > .kz-page-main > .kz-band:first-child { padding-block-start: calc(var(--kz-header-height) + var(--kz-space-band)); }
+
+  /* ---------- The scroll flags ----------
+     On the root, where a page has a sticky header: --kz-header-scrolled turns 1 once anything has scrolled under the
+     header, --kz-header-past at T, 1.5rem down, and --kz-header-beyond past the header's own height. Each is a
+     discrete animation on the root scroller, which turns at the middle of a range twice its length. Where a browser
+     has no scroll timelines and no script, the flags stay unset, and the header is opaque, with its shadow, from the
+     start. */
+  :root:has(.kz-page > .kz-header[data-konzilo-attachment="sticky"]) {
+    --kz-header-scrolled-at: 0.0625rem;
+    --kz-header-past-at: 1.5rem;
+    --kz-header-beyond-at: var(--kz-header-height);
+    --kz-header-scrolled: 0;
+    --kz-header-past: 0;
+    --kz-header-beyond: 0;
+  }
+  @supports (animation-timeline: scroll()) {
+    /* Longhands, with the duration `auto` written out: a minifier that expands the shorthand writes 0s for it,
+       which ends a scroll-driven animation before it starts. */
+    :root:has(.kz-page > .kz-header[data-konzilo-attachment="sticky"]) {
+      animation-name: kz-header-scrolled, kz-header-past, kz-header-beyond;
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: scroll(root);
+      animation-range: 0% calc(2 * var(--kz-header-scrolled-at)), 0% calc(2 * var(--kz-header-past-at)), 0% calc(2 * var(--kz-header-beyond-at));
+    }
+  }
+  @supports not (animation-timeline: scroll()) {
+    @media (scripting: none) {
+      :root:has(.kz-page > .kz-header[data-konzilo-attachment="sticky"]) { --kz-header-scrolled: initial; --kz-header-past: initial; --kz-header-beyond: initial; }
+    }
+  }
+  @keyframes kz-header-scrolled { from { --kz-header-scrolled: 0; } to { --kz-header-scrolled: 1; } }
+  @keyframes kz-header-past { from { --kz-header-past: 0; } to { --kz-header-past: 1; } }
+  @keyframes kz-header-beyond { from { --kz-header-beyond: 0; } to { --kz-header-beyond: 1; } }
+
+  /* ---------- Two appearances ---------- Over the page's start the header is clear: transparent, with the first
+     band's Surface roles, which surfaces.css gives it while its page sets --kz-header-clear. An open megamenu makes
+     it opaque, as scrolling past T does. */
+  .kz-page { --kz-header-clear: 0; }
+  @container style(--kz-header-past: 0) {
+    .kz-page:has(> .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"]):not(:has(> .kz-header .kz-megamenu:modal)) { --kz-header-clear: 1; }
+  }
+  @container style(--kz-header-clear: 1) {
+    .kz-header > .kz-header-bar { background: transparent; }
+  }
+  /* Over the page's start the header takes the first band's colours only once that band has been parsed, after the
+     header's script has laid the header out; so its colours change with a transition only once the page has
+     scrolled, and none plays as the page loads. The megamenu opening at the top is the exception: the bar takes its
+     colours as the panel comes in, and gives them back at once as the panel goes. */
+  @container not style(--kz-header-scrolled: 1) {
+    .kz-header[data-konzilo-start="under"]:not(:has(.kz-megamenu:modal)) > .kz-header-bar,
+    .kz-header[data-konzilo-start="under"]:not(:has(.kz-megamenu:modal)) .kz-header-slogan,
+    .kz-header[data-konzilo-start="under"]:not(:has(.kz-megamenu:modal)) > .kz-header-bar .kz-button { transition: none; }
+  }
+  .kz-header .kz-brand-logo [data-konzilo-logo="dark"] { display: none; }
+  @container style(--kz-polarity: dark) {
+    .kz-header .kz-brand-logo:has(> [data-konzilo-logo="dark"]) > [data-konzilo-logo="light"] { display: none; }
+    .kz-header .kz-brand-logo > [data-konzilo-logo="dark"] { display: block; }
+  }
+
+  /* ---------- Shadow and line ---------- The shadow while content lies under an opaque sticky header; a hairline
+     where it casts none and nothing else parts it from the page: content under it, or a first band of its own colour.
+     In dark mode the hairline comes with the shadow too, since a shadow does not show on a dark page. */
+  .kz-header[data-konzilo-attachment="sticky"] { --kz-header-under: 1; }
+  @container style(--kz-header-scrolled: 0) {
+    .kz-header[data-konzilo-attachment="sticky"] { --kz-header-under: 0; }
+  }
+  .kz-page:has(> .kz-page-main > .kz-band:not(.kz-band ~ .kz-band):is(:not([data-konzilo-surface]), [data-konzilo-surface="page"])) > .kz-header[data-konzilo-surface="page"],
+  .kz-page:has(> .kz-page-main > .kz-band:not(.kz-band ~ .kz-band)[data-konzilo-surface="brand"]) > .kz-header[data-konzilo-surface="brand"],
+  .kz-page:has(> .kz-page-main > .kz-band:not(.kz-band ~ .kz-band)[data-konzilo-surface="brand-secondary"]) > .kz-header[data-konzilo-surface="brand-secondary"],
+  .kz-page:has(> .kz-page-main > .kz-band:not(.kz-band ~ .kz-band)[data-konzilo-surface="brand-tertiary"]) > .kz-header[data-konzilo-surface="brand-tertiary"] { --kz-header-same: 1; }
+  @container style(--kz-header-under: 1) and style(--kz-header-clear: 0) {
+    .kz-header > .kz-header-bar { box-shadow: var(--kz-shadow-header); }
+  }
+  @container style(--kz-shadow-header: none) and style(--kz-header-clear: 0) and (style(--kz-header-under: 1) or style(--kz-header-same: 1)) {
+    .kz-header > .kz-header-bar { border-block-end-color: var(--kz-border); }
+  }
+  /* At the top, with nothing under it yet, it casts no shadow, so a first band of its own colour needs the line. */
+  @container style(--kz-header-same: 1) and style(--kz-header-under: 0) and style(--kz-header-clear: 0) {
+    .kz-header > .kz-header-bar { border-block-end-color: var(--kz-border); }
+  }
+  @container style(--kz-mode: dark) and style(--kz-header-clear: 0) and (style(--kz-header-under: 1) or style(--kz-header-same: 1)) {
+    .kz-header > .kz-header-bar { border-block-end-color: var(--kz-border); }
+  }
+  .kz-header:has(:modal, :popover-open) > .kz-header-bar { box-shadow: var(--kz-shadow-header-panel); border-block-end-color: transparent; }
+
+  /* ---------- Sliding away ---------- Scrolled down past its own height, it slides up out of the window, unless a
+     panel is open or the keyboard is in it. Under the page's start it stays clear on its way down and while away, and
+     comes back opaque, the change made while it is out of sight. The root scroller answers which way it was last
+     scrolled: a scroll-state query, or where a browser lacks one, data-konzilo-scrolled from the polyfill, read by
+     the parallel rules. Nothing of a header that has slid away shows: it moves up by its own height, which its shadow
+     reaches below, so its shadow fades as it slides, and is gone once it is away. On the way back it has its shadow
+     at once, as it had. */
+  :root:has(.kz-page > .kz-header[data-konzilo-autohide="true"]) { container: kz-scroller / scroll-state; }
+  .kz-header[data-konzilo-autohide="true"] { --kz-header-away-transition: background-color var(--kz-duration-feedback) var(--kz-easing-standard), color var(--kz-duration-feedback) var(--kz-easing-standard), box-shadow var(--kz-duration-movement) var(--kz-easing-standard); }
+  @container kz-scroller scroll-state(scrolled: block-end) {
+    .kz-page:has(> .kz-header[data-konzilo-start="under"][data-konzilo-autohide="true"]):not(:has(> .kz-header :is(:modal, :popover-open, :focus-visible))) { --kz-header-clear: 1; }
+    @container style(--kz-header-beyond: 1) {
+      .kz-header[data-konzilo-autohide="true"]:not(:has(:modal, :popover-open, :focus-visible)) { translate: 0 -100%; }
+      .kz-header[data-konzilo-autohide="true"]:not(:has(:modal, :popover-open, :focus-visible)) > .kz-header-bar { box-shadow: none; transition: var(--kz-header-away-transition); }
+      .kz-page:has(> .kz-header[data-konzilo-autohide="true"]):not(:has(> .kz-header :is(:modal, :popover-open, :focus-visible))) > .kz-page-main { --kz-header-visible-height: 0rem; }
+    }
+  }
+  @container kz-scroller scroll-state(scrolled: block-start) {
+    @container style(--kz-header-beyond: 1) {
+      .kz-header[data-konzilo-autohide="true"] > .kz-header-bar { transition-duration: 0s; }
+    }
+  }
+  :root[data-konzilo-scrolled="block-end"] .kz-page:has(> .kz-header[data-konzilo-start="under"][data-konzilo-autohide="true"]):not(:has(> .kz-header :is(:modal, :popover-open, :focus-visible))) { --kz-header-clear: 1; }
+  @container style(--kz-header-beyond: 1) {
+    :root[data-konzilo-scrolled="block-end"] .kz-header[data-konzilo-autohide="true"]:not(:has(:modal, :popover-open, :focus-visible)) { translate: 0 -100%; }
+    :root[data-konzilo-scrolled="block-end"] .kz-header[data-konzilo-autohide="true"]:not(:has(:modal, :popover-open, :focus-visible)) > .kz-header-bar { box-shadow: none; transition: var(--kz-header-away-transition); }
+    :root[data-konzilo-scrolled="block-end"] .kz-page:has(> .kz-header[data-konzilo-autohide="true"]):not(:has(> .kz-header :is(:modal, :popover-open, :focus-visible))) > .kz-page-main { --kz-header-visible-height: 0rem; }
+    :root[data-konzilo-scrolled="block-start"] .kz-header[data-konzilo-autohide="true"] > .kz-header-bar { transition-duration: 0s; }
+  }
+
+  /* ---------- The bar and giving way ---------- header-fit.js writes the step the bar needs as
+     data-konzilo-header-step: `none`, the last step it takes, or `scale`. Without it, or before it has run, the bar
+     shows its narrowest step: the identity and the menu button, with everything else in the megamenu, and the last
+     resort's way of keeping the identity whole. Each step taken sets a flag on the header, which the rules below
+     read. */
+  .kz-header-inner { inline-size: var(--kz-layout-content-area); block-size: 100%; margin-inline: auto; padding-block: 0.75rem; display: flex; align-items: center; }
+  .kz-header-row { display: flex; flex: 1 1 auto; min-inline-size: 0; align-items: center; justify-content: space-between; column-gap: var(--kz-space-component-gap); }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="slogan"], [data-konzilo-header-step="name"], [data-konzilo-header-step="links"], [data-konzilo-header-step="word"], [data-konzilo-header-step="language"], [data-konzilo-header-step="cta"], [data-konzilo-header-step="search"], [data-konzilo-header-step="scale"]) { --kz-header-gone-slogan: 1; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="name"], [data-konzilo-header-step="links"], [data-konzilo-header-step="word"], [data-konzilo-header-step="language"], [data-konzilo-header-step="cta"], [data-konzilo-header-step="search"], [data-konzilo-header-step="scale"]) { --kz-header-gone-name: 1; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="links"], [data-konzilo-header-step="word"], [data-konzilo-header-step="language"], [data-konzilo-header-step="cta"], [data-konzilo-header-step="search"], [data-konzilo-header-step="scale"]) { --kz-header-gone-links: 1; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="word"], [data-konzilo-header-step="language"], [data-konzilo-header-step="cta"], [data-konzilo-header-step="search"], [data-konzilo-header-step="scale"]) { --kz-header-gone-word: 1; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="language"], [data-konzilo-header-step="cta"], [data-konzilo-header-step="search"], [data-konzilo-header-step="scale"]) { --kz-header-gone-language: 1; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="cta"], [data-konzilo-header-step="search"], [data-konzilo-header-step="scale"]) { --kz-header-gone-cta: 1; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="search"], [data-konzilo-header-step="scale"]) { --kz-header-gone-search: 1; }
+  /* The last resort: even the identity and the menu button do not fit, so the identity scales down a step, and if
+     that is not enough it gives up what it must for the menu button: a logo shrinks within its box, and the name
+     wraps, as two balanced lines centred in the bar, never cut. Without the script there is no step, but the
+     identity still gives way where it must. */
+  .kz-header[data-konzilo-header-step="scale"] { --kz-header-identity-scale: 0.8; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="scale"]) .kz-header-row > .kz-header-group[data-konzilo-group="start"],
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="scale"]) .kz-header-row > .kz-header-group[data-konzilo-group="start"] > .kz-header-identity,
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="scale"]) .kz-header-identity > .kz-brand,
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="scale"]) .kz-header-identity .kz-brand-logo { flex: 0 1 auto; min-inline-size: 0; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="scale"]) .kz-header-identity .kz-brand-logo :is(img, svg) { max-inline-size: min(14rem, 100%); }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="scale"]) .kz-header-identity .kz-brand-name::before { display: none; }
+  .kz-header:is(:not([data-konzilo-header-step]), [data-konzilo-header-step="scale"]) .kz-header-identity .kz-brand-name > span { margin-block: 0; white-space: normal; text-wrap: balance; overflow-wrap: break-word; }
+
+  .kz-header-group { display: flex; align-items: center; gap: var(--kz-space-component-gap); flex: none; }
+  .kz-header-group:empty { display: none; }
+  .kz-header-group > * { flex: none; white-space: nowrap; }
+  .kz-header a:not(.kz-button), .kz-header-control { color: inherit; text-decoration: none; }
+  .kz-header a:not(.kz-button):is(:hover, [aria-current]) { text-decoration: underline; text-underline-offset: 0.25em; text-decoration-thickness: 1px; }
+  /* The identity is one link. Its boxes reach only from baseline to cap height, so the link reaches past them
+     without taking room in the bar. */
+  .kz-header-identity { display: flex; align-items: center; column-gap: calc(0.875rem * var(--kz-header-identity-scale)); padding-block: 0.5rem; margin-block: -0.5rem; }
+  /* A wide logotype keeps its shape within 14rem, so even a 20rem window has room for it beside the menu button. */
+  .kz-header .kz-brand-logo :is(img, svg) { max-inline-size: 14rem; object-fit: contain; object-position: 0 50%; }
+  .kz-header-slogan { font-size: calc(var(--kz-type-small-size) * var(--kz-header-identity-scale)); line-height: 1.3; color: var(--kz-text-muted); transition: color var(--kz-duration-feedback) var(--kz-easing-standard); }
+  /* Beside the brand, after a hairline as tall as the slogan's line, centred with it. */
+  .kz-header-identity[data-konzilo-slogan-place="beside"] .kz-header-slogan { position: relative; padding-inline-start: calc(0.875rem * var(--kz-header-identity-scale)); }
+  .kz-header-identity[data-konzilo-slogan-place="beside"] .kz-header-slogan::after { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: calc(50% - 0.5lh); block-size: 1lh; border-inline-start: 1px solid var(--kz-border); }
+  /* Below the name, or below the logo without one, from the same start edge. */
+  .kz-header-identity[data-konzilo-slogan-place="below"] { flex-direction: column; align-items: flex-start; row-gap: calc(0.5rem * var(--kz-header-identity-scale)); }
+  /* Logo and name side by side: the logo stands beside the two lines, each centred on the other. The outer
+     rows take what the taller of the two leaves over. Once the name has given way, the rule above holds. */
+  .kz-header-identity[data-konzilo-slogan-place="below"]:has(> .kz-brand[data-konzilo-axis="row"] > .kz-brand-logo + .kz-brand-name) { display: grid; grid-template-columns: auto auto; grid-template-rows: 1fr auto auto 1fr; justify-content: start; align-items: center; column-gap: calc(0.625rem * var(--kz-header-identity-scale)); row-gap: 0; }
+  .kz-header-identity[data-konzilo-slogan-place="below"] > .kz-brand[data-konzilo-axis="row"]:has(> .kz-brand-logo + .kz-brand-name) { display: contents; }
+  .kz-header-identity[data-konzilo-slogan-place="below"] > .kz-brand[data-konzilo-axis="row"] > .kz-brand-logo:has(+ .kz-brand-name) { grid-column: 1; grid-row: 1 / -1; }
+  .kz-header-identity[data-konzilo-slogan-place="below"] > .kz-brand[data-konzilo-axis="row"] > .kz-brand-logo + .kz-brand-name { grid-column: 2; grid-row: 2; }
+  .kz-header-identity[data-konzilo-slogan-place="below"]:has(> .kz-brand[data-konzilo-axis="row"] > .kz-brand-logo + .kz-brand-name) > .kz-header-slogan { grid-column: 2; grid-row: 3; margin-block-start: calc(0.5rem * var(--kz-header-identity-scale)); }
+  @container style(--kz-header-gone-name: 1) {
+    .kz-header-identity[data-konzilo-slogan-place="below"]:has(> .kz-brand[data-konzilo-axis="row"] > .kz-brand-logo + .kz-brand-name) { display: flex; row-gap: calc(0.5rem * var(--kz-header-identity-scale)); }
+    .kz-header-identity[data-konzilo-slogan-place="below"] > .kz-brand[data-konzilo-axis="row"]:has(> .kz-brand-logo + .kz-brand-name) { display: flex; }
+  }
+  .kz-header-link-menu ul { display: flex; gap: var(--kz-space-component-gap); list-style: none; margin: 0; padding: 0; }
+  .kz-header-link-menu, .kz-header-menu-button { font-size: var(--kz-type-small-size); font-weight: var(--kz-type-heading-6-weight); letter-spacing: var(--kz-type-small-letter-spacing); }
+  .kz-header .kz-header-control { background: transparent; box-shadow: none; border-radius: var(--kz-radius-control); color: var(--kz-text); padding: 0.4em 0; }
+  .kz-header .kz-header-icon-button { display: inline-grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; padding: 0; font-size: 1.25rem; }
+  .kz-header .kz-header-control:hover { background: transparent; box-shadow: inset 0 0 0 1px var(--kz-border); }
+  .kz-header .kz-header-menu-button { line-height: var(--kz-type-small-line-height); }
+  .kz-header-menu-button:hover .kz-header-menu-word { text-decoration: underline; text-underline-offset: 0.25em; }
+  .kz-header-chevron { transition: rotate var(--kz-duration-feedback) var(--kz-easing-standard); }
+  .kz-header:has(.kz-megamenu:modal) .kz-header-chevron { rotate: 180deg; }
+  .kz-header-hamburger { display: none; }
+  .kz-header-menu-button[data-konzilo-icon="menu"] .kz-header-hamburger { display: block; }
+  .kz-header-menu-button[data-konzilo-automatic] { display: none; }
+  .kz-header-moved, .kz-header-moved > * { display: none; }
+  .kz-header [hidden] { display: none; }
+
+  /* What each step takes. A step whose item a page has taken away takes nothing, and brings no menu button or moved
+     row with it. */
+  @container style(--kz-header-gone-slogan: 1) or style(--kz-header-gone-name: 1) {
+    .kz-header-slogan { display: none; }
+  }
+  @container style(--kz-header-gone-name: 1) {
+    .kz-brand:has(> .kz-brand-logo) > .kz-brand-name { display: none; }
+  }
+  @container style(--kz-header-gone-links: 1) {
+    .kz-header-link-menu { display: none; }
+    .kz-header-row:has(> .kz-header-group .kz-header-link-menu) .kz-header-menu-button[data-konzilo-automatic] { display: inline-flex; }
+  }
+  @container style(--kz-header-gone-word: 1) {
+    .kz-header-menu-word, .kz-header-chevron { display: none; }
+    .kz-header-hamburger { display: block; }
+    .kz-header .kz-header-menu-button { inline-size: 2.5rem; block-size: 2.5rem; padding: 0; }
+  }
+  @container style(--kz-header-gone-language: 1) {
+    .kz-header-group > .kz-header-language { display: none; }
+    .kz-header-row:has(> .kz-header-group > .kz-header-language) .kz-header-menu-button[data-konzilo-automatic] { display: inline-flex; }
+    .kz-header-moved:has(> [data-konzilo-moved="language"]), .kz-header-moved > [data-konzilo-moved="language"] { display: flex; }
+  }
+  @container style(--kz-header-gone-cta: 1) {
+    .kz-header-group > .kz-header-cta { display: none; }
+    .kz-header-row:has(> .kz-header-group > .kz-header-cta) .kz-header-menu-button[data-konzilo-automatic] { display: inline-flex; }
+    .kz-header-moved:has(> [data-konzilo-moved="cta"]), .kz-header-moved > [data-konzilo-moved="cta"] { display: flex; }
+  }
+  @container style(--kz-header-gone-search: 1) {
+    .kz-header-group > .kz-header-search-trigger { display: none; }
+    .kz-header-row:has(> .kz-header-group > .kz-header-search-trigger) .kz-header-menu-button[data-konzilo-automatic] { display: inline-flex; }
+    .kz-header-moved:has(> [data-konzilo-moved="search"]), .kz-header-moved > [data-konzilo-moved="search"] { display: flex; }
+  }
+  .kz-header-moved { flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; padding-block-end: 1.25rem; border-block-end: 1px solid var(--kz-border); }
+  .kz-header-moved-languages { align-items: center; flex-wrap: wrap; gap: 0.375rem 1.125rem; }
+  .kz-header-moved-search { flex: 1 1 16rem; max-inline-size: 28rem; }
+
+  /* ---------- Panels ----------
+     The megamenu and the search box are modal dialogs, the language list a popover. In the top layer each is placed
+     absolutely, by the bar or the globe as its anchor: a fixed one sits at its anchor's unscrolled place in Firefox.
+     Under a sticky header the two dialogs are fixed to the window instead, with no anchor (below). */
+  .kz-header-panel { border: 0; margin: 0; padding: 0; color: var(--kz-text); box-shadow: var(--kz-shadow-panel); }
+  .kz-header-panel:is([open], :popover-open) { animation: kz-header-panel-in var(--kz-duration-feedback) var(--kz-easing-standard); }
+  .kz-header-panel::backdrop { background: transparent; }
+  @keyframes kz-header-panel-in { from { opacity: 0; translate: 0 -0.625rem; } }
+  :root:has(.kz-header :is(.kz-megamenu, .kz-header-search-overlay):modal) { overflow: hidden; }
+  .kz-header .kz-megamenu:modal {
+    position: absolute; inset: auto; inset-block-start: anchor(--kz-header-bar bottom); inset-inline: 0;
+    inline-size: 100%; max-inline-size: none; max-block-size: calc(100dvh - var(--kz-header-height)); margin: 0;
+    overflow-y: auto; overscroll-behavior: contain; border-block-start: 1px solid var(--kz-border);
+  }
+  /* A layer without a shadow is set off by the hairline, as at strength zero, and so is any layer in dark mode, where
+     a shadow does not show. */
+  @container style(--kz-shadow-panel: none) {
+    .kz-header .kz-megamenu:modal { border-block-end: 1px solid var(--kz-border); }
+  }
+  @container style(--kz-mode: dark) {
+    .kz-header .kz-megamenu:modal { border-block-end: 1px solid var(--kz-border); }
+  }
+  .kz-megamenu-inner { inline-size: var(--kz-layout-content-area); margin-inline: auto; display: grid; gap: 2rem; padding-block: 2rem 2.5rem; }
+  .kz-megamenu-columns { display: grid; grid-template-columns: repeat(var(--kz-header-menu-columns), minmax(0, 1fr)); gap: 2rem 1.5rem; }
+  .kz-megamenu-heading { margin-block: 0 0.875rem; }
+  .kz-megamenu-heading a { display: flex; gap: 0.5em; align-items: baseline; }
+  .kz-megamenu-number { font-family: var(--kz-typeface-label); color: var(--kz-link); }
+  .kz-megamenu-column ul { display: grid; gap: 0.875rem; list-style: none; margin: 0; padding: 0; }
+  .kz-megamenu-column li a { display: grid; gap: 0.0625rem; }
+  .kz-megamenu-description { font-size: 0.75em; color: var(--kz-text-muted); }
+  .kz-megamenu-heading + .kz-megamenu-description { margin-block: -0.5rem 0.875rem; }
+  /* The entries without entries under them: links in a row after the columns, each in the headings' type, its
+     description under it, wrapping as they need. */
+  .kz-megamenu-links { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: 0; padding: 0; list-style: none; }
+  .kz-megamenu-links a { display: grid; gap: 0.0625rem; }
+  .kz-megamenu-above { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+  .kz-megamenu-below { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; padding-block-start: 1.25rem; border-block-start: 1px solid var(--kz-border); font-size: var(--kz-type-small-size); color: var(--kz-text-muted); }
+  /* The globe's list hangs under the globe, its end edge on the globe's, by the popover's own anchor, under a sticky
+     header too, where it stays as the page scrolls. */
+  .kz-header-language { position: relative; }
+  .kz-header .kz-header-language-list:popover-open {
+    position: absolute; inset: auto; position-area: block-end span-inline-start; margin: 0; margin-block-start: 0.625rem;
+    min-inline-size: 9.5rem; max-block-size: calc(100dvh - var(--kz-header-height)); overflow-y: auto; padding: 0.375rem; list-style: none;
+    border: 1px solid var(--kz-border); border-radius: var(--kz-radius-control);
+  }
+  .kz-header-language-list a { display: block; padding: 0.4375rem 0.625rem; }
+  .kz-header-language-list a[aria-current] { font-weight: var(--kz-type-heading-6-weight); }
+  .kz-header .kz-header-search-overlay:modal {
+    position: absolute; inset: auto; inset-block-start: anchor(--kz-header-bar bottom); inset-inline: 0;
+    inline-size: 100%; block-size: calc(100dvh - var(--kz-header-height)); max-inline-size: none; max-block-size: none; margin: 0;
+    padding: 1.5rem var(--kz-layout-side-margin); background: transparent; overflow-y: auto;
+  }
+  /* Under a sticky header the two dialogs are fixed to the window, their top at the header's height, with no anchor.
+     By the sticky bar as their anchor, Firefox 160 and later placed them at the bar's unscrolled place, the
+     document's top, and opening one scrolled the page there; Playwright's Firefox 157 and Chromium 156 left the
+     panel behind once the page scrolled; and with a header that had slid away, the anchor lay above the window, and
+     Chromium and WebKit scrolled the page towards it. The header comes back while a panel is open, so its bar ends
+     at its height. */
+  .kz-header[data-konzilo-attachment="sticky"] :is(.kz-megamenu, .kz-header-search-overlay):modal { position: fixed; inset-block-start: var(--kz-header-height); }
+  /* Everything behind the box fades, and is blurred where the design says so, the header bar and the footer with the
+     rest: the dialog's backdrop blurs the whole window, and a layer fixed to the window, which a click passes
+     through, fades it. Both come in with a fade while the box slides down, since a dialog that moved would hold the
+     fixed layer within itself. The fade and the blur are a translucent megamenu's, the header's veil, and the fade
+     is translucent whether or not the header is: the page's background at the least opacity at which every role
+     holds over any page, where it was at a fixed opacity of its own. */
+  .kz-header-search-overlay::backdrop { backdrop-filter: blur(var(--kz-header-veil-blur)); }
+  .kz-header-search-overlay[data-konzilo-blur="false"]::backdrop { backdrop-filter: none; }
+  .kz-header-search-overlay::before { content: ""; position: fixed; inset: 0; background: var(--kz-background-translucent); z-index: -1; pointer-events: none; }
+  .kz-header-search-overlay[open], .kz-header-search-overlay[open]::backdrop { animation: kz-header-fade-in var(--kz-duration-feedback) var(--kz-easing-standard); }
+  .kz-header-search-overlay[open] > .kz-header-search-box { animation: kz-header-slide-in var(--kz-duration-feedback) var(--kz-easing-standard); }
+  @keyframes kz-header-fade-in { from { opacity: 0; } }
+  @keyframes kz-header-slide-in { from { translate: 0 -0.625rem; } }
+  /* A click beside the box closes it, and one on the bar by the dialog's light dismiss, with the close button or
+     without it. The button that takes the click stands after the box in the markup, so that the dialog gives the
+     search field the focus and not it, and lies behind the box by its z-index. */
+  .kz-header-search-dismiss { position: absolute; inset: 0; z-index: -1; inline-size: 100%; block-size: 100%; margin: 0; padding: 0; border: 0; opacity: 0; background: none; cursor: default; }
+  .kz-header-search-box { position: relative; }
+  .kz-header-search-box > :is(h1, h2, h3, h4, h5, h6) { margin: 0; padding-inline-end: 2.75rem; }
+  .kz-header .kz-header-search-close { position: absolute; inset-block-start: 0.75rem; inset-inline-end: 0.75rem; inline-size: 2.25rem; block-size: 2.25rem; }
+  /* Without its heading the box keeps room above the field for the close button, 0.75rem under it. */
+  .kz-header-search-box:has(> .kz-header-search-close):not(:has(> :is(h1, h2, h3, h4, h5, h6):not([hidden]))) { padding-block-start: 3.75rem; }
+  .kz-skip-link { position: absolute; inset-block-start: 0.5rem; inset-inline-start: var(--kz-layout-side-margin); z-index: 5; padding: 0.5rem 0.75rem; border-radius: var(--kz-radius-control); background: var(--kz-background); color: var(--kz-text); }
+  /* Hidden by clipping, not by moving it away, since content may lie above the header. */
+  .kz-skip-link:not(:focus-visible) { clip-path: inset(50%); overflow: hidden; inline-size: 0.0625rem; block-size: 0.0625rem; padding: 0; white-space: nowrap; }
+  /* The rows above and below go once the columns fall to two: stacked, the row above would push the menu out of the window. */
+  @media (width <= 60rem) {
+    .kz-megamenu-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kz-megamenu-above, .kz-megamenu-below { display: none; }
+  }
+  @media (width <= 37.5rem) {
+    .kz-megamenu-columns { grid-template-columns: minmax(0, 1fr); }
+    .kz-header .kz-header-search-overlay:modal { padding-block-start: 0.75rem; }
+  }
+  /* ---------- A hint of the page through it ---------- With the design's `translucent`, the bar, where it is
+     opaque, and the panels that hang from it, the megamenu and the language list, show the page under them as a
+     hint: their Surface's background at the least opacity at which every role on it holds over any page, from black
+     to white, and never under 85%, over the page blurred by the header's veil, 1rem, so what lies under it is sensed
+     rather than read: the search box's veil. Clear over the page's start, the bar stays clear. */
+  @container not style(--kz-header-clear: 1) {
+    .kz-header[data-konzilo-translucent="true"] > .kz-header-bar { background: var(--kz-background-translucent); backdrop-filter: blur(var(--kz-header-veil-blur)); }
+  }
+  .kz-header[data-konzilo-translucent="true"] :is(.kz-megamenu:modal, .kz-header-language-list:popover-open) { background: var(--kz-background-translucent); backdrop-filter: blur(var(--kz-header-veil-blur)); }
+  @media (prefers-reduced-motion: reduce) {
+    .kz-header, .kz-header *, .kz-header-search-overlay::backdrop { transition: none; animation: none; }
+  }
+  @media print {
+    :root:has(.kz-page > .kz-header[data-konzilo-attachment="sticky"]) { scroll-padding-block-start: 0; }
+    .kz-header[data-konzilo-attachment][data-konzilo-start] { position: static; margin-block-end: 0; translate: none; }
+    .kz-header[data-konzilo-attachment] > .kz-header-bar { background: var(--kz-background); box-shadow: none; backdrop-filter: none; }
+    .kz-header :is(.kz-header-panel, .kz-header-control, .kz-header-link-menu, .kz-header-cta), .kz-skip-link { display: none; }
+    .kz-page:has(> .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"]) > .kz-page-main > .kz-band:first-child { padding-block-start: var(--kz-space-band); }
+    /* A header the page starts under takes its first band's colours (surfaces.css), and where that band's picture
+       prints above its text in the page's colours (band.css), the header takes the page's too: everything a Surface
+       declares (surfaces.css) but what reads those. */
+    .kz-page:has(> .kz-page-main > .kz-band:first-child > .kz-band-picture) > .kz-header[data-konzilo-start="under"] {
+      color-scheme: inherit;
+      --kz-surface-kind: inherit;
+      --kz-polarity: inherit;
+      --kz-follows-mode: inherit;
+      --kz-always-light: inherit;
+      --kz-always-dark: inherit;
+      --kz-on-light: inherit;
+      --kz-on-dark: inherit;
+      --kz-background-translucent: inherit;
+      --kz-background: inherit;
+      --kz-background-alt: inherit;
+      --kz-background-hover: inherit;
+      --kz-text: inherit;
+      --kz-text-muted: inherit;
+      --kz-border: inherit;
+      --kz-border-strong: inherit;
+      --kz-link: inherit;
+      --kz-accent: inherit;
+      --kz-focus: inherit;
+      --kz-info: inherit;
+      --kz-success: inherit;
+      --kz-warning: inherit;
+      --kz-error: inherit;
+      --kz-button-background: inherit;
+      --kz-button-text: inherit;
+      --kz-button-background-hover: inherit;
+      --kz-frame-color: inherit;
+      --kz-shadow-header: inherit;
+      --kz-shadow-header-panel: inherit;
+      --kz-shadow-panel: inherit;
+      --kz-shadow-page: inherit;
+      --kz-shadow-box: inherit;
+      --kz-shadow-box-lifted: inherit;
+    }
+  }
+}

@@ -1,0 +1,225 @@
+@layer kz-components {
+  .kz-band { padding-block: var(--kz-space-band); }
+  .kz-band-content { inline-size: var(--kz-layout-content-area); margin-inline: auto; min-inline-size: 0; }
+  /* A picture behind the text, a band's or a card's (cards.css): an <img>, so a browser loads the version of its
+     srcset near the width it is drawn at, covering its box from the centre, as a band's CSS background did. Over it
+     lies the picture Surface's scrim, whose strength keeps every role readable on any picture, on ::after, since a
+     band's ::before is the hairline between two bands; the box isolates the two, so they stand under its text and
+     over nothing else. Each selector keeps its own weight, so a card's outweighs card.css's rules for its picture on
+     a Surface, and a band's stays under hero.css's fade, which takes the even scrim away. */
+  .kz-band:has(> .kz-band-picture),
+  .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture) { isolation: isolate; }
+  .kz-band > .kz-band-picture,
+  .kz-cards[data-konzilo-picture="behind"] .kz-card > .kz-card-picture,
+  .kz-band:has(> .kz-band-picture)::after,
+  .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture)::after { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+  .kz-band > .kz-band-picture,
+  .kz-cards[data-konzilo-picture="behind"] .kz-card > .kz-card-picture { z-index: -2; max-inline-size: none; object-fit: cover; object-position: center; }
+  .kz-band:has(> .kz-band-picture)::after,
+  .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture)::after { content: ""; z-index: -1; background: var(--kz-scrim, transparent); pointer-events: none; }
+  /* A band after its content, which a screen reader meets first. The Surface's own scrim, a background under the
+     picture, gives way to the one above, so a picture that does not show leaves one scrim, not two. */
+  .kz-band:has(> .kz-band-picture) { position: relative; background-image: none; }
+  /* In print a picture behind the text is an ordinary picture above it, and the text takes the page's colours. A
+     browser prints an <img> whether or not it prints backgrounds, and the scrim only with them, so nothing that
+     matters may be a background. The picture stands first in the band, before the trail, though a screen reader still
+     meets it after the text: whole, at its own proportions, as wide as the content area and at most half the page
+     high, centred, a column gap above the text. The band takes every role, the scheme and the shadows of the page it
+     stands on, light or dark as the page prints, and the scrim is clear: everything a Surface declares (surfaces.css)
+     but what reads those. A card with its picture behind (cards.css) and a header the page starts under (header.css)
+     do the same. */
+  @media print {
+    .kz-band:has(> .kz-band-picture) {
+      color-scheme: inherit;
+      --kz-surface-kind: inherit;
+      --kz-polarity: inherit;
+      --kz-follows-mode: inherit;
+      --kz-always-light: inherit;
+      --kz-always-dark: inherit;
+      --kz-on-light: inherit;
+      --kz-on-dark: inherit;
+      --kz-background-translucent: inherit;
+      --kz-background: inherit;
+      --kz-background-alt: inherit;
+      --kz-background-hover: inherit;
+      --kz-text: inherit;
+      --kz-text-muted: inherit;
+      --kz-border: inherit;
+      --kz-border-strong: inherit;
+      --kz-link: inherit;
+      --kz-accent: inherit;
+      --kz-focus: inherit;
+      --kz-info: inherit;
+      --kz-success: inherit;
+      --kz-warning: inherit;
+      --kz-error: inherit;
+      --kz-button-background: inherit;
+      --kz-button-text: inherit;
+      --kz-button-background-hover: inherit;
+      --kz-frame-color: inherit;
+      --kz-shadow-header: inherit;
+      --kz-shadow-header-panel: inherit;
+      --kz-shadow-panel: inherit;
+      --kz-shadow-page: inherit;
+      --kz-shadow-box: inherit;
+      --kz-shadow-box-lifted: inherit;
+      --kz-scrim: transparent;
+    }
+    .kz-band:has(> .kz-band-picture) { display: flex; flex-direction: column; }
+    .kz-band > .kz-band-picture {
+      order: -1;
+      position: static;
+      z-index: auto;
+      inline-size: auto;
+      block-size: auto;
+      max-inline-size: var(--kz-layout-content-area);
+      max-block-size: 50vh;
+      margin: 0 auto var(--kz-space-column-gap);
+    }
+    /* On the page's colours, a band on the page after it shares its space, as after a band of its own kind. */
+    .kz-band:has(> .kz-band-picture) + .kz-band:is(:not([data-konzilo-surface]), [data-konzilo-surface="page"]) { padding-block-start: 0; }
+  }
+  /* Two adjacent Bands on one background share one Band's space: the first keeps no end space, and the second starts
+     with its own, the band space. A Hero keeps the band space under its text at every height (hero.css), so a band
+     after it on its background starts with none, and the two share the Hero's. One selector per Surface kind, and
+     one for two bands on none, which both show the page. */
+  .kz-band:not([data-konzilo-surface]):has(+ .kz-band:not([data-konzilo-surface])) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="page"]:has(+ .kz-band[data-konzilo-surface="page"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="raised"]:has(+ .kz-band[data-konzilo-surface="raised"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="tint"]:has(+ .kz-band[data-konzilo-surface="tint"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="tint-secondary"]:has(+ .kz-band[data-konzilo-surface="tint-secondary"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="tint-tertiary"]:has(+ .kz-band[data-konzilo-surface="tint-tertiary"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="brand"]:has(+ .kz-band[data-konzilo-surface="brand"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="brand-secondary"]:has(+ .kz-band[data-konzilo-surface="brand-secondary"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="brand-tertiary"]:has(+ .kz-band[data-konzilo-surface="brand-tertiary"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="inverse"]:has(+ .kz-band[data-konzilo-surface="inverse"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="accent"]:has(+ .kz-band[data-konzilo-surface="accent"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="accent-secondary"]:has(+ .kz-band[data-konzilo-surface="accent-secondary"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="accent-tertiary"]:has(+ .kz-band[data-konzilo-surface="accent-tertiary"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="picture-light"]:has(+ .kz-band[data-konzilo-surface="picture-light"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="picture-dark"]:has(+ .kz-band[data-konzilo-surface="picture-dark"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="status-info"]:has(+ .kz-band[data-konzilo-surface="status-info"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="status-success"]:has(+ .kz-band[data-konzilo-surface="status-success"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="status-warning"]:has(+ .kz-band[data-konzilo-surface="status-warning"]) { padding-block-end: 0; }
+  .kz-band[data-konzilo-surface="status-error"]:has(+ .kz-band[data-konzilo-surface="status-error"]) { padding-block-end: 0; }
+  :is(
+    .kz-hero:not([data-konzilo-surface]) + .kz-band:not([data-konzilo-surface]),
+    .kz-hero[data-konzilo-surface="page"] + .kz-band[data-konzilo-surface="page"],
+    .kz-hero[data-konzilo-surface="raised"] + .kz-band[data-konzilo-surface="raised"],
+    .kz-hero[data-konzilo-surface="tint"] + .kz-band[data-konzilo-surface="tint"],
+    .kz-hero[data-konzilo-surface="tint-secondary"] + .kz-band[data-konzilo-surface="tint-secondary"],
+    .kz-hero[data-konzilo-surface="tint-tertiary"] + .kz-band[data-konzilo-surface="tint-tertiary"],
+    .kz-hero[data-konzilo-surface="brand"] + .kz-band[data-konzilo-surface="brand"],
+    .kz-hero[data-konzilo-surface="brand-secondary"] + .kz-band[data-konzilo-surface="brand-secondary"],
+    .kz-hero[data-konzilo-surface="brand-tertiary"] + .kz-band[data-konzilo-surface="brand-tertiary"],
+    .kz-hero[data-konzilo-surface="inverse"] + .kz-band[data-konzilo-surface="inverse"],
+    .kz-hero[data-konzilo-surface="accent"] + .kz-band[data-konzilo-surface="accent"],
+    .kz-hero[data-konzilo-surface="accent-secondary"] + .kz-band[data-konzilo-surface="accent-secondary"],
+    .kz-hero[data-konzilo-surface="accent-tertiary"] + .kz-band[data-konzilo-surface="accent-tertiary"],
+    .kz-hero[data-konzilo-surface="picture-light"] + .kz-band[data-konzilo-surface="picture-light"],
+    .kz-hero[data-konzilo-surface="picture-dark"] + .kz-band[data-konzilo-surface="picture-dark"],
+    .kz-hero[data-konzilo-surface="status-info"] + .kz-band[data-konzilo-surface="status-info"],
+    .kz-hero[data-konzilo-surface="status-success"] + .kz-band[data-konzilo-surface="status-success"],
+    .kz-hero[data-konzilo-surface="status-warning"] + .kz-band[data-konzilo-surface="status-warning"],
+    .kz-hero[data-konzilo-surface="status-error"] + .kz-band[data-konzilo-surface="status-error"]
+  ) { padding-block-start: 0; }
+  /* Where the design parts them with a hairline (`page.band-line`, which the core writes as --kz-page-band-line, since a
+     site writes its bands' HTML), each keeps its own space, as at a change of background, and a 1 px hairline in the
+     Surface's border colour stands where they meet, at the content area's width. It is drawn over the second band's
+     start space and takes no room, so the bands are as tall as they would be at a change of background. */
+  @container style(--kz-page-band-line: true) {
+    :is(
+      .kz-band:not([data-konzilo-surface]):has(+ .kz-band:not([data-konzilo-surface])),
+      .kz-band[data-konzilo-surface="page"]:has(+ .kz-band[data-konzilo-surface="page"]),
+      .kz-band[data-konzilo-surface="raised"]:has(+ .kz-band[data-konzilo-surface="raised"]),
+      .kz-band[data-konzilo-surface="tint"]:has(+ .kz-band[data-konzilo-surface="tint"]),
+      .kz-band[data-konzilo-surface="tint-secondary"]:has(+ .kz-band[data-konzilo-surface="tint-secondary"]),
+      .kz-band[data-konzilo-surface="tint-tertiary"]:has(+ .kz-band[data-konzilo-surface="tint-tertiary"]),
+      .kz-band[data-konzilo-surface="brand"]:has(+ .kz-band[data-konzilo-surface="brand"]),
+      .kz-band[data-konzilo-surface="brand-secondary"]:has(+ .kz-band[data-konzilo-surface="brand-secondary"]),
+      .kz-band[data-konzilo-surface="brand-tertiary"]:has(+ .kz-band[data-konzilo-surface="brand-tertiary"]),
+      .kz-band[data-konzilo-surface="inverse"]:has(+ .kz-band[data-konzilo-surface="inverse"]),
+      .kz-band[data-konzilo-surface="accent"]:has(+ .kz-band[data-konzilo-surface="accent"]),
+      .kz-band[data-konzilo-surface="accent-secondary"]:has(+ .kz-band[data-konzilo-surface="accent-secondary"]),
+      .kz-band[data-konzilo-surface="accent-tertiary"]:has(+ .kz-band[data-konzilo-surface="accent-tertiary"]),
+      .kz-band[data-konzilo-surface="picture-light"]:has(+ .kz-band[data-konzilo-surface="picture-light"]),
+      .kz-band[data-konzilo-surface="picture-dark"]:has(+ .kz-band[data-konzilo-surface="picture-dark"]),
+      .kz-band[data-konzilo-surface="status-info"]:has(+ .kz-band[data-konzilo-surface="status-info"]),
+      .kz-band[data-konzilo-surface="status-success"]:has(+ .kz-band[data-konzilo-surface="status-success"]),
+      .kz-band[data-konzilo-surface="status-warning"]:has(+ .kz-band[data-konzilo-surface="status-warning"]),
+      .kz-band[data-konzilo-surface="status-error"]:has(+ .kz-band[data-konzilo-surface="status-error"])
+    ) { padding-block-end: var(--kz-space-band); }
+    :is(
+      .kz-hero:not([data-konzilo-surface]) + .kz-band:not([data-konzilo-surface]),
+      .kz-hero[data-konzilo-surface="page"] + .kz-band[data-konzilo-surface="page"],
+      .kz-hero[data-konzilo-surface="raised"] + .kz-band[data-konzilo-surface="raised"],
+      .kz-hero[data-konzilo-surface="tint"] + .kz-band[data-konzilo-surface="tint"],
+      .kz-hero[data-konzilo-surface="tint-secondary"] + .kz-band[data-konzilo-surface="tint-secondary"],
+      .kz-hero[data-konzilo-surface="tint-tertiary"] + .kz-band[data-konzilo-surface="tint-tertiary"],
+      .kz-hero[data-konzilo-surface="brand"] + .kz-band[data-konzilo-surface="brand"],
+      .kz-hero[data-konzilo-surface="brand-secondary"] + .kz-band[data-konzilo-surface="brand-secondary"],
+      .kz-hero[data-konzilo-surface="brand-tertiary"] + .kz-band[data-konzilo-surface="brand-tertiary"],
+      .kz-hero[data-konzilo-surface="inverse"] + .kz-band[data-konzilo-surface="inverse"],
+      .kz-hero[data-konzilo-surface="accent"] + .kz-band[data-konzilo-surface="accent"],
+      .kz-hero[data-konzilo-surface="accent-secondary"] + .kz-band[data-konzilo-surface="accent-secondary"],
+      .kz-hero[data-konzilo-surface="accent-tertiary"] + .kz-band[data-konzilo-surface="accent-tertiary"],
+      .kz-hero[data-konzilo-surface="picture-light"] + .kz-band[data-konzilo-surface="picture-light"],
+      .kz-hero[data-konzilo-surface="picture-dark"] + .kz-band[data-konzilo-surface="picture-dark"],
+      .kz-hero[data-konzilo-surface="status-info"] + .kz-band[data-konzilo-surface="status-info"],
+      .kz-hero[data-konzilo-surface="status-success"] + .kz-band[data-konzilo-surface="status-success"],
+      .kz-hero[data-konzilo-surface="status-warning"] + .kz-band[data-konzilo-surface="status-warning"],
+      .kz-hero[data-konzilo-surface="status-error"] + .kz-band[data-konzilo-surface="status-error"]
+    ) { padding-block-start: var(--kz-space-band); }
+    :is(
+      .kz-band:not([data-konzilo-surface]) + .kz-band:not([data-konzilo-surface]),
+      .kz-band[data-konzilo-surface="page"] + .kz-band[data-konzilo-surface="page"],
+      .kz-band[data-konzilo-surface="raised"] + .kz-band[data-konzilo-surface="raised"],
+      .kz-band[data-konzilo-surface="tint"] + .kz-band[data-konzilo-surface="tint"],
+      .kz-band[data-konzilo-surface="tint-secondary"] + .kz-band[data-konzilo-surface="tint-secondary"],
+      .kz-band[data-konzilo-surface="tint-tertiary"] + .kz-band[data-konzilo-surface="tint-tertiary"],
+      .kz-band[data-konzilo-surface="brand"] + .kz-band[data-konzilo-surface="brand"],
+      .kz-band[data-konzilo-surface="brand-secondary"] + .kz-band[data-konzilo-surface="brand-secondary"],
+      .kz-band[data-konzilo-surface="brand-tertiary"] + .kz-band[data-konzilo-surface="brand-tertiary"],
+      .kz-band[data-konzilo-surface="inverse"] + .kz-band[data-konzilo-surface="inverse"],
+      .kz-band[data-konzilo-surface="accent"] + .kz-band[data-konzilo-surface="accent"],
+      .kz-band[data-konzilo-surface="accent-secondary"] + .kz-band[data-konzilo-surface="accent-secondary"],
+      .kz-band[data-konzilo-surface="accent-tertiary"] + .kz-band[data-konzilo-surface="accent-tertiary"],
+      .kz-band[data-konzilo-surface="picture-light"] + .kz-band[data-konzilo-surface="picture-light"],
+      .kz-band[data-konzilo-surface="picture-dark"] + .kz-band[data-konzilo-surface="picture-dark"],
+      .kz-band[data-konzilo-surface="status-info"] + .kz-band[data-konzilo-surface="status-info"],
+      .kz-band[data-konzilo-surface="status-success"] + .kz-band[data-konzilo-surface="status-success"],
+      .kz-band[data-konzilo-surface="status-warning"] + .kz-band[data-konzilo-surface="status-warning"],
+      .kz-band[data-konzilo-surface="status-error"] + .kz-band[data-konzilo-surface="status-error"]
+    ) { position: relative; }
+    :is(
+      .kz-band:not([data-konzilo-surface]) + .kz-band:not([data-konzilo-surface]),
+      .kz-band[data-konzilo-surface="page"] + .kz-band[data-konzilo-surface="page"],
+      .kz-band[data-konzilo-surface="raised"] + .kz-band[data-konzilo-surface="raised"],
+      .kz-band[data-konzilo-surface="tint"] + .kz-band[data-konzilo-surface="tint"],
+      .kz-band[data-konzilo-surface="tint-secondary"] + .kz-band[data-konzilo-surface="tint-secondary"],
+      .kz-band[data-konzilo-surface="tint-tertiary"] + .kz-band[data-konzilo-surface="tint-tertiary"],
+      .kz-band[data-konzilo-surface="brand"] + .kz-band[data-konzilo-surface="brand"],
+      .kz-band[data-konzilo-surface="brand-secondary"] + .kz-band[data-konzilo-surface="brand-secondary"],
+      .kz-band[data-konzilo-surface="brand-tertiary"] + .kz-band[data-konzilo-surface="brand-tertiary"],
+      .kz-band[data-konzilo-surface="inverse"] + .kz-band[data-konzilo-surface="inverse"],
+      .kz-band[data-konzilo-surface="accent"] + .kz-band[data-konzilo-surface="accent"],
+      .kz-band[data-konzilo-surface="accent-secondary"] + .kz-band[data-konzilo-surface="accent-secondary"],
+      .kz-band[data-konzilo-surface="accent-tertiary"] + .kz-band[data-konzilo-surface="accent-tertiary"],
+      .kz-band[data-konzilo-surface="picture-light"] + .kz-band[data-konzilo-surface="picture-light"],
+      .kz-band[data-konzilo-surface="picture-dark"] + .kz-band[data-konzilo-surface="picture-dark"],
+      .kz-band[data-konzilo-surface="status-info"] + .kz-band[data-konzilo-surface="status-info"],
+      .kz-band[data-konzilo-surface="status-success"] + .kz-band[data-konzilo-surface="status-success"],
+      .kz-band[data-konzilo-surface="status-warning"] + .kz-band[data-konzilo-surface="status-warning"],
+      .kz-band[data-konzilo-surface="status-error"] + .kz-band[data-konzilo-surface="status-error"]
+    )::before {
+      content: "";
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline: 0;
+      inline-size: var(--kz-layout-content-area);
+      margin-inline: auto;
+      border-block-start: 1px solid var(--kz-border);
+      pointer-events: none;
+    }
+  }
+}

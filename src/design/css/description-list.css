@@ -1,0 +1,33 @@
+/* Description List: terms and their descriptions. The reader looks for the term, so it stands beside its
+   descriptions, a third of the width, with a hairline above each pair, and above them where the list is narrow. The
+   term looks like a heading by its text type, but is none. */
+@layer kz-components {
+  :where(.kz-description-list) { margin-block: 0 1em; }
+  .kz-description-list { container-type: inline-size; margin-inline: 0; padding: 0; }
+  .kz-description-list-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: first baseline;
+    gap: 0.5em var(--kz-space-column-gap);
+    padding-block: var(--kz-space-component-gap);
+    border-block-start: 1px solid var(--kz-border);
+    overflow-wrap: anywhere;
+  }
+  .kz-description-list-item:last-child { padding-block-end: 0; }
+  .kz-description-list-item > dt { grid-column: 1; margin: 0; color: var(--kz-text); }
+  .kz-description-list-item > dd { grid-column: 2; margin: 0; }
+  /* A list under a description looks as a list in body text does: the design's bullets or numbers hanging before its
+     items, each level set in under the words it belongs to, close under the description's own words. The rules say
+     again what body-text.css says, and what value-list.css says of a value's list: this list stands where Body Text
+     does not reach too, as in a card, and each component's stylesheet is taken by itself as well as with the others
+     (`components/*`), so each carries its own, at its own selector's weight. */
+  .kz-description-list-item > dd :is(ul, ol) { margin-block: 0; padding-inline-start: 1.5em; }
+  .kz-description-list-item > dd li { margin-block: 0.35em; }
+  .kz-description-list-item > dd li:last-child { margin-block-end: 0; }
+  .kz-description-list-item > dd ul > li::marker { color: var(--kz-accent); }
+  .kz-description-list-item > dd ol > li::marker { color: var(--kz-text-muted); font-variant-numeric: tabular-nums; }
+  @container (width < 32rem) {
+    .kz-description-list-item { grid-template-columns: minmax(0, 1fr); }
+    .kz-description-list-item > :is(dt, dd) { grid-column: 1; }
+  }
+}

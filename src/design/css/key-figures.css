@@ -1,0 +1,25 @@
+@layer kz-components {
+  .kz-key-figures {
+    --kz-key-figures-minimum: 12rem;
+    --kz-key-figures-four: calc(4 * var(--kz-key-figures-minimum) + 3 * var(--kz-space-column-gap));
+    --kz-key-figures-two: calc(2 * var(--kz-key-figures-minimum) + var(--kz-space-column-gap));
+    display: grid;
+    /* Four columns, or two, or one: never three and one. Where four columns of the minimum fit, a column's minimum is a
+       quarter; else, where two fit, a half; else all. The terms times 999 are the switches. Each share is a hair under its
+       fraction, which 1fr gives back, so a browser's rounding never pushes the last column to a row of its own. */
+    grid-template-columns: repeat(auto-fit, minmax(max(
+      (100% - 3 * var(--kz-space-column-gap)) * 0.99 / 4,
+      min((100% - var(--kz-space-column-gap)) * 0.99 / 2, (var(--kz-key-figures-four) - 100%) * 999),
+      min(100%, (var(--kz-key-figures-two) - 100%) * 999)
+    ), 1fr));
+    gap: var(--kz-space-column-gap);
+    margin: 0;
+  }
+  .kz-key-figures-item { display: flex; flex-direction: column; gap: calc(var(--kz-space-component-gap) / 2); padding-block-start: var(--kz-space-component-gap); border-block-start: 1px solid var(--kz-border); min-inline-size: 0; overflow-wrap: anywhere; }
+  .kz-key-figures-item > dd { margin: 0; }
+  .kz-key-figures-value { order: -1; font-variant-numeric: tabular-nums; }
+  .kz-key-figures-item > dt, .kz-key-figures-note { color: var(--kz-text-muted); }
+  @media print {
+    .kz-key-figures-item { break-inside: avoid; }
+  }
+}

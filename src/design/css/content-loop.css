@@ -1,0 +1,65 @@
+@layer kz-components {
+  .kz-content-items { list-style: none; margin: 0; padding: 0; }
+  .kz-content-item { min-inline-size: 0; }
+  /* Two classes, so a loop in body text, as a post list of rows in a section's body, keeps its items without the margin
+     `.kz-body-text li` gives a list's items. */
+  .kz-content-items > .kz-content-item { margin-block: 0; }
+  .kz-content-body { display: grid; align-content: start; gap: 0.6em; min-inline-size: 0; overflow-wrap: anywhere; }
+  .kz-content-body > * { margin: 0; }
+  .kz-content-heading { text-wrap: balance; }
+  /* Two classes, so a loop in body text keeps its own link, as a card does: `.kz-body-text a` outweighs one class. */
+  .kz-content-row .kz-content-link { color: var(--kz-text); text-decoration: none; text-underline-offset: 0.18em; }
+  /* As every card that leads somewhere (card.css), the heading is underlined. A row casts no shadow and does not move. */
+  .kz-content-row:is(:hover, :focus-within) .kz-content-link { color: var(--kz-link); text-decoration: underline; }
+  /* A row's documents are links of their own, so pointing at one, or a document holding the focus by any means, a
+     mouse's click too, marks that link and not the heading's. */
+  .kz-content-row:has(.kz-content-document:is(:hover, :focus)) .kz-content-link:not(:hover, :focus) { color: var(--kz-text); text-decoration: none; }
+  .kz-content-picture { display: block; min-inline-size: 0; min-block-size: 0; border-radius: var(--kz-radius-card); overflow: clip; background: var(--kz-background-alt); aspect-ratio: 3 / 2; }
+  .kz-content-picture img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+  [data-konzilo-image-ratio="2:1"] > .kz-content-picture { aspect-ratio: 2 / 1; }
+  [data-konzilo-image-ratio="1:1"] > .kz-content-picture { aspect-ratio: 1; }
+  /* The line of a file's type and size is a line of its own in a card; the same class on a span, after a link to a
+     document in a row or, as the core writes it, in a body's text, stays in its line. */
+  .kz-content-meta, p.kz-content-file { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25em 0.5em; color: var(--kz-text-muted); }
+  span.kz-content-file { color: var(--kz-text-muted); font-weight: normal; white-space: nowrap; }
+  .kz-content-meta a { color: inherit; text-decoration: none; text-underline-offset: 0.18em; }
+  .kz-content-meta a:hover { text-decoration: underline; }
+  .kz-content-meta-item { display: inline-flex; align-items: baseline; }
+  /* A separator stays with the item before it, so a wrapped line never starts with one. */
+  [data-konzilo-separator="comma"] > .kz-content-meta-item:not([data-konzilo-pill]):has(+ .kz-content-meta-item:not([data-konzilo-pill]))::after { content: "," / ""; }
+  [data-konzilo-separator="bar"] > .kz-content-meta-item:not([data-konzilo-pill]):has(+ .kz-content-meta-item:not([data-konzilo-pill]))::after { content: "|" / ""; margin-inline-start: 0.5em; }
+  [data-konzilo-separator="dot"] > .kz-content-meta-item:not([data-konzilo-pill]):has(+ .kz-content-meta-item:not([data-konzilo-pill]))::after { content: "·" / ""; margin-inline-start: 0.5em; }
+  .kz-pill { display: inline-flex; align-items: center; padding: 0.15em 0.6em; border: 1px solid var(--kz-button-background); border-radius: 2em; background: var(--kz-button-background); color: var(--kz-button-text); font-family: var(--kz-typeface-label); font-size: var(--kz-type-label-size); font-weight: var(--kz-type-label-weight); font-feature-settings: var(--kz-type-label-features); font-stretch: var(--kz-type-label-stretch, normal); font-variation-settings: var(--kz-type-label-variation, normal); line-height: 1.2; text-transform: uppercase; letter-spacing: var(--kz-type-label-letter-spacing); }
+  .kz-pill a { color: inherit; text-decoration: none; }
+  .kz-pill a:hover { text-decoration: underline; }
+  .kz-content-text { color: var(--kz-text-muted); }
+  /* A post's documents under its text, each a link straight to its file, its type and size after its title in the
+     link. Two classes, so body text's lists and links, where a list of rows stands in a section's body, reach none
+     of it. */
+  .kz-content-body > .kz-content-documents { display: grid; gap: 0.35em; margin: 0; padding: 0; list-style: none; }
+  .kz-content-documents > li { margin-block: 0; }
+  .kz-content-documents .kz-content-document { color: var(--kz-link); text-decoration: none; text-underline-offset: 0.18em; }
+  .kz-content-documents .kz-content-document:is(:hover, :focus-visible) > .kz-content-document-title { text-decoration: underline; }
+  .kz-content-body mark { background: var(--kz-background-alt); color: var(--kz-text); }
+  .kz-content-rows { display: block; }
+  .kz-content-rows > .kz-content-item { border-block-end: 1px solid var(--kz-border); }
+  .kz-content-row { display: flex; align-items: start; gap: var(--kz-space-component-gap); padding-block: var(--kz-space-component-gap); container-type: inline-size; }
+  .kz-content-row[data-konzilo-surface] { padding: 1em; border-radius: var(--kz-radius-card); }
+  .kz-content-row > .kz-content-picture { flex: 0 0 clamp(5rem, 22%, 14rem); }
+  .kz-content-row > .kz-content-body { flex: 1; }
+  .kz-content-group { display: flex; align-items: center; gap: 0.75em; margin-block: 1.5em 0.25em; color: var(--kz-text-muted); }
+  .kz-content-group::after { content: ""; flex: 1; border-block-start: 1px solid var(--kz-border); }
+  [data-konzilo-presentation="cards"] .kz-content-group { display: none; }
+  @media (width <= 24rem) { .kz-content-row { flex-wrap: wrap; } .kz-content-row > .kz-content-picture { flex-basis: 100%; } }
+  /* A document's cover: whole, upright at its own proportions, as wide as a row's picture's column and as tall as
+     its proportions make it, its page's edge a hairline inside it; on a phone it stays beside the words, smaller,
+     where a picture stacks over them. */
+  .kz-content-picture[data-konzilo-cover] { aspect-ratio: auto; background: none; }
+  .kz-content-picture[data-konzilo-cover] img { box-sizing: border-box; block-size: auto; object-fit: contain; border: 1px solid var(--kz-border); border-radius: inherit; }
+  .kz-content-row > .kz-content-picture[data-konzilo-cover] { flex-basis: clamp(5rem, 22%, 14rem); }
+  /* On paper a row stays on one sheet, and a pill is its label in the text colour with a hairline round it. */
+  @media print {
+    .kz-content-row { break-inside: avoid; }
+    .kz-pill { --kz-button-background: transparent; --kz-button-text: var(--kz-text); border-color: var(--kz-border-strong); }
+  }
+}

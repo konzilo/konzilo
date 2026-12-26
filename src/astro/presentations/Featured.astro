@@ -1,0 +1,11 @@
+---
+// The presentation `featured` of a post list: the latest post large and the next two beside it. The core hands it
+// `posts`, `options`, `empty`, `pager` and `list`, and a term's page `settled` too.
+import { getEntry } from 'astro:content';
+import { getImage } from 'astro:assets';
+import { contextOf } from '../../design/render/context.js';
+import { presentationHtml } from '../../design/render/teasers.js';
+
+const html = await presentationHtml('featured', Astro.props, contextOf(Astro), { getEntry, getImage });
+---
+<Fragment set:html={html} />

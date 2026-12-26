@@ -195,6 +195,8 @@ What a site's templates and code import from `@konzilo/core`, by the package's `
 | `@konzilo/core/design/schema.json` | The JSON Schema of a design file | [schema.json](../src/design/schema.json), [A design's values](#a-designs-values), [A design's settings](#a-designs-settings) |
 | `@konzilo/core/design/default/*` | The default design: `design.json`, and the logo, the typefaces and their licences by the paths it names them by | [design.json](../src/design/default/design.json) |
 | `@konzilo/core/design/surfaces.css` | The stylesheet that makes each kind of Surface of a design's values, the same for every design | [surfaces.css](../src/design/css/surfaces.css) |
+| `@konzilo/core/design/draw` | A body, a post list or a page's frame drawn in a design, as HTML with the stylesheet it needs, with no site | [draw.js](../src/design/draw.js), [ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md) |
+| `@konzilo/core/design/footer-fit.js`, `@konzilo/core/design/scroll-state-polyfill.js`, `@konzilo/core/design/scroll-timeline-polyfill.js` | The scripts a page drawn with no site serves for its frame | [draw.js](../src/design/draw.js) |
 | `@konzilo/core/migrations` | The run of a site's migration steps, for its own tests | [testing.js](../src/migrations/testing.js), [A site's migration steps](../site-template/README.md#a-sites-migration-steps) |
 | `@konzilo/core/post-lists` | The evaluator of post lists | [post-lists.js](../src/post-lists.js) |
 | `@konzilo/core/search` | The search documents, their collection's schema and the search a query runs | [search.js](../src/search.js) |

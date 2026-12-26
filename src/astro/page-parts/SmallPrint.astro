@@ -1,0 +1,7 @@
+---
+// Small print, as ::small draws it: its words as the slot, such as a form's terms after it.
+import { smallPrint } from '../../design/render/parts.js';
+
+const html = (await Astro.slots.render('default')) ?? '';
+---
+<Fragment set:html={smallPrint(html)} />

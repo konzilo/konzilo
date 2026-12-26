@@ -1,0 +1,206 @@
+@layer kz-components {
+  /* A series in a body: cards, steps and reasons. The number of its items sets its columns: two for two, three for
+     one or three, and from four on three or four, whichever leaves the last row fuller, four where both do alike. A
+     window too narrow for four does the same with three and two, so four cards fall to two and two, never three and
+     one, and a window too narrow for three takes two, then one. Only items without `hidden` are counted, so a series
+     a site trims with `hidden` keeps the rule. The cards a filter hides by CSS still count, since that filter is a
+     `:has()` and no `:has()` may hold another, so a series its pills narrow keeps the columns of all its cards. Each
+     width is a track a hair under its share, which 1fr gives back, so no browser's rounding pushes the last item to a
+     row of its own. The terms times 999 are the switches: each is far below the others while its columns fit, and far
+     above them once they do not. The tracks fill the row whether or not there are items for them, so a lone card
+     keeps its column. */
+  :is(.kz-card-grid.kz-cards, .kz-timeline, .kz-reasons) {
+    --kz-series-minimum: 15rem;
+    --kz-series-gap: var(--kz-space-column-gap);
+    --kz-series-four: calc((100% - 3 * var(--kz-series-gap)) * 0.99 / 4);
+    --kz-series-three: calc((100% - 2 * var(--kz-series-gap)) * 0.99 / 3);
+    --kz-series-two: calc((100% - var(--kz-series-gap)) * 0.99 / 2);
+    --kz-series-wide: var(--kz-series-four);
+    --kz-series-middle: var(--kz-series-three);
+    display: grid;
+    gap: var(--kz-series-gap);
+    grid-template-columns: repeat(auto-fill, minmax(max(
+      var(--kz-series-wide),
+      min(var(--kz-series-middle), (4 * var(--kz-series-minimum) + 3 * var(--kz-series-gap) - 100%) * 999),
+      min(var(--kz-series-two), (3 * var(--kz-series-minimum) + 2 * var(--kz-series-gap) - 100%) * 999),
+      min(100%, (2 * var(--kz-series-minimum) + var(--kz-series-gap) - 100%) * 999)
+    ), 1fr));
+    align-items: stretch;
+    padding: 0;
+    list-style: none;
+  }
+  /* 4, 10, 16 …: four in a row, and where four do not fit, two, which leave no lone item where three would. */
+  :is(.kz-card-grid.kz-cards, .kz-timeline, .kz-reasons):has(> :nth-child(6n+4 of :not([hidden])):nth-last-child(1 of :not([hidden]))) {
+    --kz-series-middle: var(--kz-series-two);
+  }
+  /* 1, 3, and 5, 6 or 9 more than a multiple of 12: three. */
+  :is(.kz-card-grid.kz-cards, .kz-timeline, .kz-reasons):has(
+    > :nth-child(1 of :not([hidden])):nth-last-child(1 of :not([hidden])),
+    > :nth-child(3 of :not([hidden])):nth-last-child(1 of :not([hidden])),
+    > :nth-child(12n+5 of :not([hidden])):nth-last-child(1 of :not([hidden])),
+    > :nth-child(12n+6 of :not([hidden])):nth-last-child(1 of :not([hidden])),
+    > :nth-child(12n+9 of :not([hidden])):nth-last-child(1 of :not([hidden]))
+  ) {
+    --kz-series-wide: var(--kz-series-three);
+    --kz-series-middle: var(--kz-series-three);
+  }
+  /* Two: two. */
+  :is(.kz-card-grid.kz-cards, .kz-timeline, .kz-reasons):has(> :nth-child(2 of :not([hidden])):nth-last-child(1 of :not([hidden]))) {
+    --kz-series-wide: var(--kz-series-two);
+    --kz-series-middle: var(--kz-series-two);
+  }
+  :is(.kz-card-grid.kz-cards, .kz-timeline, .kz-reasons) > [hidden] { display: none; }
+  :is(.kz-card-grid.kz-cards, .kz-timeline, .kz-reasons) > li { min-inline-size: 0; margin: 0; }
+  /* A series of navigation is a list, and each card fills its item. */
+  .kz-card-grid.kz-cards > li { display: grid; }
+  /* Cards in an accordion make the section denser. */
+  .kz-accordion :is(.kz-card-grid.kz-cards, .kz-timeline, .kz-reasons) { --kz-series-gap: var(--kz-space-component-gap); }
+
+  /* In a flow of body text a series stands a column gap from what comes before and after it, as a section's body spaces
+     its parts, whether it is a list, which body text gives a paragraph's space, or not. */
+  .kz-body-text > :is(.kz-cards, .kz-cards-nav, .kz-timeline, .kz-reasons, .kz-post-list) { margin-block: var(--kz-space-column-gap); }
+  .kz-body-text > :is(.kz-cards, .kz-cards-nav, .kz-timeline, .kz-reasons, .kz-post-list):first-child { margin-block-start: 0; }
+  .kz-body-text > :is(.kz-cards, .kz-cards-nav, .kz-timeline, .kz-reasons, .kz-post-list):last-child { margin-block-end: 0; }
+
+  /* A card's body: its paragraphs, lists and actions. A list stands in the card's small type, and actions at the card's
+     end, so that cards in a row end alike. */
+  .kz-cards .kz-card > :is(ul, ol, dl) {
+    color: var(--kz-text-muted);
+    font-size: var(--kz-type-small-size);
+    line-height: var(--kz-type-small-line-height);
+    letter-spacing: var(--kz-type-small-letter-spacing);
+  }
+  .kz-cards .kz-card > .kz-actions { margin-block-start: auto; }
+
+  /* A number or an address, alone in its paragraph: the reader looks for it, so it reads as the card's key fact and
+     breaks only where it is longer than its line. "Call us" stays an ordinary link. */
+  a[data-konzilo-contact] {
+    display: inline-block;
+    max-inline-size: 100%;
+    color: var(--kz-link);
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-6-size);
+    line-height: var(--kz-type-heading-6-line-height);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-heading-6-letter-spacing);
+    text-decoration: underline;
+    text-decoration-thickness: 0.06em;
+    text-underline-offset: 0.18em;
+  }
+  a[data-konzilo-contact]:hover { text-decoration-thickness: 0.12em; }
+  a[data-konzilo-contact="phone"] { font-variant-numeric: tabular-nums; }
+  /* An address breaks after its `@` and before each full stop, where the renderer writes <wbr>, and in the middle of a word
+     only where a piece between them is longer than its line. */
+  a[data-konzilo-contact="email"] { overflow-wrap: anywhere; }
+
+  /* Cards that lead on, under their label. */
+  .kz-cards-nav { display: grid; gap: var(--kz-space-component-gap); }
+  .kz-cards-nav > * { margin-block: 0; }
+  .kz-cards-label > * { margin-block: 0; color: var(--kz-text-muted); }
+  /* What stands under the label, drawn as written: running text keeps the reading measure, as in a section's body,
+     and the cards stand a column gap under it, as a series stands under its intro. */
+  .kz-cards-nav > .kz-cards-intro { min-inline-size: 0; margin-block-end: calc(var(--kz-space-column-gap) - var(--kz-space-component-gap)); }
+  .kz-cards-intro > :where(p, ul, ol, dl, blockquote):where(:not([class])) { max-inline-size: var(--kz-layout-narrow); }
+  .kz-cards-intro > :first-child { margin-block-start: 0; }
+  .kz-cards-intro > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
+
+  /* A symbol is shown whole, with its proportions, in a box the same on every card for its place: by the card, a box
+     twice as wide as high at the size of Card's icon, the symbol at its start; in the heading, a square of the
+     heading's own size before its words. It is drawn in the accent by its own shape (one-color.css), and a photo as it
+     is; an inline SVG follows the text's colour, here the accent's. */
+  .kz-card-symbol { --kz-one-color-position: left center; display: block; color: var(--kz-accent); }
+  .kz-card-symbol:dir(rtl) { --kz-one-color-position: right center; }
+  .kz-card-symbol > :is(img, svg) { display: block; inline-size: 100%; block-size: 100%; max-inline-size: none; object-fit: contain; object-position: var(--kz-one-color-position); }
+  .kz-cards[data-konzilo-symbol="item"] .kz-card > .kz-card-symbol {
+    inline-size: calc(2 * 1.25 * var(--kz-type-heading-2-size));
+    block-size: calc(1.25 * var(--kz-type-heading-2-size));
+    max-inline-size: 100%;
+  }
+  .kz-cards[data-konzilo-symbol="heading"] .kz-card-heading > .kz-card-symbol {
+    display: inline-block;
+    inline-size: 1.25em;
+    block-size: 1.25em;
+    margin-inline-end: 0.4em;
+    vertical-align: -0.25em;
+  }
+
+  /* The text on the picture: the picture fills the card, under the picture Surface's scrim, as a band's picture behind
+     its text, by the rules the two share (band.css). Here the card's own: its words at its foot, at least 20rem high, and
+     the picture and the scrim within its rounded frame. A card without a picture is an ordinary card. */
+  .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture) {
+    justify-content: flex-end;
+    min-block-size: 20rem;
+    overflow: clip;
+  }
+  .kz-cards[data-konzilo-picture="behind"] .kz-card > .kz-card-picture,
+  .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture)::after {
+    margin: 0;
+    border-radius: max(0rem, calc(var(--kz-radius-card) - var(--kz-frame-width)));
+  }
+  .kz-cards[data-konzilo-picture="behind"] .kz-card > .kz-card-picture { aspect-ratio: auto; }
+  /* In print the card is an ordinary card on what it stands on, its picture above its text, cropped to 16:9 of its
+     width as card.css crops it, without the scrim, as a band's picture behind its text prints (band.css). Its text
+     takes every role, the scheme and the shadows of what it stands on, and the scrim is clear, the Surface's own
+     under the picture too, a background a browser prints with backgrounds, as a band's gives way to its picture
+     always: everything a Surface declares (surfaces.css) but what reads those. It takes what it stands on, as an
+     ordinary card there does: on the page the page's colours; in a band of another light colour that band's; and in a
+     band on a dark Surface the page's light colours, since on paper such a band stands in them itself, with no
+     background of its own. It drops its plate, its frame, padding and shadow, since the colours it stands in are not
+     its own. */
+  @media print {
+    .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture) {
+      color-scheme: inherit;
+      --kz-surface-kind: inherit;
+      --kz-polarity: inherit;
+      --kz-follows-mode: inherit;
+      --kz-always-light: inherit;
+      --kz-always-dark: inherit;
+      --kz-on-light: inherit;
+      --kz-on-dark: inherit;
+      --kz-background-translucent: inherit;
+      --kz-background: inherit;
+      --kz-background-alt: inherit;
+      --kz-background-hover: inherit;
+      --kz-text: inherit;
+      --kz-text-muted: inherit;
+      --kz-border: inherit;
+      --kz-border-strong: inherit;
+      --kz-link: inherit;
+      --kz-accent: inherit;
+      --kz-focus: inherit;
+      --kz-info: inherit;
+      --kz-success: inherit;
+      --kz-warning: inherit;
+      --kz-error: inherit;
+      --kz-button-background: inherit;
+      --kz-button-text: inherit;
+      --kz-button-background-hover: inherit;
+      --kz-frame-color: inherit;
+      --kz-shadow-header: inherit;
+      --kz-shadow-header-panel: inherit;
+      --kz-shadow-panel: inherit;
+      --kz-shadow-page: inherit;
+      --kz-shadow-box: inherit;
+      --kz-shadow-box-lifted: inherit;
+      --kz-scrim: transparent;
+      background-image: none;
+    }
+    .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture) {
+      justify-content: flex-start;
+      min-block-size: 0;
+      padding: 0;
+      border: 0;
+      box-shadow: none;
+      overflow: visible;
+    }
+    .kz-cards[data-konzilo-picture="behind"] .kz-card > .kz-card-picture {
+      position: static;
+      z-index: auto;
+      inline-size: 100%;
+      block-size: auto;
+      aspect-ratio: 16 / 9;
+      margin: 0;
+      border-radius: var(--kz-radius-card);
+    }
+  }
+}

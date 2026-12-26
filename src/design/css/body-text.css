@@ -1,0 +1,131 @@
+@layer kz-components {
+  .kz-body-text {
+    color: var(--kz-text);
+    font-family: var(--kz-typeface-main);
+    font-size: var(--kz-type-body-size);
+    line-height: var(--kz-type-body-line-height);
+    font-weight: var(--kz-type-body-weight);
+    letter-spacing: var(--kz-type-body-letter-spacing);
+    font-feature-settings: var(--kz-type-body-features);
+    font-stretch: var(--kz-type-body-stretch, normal);
+    font-variation-settings: var(--kz-type-body-variation, normal);
+    overflow-wrap: anywhere;
+  }
+  .kz-body-text :where(p, ul, ol, blockquote, hr) { margin-block: 0 1em; }
+  .kz-body-text :where(ul, ol) { padding-inline-start: 1.5em; }
+  .kz-body-text li { margin-block: 0.35em; }
+  /* The design's own bullets and numbers, in a card and a fact box too: a bullet takes the accent, the colour of
+     small marks, and a number, which is text, the muted text. The markers of `:::list` are in markers.css. */
+  :where(.kz-body-text, .kz-card, .kz-fact-box) ul > li::marker { color: var(--kz-accent); }
+  :where(.kz-body-text, .kz-card, .kz-fact-box) ol > li::marker { color: var(--kz-text-muted); font-variant-numeric: tabular-nums; }
+  .kz-body-text :where(h1, h2, h3, h4, h5, h6) {
+    margin-block: 1.6em 0.6em;
+    text-wrap: balance;
+  }
+  .kz-body-text :where(h2, h3, h4, h5, h6):not([data-konzilo-type]) { font-family: var(--kz-typeface-heading); }
+  .kz-body-text h1:not([data-konzilo-type]) {
+    font-family: var(--kz-typeface-heading-1);
+    color: var(--kz-text-heading-1);
+    font-size: var(--kz-type-heading-1-size);
+    line-height: var(--kz-type-heading-1-line-height);
+    font-weight: var(--kz-type-heading-1-weight);
+    letter-spacing: var(--kz-type-heading-1-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-1-features);
+    font-stretch: var(--kz-type-heading-1-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-1-variation, normal);
+  }
+  .kz-body-text h2:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-2-size);
+    line-height: var(--kz-type-heading-2-line-height);
+    font-weight: var(--kz-type-heading-2-weight);
+    letter-spacing: var(--kz-type-heading-2-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-2-features);
+    font-stretch: var(--kz-type-heading-2-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-2-variation, normal);
+  }
+  .kz-body-text h3:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-3-size);
+    line-height: var(--kz-type-heading-3-line-height);
+    font-weight: var(--kz-type-heading-3-weight);
+    letter-spacing: var(--kz-type-heading-3-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-3-features);
+    font-stretch: var(--kz-type-heading-3-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-3-variation, normal);
+  }
+  .kz-body-text h4:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-4-size);
+    line-height: var(--kz-type-heading-4-line-height);
+    font-weight: var(--kz-type-heading-4-weight);
+    letter-spacing: var(--kz-type-heading-4-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-4-features);
+    font-stretch: var(--kz-type-heading-4-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-4-variation, normal);
+  }
+  .kz-body-text h5:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-5-size);
+    line-height: var(--kz-type-heading-5-line-height);
+    font-weight: var(--kz-type-heading-5-weight);
+    letter-spacing: var(--kz-type-heading-5-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-5-features);
+    font-stretch: var(--kz-type-heading-5-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-5-variation, normal);
+  }
+  .kz-body-text h6:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-6-size);
+    line-height: var(--kz-type-heading-6-line-height);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-heading-6-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-6-features);
+    font-stretch: var(--kz-type-heading-6-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-6-variation, normal);
+  }
+  .kz-body-text a { color: var(--kz-link); text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.06em; }
+  .kz-body-text a:hover { text-decoration-thickness: 0.12em; }
+  .kz-body-text strong { font-weight: var(--kz-type-heading-6-weight); }
+  .kz-body-text em { font-style: italic; }
+  .kz-body-text small { font-size: var(--kz-type-small-size); }
+  /* A quotation in body text looks as Quotation does, so that it cannot be taken for the text round it: its words in
+     the h4 style at the body weight, in the text colour, after a rule in the accent, with room above and below. Its
+     source, a `cite`, stands under it in small type and the muted text: alone in the last paragraph, as Markdown
+     writes a quotation's source, that paragraph is the attribution. In a card, a fact box, a note or an Aside Block,
+     which set their text small, a quotation keeps their size. */
+  .kz-body-text :where(blockquote) { margin-block: calc(1.5 * var(--kz-type-body-size)); }
+  .kz-body-text blockquote {
+    margin-inline: 0;
+    padding-inline-start: var(--kz-type-body-size);
+    border-inline-start: 0.125rem solid var(--kz-accent);
+    color: var(--kz-text);
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-4-size);
+    line-height: var(--kz-type-heading-4-line-height);
+    font-weight: var(--kz-type-body-weight);
+    letter-spacing: var(--kz-type-heading-4-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-4-features);
+    font-stretch: var(--kz-type-heading-4-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-4-variation, normal);
+  }
+  :is(.kz-card, .kz-fact-box, .kz-sidenote, .kz-aside-block) blockquote { font: inherit; letter-spacing: inherit; font-feature-settings: inherit; font-variation-settings: inherit; }
+  .kz-body-text blockquote > :has(+ p > cite:only-child) { margin-block-end: 0; }
+  .kz-body-text blockquote :is(p:has(> cite:only-child), cite) {
+    font-family: var(--kz-typeface-main);
+    font-size: var(--kz-type-small-size);
+    line-height: var(--kz-type-small-line-height);
+    font-weight: var(--kz-type-small-weight);
+    letter-spacing: var(--kz-type-small-letter-spacing);
+    font-feature-settings: var(--kz-type-small-features);
+    font-stretch: var(--kz-type-small-stretch, normal);
+    font-variation-settings: var(--kz-type-small-variation, normal);
+    font-style: normal;
+    color: var(--kz-text-muted);
+  }
+  .kz-body-text blockquote p:has(> cite:only-child) { margin-block-start: calc(0.75 * var(--kz-type-body-size)); }
+  .kz-body-text hr { border: 0; border-block-start: 1px solid var(--kz-border); margin-block: 2em; }
+  .kz-body-text code { font-family: var(--kz-typeface-monospace); font-size: 0.9em; font-feature-settings: var(--kz-type-mono-features); font-stretch: var(--kz-type-mono-stretch, normal); font-variation-settings: var(--kz-type-mono-variation, normal); }
+  .kz-body-text :where(sup, sub) { font-size: 0.75em; line-height: 0; }
+  .kz-body-text :where(:first-child) { margin-block-start: 0; }
+  /* The last child that shows: a script after it, as the one that lines up a run of tables after the run's last table
+     (table-runs.js), is not what ends a flow, so the last element before it loses its end margin, as each part's
+     rule for its last child does too. */
+  .kz-body-text :where(:nth-last-child(1 of :not(script))) { margin-block-end: 0; }
+  @media print { .kz-body-text blockquote { break-inside: avoid; } }
+}
