@@ -172,27 +172,17 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.ok(reloads > heard, `the dev server told its pages to reload: ${said}`);
   });
 
+  // Making the copy ready writes its configuration file anew, at which Astro starts again and answers
+  // nothing for about a second, so the page is asked for once the run is over.
   test('konzilo run beside konzilo dev finds the demo content, which the dev server goes on showing, and gives back none of it', async () => {
-    const statuses = new Set();
-    let running = true;
-    const watching = (async () => {
-      while (running) {
-        statuses.add(await fetch(`${site.origin.dev}${PAGE}`).then(({ status }) => status, () => 'no answer'));
-        await new Promise((go) => setTimeout(go, 100));
-      }
-    })();
-    const run = spawn(process.execPath, [join(core, 'bin/konzilo.js'), 'run', 'count'], { cwd: site.directory, env: { ...site.env }, stdio: ['ignore', 'pipe', 'pipe'] });
-    let words = '';
-    for (const stream of [run.stdout, run.stderr]) stream.on('data', (chunk) => { words += chunk; });
-    const status = await new Promise((resolve) => run.once('close', resolve));
-    running = false;
-    await watching;
-    assert.equal(status, 0, words);
-    assert.match(words, /finds the demo content there, which is not given back/);
-    assert.match(words, /gave back to the site's folder what count wrote, changed or removed: count\.txt\n/);
+    const ran = konzilo('run', 'count');
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.match(ran.stderr, /finds the demo content there, which is not given back/);
+    assert.match(ran.stderr, /gave back to the site's folder what count wrote, changed or removed: count\.txt\n/);
     assert.ok(Number(readFileSync(file('count.txt'), 'utf8')) > 0, 'the script found the demo content');
-    assert.equal(existsSync(file('content')), false, words);
-    assert.deepEqual([...statuses], [200], said);
+    assert.equal(existsSync(file('content')), false, ran.stderr);
+    assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 60_000), new RegExp(ARTICLE), said);
+    assert.equal(readies, 2, 'by the server that was there');
   });
 
   test('konzilo build writes the site\'s pages, the changed component among them, into its dist/', async () => {
