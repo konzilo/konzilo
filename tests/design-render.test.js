@@ -1,7 +1,6 @@
-// The directive components' renderer (src/directives/render/): each directive's Markdown, read as the Konzilo core reads
-// it into the tree it hands a component, drawn as docs/spec/directives.md writes it, the marks of the live preview kept,
-// ids unique, Surfaces by their ground, a section's body taken from its slot as the core draws it. The core itself is not
-// read here (test/helpers/konzilo-body.js models it); test/konzilo-build.test.js builds with the real core where it is at hand.
+// The renderers of Konzilo's components (src/design/render/): each component's Markdown, read by the core's own reader into
+// the tree it hands a component, drawn with the marks of the live preview kept, ids unique, Surfaces by their ground, and
+// a section's body taken from its slot as the core draws it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { htmlToHast } from 'satteri';
@@ -37,7 +36,7 @@ function topElementsDeep(html, offset = 0) {
   });
 }
 
-test('the renderer draws the twelve directives components.json declares, and no other', () => {
+test('the renderer draws the twelve components konzilo-components.json declares, and no other', () => {
   assert.deepEqual([...DIRECTIVES].sort(), Object.keys(components).sort());
   const ctx = pageContext({ design: testDesign(), title: 'A title' });
   assert.throws(() => renderDirective('post-list', {}, { type: 'root', children: [] }, ctx), /draws no component post-list/);
@@ -88,8 +87,7 @@ Tell us where you live, and we will send what grows there.
   }
 });
 
-// A call to action (issue #51; directives.md, A call to action): CTA Band's markup, on the section's Surface and with its
-// anchor, the eyebrow and heading in a heading group over the one paragraph, and the actions after them, every mark kept.
+// A call to action stands on the section's Surface and with its anchor, the eyebrow and heading in a heading group over the one paragraph, and the actions after them, every mark kept.
 test('a section of the type cta is a call to action: its eyebrow, heading and paragraph as its text, its actions at the end side, every mark kept', () => {
   const markdown = md`::::section{type="cta" surface="accent" anchor="visit"}
 
@@ -268,7 +266,7 @@ Start small and let the beds **widen** year by year.
   // The design's picture behind: the picture's Surface for both, its picture the band's, after its content.
   const behind = page(markdown, { design: testDesign({ hero: { picture: 'behind', overlay: 'dark' } }) });
   assert.match(behind, /^<section class="kz-band kz-hero" data-konzilo-surface="picture-dark"[^>]*>/);
-  // No style but the logo's shape, a one-colour picture's (issue #9).
+  // No style but the logo's shape, a one-colour picture's.
   assert.deepEqual([...behind.matchAll(/\sstyle="([^"]*)"/g)].map(([, value]) => value), ['--kz-one-color-shape: url(&quot;/media/logo.svg&quot;)']);
   assert.match(unmarked(behind), /<\/div><\/div><img class="kz-band-picture" src="\/media\/beds\.webp" alt="Raised beds in the spring" loading="eager"><\/section>\s*$/);
   assert.doesNotMatch(behind, /kz-hero-media/);
@@ -426,7 +424,7 @@ A picture in the body keeps the core's caption.
   assert.equal(unmarked(preview), html);
   assert.match(part(preview, 'kz-section-media'), /<figure class="kz-section-figure"><img class="kz-section-picture" src="\/media\/shed\.webp" alt="A shed with tools" data-konzilo-block="0\.0"><figcaption class="kz-section-caption" data-konzilo-type="small">/);
   assert.match(part(preview, 'kz-section-body'), /^<div class="kz-section-body kz-body-text"><figure data-konzilo-block="0\.4">/);
-  // Without a caption the photo is drawn exactly as before.
+  // Without a caption the photo is drawn alone.
   const bare = page(markdown.replace('\\\nThe shed in May, *before* the [beds](/beds/).', ''));
   assert.match(bare, /<div class="kz-section-media"><img class="kz-section-picture" src="\/media\/shed\.webp" alt="A shed with tools"><ul class="kz-section-badges"/);
   assert.doesNotMatch(part(bare, 'kz-section-media'), /figure|caption/);
@@ -466,7 +464,7 @@ For a small space.
   assert.deepEqual(warnings, []);
 });
 
-test('a section and each item ask for each block\'s slot with the place it stands in, which the core hands what the slot renders (issue #47)', () => {
+test('a section and each item ask for each block\'s slot with the place it stands in, which the core hands what the slot renders', () => {
   const ctx = pageContext({ design: testDesign(), title: 'T', warn: () => {} });
   const given = new Map();
   const postList = (attributes, place) => {
@@ -594,7 +592,7 @@ test('a section takes each block of its body from its slot, the media and head f
   const tree = htmlToHast('<figure><img src="a.webp" alt="A"></figure>\n<h2 id="h">H</h2>\n<div data-directive="form" data-name="contact"></div>\n<p>Rest</p>', { fragment: true });
   // The media and the head are drawn from the tree, so the section asks for the slots of its body's blocks alone, by
   // their indexes in the tree, white space among them.
-  // Each is asked for with the place it stands in, here beside the section's photo (issue #47).
+  // Each is asked for with the place it stands in, here beside the section's photo.
   assert.deepEqual(blockSlots('section', {}, tree, ctx), [{ name: 'block-4', place: 'beside' }, { name: 'block-6', place: 'beside' }]);
   const drawn = renderDirective('section', {}, tree, ctx, { slots: { 'block-4': '<form class="kz-form"></form>', 'block-6': '<p>Rest</p>' } });
   assert.match(drawn, /<div class="kz-section-body kz-body-text"><form class="kz-form"><\/form>\n<p>Rest<\/p><\/div>/);
@@ -655,8 +653,7 @@ test('an aside is a fact box on its plate, with its label, its small heading and
 :::`);
   assert.equal(part(html, 'kz-fact-box'), '<aside class="kz-fact-box" id="in-short" data-konzilo-surface="tint"><p class="kz-fact-box-label" data-konzilo-type="label">In short</p><h3 class="kz-fact-box-heading" data-konzilo-type="heading-5">In short</h3><ul>\n<li>Water early.</li>\n<li>Mulch.</li>\n</ul></aside>');
   // A part drawn through a slot is drawn by its own component, which knows nothing of the plate around it, so it takes
-  // the Surface it takes on the page, and the stylesheet finds its ground (docs/spec/plates.md, A plate finds its
-  // ground): a card that is a link on a raised answer stands raised in the HTML. Drawn from the tree, where the core
+  // the Surface it takes on the page, and the stylesheet finds its ground: a card that is a link on a raised answer stands raised in the HTML. Drawn from the tree, where the core
   // gives no slot, it stands on the plate around it, the page's.
   const choice = md`::::choice
 
@@ -682,9 +679,9 @@ Facts.
   assert.match(renderDirective('choice', attributes, content, pageContext({ design: testDesign(), title: 'T' })), /<div class="kz-choice-panel" data-konzilo-surface="raised"><div class="kz-card-grid kz-cards"><article class="kz-card" data-konzilo-surface="page">/);
 });
 
-// A logo's colours where it stands (issue #52; directives.md, `hero` and `type="logos"`): the attribute is written as
+// A logo's colours where it stands (`logoColors` on `hero`, `colors` on `type="logos"`): the attribute is written as
 // `data-konzilo-colors` on the logo or the list of logos, which logos.css reads over the design's `logos.colors`; left out, or
-// with a value the core refuses, nothing is written, and the HTML is as it was.
+// with a value the core refuses, nothing is written.
 test('a hero\'s logoColors and a list of logos\' colors are written as data-konzilo-colors, and nothing where left out', () => {
   const hero = (attributes) => page(`::::hero${attributes}\n\n![Example Gardens](/media/logo.svg)\n\nWords.\n\n::::`);
   const logos = (attributes) => page(`:::list{type="logos"${attributes}}\n\n- ![A name](/media/a.svg)\n\n:::`);
@@ -741,7 +738,7 @@ Trusted by
 :::`);
   assert.match(logos, /<div class="kz-logos"><p class="kz-logos-label" id="logos-1" data-konzilo-type="label">Trusted by<\/p><ul class="kz-logos-list" role="list" aria-labelledby="logos-1"><li><span class="kz-logo kz-one-color" style="--kz-one-color-shape: url\(&quot;\/media\/a\.svg&quot;\)"><img src="\/media\/a\.svg" alt="A name"><\/span><\/li><li><a href="https:\/\/b\.example\/"><span class="kz-logo kz-one-color" style="--kz-one-color-shape: url\(&quot;\/media\/b\.svg&quot;\)"><img src="\/media\/b\.svg" alt="Another name"><\/span><\/a><\/li><\/ul><\/div>/);
   // A logo with versions: the mask reads the narrowest that covers the widest a logo is drawn at, 18rem in a list and
-  // 16rem in a hero, at density 2, or the widest where none does (issue #9).
+  // 16rem in a hero, at density 2, or the widest where none does.
   const logoOf = (html) => /<span class="kz-logo kz-one-color" style="--kz-one-color-shape: url\(&quot;([^&]+)&quot;\)"><img [^>]*src="\/_astro\/m_1600\.webp"/.exec(html)?.[1];
   const versioned = (sizes) => `<img src="/_astro/m_1600.webp" srcset="${sizes.map((width) => `/_astro/m_${width}.webp ${width}w`).join(', ')}" alt="A mark" width="1600" height="400">`;
   const listed = (sizes) => renderDirective('list', { type: 'logos' }, htmlToHast(`<ul><li>${versioned(sizes)}</li></ul>`, { fragment: true }), pageContext({ design: testDesign(), title: 'T' }));
@@ -757,7 +754,7 @@ Trusted by
 :::`), new RegExp(`<a class="kz-action" href="https://www\\.linkedin\\.com/company/example" data-konzilo-service="linkedin">${iconHtml('linkedin').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<span class="kz-action-label">LinkedIn</span></a>`));
 });
 
-// A list under a value or under a description (issue #77): drawn inside the value's or the description's element,
+// A list under a value or under a description: drawn inside the value's or the description's element,
 // after its own words, as a list in body text is.
 test('a list written under a value is drawn inside the value, after its own words', () => {
   assert.equal(tight(page(md`:::list{type="values"}
@@ -796,7 +793,7 @@ test('a list under a value is drawn as written: numbered from its start, every l
   assert.match(from('description'), /<dd>Value<ol start="3"><li>Third<ol start="2"><li>Below<\/li><\/ol><\/li><\/ol><\/dd>/);
 });
 
-test('a value\'s own words are drawn as before where a list follows them: a link alone as the key fact it is, an address breaking where it may', () => {
+test('a value\'s own words are drawn as ever where a list follows them: a link alone as the key fact it is, an address breaking where it may', () => {
   assert.equal(tight(page(md`:::list{type="values"}
 
 - Write
@@ -1484,7 +1481,7 @@ Body text.
   const drawn = await render('directives/Section', { content: section.content, surface: 'raised' }, { default: '<h2 id="head">Head</h2>\n<p>Body text.</p>', 'block-0': '<h2 id="head">Not asked for</h2>', 'block-1': '<p>Body text, as the core drew it.</p>' }, { locals });
   assert.equal(drawn.trim(), '<section class="kz-band kz-section" data-konzilo-surface="raised"><div class="kz-band-content"><header class="kz-section-head"><hgroup class="kz-heading-group"><h2 class="kz-heading-group-heading" data-konzilo-type="heading-2" id="head">Head</h2></hgroup></header><div class="kz-section-body kz-body-text"><p>Body text, as the core drew it.</p></div></div></section>');
   // The place the core hands a component where the part around it says one is no attribute of its own, and changes
-  // nothing it draws itself (issue #47).
+  // nothing it draws itself.
   const told = await render('directives/Section', { content: section.content, surface: 'raised', place: { within: ['tabs'] } }, { 'block-1': '<p>Body text, as the core drew it.</p>' }, { locals });
   assert.equal(told, drawn);
   assert.equal((await render('directives/Eyebrow', { content: treeOf('::eyebrow[A label]').content, place: 'across' }, undefined, { locals })).trim(), '<p data-konzilo-type="label">A label</p>');

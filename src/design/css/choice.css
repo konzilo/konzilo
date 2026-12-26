@@ -1,8 +1,8 @@
 @layer kz-components {
-  /* Choice (docs/spec/directives.md, `choice`): an exclusive group of <details name>, none open beforehand. Each summary
-     is an answer drawn as a big button, and the rest of its <details> the answer's panel, which stands under the
-     answers. No script: the browser opens one and closes the others. Where a browser cannot lay ::details-content out
-     on its own, each panel stands under its own answer. */
+  /* Choice: an exclusive group of <details name>, none open beforehand. Each summary is an answer drawn as a big
+     button, and the rest of its <details> the answer's panel, which stands under the answers. No script: the browser
+     opens one and closes the others. Where a browser cannot lay ::details-content out on its own, each panel stands
+     under its own answer. */
   .kz-choice { margin-block: 1.5em; min-inline-size: 0; }
   .kz-choice-label { margin-block-end: var(--kz-space-component-gap); }
   .kz-choice-label > * { margin: 0; }
@@ -36,7 +36,7 @@
   }
   .kz-choice-answer::-webkit-details-marker { display: none; }
   /* The ring is a layer of its own, so it shows whether or not the design has shadows: a shadow of none cannot join a
-     list of shadows (the assistant's fix, 2026-11-10). */
+     list of shadows. */
   .kz-choice-answer::before {
     content: "";
     position: absolute;
@@ -72,9 +72,9 @@
   .kz-choice-panel > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
 
   /* The answers side by side, each at least 14rem, and the chosen answer's panel on the whole line under them. Their
-     number sets their columns, so that no answer stands alone on a row: two for two or four, three for any other number
-     (the assistant's choice after 0.6.1, which the owner may veto). Each answer takes a hair under its column's share,
-     which flex-grow gives back; where that share is under 14rem it takes 14rem, and the answers wrap as they fit. */
+     number sets their columns, so that no answer stands alone on a row: two for two or four, three for any other
+     number. Each answer takes a hair under its column's share, which flex-grow gives back; where that share is under
+     14rem it takes 14rem, and the answers wrap as they fit. */
   @supports selector(::details-content) {
     .kz-choice { --kz-choice-columns: 3; display: flex; flex-wrap: wrap; gap: var(--kz-space-component-gap); }
     .kz-choice:has(> :nth-child(2 of .kz-choice-item):nth-last-child(1 of .kz-choice-item), > :nth-child(4 of .kz-choice-item):nth-last-child(1 of .kz-choice-item)) { --kz-choice-columns: 2; }

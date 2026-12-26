@@ -1,6 +1,6 @@
-/* Actions (docs/spec/directives.md, `list` with type="actions"): what the reader can do next, each item a link. Each
-   action is drawn with Button's recipes, in button.css: the main action, data-konzilo-main-action, as the filled button and the others
-   outlined. A hero, a section's head and a card give the list its place. */
+/* Actions: what the reader can do next, each item a link. Each action is drawn with Button's recipes, in button.css:
+   the main action, data-konzilo-main-action, as the filled button and the others outlined. A hero, a section's head
+   and a card give the list its place. */
 @layer kz-components {
   /* Without a margin of its own, so that body text's spacing holds in a body and a part's own gap elsewhere. */
   :where(.kz-actions) { margin-block: 0; }
@@ -19,9 +19,9 @@
   .kz-actions:not(:has(> li > .kz-action:not([data-konzilo-service]))) .kz-action:not([data-konzilo-main-action]) > .kz-icon { inline-size: 1.5em; block-size: 1.5em; }
   .kz-actions:not(:has(> li > .kz-action:not([data-konzilo-service]))) .kz-action:not([data-konzilo-main-action]):is(:hover, :active) { color: var(--kz-link); box-shadow: none; }
 
-  /* A lone main action right after a series, cards that lead on among them, shows more of the series: under it, in the middle, and drawn as the way on
-     rather than as a button, in the link's colour with an arrow, its word underlined under the pointer and the arrow still,
-     as Button's arrow link (the owner, 2026-11-12, issue #1). */
+  /* A lone main action right after a series, cards that lead on among them, shows more of the series: under it, in
+     the middle, and drawn as the way on rather than as a button, in the link's colour with an arrow, its word
+     underlined under the pointer and the arrow still, as Button's arrow link. */
   :is(.kz-cards, .kz-cards-nav, .kz-timeline, .kz-reasons, .kz-post-list) + .kz-actions:has(> li:only-child > [data-konzilo-main-action]) { justify-content: center; margin-block-start: var(--kz-space-column-gap); }
   :is(.kz-cards, .kz-cards-nav, .kz-timeline, .kz-reasons, .kz-post-list) + .kz-actions:has(> li:only-child > [data-konzilo-main-action]) .kz-action {
     --kz-action-direction: 1;

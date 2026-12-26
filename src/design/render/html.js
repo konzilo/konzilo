@@ -1,6 +1,6 @@
-// Writing HTML as text, and reading and writing the tree the Konzilo core hands a directive's component as `content`:
-// a hast root of the body as the core rendered it, read by Sätteri (the core's ADR 0068). Plain JavaScript with no
-// dependency, so that a site's build, a test and a browser can all run it.
+// Writing HTML as text, and reading and writing the tree the core hands a directive's component as `content`: a hast
+// root of the body as the core rendered it (ADR 0068). Plain JavaScript with no dependency, so that a site's build, a
+// test and a browser can all run it.
 
 export const escapeText = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export const escapeAttribute = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
@@ -54,7 +54,8 @@ export function* walk(node) {
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const RAW = new Set(['script', 'style']);
-// SVG's attributes in camelCase, which stay so; every other SVG property is written in kebab case, strokeWidth as stroke-width.
+// SVG's attributes in camelCase, which stay so; every other SVG property is written in kebab case, strokeWidth as
+// stroke-width.
 const SVG_CAMEL = new Set(['viewBox', 'preserveAspectRatio', 'gradientUnits', 'gradientTransform', 'patternUnits', 'patternContentUnits', 'patternTransform', 'clipPathUnits', 'maskUnits', 'maskContentUnits', 'markerWidth', 'markerHeight', 'markerUnits', 'refX', 'refY', 'pathLength', 'spreadMethod', 'stdDeviation', 'textLength', 'lengthAdjust', 'startOffset', 'baseFrequency', 'numOctaves', 'kernelMatrix', 'kernelUnitLength', 'tableValues', 'filterUnits', 'primitiveUnits', 'xChannelSelector', 'yChannelSelector', 'diffuseConstant', 'specularExponent', 'specularConstant', 'surfaceScale', 'attributeName', 'attributeType', 'calcMode', 'keyTimes', 'keySplines', 'keyPoints', 'repeatCount', 'repeatDur', 'limitingConeAngle', 'pointsAtX', 'pointsAtY', 'pointsAtZ', 'edgeMode', 'targetX', 'targetY', 'requiredExtensions', 'systemLanguage']);
 const NAMED = { className: 'class', htmlFor: 'for', httpEquiv: 'http-equiv', acceptCharset: 'accept-charset', xlinkHref: 'xlink:href', xmlLang: 'xml:lang', xmlnsXlink: 'xmlns:xlink' };
 const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);

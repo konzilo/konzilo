@@ -8,9 +8,9 @@
   .kz-toc ol ol a { color: var(--kz-text-muted); }
   .kz-toc a:hover { text-decoration: underline; text-underline-offset: 0.18em; }
   .kz-toc[data-konzilo-surface] { padding: var(--kz-space-plate); border-radius: var(--kz-radius-card); }
-  /* A following menu (directives.md, `toc`) stands on a rail along its links and marks the link of the section being
-     read (the owner, 2026-11-23): a browser with CSS scroll markers by `:target-current`, any other by the polyfill's
-     `aria-current="location"`, which it sets on the same link, and with script off nothing. */
+  /* A following menu stands on a rail along its links and marks the link of the section being read: a browser with
+     CSS scroll markers by `:target-current`, any other by the polyfill's `aria-current="location"`, which it sets on
+     the same link, and with script off nothing. */
   .kz-toc[data-konzilo-follow] { scroll-target-group: auto; }
   .kz-toc[data-konzilo-follow] > ol { border-inline-start: 1px solid var(--kz-border); }
   .kz-toc[data-konzilo-follow] li { margin-block: 0; }

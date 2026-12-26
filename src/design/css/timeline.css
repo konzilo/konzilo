@@ -1,8 +1,8 @@
 @layer kz-components {
-  /* Steps (docs/spec/directives.md, `cards`, `markers` with a numbering, and `markers="heading"`): the number of steps
-     sets the columns as for cards (cards.css). Each step opens with its mark, on the plate of a filled button, so it
-     holds on every Surface, and a line from it to the step's end, which leads the eye on to the next. The mark is the
-     step's number as written, or, marked by the headings, the step's heading itself, which stays the heading it is. */
+  /* Steps: the number of steps sets the columns as for cards (cards.css). Each step opens with its mark, on the
+     plate of a filled button, so it holds on every Surface, and a line from it to the step's end, which leads the
+     eye on to the next. The mark is the step's number as written, or, marked by the headings, the step's heading
+     itself, which stays the heading it is. */
   .kz-timeline { counter-reset: kz-timeline; }
   .kz-timeline > .kz-timeline-item {
     counter-increment: kz-timeline;

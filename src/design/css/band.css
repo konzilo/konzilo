@@ -1,12 +1,12 @@
 @layer kz-components {
   .kz-band { padding-block: var(--kz-space-band); }
   .kz-band-content { inline-size: var(--kz-layout-content-area); margin-inline: auto; min-inline-size: 0; }
-  /* A picture behind the text, a band's (issue #40) or a card's (cards.css): an <img>, so a browser loads the version of
-     its srcset near the width it is drawn at, covering its box from the centre, as a band's CSS background did. Over it
-     lies the picture Surface's scrim, whose strength the generator checked for every role on any picture, on ::after,
-     since a band's ::before is the hairline between two bands; the box isolates the two, so they stand under its text
-     and over nothing else. Each selector keeps its own weight, so a card's outweighs card.css's rules for its picture
-     on a Surface, and a band's stays under hero.css's fade, which takes the even scrim away. */
+  /* A picture behind the text, a band's or a card's (cards.css): an <img>, so a browser loads the version of its
+     srcset near the width it is drawn at, covering its box from the centre, as a band's CSS background did. Over it
+     lies the picture Surface's scrim, whose strength keeps every role readable on any picture, on ::after, since a
+     band's ::before is the hairline between two bands; the box isolates the two, so they stand under its text and
+     over nothing else. Each selector keeps its own weight, so a card's outweighs card.css's rules for its picture on
+     a Surface, and a band's stays under hero.css's fade, which takes the even scrim away. */
   .kz-band:has(> .kz-band-picture),
   .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture) { isolation: isolate; }
   .kz-band > .kz-band-picture,
@@ -20,14 +20,14 @@
   /* A band after its content, which a screen reader meets first. The Surface's own scrim, a background under the
      picture, gives way to the one above, so a picture that does not show leaves one scrim, not two. */
   .kz-band:has(> .kz-band-picture) { position: relative; background-image: none; }
-  /* In print a picture behind the text is an ordinary picture above it, and the text takes the page's colours (the
-     owner, 2026-11-26). A browser prints an <img> whether or not it prints backgrounds, and the scrim only with them,
-     so nothing that matters may be a background. The picture stands first in the band, before the trail, though a
-     screen reader still meets it after the text: whole, at its own proportions, as wide as the content area and at
-     most half the page high, centred, a column gap above the text. The band takes every role, the scheme and the
-     shadows of the page it stands on, light or dark as the page prints, and the scrim is clear: everything surface.js
-     declares for a Surface but what reads those, as test/picture-behind.test.js holds. A card with its picture behind
-     (cards.css) and a header the page starts under (header.css) do the same. */
+  /* In print a picture behind the text is an ordinary picture above it, and the text takes the page's colours. A
+     browser prints an <img> whether or not it prints backgrounds, and the scrim only with them, so nothing that
+     matters may be a background. The picture stands first in the band, before the trail, though a screen reader still
+     meets it after the text: whole, at its own proportions, as wide as the content area and at most half the page
+     high, centred, a column gap above the text. The band takes every role, the scheme and the shadows of the page it
+     stands on, light or dark as the page prints, and the scrim is clear: everything a Surface declares (surfaces.css)
+     but what reads those. A card with its picture behind (cards.css) and a header the page starts under (header.css)
+     do the same. */
   @media print {
     .kz-band:has(> .kz-band-picture) {
       color-scheme: inherit;
@@ -79,11 +79,10 @@
     /* On the page's colours, a band on the page after it shares its space, as after a band of its own kind. */
     .kz-band:has(> .kz-band-picture) + .kz-band:is(:not([data-konzilo-surface]), [data-konzilo-surface="page"]) { padding-block-start: 0; }
   }
-  /* Two adjacent Bands on one background share one Band's space (the owner, 2026-11-25; page.md, point 3): the first
-     keeps no end space, and the second starts with its own, the band space. A Hero keeps the band space under its text
-     at every height (hero.css), so a band after it on its background starts with none, and the two share the Hero's
-     (the assistant's choice, 2026-11-25). One selector per Surface kind, and one for two bands on none, which both show
-     the page. */
+  /* Two adjacent Bands on one background share one Band's space: the first keeps no end space, and the second starts
+     with its own, the band space. A Hero keeps the band space under its text at every height (hero.css), so a band
+     after it on its background starts with none, and the two share the Hero's. One selector per Surface kind, and
+     one for two bands on none, which both show the page. */
   .kz-band:not([data-konzilo-surface]):has(+ .kz-band:not([data-konzilo-surface])) { padding-block-end: 0; }
   .kz-band[data-konzilo-surface="page"]:has(+ .kz-band[data-konzilo-surface="page"]) { padding-block-end: 0; }
   .kz-band[data-konzilo-surface="raised"]:has(+ .kz-band[data-konzilo-surface="raised"]) { padding-block-end: 0; }

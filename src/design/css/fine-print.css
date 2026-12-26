@@ -1,11 +1,11 @@
-/* Fine Print: `::small`, where it stands (docs/spec/directives.md, Text with a role). Its type is the small step, from
-   its data-konzilo-type, and its colour muted. Under a hero's actions it is their note, and after a form or a choice the terms,
-   standing with what it belongs to. */
+/* Fine Print: `::small`, where it stands. Its type is the small step, from its data-konzilo-type, and its colour
+   muted. Under a hero's actions it is their note, and after a form or a choice the terms, standing with what it
+   belongs to. */
 @layer kz-components {
   .kz-fine-print { max-inline-size: var(--kz-layout-narrow); color: var(--kz-text-muted); }
   .kz-fine-print a { color: inherit; text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 0.06em; }
   .kz-fine-print a:hover { color: var(--kz-text); }
-  /* A choice's answers usually hold forms, so fine print after one is their terms too (the assistant's choice, 2026-11-10). */
+  /* A choice's answers usually hold forms, so fine print after one is their terms too. */
   .kz-hero-text > .kz-actions + .kz-fine-print, :is(form, .kz-choice) + .kz-fine-print { margin-block-start: var(--kz-space-component-gap); }
   .kz-choice:has(+ .kz-fine-print) { margin-block-end: 0; }
 }

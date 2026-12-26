@@ -1,8 +1,6 @@
 ---
-// The presentation `rows` of a post list (docs/spec/directives.md, ::post-list): Content Loop's rows, a picture at
-// their start where the list asks for one, `pictures`. The Konzilo core hands it { posts, options, empty, pager } and,
-// in a version that gives it, list; a term's page also settled. A site registers it
-// by DESIGN_PRESENTATIONS of @kntnt/konzilo-design/konzilo, and declares it in its site description.
+// The presentation `rows` of a post list: a row for each post, a picture at its start where the list asks for one,
+// `pictures`. The core hands it `posts`, `options`, `empty`, `pager` and `list`, and a term's page `settled` too.
 import { getEntry } from 'astro:content';
 import { getImage } from 'astro:assets';
 import { contextOf } from '../../design/render/context.js';

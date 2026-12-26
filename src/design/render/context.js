@@ -13,7 +13,7 @@ import { componentWords } from '../words.js';
 
 const KEY = Symbol.for('konzilo-page');
 
-// A long date in the language of the tag `language`, its day in the time zone `timeZone`, as the core's longDate() writes
+// A long date in the language of the tag `language`, its day in the time zone `timeZone`, as longDate() writes
 // a post's date: "5 October 2026" in en-GB, "5 oktober 2026" in sv-SE.
 function dateIn(language, timeZone) {
   const format = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone });
@@ -39,7 +39,7 @@ function dateIn(language, timeZone) {
  * @param {string} [options.timeZone] The site's time zone by its IANA name, `Europe/Stockholm`, as the core's
  *   publicSite(Astro.url).timeZone gives it: a row's date, and the year a list of rows groups it under, is its day in it,
  *   as the core reckons every date a visitor reads. UTC where it is left out.
- * @param {object} [options.texts] The site's texts in the page's language, as the core's pageTexts(Astro.url) gives them,
+ * @param {object} [options.texts] The site's texts in the page's language, as pageTexts(Astro.url) gives them,
  *   from which the components take their words (../words.js); the core's own in `language` where they are left out.
  * @param {(message: string) => void} [options.warn] Where a part says what it could not draw as written; the console's
  *   warnings by default, which a build prints.

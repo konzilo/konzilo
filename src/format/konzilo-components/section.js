@@ -1,4 +1,4 @@
-// A section's grouping, by the rules of docs/spec/directives.md, `section`: its media, its head with the deck, and its
+// A section's grouping: its media, its head with the deck, and its
 // body. The stylesheet reads the section's layout from these groups, so this states only what the content is.
 
 // About the characters a line of a deck holds beside a heading. A deck is long when its text is longer.
@@ -37,12 +37,12 @@ export function sectionParts(blocks) {
 
 /**
  * Where the stylesheet draws a section's photo and its body, by the rules of section.css, for the sizes of the pictures
- * in them (konzilo.md, Images): its photo `offered` beside a form in its body and shown whole, standing with `badges`,
- * or `cropped`; and its body `beside` the photo, `corners` where the design sets a cropped photo corner to corner,
- * `form` in three fifths after a form beside the heading (rule 2), `narrow` at Narrow where it is centred or holds a
- * form or a choice (rule 3), or `across` the content area. Each is one of SECTION_LAYOUTS. Beside them, whether it has a
- * head, `head`, beside which an accordion alone in its body stands (rule 4), and its body in two `columns`, by which a
- * series in its body takes its place (src/konzilo/images.js, SERIES_ROWS).
+ * in them: its photo `offered` beside a form in its body and shown whole, standing with `badges`, or `cropped`; and its
+ * body `beside` the photo, `corners` where the design sets a cropped photo corner to corner, `form` in three fifths
+ * after a form beside the heading (rule 2), `narrow` at Narrow where it is centred or holds a form or a choice (rule
+ * 3), or `across` the content area. Beside them, whether it has a head, `head`, beside
+ * which an accordion alone in its body stands (rule 4), and its body in two `columns`, by which a series in its body
+ * takes its place (src/design/images.js, SERIES_ROWS).
  * @param {{ kind: string }[]} blocks The section's blocks, as sectionParts() takes them.
  * @param {ReturnType<typeof sectionParts>} parts
  * @param {{ align?: string, body?: string, corners?: boolean }} [section] Its attributes, and whether the design sets a
@@ -76,7 +76,7 @@ export function headedLayout(body, { deck = false, corners = false } = {}) {
 }
 
 /**
- * The blocks of a call to action that are written after its first list of actions and are no list of actions. CTA Band
+ * The blocks of a call to action that are written after its first list of actions and are no list of actions. The band
  * draws the lists of actions last, so each of these would be drawn before them and not where it is written: the check
  * refuses each, and the renderer warns of them, each on a tree of its own.
  * @template B

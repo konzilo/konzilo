@@ -1,8 +1,8 @@
-// How a form's blocks part into items (docs/spec/directives.md, Rules for every directive): every heading at the level of
-// the first begins an item, and what follows, up to the next, is its own; what stands before the first is the intro. The
-// renderer reads the core's tree with it and the checks the core's body model, so each gives the readings of its own.
-// The Konzilo core reads an accordion's items by the same rule, since its declaration says it holds questions and answers
-// (`questions` in components.json; the core's src/format/questions.js): a change here is a change there.
+// How a form's blocks part into items: every heading at the level of the first begins an item, and what follows, up to
+// the next, is its own; what stands before the first is the intro. The renderer reads the core's tree with it and the
+// checks the core's body model, so each gives the readings of its own. The core reads an accordion's items by the same
+// rule, since its declaration says it holds questions and answers (`questions` in konzilo-components.json;
+// src/format/questions.js): a change here is a change there.
 //
 // A card's picture and eyebrows may stand right after its heading or right before it (`leading`). The items are read as
 // written, each heading's blocks after it; then a run of pictures and eyebrows at the end of what stands before a heading

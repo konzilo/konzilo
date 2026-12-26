@@ -1,5 +1,6 @@
 @layer kz-components {
-  /* The columns a caller sets. A series from the directives, .kz-cards, takes its columns from its number of cards instead (cards.css). */
+  /* The columns a caller sets. A series in a body, .kz-cards, takes its columns from its number of cards instead
+     (cards.css). */
   .kz-card-grid {
     --kz-card-grid-minimum: 15rem;
     --kz-card-grid-columns: 3;

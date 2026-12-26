@@ -1,15 +1,13 @@
 @layer kz-components {
-  /* A series from the directives: cards, steps and reasons (docs/spec/directives.md, `cards`). The number of its items
-     sets its columns: two for two, three for one or three, and from four on three or four, whichever leaves the last row
-     fuller, four where both do alike (owner, 2026-11-10). A window too narrow for four does the same with three and two,
-     so four cards fall to two and two, never three and one, and a window too narrow for three takes two, then one.
-     Only items without `hidden` are counted, so a series a site trims with `hidden` keeps the rule. The cards Visitor
-     Filters hides by CSS still count, since that filter is a `:has()` and no `:has()` may hold another, so a series
-     its pills narrow keeps the columns of all its cards (the assistant's finding, 2026-11-10).
-
-     Each width is a track a hair under its share, which 1fr gives back, so no browser's rounding pushes the last item to
-     a row of its own. The terms times 999 are the switches: each is far below the others while its columns fit, and
-     far above them once they do not. The tracks fill the row whether or not there are items for them, so a lone card
+  /* A series in a body: cards, steps and reasons. The number of its items sets its columns: two for two, three for
+     one or three, and from four on three or four, whichever leaves the last row fuller, four where both do alike. A
+     window too narrow for four does the same with three and two, so four cards fall to two and two, never three and
+     one, and a window too narrow for three takes two, then one. Only items without `hidden` are counted, so a series
+     a site trims with `hidden` keeps the rule. The cards a filter hides by CSS still count, since that filter is a
+     `:has()` and no `:has()` may hold another, so a series its pills narrow keeps the columns of all its cards. Each
+     width is a track a hair under its share, which 1fr gives back, so no browser's rounding pushes the last item to a
+     row of its own. The terms times 999 are the switches: each is far below the others while its columns fit, and far
+     above them once they do not. The tracks fill the row whether or not there are items for them, so a lone card
      keeps its column. */
   :is(.kz-card-grid.kz-cards, .kz-timeline, .kz-reasons) {
     --kz-series-minimum: 15rem;
@@ -99,8 +97,8 @@
   .kz-cards-nav { display: grid; gap: var(--kz-space-component-gap); }
   .kz-cards-nav > * { margin-block: 0; }
   .kz-cards-label > * { margin-block: 0; color: var(--kz-text-muted); }
-  /* What stands under the label, drawn as written (issue #78): running text keeps the reading measure, as in a
-     section's body, and the cards stand a column gap under it, as a series stands under its intro. */
+  /* What stands under the label, drawn as written: running text keeps the reading measure, as in a section's body,
+     and the cards stand a column gap under it, as a series stands under its intro. */
   .kz-cards-nav > .kz-cards-intro { min-inline-size: 0; margin-block-end: calc(var(--kz-space-column-gap) - var(--kz-space-component-gap)); }
   .kz-cards-intro > :where(p, ul, ol, dl, blockquote):where(:not([class])) { max-inline-size: var(--kz-layout-narrow); }
   .kz-cards-intro > :first-child { margin-block-start: 0; }
@@ -141,15 +139,14 @@
   }
   .kz-cards[data-konzilo-picture="behind"] .kz-card > .kz-card-picture { aspect-ratio: auto; }
   /* In print the card is an ordinary card on what it stands on, its picture above its text, cropped to 16:9 of its
-     width as card.css crops it, without the scrim (the owner, 2026-11-26), as a band's picture behind its text prints
-     (band.css). Its text takes every role, the scheme and the shadows of what it stands on, and the scrim is clear, the
-     Surface's own under the picture too, a background a browser prints with backgrounds, as a band's gives way to its
-     picture always: everything surface.js declares for a Surface but what reads those, as test/picture-behind.test.js
-     holds. It takes what it stands on, as an ordinary card there does: on the page the page's colours; in a band of
-     another light colour that band's; and in a band on a dark Surface the page's light colours, since on paper such a
-     band stands in them itself, with no background of its own (surface.js; konzilo.md, A band's picture; components.md,
-     Print). It drops its plate, its frame, padding and shadow, since its colours are no longer its own (the assistant's
-     choice, 2026-11-26). */
+     width as card.css crops it, without the scrim, as a band's picture behind its text prints (band.css). Its text
+     takes every role, the scheme and the shadows of what it stands on, and the scrim is clear, the Surface's own
+     under the picture too, a background a browser prints with backgrounds, as a band's gives way to its picture
+     always: everything a Surface declares (surfaces.css) but what reads those. It takes what it stands on, as an
+     ordinary card there does: on the page the page's colours; in a band of another light colour that band's; and in a
+     band on a dark Surface the page's light colours, since on paper such a band stands in them itself, with no
+     background of its own. It drops its plate, its frame, padding and shadow, since the colours it stands in are not
+     its own. */
   @media print {
     .kz-cards[data-konzilo-picture="behind"] .kz-card:has(> .kz-card-picture) {
       color-scheme: inherit;

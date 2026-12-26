@@ -1,14 +1,14 @@
 @layer kz-components {
-  /* Tabs (docs/spec/directives.md, `tabs`): an exclusive group of <details name>, the first open, drawn as tabs. Each
-     summary is a tab and the rest of its <details> the panel. No script: the browser opens one and closes the others.
-     Where a browser cannot lay ::details-content out on its own, it reads as an accordion. */
+  /* Tabs: an exclusive group of <details name>, the first open, drawn as tabs. Each summary is a tab and the rest of
+     its <details> the panel. No script: the browser opens one and closes the others. Where a browser cannot
+     lay ::details-content out on its own, it reads as an accordion. */
   .kz-tabs { margin-block: 1.5em; min-inline-size: 0; }
   .kz-tabs-label { margin-block-end: 0.5em; color: var(--kz-text-muted); }
   .kz-tabs-label > * { margin: 0; }
-  /* What stands under the label, drawn as written (issue #78): running text keeps the reading measure, as in a
-     section's body, and the row of tabs stands as far under it as tabs stand under a paragraph before them. Cards
-     that lead on and Logos have a like part, each in its own stylesheet, since each is taken by itself too
-     (`components/*`), and each sets its part in its own layout. */
+  /* What stands under the label, drawn as written: running text keeps the reading measure, as in a section's body,
+     and the row of tabs stands as far under it as tabs stand under a paragraph before them. Cards that lead on and
+     Logos have a like part, each in its own stylesheet, since each is taken by itself too (`components/*`), and each
+     sets its part in its own layout. */
   .kz-tabs-intro { min-inline-size: 0; margin-block-end: 1.5em; }
   .kz-tabs-intro > :where(p, ul, ol, dl, blockquote):where(:not([class])) { max-inline-size: var(--kz-layout-narrow); }
   .kz-tabs-item { min-inline-size: 0; }
@@ -54,11 +54,11 @@
   }
   .kz-tabs-text, .kz-tabs-parts { min-inline-size: 0; }
 
-  /* As tabs: the summaries stand in a row that wraps, and the open panel takes the whole line under it. Each <details>
-     gives way to its summary and its ::details-content, which then stand in the row as the component's own. The lines
-     of a row that wraps stand apart by the room under the label, so that the open tab's bar, at the edge of its tab
-     where the rule is, lies nearer its own label than the label of the tab beside it on the next line (a fault of 0.5.0
-     with the rule above, below); the label and the panel give that room back, so a row of one line is as before. */
+  /* As tabs: the summaries stand in a row that wraps, and the open panel takes the whole line under it. Each
+     <details> gives way to its summary and its ::details-content, which then stand in the row as the component's own.
+     The lines of a row that wraps stand apart by the room under the label, so that the open tab's bar, at the edge of
+     its tab where the rule is, lies nearer its own label than the label of the tab beside it on the next line; the
+     label and the panel give that room back, so a row of one line takes no more room for it. */
   @supports selector(::details-content) {
     .kz-tabs { --kz-tabs-line-gap: 0.5em; display: flex; flex-wrap: wrap; align-items: end; gap: var(--kz-tabs-line-gap) 0.25em; }
     .kz-tabs-label { flex-basis: 100%; margin-block-end: 0; }
@@ -68,18 +68,18 @@
     .kz-tabs-item::details-content { order: 1; flex-basis: 100%; min-inline-size: 0; margin-block-start: calc(-1 * var(--kz-tabs-line-gap)); }
     .kz-tabs-item:not([open])::details-content { display: none; }
   }
-  /* The rule above the tabs, where the design puts it there (`tabs.rule-place`, the owner, 2026-11-12): the rule across
-     the whole width stands over the row of tabs, the open tab's bar lies on it, and the panel follows the tabs with no
-     rule of its own. A tab is then drawn as a value under it is, a rule, a label and the content, and the rule still says
-     that all under it belongs to the tabs. Each tab hangs from the rule, its corners round at its foot and its fill under
-     the pointer starting at the rule's foot, --kz-tabs-mark-over down, half its bar and half the hairline, so the rule
-     stays whole. The hairline runs through the bar's middle: its half is 0.03125rem, half a pixel at the default text
-     size, and at a larger one the two middles stay within half a pixel, which is not seen.
-     A row of tabs that wraps hangs each of its lines from a rule of its own, the lines apart by the room between them,
-     so that an open tab on a later line has its bar on its own line: where the rule ran over the first line alone, the
-     bar lay at the foot of the tab above it and read as that tab's underline (a fault of 0.5.0). So each tab draws the
-     rule at its head, across the whole width and under every tab, and the tabs of a line draw it alike. The rule is
-     placed absolutely in the tabs, from the tab's content box's top, where it starts, back over its padding and bar. */
+  /* The rule above the tabs, where the design puts it there: the rule across the whole width stands over the row of
+     tabs, the open tab's bar lies on it, and the panel follows the tabs with no rule of its own. A tab is then drawn
+     as a value under it is, a rule, a label and the content, and the rule still says that all under it belongs to the
+     tabs. Each tab hangs from the rule, its corners round at its foot and its fill under the pointer starting at the
+     rule's foot, --kz-tabs-mark-over down, half its bar and half the hairline, so the rule stays whole. The hairline
+     runs through the bar's middle: its half is 0.03125rem, half a pixel at the default text size, and at a larger one
+     the two middles stay within half a pixel, which is not seen. A row of tabs that wraps hangs each of its lines
+     from a rule of its own, the lines apart by the room between them, so that an open tab on a later line has its bar
+     on its own line: where the rule ran over the first line alone, the bar lay at the foot of the tab above it and
+     read as that tab's underline. So each tab draws the rule at its head, across the whole width and under every tab,
+     and the tabs of a line draw it alike. The rule is placed absolutely in the tabs, from the tab's content box's
+     top, where it starts, back over its padding and bar. */
   @container style(--kz-tabs-rule-place: above) {
     @supports selector(::details-content) {
       .kz-tabs { --kz-tabs-mark-over: calc(0.1875rem / 2 + 0.03125rem); position: relative; isolation: isolate; align-items: start; }

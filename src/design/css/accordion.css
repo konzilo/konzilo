@@ -17,8 +17,8 @@
   .kz-accordion[data-konzilo-variant="boxes"] .kz-accordion-summary { background: var(--kz-background-alt); }
   .kz-accordion[data-konzilo-variant="boxes"] .kz-accordion-summary:hover { background: var(--kz-background-hover); }
   .kz-accordion[data-konzilo-variant="boxes"] .kz-accordion-content { padding-block: 1em; }
-  /* An accordion of questions is drawn as questions and answers (directives.md, `accordion`): the question a
-     step larger, as what the reader scans for, and the answer set off under it by the accent's rule. */
+  /* An accordion of questions is drawn as questions and answers: the question a step larger, as what the reader
+     scans for, and the answer set off under it by the accent's rule. */
   .kz-accordion[data-konzilo-all-questions] > .kz-accordion-item > .kz-accordion-summary > .kz-accordion-label {
     font-family: var(--kz-typeface-heading);
     font-size: var(--kz-type-heading-5-size);
@@ -43,7 +43,7 @@
   .kz-accordion[data-konzilo-all-questions][data-konzilo-variant="boxes"] > .kz-accordion-item > .kz-accordion-content::before { inset-block-start: 1em; }
   .kz-accordion[data-konzilo-all-questions] > .kz-accordion-item > .kz-accordion-content > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
   /* Opens and closes at once in every engine: the animation that only Chromium could give, by interpolate-size, is
-     gone (the owner, 2026-11-11, under his rule that a site behaves the same in Gecko, WebKit and Chromium). */
+     gone. */
   @media print {
     .kz-accordion-item::details-content { content-visibility: visible; block-size: auto; }
     .kz-accordion-item > .kz-accordion-content { display: block; }

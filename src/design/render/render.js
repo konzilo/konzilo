@@ -1,21 +1,19 @@
-// The design's renderers of Konzilo's directives (docs/spec/directives.md): each takes a directive's attributes and its
-// body as the tree the Konzilo core hands its component, `content`, and writes the HTML directives.md specifies, with
-// this package's own helpers for every fact and grouping. The package's CSS draws it.
+// The renderers of Konzilo's components: each takes a component's attributes and its body as the tree the core hands it,
+// `content`, and writes its HTML, which the styles in ../css/ draw by the design's values.
 //
-// A component of the design's lays out what it holds by its tree, and draws from the tree its items, its headings, its
-// text and the pictures it draws itself, each with the Surface of the band or plate around it (`ground`). A block the
-// core draws better it takes through the block's slot, `block-<index>` (the core's ADR 0068): a component, a site's own
-// or this package's but a text role, a post list, a form and a picture standing alone, which there has its lightbox
-// (throughSlot(), blockSlots()). A section takes its whole body so. Where the core gives no slot, the block is drawn
-// from the tree. Each slot is asked for with the place the block stands in, which the core hands what the slot renders
-// as the prop `place`, so that a post list's presentation makes its teasers' pictures for that place (blockPlace();
-// issue #47).
+// A component lays out what it holds by its tree, and draws from the tree its items, its headings, its text and the
+// pictures it draws itself, each with the Surface of the band or plate around it (`ground`). A block the core draws
+// better it takes through the block's slot, `block-<index>` (ADR 0068): a component, a site's own or Konzilo's but a text
+// role, a post list, a form and a picture standing alone, which there has its lightbox (throughSlot(), blockSlots()). A
+// section takes its whole body so. Where the core gives no slot, the block is drawn from the tree. Each slot is asked for
+// with the place the block stands in, which the core hands what the slot renders as the prop `place`, so that a post
+// list's presentation makes its teasers' pictures for that place (blockPlace()).
 //
-// What the core wrote is kept: every element drawn for a block of the tree keeps the block's mark from the live
-// preview, an image keeps its srcset, width, height, loading and decoding, and a heading keeps its id. A picture the
-// package draws itself takes the sizes of the width it draws it at in place of the body's (imageSizes()), and so does
-// a figure a part passes through, by the room the parts it stands in leave it, whether it is drawn from the tree or
-// through its slot (withRoom()).
+// What the core wrote is kept: every element drawn for a block of the tree keeps the block's mark from the live preview,
+// an image keeps its srcset, width, height, loading and decoding, and a heading keeps its id. A picture a component draws
+// itself takes the sizes of the width it draws it at in place of the body's (imageSizes()), and so does a figure a part
+// passes through, by the room the parts it stands in leave it, whether it is drawn from the tree or through its slot
+// (withRoom()).
 import { allQuestions } from '../directives/accordion.js';
 import { serviceOf } from '../directives/actions.js';
 import { contactOf } from '../directives/cards.js';
@@ -37,14 +35,14 @@ import {
 import { allElements, childElements, endOf, hasClass, retagged, topElements } from './scan.js';
 import components from '../../format/konzilo-components.json' with { type: 'json' };
 
-// The twelve directives this package draws, by their names.
+// The components Konzilo draws, by their names.
 export const DIRECTIVES = Object.freeze(['hero', 'section', 'aside', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
 
 const within = (ctx, ground) => ({ ...ctx, ground });
 // What a part draws from its tree stands in it, `part`, besides the parts around it, `ctx.parts`, from the outermost in: a
 // name, or `{ series: count }` for a card's, a step's or a reason's words, by which the pictures in it take their sizes.
 const placed = (ctx, part) => ({ ...ctx, parts: [...(ctx.parts ?? []), part] });
-// The sizes of a picture the package draws, by its attributes, where the design draws it, `within` the parts it stands in.
+// The sizes of a picture Konzilo draws, by its attributes, where the design draws it, `within` the parts it stands in.
 const drawnSizes = (image, ctx, picture, options = {}) => imageSizes(image, ctx.design, picture, { within: ctx.parts ?? [], ...options });
 
 // ---------- Reading blocks ----------
@@ -96,7 +94,7 @@ function withImageSizes(html, edits) {
   return out;
 }
 
-// ---------- The place a series stands in (issue #44) ----------
+// ---------- The place a series stands in ----------
 
 // Where a series and an accordion at the top of a section's body stand (section.css): a series in the body's row, or in
 // a column of it where the body stands in two across the content area, and in no place known where it stands in two
@@ -118,12 +116,12 @@ function bodyPlaces({ body, head = false, columns = false }, accordionAlone) {
   };
 }
 
-// ---------- The place a block stands in, as a part asks for its slot (issue #47) ----------
+// ---------- The place a block stands in, as a part asks for its slot ----------
 
 /**
  * The place a block a part takes through its slot stands in, which the part hands the core as the slot's argument,
  * `Astro.slots.render(name, [place])`, and the core hands a post list's presentation or a component the slot renders as
- * the prop `place` (the core's docs/site-design.md): at the top of the part's body, the place the core gave the part,
+ * the prop `place` (docs/site-design.md): at the top of the part's body, the place the core gave the part,
  * as given; in an accordion's answer, where the accordion was told the row it stands in, `{ accordion, questions }`; and
  * deeper, the parts it stands within from the outermost in, `{ within }`, those the part was told it stands in first,
  * for an upper bound (images.js, isPlace()). Undefined where the part was told nothing and the block stands at its top.
@@ -140,17 +138,17 @@ export function blockPlace(ctx) {
   return { within: [...partsOf(given), ...parts] };
 }
 // The parts a place stands within: none in a row, an accordion's answer in an accordion's, and the parts it names; none
-// in a place of a site's own, which this package cannot read.
+// in a place of a site's own, which Konzilo cannot read.
 function partsOf(place) {
   if (Array.isArray(place?.within)) return place.within;
   return typeof place?.accordion === 'string' ? ['accordion'] : [];
 }
 
 // A series at the top of some HTML, `element` an element there: a :::cards' series, one of navigation, or a post list a
-// presentation of this package's drew, its rows' pictures in `rows`, with the number of posts it asked for where it says one (issue #17), each card's
-// picture, its <img class="kz-card-picture">, or null, whether its pictures stand behind the text, and whether its cards
-// are people's, whose portraits a card crops to a square. Every card counts towards its columns, as the series' CSS
-// counts its items.
+// presentation of Konzilo's drew, its rows' pictures in `rows`, with the number of posts it asked for where it
+// says one, each card's picture, its <img class="kz-card-picture">, or null, whether its pictures stand behind the
+// text, and whether its cards are people's, whose portraits a card crops to a square. Every card counts towards its
+// columns, as the series' CSS counts its items.
 function seriesAt(html, element) {
   let series = null;
   let list;
@@ -170,9 +168,9 @@ function seriesAt(html, element) {
   return { list, number, behind: series.attributes['data-konzilo-picture'] === 'behind', person, pictures };
 }
 
-// A post list of `rows` (issue #12): each row's picture, the <img> in its `.kz-content-picture`, or null for a row without
-// one, as a series' pictures, and whether it is a document's cover, its box `data-konzilo-cover` (issue #45). A year's label
-// in a grouped list is an item with no picture.
+// A post list of `rows`: each row's picture, the <img> in its `.kz-content-picture`, or null for a row without one, as
+// a series' pictures, and whether it is a document's cover, its box `data-konzilo-cover`. A year's label in a grouped
+// list is an item with no picture.
 function rowsAt(html, element) {
   const rows = childElements(html, element).find((one) => hasClass(one, 'kz-content-rows'));
   if (!rows) return null;
@@ -187,8 +185,8 @@ function rowsAt(html, element) {
 
 // The sizes of each picture of a series in `place`: a card's by its series' number of cards, behind the text or not, a
 // person's portrait cropped to a square, and a teaser's by its presentation and the number its list asked for, a row's
-// cover whole (issue #45), as the presentation works them out, each by its own proportions, from its width and height; none for a picture with no
-// versions, which keeps what it has.
+// cover whole, as the presentation works them out, each by its own proportions, from its width and height; none for a
+// picture with no versions, which keeps what it has.
 function seriesSizes({ list, number, behind, person, pictures, covers }, r, place) {
   const count = pictures.length;
   if (!list) return pictures.map((image) => (image ? imageSizes(image.attributes, r, 'series', { count, behind, person, place }).sizes : undefined));
@@ -198,13 +196,12 @@ function seriesSizes({ list, number, behind, person, pictures, covers }, r, plac
 
 /**
  * HTML of a body with the pictures of each series at its top, and in an accordion at its top, given the sizes of the
- * place it stands in, where the part around the body knows it (konzilo.md, Images, The place a series stands in): a
- * card's picture in :::cards, of navigation and behind its text, and a teaser's of the package's presentations. A
- * series anywhere else, or where its place is not known, keeps what it has: the widest of every place, or within a part,
- * the room's upper bound.
+ * place it stands in, where the part around the body knows it: a card's picture in :::cards, of navigation and behind
+ * its text, and a teaser's of Konzilo's presentations. A series anywhere else, or where its place is not known,
+ * keeps what it has: the widest of every place, or within a part, the room's upper bound.
  * @param {string} html @param {object} ctx The page's context.
  * @param {{ series?: string, accordion?: string }} places Where a series and an accordion at the top stand, each one of
- *   SERIES_ROWS in src/konzilo/images.js, or undefined where it is not known.
+ *   SERIES_ROWS in src/design/images.js, or undefined where it is not known.
  */
 export function withSeriesSizes(html, ctx, { series, accordion } = {}) {
   const { design } = ctx;
@@ -243,14 +240,14 @@ export function sectionPhoto(image, caption) {
 }
 
 // A section's own attributes, as the directive and the page parts' Section write them, each only where it departs from
-// the default: its anchor, its Surface, its body in columns and its alignment (directives.md, `section`).
+// the default: its anchor, its Surface, its body in columns and its alignment.
 export const sectionAttributes = ({ anchor, surface, body, align }) => ({
   class: 'kz-band kz-section', id: anchor || undefined, 'data-konzilo-surface': surface,
   'data-konzilo-body': body === 'columns' ? 'columns' : undefined, 'data-konzilo-align': align === 'center' ? 'center' : undefined,
 });
 
 // A section's photo from its block, the caption as the editor gave it, at the width the section draws it at (`sizes`).
-// The block's mark stays on the picture, as on a picture without a caption (directives.md, Pictures).
+// The block's mark stays on the picture, as on a picture without a caption.
 function photo(block, sizes) {
   const caption = isElement(block, 'figure') ? blocksOf(block.children).find((part) => isElement(part, 'figcaption')) : undefined;
   return sectionPhoto(picture(block, { class: 'kz-section-picture', ...sizes }), caption && inner(caption));
@@ -330,14 +327,14 @@ function contactIn(node) {
   return link ? contactOf(link.properties?.href, textOf(link)) : null;
 }
 
-// ---------- Blocks through the core's slots (issue #16) ----------
+// ---------- Blocks through the core's slots ----------
 
 // The text roles, which an item reads from its tree: an eyebrow joins a heading, and small print and the trail are text.
 const TEXT_ROLES = new Set(['eyebrow', 'small', 'breadcrumbs']);
 
 // Whether a part draws a block of its body through the block's slot, as the core draws it: a component, a site's own
-// or this package's but a text role, a post list, a form, and a picture standing alone, with its lightbox there. A
-// picture the package draws itself, a card's, a hero's or a section's, it draws from its tree and never asks the slot.
+// or Konzilo's but a text role, a post list, a form, and a picture standing alone, with its lightbox there. A
+// picture Konzilo draws itself, a card's, a hero's or a section's, it draws from its tree and never asks the slot.
 const throughSlot = (node) => !!pictureOf(node) || (!!directiveOf(node) && !TEXT_ROLES.has(directiveOf(node)));
 
 // A block as its slot drew it, in a part: under a tab or an answer its headings raised a level, as raise() raises the
@@ -408,12 +405,12 @@ function shownAlone(html, element) {
 
 /**
  * HTML a part was given through a block's slot, with the `sizes` of the room the parts it stands in leave each picture
- * whose width hangs on them, as a part drawn from its tree gives them (konzilo.md, A part's room): a figure or a
- * paragraph of one picture passed through, at the top or in a place a part of this package's draws inside it, and a
- * card's picture in a series of `:::cards`, each `within` the parts of `ctx.parts` and those of the HTML around it. The
- * component that drew the HTML knew only the parts inside it, so the part around it writes them again; a post list's
- * teasers keep those their presentation made for the place the slot told it, its grid being no `:::cards` series
- * (issue #47), and the lightbox's dialog its own.
+ * whose width hangs on them, as a part drawn from its tree gives them: a figure or a paragraph of one picture passed
+ * through, at the top or in a place a part of Konzilo's draws inside it, and a card's picture in a series of
+ * `:::cards`, each `within` the parts of `ctx.parts` and those of the HTML around it. The component that drew the HTML
+ * knew only the parts inside it, so the part around it writes them again; a post list's teasers keep those their
+ * presentation made for the place the slot told it, its grid being no `:::cards` series, and the lightbox's dialog its
+ * own.
  * @param {string} html @param {object} ctx The page's context, its parts those the slot stands in.
  */
 export function withRoom(html, ctx) {
@@ -446,7 +443,7 @@ const UNSHOWN = new Set(['script', 'style', 'link', 'meta', 'template', 'noscrip
 
 /**
  * What a part drew, with its block's mark on each element at its top that holds no mark of its own, as the core's
- * live preview asks (its docs/site-design.md, The live preview): a part with a level of its own and no element, such as a
+ * live preview asks (docs/site-design.md, The live preview): a part with a level of its own and no element, such as a
  * series' intro beside its grid, leaves the marked blocks as they are.
  * @param {string} html
  * @param {string | undefined} block The mark, or undefined on the public site.
@@ -467,16 +464,16 @@ export function withMark(html, block) {
 // A heading's attributes as the core wrote them, its id and its mark, under a class of the design's.
 const headingAttributes = (node) => attributesFrom(node, { omit: ['className'] });
 
-// A run of eyebrows and the heading after it, in a heading group (directives.md, ::eyebrow).
+// A run of eyebrows and the heading after it, in a heading group.
 function headingGroup(eyebrows, heading) {
   return tag('hgroup', { class: 'kz-heading-group' },
     eyebrows.map((eyebrow) => tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label', ...markOf(eyebrow) }, inner(eyebrow))),
     tag(heading.tagName, { class: 'kz-heading-group-heading', ...headingAttributes(heading) }, inner(heading)));
 }
 
-// A block the package passes through as the core wrote it; a figure of one picture in a part drawn from its tree, with
+// A block passed through as the core wrote it; a figure of one picture in a part drawn from its tree, with
 // the sizes of the room the parts it stands in leave it, in place of the body's, since a tab, an answer or a panel may
-// stand wider than the reading column (konzilo.md, Images).
+// stand wider than the reading column.
 function passed(node, ctx) {
   const image = ctx.parts?.length ? pictureOf(node) : null;
   const { sizes } = image ? drawnSizes(attributesFrom(image), ctx, 'figure') : {};
@@ -504,21 +501,21 @@ export function renderBlocks(blocks, ctx) {
   return out.join('');
 }
 
-// A directive within a part's tree: the package's own drawn by its renderer, with its mark; any other, a post list, a
+// A directive within a part's tree: Konzilo's own drawn by its renderer, with its mark; any other, a post list, a
 // form or a site's own component, as the core's plain rendering, where the core gave no slot for its block, as it gives
 // none where raw HTML in a body reads otherwise than its tree.
 function renderNested(node, ctx) {
   const name = directiveOf(node);
   const renderer = RENDERERS[name];
   if (!renderer) {
-    ctx.warn(`the directive ${name} stands in a part this package draws from its tree, and the core gave no slot for its block; it is left as the core's plain rendering`);
+    ctx.warn(`the directive ${name} stands in a part Konzilo draws from its tree, and the core gave no slot for its block; it is left as the core's plain rendering`);
     return outer(node);
   }
   const children = name === 'eyebrow' || name === 'small' ? (node.children ?? []) : blocksOf(node.children);
   return withMark(renderer(attributesOf(node), children, ctx, {}), markOf(node)[BLOCK]);
 }
 
-// ---------- The intro of tabs, of cards that lead on and of a list of logos (issue #78) ----------
+// ---------- The intro of tabs, of cards that lead on and of a list of logos ----------
 
 // A line of text, as a table of contents' label is one: a paragraph of words, an eyebrow or small print.
 const isLine = (node) => (isElement(node, 'p') && !pictureOf(node)) || isEyebrow(node) || directiveOf(node) === 'small';
@@ -545,14 +542,14 @@ const LOGO_MASK = Object.freeze({ hero: 2 * 16 * LOGO.widest, list: 2 * 16 * LOG
 
 // A hero's logo or a logo in a list of logos, its <img> as drawn, in `.kz-logo`, a one-colour picture of it: the design
 // draws it in the text's colour by its shape, or as its file, by its `logos.colors`, which the stylesheet reads, so the
-// HTML is the same for both (logos.css, issue #9). `colors` is the hero's own choice, written as `data-konzilo-colors`.
+// HTML is the same for both. `colors` is the hero's own choice, written as `data-konzilo-colors`.
 function drawnLogo({ src, srcset }, img, least, colors) {
   const one = oneColor(narrowestVersion(src, srcset, least), { class: 'kz-logo' });
   return tag('span', { class: one.class, 'data-konzilo-colors': colors, ...one }, img);
 }
 
-// A hero's or a list's own choice of its logos' colours, `one` or `own`, over the design's `logos.colors` (issue #52), or
-// none: left out, and for a value the core refuses, which reaches the renderer all the same, the design's holds. Each
+// A hero's or a list's own choice of its logos' colours, `one` or `own`, over the design's `logos.colors`, or none:
+// left out, and for a value the core refuses, which reaches the renderer all the same, the design's holds. Each
 // directive passes the values its own declaration gives, the hero's `logoColors` and the list's `colors`.
 const logoColors = (value, values) => (values.includes(value) ? value : undefined);
 
@@ -606,7 +603,7 @@ function hero(attrs, blocks, ctx) {
 // ---------- section ----------
 
 // In a body the core drew, eyebrows right before a heading join it in a heading group, as they do in a part drawn from
-// its tree. An eyebrow is the only label of this package's that a heading follows at the top of a body: a list's intro
+// its tree. An eyebrow is the only label of Konzilo's that a heading follows at the top of a body: a list's intro
 // label stands before its list.
 export function groupEyebrows(html) {
   const elements = topElements(html);
@@ -636,13 +633,13 @@ export function groupEyebrows(html) {
   return out + html.slice(from);
 }
 
-// A call to action, `type="cta"` (directives.md, A call to action): CTA Band's markup, on the section's Surface and with
-// its anchor. Its text is what it holds but its actions, in the order written: an eyebrow right before its first heading
-// with it in a heading group, as CTA Band's HeadingGroup writes them, a paragraph as it is, and any other block as any
-// item's block, through its slot where it is a form, a post list, a component or a picture. Its actions stand after the
-// text, at the end side. An eyebrow, a heading, a paragraph and the actions it draws from its tree, so a call to action
-// of those alone asks the core for no slot. What the check refuses it draws with a warning: a block written after the
-// actions among its words, before them, and the band neither in columns nor centred.
+// A call to action, `type="cta"`, on the section's Surface and with its anchor. Its text is what it
+// holds but its actions, in the order written: an eyebrow right before its first heading with it in a heading group, a
+// paragraph as it is, and any other block as any item's block, through its slot
+// where it is a form, a post list, a component or a picture. Its actions stand after the text, at the end side. An
+// eyebrow, a heading, a paragraph and the actions it draws from its tree, so a call to action of those alone asks the
+// core for no slot. What the check refuses it draws with a warning: a block written after the actions among its words,
+// before them, and the band neither in columns nor centred.
 function callToAction(attrs, blocks, ctx, surface) {
   const band = within(ctx, surface);
   const actions = blocks.filter(isActions);
@@ -744,9 +741,9 @@ function valueHtml(nodes) {
   return ownHtml(nodes);
 }
 
-// What a value or a description holds (directives.md, `type="description"` and `type="values"`): its own words, drawn
-// by `words`, and after them each list written under it as the core wrote it, so `<ul>` or `<ol>` with its `start`,
-// its items' marks and links, their marks of the live preview, and every level under it.
+// What a value or a description holds: its own words, drawn by `words`, and after them each list written under it as
+// the core wrote it, so `<ul>` or `<ol>` with its `start`, its items' marks and links, their marks of the live preview,
+// and every level under it.
 function withLists(sub, words) {
   const { own, lists } = itemParts(sub);
   return [words(own), lists.map(outer)];
@@ -757,8 +754,8 @@ function markList(list, markers, level = 1) {
   for (const item of itemsOfList(list)) for (const child of item.children) if (isElement(child, 'ul', 'ol')) markList(child, markers, level + 1);
 }
 
-// The main action is the link written in bold (directives.md, `type="actions"`): bold round the link, or all the
-// link's words in bold. Bold on a part of its words is a mark on the label, which a button does not draw.
+// The main action is the link written in bold: bold round the link, or all the link's words in bold. Bold on a part of
+// its words is a mark on the label, which a button does not draw.
 function inBold(item, link) {
   const words = blocksOf(link.children);
   return [...walk(item)].some((node) => node.tagName === 'strong' && [...walk(node)].includes(link)) || (words.length > 0 && words.every((node) => isElement(node, 'strong')));
@@ -779,9 +776,9 @@ function actions(list) {
   }));
 }
 
-// A figure of Key Figures from a list item (directives.md, `type="figures"`): the bold it begins with is the value, the
-// words after it the label, before the value in document order, and each sub-item a note. An item that begins with no
-// bold is drawn as a label alone, as written.
+// A figure of Key Figures from a list item: the bold it begins with is the value, the words after it the label, before
+// the value in document order, and each sub-item a note. An item that begins with no bold is drawn as a label alone, as
+// written.
 function figure(item) {
   const { own, subs } = itemParts(item);
   const at = own.findIndex((node) => !(node.type === 'text' && node.value.trim() === ''));
@@ -833,7 +830,7 @@ function list(attrs, blocks, ctx) {
     case 'figures':
       return labels(intro, ctx) + tag('dl', { class: 'kz-key-figures', ...markOf(body) }, itemsOfList(body).map(figure)) + after;
     default:
-      if (attrs.type) ctx.warn(`a :::list of the type ${attrs.type}, which this package does not draw, stands as a plain list`);
+      if (attrs.type) ctx.warn(`a :::list of the type ${attrs.type}, which Konzilo does not draw, stands as a plain list`);
       if (attrs.markers) markList(body, attrs.markers);
       return renderBlocks(intro, placed(ctx, 'list')) + outer(body) + after;
   }
@@ -887,7 +884,7 @@ function cards(attrs, blocks, ctx) {
     const { label, rest } = introParts(intro);
     const id = label ? ctx.id('navigation') : undefined;
     // A navigation landmark takes a name. With an intro that gives no label it has the site's word for one, as a table
-    // of contents has; with no intro it is left as 0.33.0 drew it, which issue #78 holds it to.
+    // of contents has; with no intro it is left without one.
     return tag('nav', { class: 'kz-cards-nav', 'aria-labelledby': id, 'aria-label': !label && intro.length ? ctx.words.seeAlso : undefined },
       label ? tag('div', { class: 'kz-cards-label', id }, tag('p', { 'data-konzilo-type': 'label', ...markOf(label) }, inner(label))) : '',
       introBlocks(rest, 'kz-cards-intro', ctx),
@@ -1024,7 +1021,7 @@ export function breadcrumbsHtml(ctx) {
   const trail = rest.map((level, at) => (at === rest.length - 1 ? { label: level.name } : { label: level.name, href: level.href }));
   const props = breadcrumbProps(ctx.design.settings.breadcrumbs, ctx.siteName, { trail, home: home.href, homeWord: home.name });
   // The design's `current` says whether the page itself ends the trail, whatever the core's setting for its type, which
-  // marks the level `hidden` for the core's own Breadcrumbs (directives.md, ::breadcrumbs).
+  // marks the level `hidden` for the core's own Breadcrumbs.
   const current = props.current !== false;
   const shown = props.items.length - (current ? 0 : 1);
   if (shown < 2) return '';
@@ -1061,11 +1058,11 @@ function draw(name, attributes, content, ctx, slotOf, { loader } = {}) {
 const slotName = (index) => `block-${index}`;
 
 /**
- * The slots a directive's component asks the core for, by name, in the order of its body: `block-<index>` for each block
- * at the top of its body it draws through its slot (throughSlot()), every block of a section's body. A component renders
- * these, and only these, before it draws, since Astro renders a slot only when it is asked for, and a block rendered is
- * one more on the page, its pictures' dialogs and its ids counted. Each with the place its block stands in, where the
- * part knows it (blockPlace()), which the component renders the slot with, so that the core hands it on (issue #47).
+ * The slots a directive's component asks the core for, by name, in the order of its body: `block-<index>` for each
+ * block at the top of its body it draws through its slot (throughSlot()), every block of a section's body. A component
+ * renders these, and only these, before it draws, since Astro renders a slot only when it is asked for, and a block
+ * rendered is one more on the page, its pictures' dialogs and its ids counted. Each with the place its block stands in,
+ * where the part knows it (blockPlace()), which the component renders the slot with, so that the core hands it on.
  * Worked out by drawing a copy of the tree, which a renderer may change, with no id counted and no warning given.
  * @param {string} name @param {object} attributes @param {object | undefined} content @param {object} ctx
  * @param {{ place?: unknown }} [options] As renderDirective() takes them.
@@ -1086,7 +1083,7 @@ export function blockSlots(name, attributes, content, ctx, { place } = {}) {
 }
 
 /**
- * A directive as this package draws it.
+ * A directive as Konzilo draws it.
  * @param {string} name The directive's name, one of DIRECTIVES.
  * @param {object} attributes Its attributes, as the core hands its component them: typed, with their defaults.
  * @param {object | undefined} content Its body as the core's tree, a hast root; none for `breadcrumbs`.

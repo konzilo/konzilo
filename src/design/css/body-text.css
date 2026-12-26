@@ -14,8 +14,8 @@
   .kz-body-text :where(p, ul, ol, blockquote, hr) { margin-block: 0 1em; }
   .kz-body-text :where(ul, ol) { padding-inline-start: 1.5em; }
   .kz-body-text li { margin-block: 0.35em; }
-  /* The design's own bullets and numbers, in a card and a fact box too: a bullet takes the accent, the colour of small
-     marks, and a number, which is text, the muted text. Markers set with the list's directive are in markers.css. */
+  /* The design's own bullets and numbers, in a card and a fact box too: a bullet takes the accent, the colour of
+     small marks, and a number, which is text, the muted text. The markers of `:::list` are in markers.css. */
   :where(.kz-body-text, .kz-card, .kz-fact-box) ul > li::marker { color: var(--kz-accent); }
   :where(.kz-body-text, .kz-card, .kz-fact-box) ol > li::marker { color: var(--kz-text-muted); font-variant-numeric: tabular-nums; }
   .kz-body-text :where(h1, h2, h3, h4, h5, h6) {
@@ -84,11 +84,11 @@
   .kz-body-text strong { font-weight: var(--kz-type-heading-6-weight); }
   .kz-body-text em { font-style: italic; }
   .kz-body-text small { font-size: var(--kz-type-small-size); }
-  /* A quotation in body text looks as Quotation does, so that it cannot be taken for the text round it (the owner,
-     2026-11-12): its words in the h4 style at the body weight, in the text colour, after a rule in the accent, with room
-     above and below. Its source, a `cite`, stands under it in small type and the muted text: alone in the last paragraph,
-     as Markdown writes a quotation's source, that paragraph is the attribution. In a card, a fact box, a note or an Aside
-     Block, which set their text small, a quotation keeps their size. */
+  /* A quotation in body text looks as Quotation does, so that it cannot be taken for the text round it: its words in
+     the h4 style at the body weight, in the text colour, after a rule in the accent, with room above and below. Its
+     source, a `cite`, stands under it in small type and the muted text: alone in the last paragraph, as Markdown
+     writes a quotation's source, that paragraph is the attribution. In a card, a fact box, a note or an Aside Block,
+     which set their text small, a quotation keeps their size. */
   .kz-body-text :where(blockquote) { margin-block: calc(1.5 * var(--kz-type-body-size)); }
   .kz-body-text blockquote {
     margin-inline: 0;

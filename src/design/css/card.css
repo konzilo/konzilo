@@ -40,19 +40,19 @@
   }
   .kz-card-heading { text-wrap: balance; }
   .kz-card-eyebrow, .kz-card-text { color: var(--kz-text-muted); }
-  /* An eyebrow stands closer to its heading than the heading to the card's text: a quarter of the component gap from it
-     (the owner, 2026-11-12), as in a heading group. */
+  /* An eyebrow stands closer to its heading than the heading to the card's text: a quarter of the component gap from
+     it, as in a heading group. */
   :is(.kz-card, .kz-card-body) > .kz-card-eyebrow:has(+ .kz-card-heading) { margin-block-end: calc(var(--kz-space-component-gap) * -0.75); }
-  /* Two classes, so a card in body text keeps its own link: a part with a class of its own takes the part's look (directives.md). */
+  /* Two classes, so a card in body text keeps its own link: a part with a class of its own takes the part's look. */
   .kz-card .kz-card-link { color: inherit; text-decoration: none; text-underline-offset: 0.18em; }
   .kz-card-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
   .kz-card:has(.kz-card-link:focus-visible) { outline: 2px solid var(--kz-focus); outline-offset: 2px; }
   .kz-card-link:focus-visible { outline: none; }
-  /* A card that leads somewhere answers the pointer and the keyboard alike, wherever it stands: its heading turns `link`
-     and underlined, and where it casts a shadow it rises a hair, its shadow lifting to `box-lifted` with it (the owner,
-     2026-11-12). A card that casts none, without a Surface or in a design without shadows, does not move, since a rise
-     with no shadow under it reads as a jump rather than as depth; nor does one where the visitor asks for reduced motion,
-     whose shadow still lifts (the assistant's choices). */
+  /* A card that leads somewhere answers the pointer and the keyboard alike, wherever it stands: its heading turns
+     `link` and underlined, and where it casts a shadow it rises a hair, its shadow lifting to `box-lifted` with it.
+     A card that casts none, without a Surface or in a design without shadows, does not move, since a rise with no
+     shadow under it reads as a jump rather than as depth; nor does one where the visitor asks for reduced motion,
+     whose shadow still lifts. */
   .kz-card:has(.kz-card-link):is(:hover, :focus-within) .kz-card-link { color: var(--kz-link); text-decoration: underline; }
   .kz-card[data-konzilo-surface]:has(.kz-card-link):is(:hover, :focus-within) { box-shadow: var(--kz-shadow-box-lifted); }
   @container not style(--kz-shadow-box: none) {
@@ -61,9 +61,8 @@
   @media (prefers-reduced-motion: reduce) {
     .kz-card[data-konzilo-surface]:has(.kz-card-link):is(:hover, :focus-within) { translate: none; }
   }
-  /* The mark that a card leads on stays still under the pointer, as a word such as "Read more" would, with or without an
-     icon after it: the three are one idea and behave alike, and the card itself answers the pointer (the owner,
-     2026-11-12). */
+  /* The mark that a card leads on stays still under the pointer, as a word such as "Read more" would, with or
+     without an icon after it: the three are one idea and behave alike, and the card itself answers the pointer. */
   .kz-card-arrow { margin-block-start: auto; color: var(--kz-link); align-self: flex-start; }
   .kz-card:dir(rtl) .kz-card-arrow { transform: scaleX(-1); }
   .kz-card-contacts { display: grid; gap: 0.5em; list-style: none; padding: 0; }

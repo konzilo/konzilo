@@ -1,14 +1,13 @@
-// A run of tables (components.md, Tables; issue #71): tables that stand one after another in the same part of a page,
-// the same parent, with only headings and text between them, and whose head rows hold the same headings in the same
-// order, compared by their text, trimmed and in any case, line up their columns. CSS cannot size one table by another,
-// and a hidden copy of the other tables' cells is the duplicated markup the design never writes (principles.md), so a
-// small script measures each table of a run, its columns' least and greatest widths, and gives every table of the run
-// the run's: a box in each head cell, empty, hidden from assistive technology and of no height, whose least and greatest
-// widths are the column's across the run (`[data-konzilo-table-ghost]`, table.css). Auto layout then shares each table's
-// width alike, at every window width, with no script on a resize. The widths are in em of the table's type, so a text
-// size changes them as it changes the cells, and are measured again when a font arrives. A table alone, or with no
-// head row, or whose head row has a cell that spans, is left as it is; without the script every table is drawn as
-// before, and on paper too (table.css).
+// A run of tables: tables that stand one after another in the same part of a page, the same parent, with only headings
+// and text between them, and whose head rows hold the same headings in the same order, compared by their text, trimmed
+// and in any case, line up their columns. CSS cannot size one table by another, and a hidden copy of the other tables'
+// cells is markup written twice, so a small script measures each table of a run, its columns'
+// least and greatest widths, and gives every table of the run the run's: a box in each head cell, empty, hidden from
+// assistive technology and of no height, whose least and greatest widths are the column's across the run
+// (`[data-konzilo-table-ghost]`, table.css). Auto layout then shares each table's width alike, at every window width,
+// with no script on a resize. The widths are in em of the table's type, so a text size changes them as it changes the
+// cells, and are measured again when a font arrives. A table alone, or with no head row, or whose head row has a cell
+// that spans, is left as it is; without the script each table has its own widths, and on paper too (table.css).
 //
 // The box in a head cell is an element with no box of its own, `display: contents`, whose shadow root holds a flex box
 // that wraps, of no height, with its pieces: a flex box straight in the cell would be a block, which Chromium and WebKit
@@ -26,18 +25,17 @@
 // A classic script, written inline after the run, so that it lines the tables up while the rest of the page is still
 // unparsed, before the first paint. The page parts write it right after a body's last table, after the core's box or
 // its figure, which hold what the core writes and nothing else (withTableRuns()); a part's rule for its last child and
-// a section body's space between blocks pass over a script, so it changes no space. The Table component writes it last
-// in each of its boxes. Its text is the same wherever it stands, so the Konzilo core's content security
-// policy, which takes the SHA-256 of every inline script, needs one hash for it; it writes no style attribute, only
-// properties through the CSSOM, which the policy does not govern.
+// a section body's space between blocks pass over a script, so it changes no space. Its text is the same wherever it
+// stands, so the core's content security policy, which takes the SHA-256 of every inline script, needs one hash for it;
+// it writes no style attribute, only properties through the CSSOM, which the policy does not govern.
 //
-// Each time it runs, it lines up only the runs that are new or have grown since it last ran, and measures only the tables
-// it has not measured at this window width, so a page of many Tables, each writing the script, takes time in proportion
-// to its tables, not to their square. A run whose tables lay out nothing while the page is parsed, as in a question's
-// answer or a tab that is closed, waits: a resize observer watches its tables, and once they lay out, as when the
-// answer or the tab opens, it lines them up before the page paints them. A font that arrives measures every run anew,
-// once the browser says it has loaded, which may be a frame after the page painted the new type; and a table a script
-// adds after the page has loaded is not lined up (components.md, Tables). Called from outside, as
+// Each time it runs, it lines up only the runs that are new or have grown since it last ran, and measures only the
+// tables it has not measured at this window width, so a page of many tables, each part writing the script, takes time in
+// proportion to its tables, not to their square. A run whose tables lay out nothing while the page is parsed, as in a
+// question's answer or a tab that is closed, waits: a resize observer watches its tables, and once they lay out, as
+// when the answer or the tab opens, it lines them up before the page paints them. A font that arrives measures every
+// run anew, once the browser says it has loaded, which may be a frame after the page painted the new type; and a table
+// a script adds after the page has loaded is not lined up. Called from outside, as
 // `document[Symbol.for('konzilo-table-runs')]()`, it measures every run anew.
 import { allElements, childElements, hasClass } from './scan.js';
 
@@ -171,12 +169,11 @@ const headedBox = (html, element) => element.name === 'div' && hasClass(element,
   && childElements(html, element).some((table) => table.name === 'table' && childElements(html, table).some((part) => part.name === 'thead'));
 
 /**
- * A body with the script that lines up its runs of tables (alignTableRuns()), written right after the last of its tables
- * where it holds two or more with a head row and that last one is the Konzilo core's: after its box, `.kz-table`, or
- * after the figure that holds the box and a note, `.kz-table-figure`, since the core's box and figure hold what the
- * core writes and nothing else (its docs/site-design.md, Tables in a body). Else the body as it is: a Table component's
- * box ends with the script itself. A body that has the script there already, as a part inside another part writes it, is
- * left as it is, so it stands once after each body's last table.
+ * A body with the script that lines up its runs of tables (alignTableRuns()), written right after the last of its
+ * tables where it holds two or more with a head row: after its box, `.kz-table`, or after the figure that holds the box
+ * and a note, `.kz-table-figure`, since the core's box and figure hold what the core writes and nothing else
+ * (docs/site-design.md, Tables in a body). Else the body as it is. A body that has the script there already, as a part
+ * inside another part writes it, is left as it is, so it stands once after each body's last table.
  * @param {string} html A body, as the core's `<Body>` drew it, or a part of one.
  */
 export function withTableRuns(html) {

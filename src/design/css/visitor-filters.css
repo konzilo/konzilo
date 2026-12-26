@@ -3,9 +3,9 @@
   /* Each filter has a row of its own: choices on one row widen the result, and each further row narrows it. */
   .kz-visitor-filter-panel { display: grid; gap: 1.25em; padding: 1.25em; border: 1px solid var(--kz-border); border-radius: var(--kz-radius-card); }
   .kz-visitor-filter-submit { justify-self: start; }
-  /* Search is a row of its own, the last: its field, up to 30rem wide, and the button that sends the form stand side by
-     side, and the button goes under the field where the panel is too narrow for both (the assistant's choice, 2026-11-12,
-     as the search box does). Pills and a select above it span the panel. */
+  /* Search is a row of its own, the last: its field, up to 30rem wide, and the button that sends the form stand side
+     by side, and the button goes under the field where the panel is too narrow for both. Pills and a select above it
+     span the panel. */
   .kz-visitor-filter-panel:has(> .kz-visitor-filter-search ~ .kz-visitor-filter-submit) { grid-template-columns: minmax(0, 30rem) auto minmax(0, 1fr); column-gap: 0.625rem; container-type: inline-size; }
   .kz-visitor-filter-panel > * { grid-column: 1 / -1; }
   .kz-visitor-filter-panel > .kz-visitor-filter-search:has(~ .kz-visitor-filter-submit) { grid-column: 1; }
@@ -20,9 +20,9 @@
   .kz-visitor-filter-group { min-inline-size: 0; padding: 0; margin: 0; border: 0; }
   .kz-visitor-filter-group legend { margin-block-end: 0.5em; }
   .kz-visitor-filter-toggles { display: flex; flex-wrap: wrap; gap: 0.5em; }
-  /* A pill is a checkbox in its label (the assistant's choice, 2026-11-10): the box itself covers the pill, unseen, so a
-     click anywhere on it, Space and a screen reader all reach a native checkbox, named by the pill's text and grouped
-     by the legend. A checked pill is filled; its focus ring is the design's. */
+  /* A pill is a checkbox in its label: the box itself covers the pill, unseen, so a click anywhere on it, Space and
+     a screen reader all reach a native checkbox, named by the pill's text and grouped by the legend. A checked pill
+     is filled; its focus ring is the design's. */
   .kz-visitor-filter-toggles > .kz-pill { position: relative; min-block-size: 1.75rem; padding-inline: 0.8em; background: transparent; color: var(--kz-text); border-color: var(--kz-border-strong); cursor: pointer; }
   .kz-visitor-filter-toggles > .kz-pill > input { position: absolute; inset: 0; margin: 0; border-radius: inherit; appearance: none; opacity: 0; cursor: inherit; }
   .kz-visitor-filter-toggles > .kz-pill:has(> input:checked) { background: var(--kz-button-background); color: var(--kz-button-text); border-color: var(--kz-button-background); }
@@ -35,13 +35,13 @@
   }
   .kz-visitor-filter-count { color: var(--kz-text-muted); margin: 0; }
 
-  /* Filtering by CSS, with no script (docs/spec/principles.md; the assistant's choice, 2026-11-10). The form filters the
-     items, `[data-konzilo-item]`, that stand beside it under its parent. A stylesheet cannot compare a value with a value, so
-     each control carries a key, `data-konzilo-match="g-v"`, its group's place in the form and its value's place in the group,
-     and each item the keys of its values, `data-konzilo-matches`; visitor-filters.js gives both. A group with a checked pill,
-     or a chosen option, hides every item that has none of its checked keys: values on one row widen the result, and
-     each further row narrows it. One rule a group and one alternative a value, up to FILTER_GROUPS and FILTER_VALUES
-     in visitor-filters.js, which test/visitor-filters.test.js holds this list to. */
+  /* Filtering by CSS, with no script. The form filters the items, `[data-konzilo-item]`, that stand beside it under
+     its parent. A stylesheet cannot compare a value with a value, so each control carries a key,
+     `data-konzilo-match="g-v"`, its group's place in the form and its value's place in the group, and each item the
+     keys of its values, `data-konzilo-matches`; visitor-filters.js gives both. A group with a checked pill, or a
+     chosen option, hides every item that has none of its checked keys: values on one row widen the result, and each
+     further row narrows it. One rule a group and one alternative a value, up to FILTER_GROUPS and FILTER_VALUES in
+     visitor-filters.js (../render/), to which a test holds this list. */
   :has(> .kz-visitor-filters [data-konzilo-match^="1-"]:checked) [data-konzilo-item]:not(
     :has(> .kz-visitor-filters [data-konzilo-match="1-1"]:checked) [data-konzilo-matches~="1-1"],
     :has(> .kz-visitor-filters [data-konzilo-match="1-2"]:checked) [data-konzilo-matches~="1-2"],
@@ -122,7 +122,7 @@
   ) { display: none; }
 
   /* The count is the server's, true of the page as it was sent. Once the visitor's choice differs from the controls'
-     defaults it no longer is, and no script can count again, so it steps aside rather than say what is not so. */
+     defaults it is not, and no script can count again, so it steps aside rather than say what is not so. */
   .kz-visitor-filters:has([data-konzilo-match]:checked:not(:default), [data-konzilo-match]:default:not(:checked)) .kz-visitor-filter-count { display: none; }
   /* Pills and a select that filter at once need no button; a search field still sends the form. */
   .kz-visitor-filters:has([data-konzilo-match]):not(:has(input[type="search"])) .kz-visitor-filter-submit { display: none; }

@@ -1,4 +1,4 @@
-// Actions: the services the design knows, whose links it draws as their icons (docs/spec/directives.md, Actions).
+// Actions: the services the design knows, whose links it draws as their icons.
 
 // Each service by its name, `data-konzilo-service`, with the hosts whose links are its, and its icon in icons.js.
 const SERVICES = Object.freeze({

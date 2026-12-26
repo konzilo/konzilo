@@ -1,21 +1,19 @@
-/* What the Konzilo core writes, in this library's look. On a Konzilo site the core owns the markup and the behaviour of
-   consent, embeds, forms, search, the pager and the lightbox, and this file only styles them, with the roles of the
-   Surface they stand on and the same look as Field, Form, ConsentBanner, Embed and Pagination.
-   The core's docs/site-design.md lists every class and state, and test/fixtures/konzilo-page.html holds what it writes.
-
-   Most of this stands in a layer of its own, after the components. A form, a pager or a list of results stands in body
-   text, whose rules are as strong as these and may come later, since a site's stylesheets do not reach the page in a set
-   order. What the core's reader writes with no class stands with the components, below any rule with a class. */
+/* What Konzilo writes on every site, whether or not it has these components: consent, embeds, forms, search, the
+   pager, the lightbox and the plain parts of a body, in the roles of the Surface they stand on. docs/site-design.md
+   lists every class and state. Most of this stands in a layer of its own, after the components. A form, a pager or a
+   list of results stands in body text, whose rules are as strong as these and may come later, since a site's
+   stylesheets do not reach the page in a set order. What the reader of a body writes with no class stands with the
+   components, below any rule with a class. */
 @layer kz-core, kz-base, kz-components, kz-konzilo;
 @layer kz-components {
-  /* An image and a gallery in a body. The core writes a bare figure. These stay below any rule with a class, so a figure of
-     the library's own keeps its look and the lightbox's dialog can have the last word. A table's figure, which holds a
-     table and its note, is not an image's, and table.css draws it (issue #61). */
+  /* An image and a gallery in a body. It is a bare figure. These stay below any rule with a class, so a component's
+     figure keeps its look and the lightbox's dialog can have the last word. A table's figure, which holds a table and
+     its note, is not an image's, and table.css draws it. */
   :where(.kz-body-text) figure:where(:not(.kz-table-figure)) { margin-inline: 0; margin-block: var(--kz-space-column-gap); }
   :where(.kz-body-text) figure img { display: block; max-inline-size: 100%; block-size: auto; border-radius: var(--kz-radius-card); }
   :where(.kz-body-text) figcaption:where(:not(.kz-table-figure > *)) { padding-block-start: var(--kz-space-component-gap); color: var(--kz-text-muted); font-family: var(--kz-typeface-main); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); font-weight: var(--kz-type-small-weight); letter-spacing: var(--kz-type-small-letter-spacing); font-feature-settings: var(--kz-type-small-features); font-stretch: var(--kz-type-small-stretch, normal); font-variation-settings: var(--kz-type-small-variation, normal); overflow-wrap: anywhere; }
 
-  /* What the core's reader writes into a body with no class of its own. */
+  /* What the reader writes into a body with no class of its own. */
   .kz-body-text pre {
     --astro-code-foreground: var(--kz-text);
     --astro-code-background: var(--kz-background-alt);
@@ -49,7 +47,7 @@
   /* The footnotes' heading is for a screen reader alone. */
   .sr-only { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  /* A formula: the MathML the core writes into a body, made by Temml 0.14.0 (the core's docs/site-design.md, Formulas in a
+  /* A formula: the MathML the core writes into a body, made by Temml 0.14.0 (docs/site-design.md, Formulas in a
      body). Every design draws it in STIX Two Math, which the fonts command copies into a site's fonts folder and a
      browser fetches only for a page that holds a formula. It takes the size and the colour of the text round it, and
      none of the main typeface's weight, spacing, features or axes. */
@@ -231,7 +229,7 @@
     :is(.kz-consent-choice, .kz-consent-secondary, .kz-consent-close, .kz-form-send, .kz-embed-allow, .kz-search-box button, .kz-search form button) { border: 1px solid currentColor; }
   }
 
-  /* The consent banner: as ConsentBanner, a box that blocks nothing. */
+  /* The consent banner: a box that blocks nothing. */
   .kz-consent-banner { position: fixed; inset-block-end: 1em; inset-inline-end: 1em; z-index: 6; inline-size: min(37rem, calc(100% - 2em)); max-block-size: calc(100dvh - 2em); overflow: auto; padding: 1.5em; background: var(--kz-background); color: var(--kz-text); border: 1px solid var(--kz-border); border-radius: var(--kz-radius-card); box-shadow: var(--kz-shadow-panel); }
   .kz-consent-banner .kz-consent-title {
     margin-block: 0 0.5em;
@@ -254,7 +252,7 @@
   .kz-consent-banner .kz-consent-buttons { display: grid; gap: 0.6em; }
   .kz-consent-banner .kz-consent-buttons > button { inline-size: 100%; justify-self: stretch; white-space: normal; }
 
-  /* The preferences: as ConsentBanner's settings. */
+  /* The preferences. */
   .kz-consent-dialog { inline-size: min(54rem, calc(100% - 2 * var(--kz-layout-side-margin))); max-block-size: 90dvh; padding: 1.5em; background: var(--kz-background); color: var(--kz-text); border: 1px solid var(--kz-border); border-radius: var(--kz-radius-card); box-shadow: var(--kz-shadow-panel); }
   .kz-consent-dialog::backdrop { background: var(--kz-background); opacity: 0.6; }
   .kz-consent-head { display: flex; align-items: center; justify-content: space-between; gap: 1em; }
@@ -295,7 +293,7 @@
   .kz-consent-dialog > .kz-consent-buttons { position: sticky; inset-block-end: -1.5em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; margin-block: 0.75em -1.5em; padding-block: 0.75em 1.5em; background: var(--kz-background); }
   .kz-consent-dialog > .kz-consent-buttons > .kz-consent-secondary { margin-inline-start: auto; }
 
-  /* The switch: as the library's, on the input itself, with room for a finger around what is drawn. */
+  /* The switch: on the input itself, with room for a finger around what is drawn. */
   .kz-consent-switch { appearance: none; display: inline-grid; align-items: center; flex: none; inline-size: 2.6em; block-size: 2.75rem; margin: 0; background: none; border: 0; outline: 0; font: inherit; cursor: pointer; }
   .kz-consent-switch::before { content: ""; grid-area: 1 / 1; inline-size: 2.6em; block-size: 1.5em; border: 1px solid var(--kz-border-strong); border-radius: 2em; background: var(--kz-background); }
   .kz-consent-switch::after { content: ""; grid-area: 1 / 1; inline-size: 1.1em; block-size: 1.1em; margin-inline-start: 0.2em; border-radius: 50%; background: var(--kz-text); transition: translate var(--kz-duration-feedback) var(--kz-easing-standard); }
@@ -325,8 +323,8 @@
   .kz-footer :is(.kz-consent-policies li, .kz-consent-secondary)::before { content: "•"; display: inline-block; inline-size: var(--kz-footer-separator); text-align: center; color: var(--kz-text-muted); }
   .kz-footer .kz-consent-policies a { display: inline; min-block-size: 0; }
   .kz-footer .kz-consent-secondary { display: inline-block; min-block-size: 0; white-space: nowrap; }
-  /* In column B of a footer whose text stands at the end (footer.md, the owner, 2026-11-12), they wrap from the end, a
-     separator after each, overhanging the box's end, as the cell's own links do. */
+  /* In column B of a footer whose text stands at the end, they wrap from the end, a separator after each,
+     overhanging the box's end, as the cell's own links do. */
   @container (inline-size > 37.5rem) {
     .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons) { justify-content: flex-end; margin-inline: -0.0625rem calc(-1 * var(--kz-footer-separator)); clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem); }
     .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons):dir(rtl) { clip-path: inset(-0.25rem -0.25rem -0.25rem calc(var(--kz-footer-separator) - 0.25rem)); }
@@ -410,10 +408,10 @@
   /* The field only a robot fills in: out of sight, and out of the way. */
   .kz-form .kz-form-trap { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  /* The pager: as Pagination. */
+  /* The pager. */
   .kz-pager { margin-block: var(--kz-space-component-gap) 1em; }
-  /* Under the cards of a post list, as a presentation of this package's writes it, or after the list, the pager is a part
-     of its own, a column gap from them, as a section's body spaces its parts (directives.md, Space in the body). */
+  /* Under the cards of a post list, as a presentation writes it, or after the list, the pager is a part of its own, a
+     column gap from them, as a section's body spaces its parts. */
   .kz-post-list > .kz-pager { margin-block: var(--kz-space-column-gap) 0; }
   .kz-post-list + .kz-pager { margin-block-start: var(--kz-space-column-gap); }
   .kz-pager ul { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; margin: 0; padding: 0; list-style: none; }
@@ -424,12 +422,12 @@
   .kz-pager a[aria-current="page"] { background: var(--kz-button-background); color: var(--kz-button-text); }
   .kz-pager a:hover { text-decoration: underline; text-underline-offset: 0.18em; }
 
-  /* A gallery in a body: its figures, under the rules for a figure in the layer below. The number of its pictures sets
-     its columns, as a series of cards' does (cards.css, the owner's rule of 2026-11-10): two for two, three for one or
-     three, and from four on three or four, whichever leaves the last row fuller; where four do not fit, the same choice
-     between three and two, then one, each column at least 12rem. Only the figures count, not the gallery's caption. The
-     tracks fill the row whether or not there are pictures for them, so a row is never left with an empty column at its
-     end where the pictures could have filled it. */
+  /* A gallery in a body: its figures, under the rules for a figure in the layer below. The number of its pictures
+     sets its columns, as a series of cards' does: two for two, three for one or three, and from four on three or
+     four, whichever leaves the last row fuller; where four do not fit, the same choice between three and two, then
+     one, each column at least 12rem. Only the figures count, not the gallery's caption. The tracks fill the row
+     whether or not there are pictures for them, so a row is never left with an empty column at its end where the
+     pictures could have filled it. */
   .kz-gallery {
     --kz-series-minimum: 12rem;
     --kz-series-gap: var(--kz-space-component-gap);
@@ -472,16 +470,15 @@
   dialog.kz-lightbox code { background: none; color: inherit; }
   dialog.kz-lightbox figure img { border-radius: 0; }
 
-  /* A table in a body, in the wrapper the core is asked to write round it: the wrapper scrolls, so the table is a table
-     again, as wide as its column however few its columns, and as wide as its least column widths where those are more;
-     where those overflow the wrapper anyway, it takes 9rem a column, or less where its cells need less on one line each.
-     table.css sets that width, the Table component's with it, so this layer, after the components, writes none; nor the
-     wrapper's, which table.css gives the Table component's box too, as much as its part's padding wider where it
-     reaches across it, with the shade at an edge while there is more to scroll that way. Without
-     the wrapper the table is its own scrollport (table.css) and keeps its own width. The wrapper stands where the
-     bare table stands, by table.css, which gives both their space round them in body text and in the parts whose words
-     flow as body text's do, and none of their own in a card. A table with a note stands in a figure round the wrapper,
-     the note after it, which table.css draws with the Table component's. */
+  /* A table in a body, in the wrapper the core is asked to write round it: the wrapper scrolls, so the table is a
+     table again, as wide as its column however few its columns, and as wide as its least column widths where those
+     are more; where those overflow the wrapper anyway, it takes 9rem a column, or less where its cells need less on
+     one line each. table.css sets that width, so this layer, after the components, writes none; nor the wrapper's, as
+     much as its part's padding wider where it reaches across it, with the shade at an edge while there is more to
+     scroll that way. Without the wrapper the table is its own scrollport (table.css) and keeps its own width. The
+     wrapper stands where the bare table stands, by table.css, which gives both their space round them in body text
+     and in the parts whose words flow as body text's do, and none of their own in a card. A table with a note stands
+     in a figure round the wrapper, the note after it, which table.css draws. */
   .kz-table > table { display: table; margin: 0; }
   @media print {
     .kz-table { overflow: visible; }
@@ -515,7 +512,7 @@
   .kz-embed-no-script { animation: kz-embed-late 2s step-end both; }
   @keyframes kz-embed-late { from { visibility: hidden; } }
 
-  /* Search: the box as the library's, and the search page's results. */
+  /* Search: the box, and the search page's results. */
   .kz-search-box, .kz-search form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; }
   :is(.kz-search-box, .kz-search form) label { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   :is(.kz-search-box, .kz-search form) input { flex: 1 1 11rem; min-inline-size: 0; min-block-size: 2.75rem; padding: 0.625rem 0.75rem; border: 1px solid var(--kz-border-strong); border-radius: var(--kz-radius-control); background: var(--kz-background); color: var(--kz-text); font: inherit; }
@@ -532,12 +529,12 @@
   .kz-search-pages { display: flex; flex-wrap: wrap; gap: 0.4em 1.5em; margin-block-start: var(--kz-space-component-gap); }
   .kz-search-pages a { display: inline-flex; align-items: center; min-block-size: 2.75rem; }
 
-  /* Paper (the core's docs/site-design.md, Printing; components.md, Print). The core writes a link's number, the list of
-     addresses and a paged list's line for paper, and hides them on screen and the pager on paper by a rule of its own;
-     here they take the design's small type. A number is in brackets on the line, muted, so it is not taken for a
-     footnote's mark, a raised figure; the list closes the main content, across the content area, under a hairline, as
-     a body's footnotes stand; a long address breaks anywhere rather than leave the sheet. An embed prints its address
-     alone, before consent and after it: no question, button or player, nor a panel's fill. */
+  /* Paper. The core writes a link's number, the list of addresses and a paged list's line for paper, and hides them
+     on screen and the pager on paper by a rule of its own; here they take the design's small type. A number is in
+     brackets on the line, muted, so it is not taken for a footnote's mark, a raised figure; the list closes the main
+     content, across the content area, under a hairline, as a body's footnotes stand; a long address breaks anywhere
+     rather than leave the sheet. An embed prints its address alone, before consent and after it: no question, button
+     or player, nor a panel's fill. */
   @media print {
     .kz-link-note { margin-inline-start: 0.1em; color: var(--kz-text-muted); font-size: var(--kz-type-small-size); font-weight: var(--kz-type-body-weight); font-style: normal; letter-spacing: var(--kz-type-small-letter-spacing); font-variant-numeric: tabular-nums; vertical-align: baseline; white-space: nowrap; }
     .kz-link-notes {

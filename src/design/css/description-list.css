@@ -1,6 +1,6 @@
-/* Description List (docs/spec/directives.md, `list` with type="description"): terms and their descriptions. The reader
-   looks for the term, so it stands beside its descriptions, a third of the width, with a hairline above each pair, and
-   above them where the list is narrow. The term looks like a heading by its text type, but is none. */
+/* Description List: terms and their descriptions. The reader looks for the term, so it stands beside its
+   descriptions, a third of the width, with a hairline above each pair, and above them where the list is narrow. The
+   term looks like a heading by its text type, but is none. */
 @layer kz-components {
   :where(.kz-description-list) { margin-block: 0 1em; }
   .kz-description-list { container-type: inline-size; margin-inline: 0; padding: 0; }

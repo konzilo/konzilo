@@ -1,12 +1,11 @@
-/* An article's opening and the headings of its body (docs/spec/directives.md, An article). The opening is a Hero, its
-   headline in up to three parts in the Heading Group, and a meta line under it. */
+/* An article's opening and the headings of its body. The opening is a Hero, its headline in up to three parts in the
+   Heading Group, and a meta line under it. */
 @layer kz-components {
-  /* The meta line (directives.md, An article, the owner's form of 2026-11-12): the core's line, written by its type's
-     format, such as "By {authors} • Published {date} in {category}", with the byline, the published date and the category
-     each an element of its own, and after it the article's topics as pills, each a link to its topic's page. The topics
-     are parted from the line by a bullet, which stays with the line, so a wrapped meta line never starts with one. The
-     byline and the category are links in the line's muted colour, underlined, turning the text colour under the
-     pointer. */
+  /* The meta line: the core's line, written by its type's format, such as "By {authors} • Published {date} in
+     {category}", with the byline, the published date and the category each an element of its own, and after it the
+     article's topics as pills, each a link to its topic's page. The topics are parted from the line by a bullet,
+     which stays with the line, so a wrapped meta line never starts with one. The byline and the category are links
+     in the line's muted colour, underlined, turning the text colour under the pointer. */
   .kz-article-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25em 0.5em; margin: 0; color: var(--kz-text-muted); }
   .kz-article-meta > :has(+ *)::after { content: "•" / ""; margin-inline-start: 0.5em; }
   .kz-article-meta a { color: inherit; text-underline-offset: 0.18em; }

@@ -3,8 +3,8 @@
      in it reaches across (table.css). */
   .kz-aside-block { --kz-part-inline-start: 0rem; --kz-part-inline-end: 0rem; padding-block-start: var(--kz-space-component-gap); border-block-start: 1px solid var(--kz-border); overflow-wrap: anywhere; }
   .kz-aside-block[data-konzilo-surface] { --kz-part-inline-start: var(--kz-space-plate); --kz-part-inline-end: var(--kz-space-plate); padding-block: var(--kz-space-plate); padding-inline: var(--kz-part-inline-start) var(--kz-part-inline-end); border: 0; border-radius: var(--kz-radius-card); }
-  /* A table of contents has no rule above it (the owner, 2026-11-12): its label heads it and its links stand on a rail of
-     their own, so it begins level with the text beside it. */
+  /* A table of contents has no rule above it: its label heads it and its links stand on a rail of their own, so it
+     begins level with the text beside it. */
   .kz-aside-block:not([data-konzilo-surface]):has(> .kz-toc:first-child) { padding-block-start: 0; border-block-start: 0; }
   .kz-aside-block > :first-child { margin-block-start: 0; }
   .kz-aside-block > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }

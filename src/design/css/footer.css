@@ -2,9 +2,9 @@
   .kz-footer { container-type: inline-size; position: relative; z-index: 0; font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); }
   /* At the edge of the screen: while the footer fits in the window, a footer exactly as tall included, it lies still
      at the window's bottom edge, under the page, which scrolls off it. footer-fit.js says whether it fits, as
-     data-konzilo-fit; without it, or before it has run, or where the footer is taller than the window, the footer stands
-     in the flow at the page's end (the owner, 2026-11-11). Keyboard focus in it puts it back in the flow, where the
-     browser shows what has focus. */
+     data-konzilo-fit; without it, or before it has run, or where the footer is taller than the window, the footer
+     stands in the flow at the page's end. Keyboard focus in it puts it back in the flow, where the browser shows
+     what has focus. */
   .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"] { position: sticky; inset-block-end: 0; }
   .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]:has(:focus-visible) { position: relative; }
 
@@ -16,7 +16,7 @@
     --kz-footer-edge-start: var(--kz-space-band);
     --kz-footer-edge-end: var(--kz-space-band);
     /* The rows stand the component gap apart in the upper band, and twice that round a hairline between them, which
-       stands in the middle (the owner, 2026-11-25). */
+       stands in the middle. */
     --kz-footer-row-space: var(--kz-space-component-gap);
     --kz-footer-row-gap: var(--kz-footer-row-space);
     display: grid;
@@ -31,8 +31,7 @@
   .kz-footer-band[data-konzilo-band="lower"] { --kz-footer-edge-start: 1.25rem; --kz-footer-edge-end: 1.25rem; --kz-footer-row-space: 0.5rem; font-size: var(--kz-type-label-size); }
   .kz-footer-band:has(> .kz-footer-rule:not([data-konzilo-join])) { --kz-footer-row-gap: calc(2 * var(--kz-footer-row-space)); }
   /* Two bands on one colour stand twice the upper band's row gap apart, with or without the hairline that may part
-     them in the middle: unlike the Bands of the main content, they never take a band's space from each other (the
-     owner, 2026-11-25). */
+     them in the middle: unlike the Bands of the main content, they never take a band's space from each other. */
   .kz-footer-band[data-konzilo-joined][data-konzilo-band="upper"] { --kz-footer-edge-end: 0rem; }
   .kz-footer-band[data-konzilo-joined][data-konzilo-band="lower"] { --kz-footer-edge-start: calc(2 * var(--kz-space-component-gap)); }
 
@@ -60,14 +59,14 @@
   .kz-footer-links li::before { content: "•"; display: inline-block; inline-size: var(--kz-footer-separator); text-align: center; color: var(--kz-text-muted); }
   .kz-footer a { color: var(--kz-text); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.22em; }
   .kz-footer a:is(:hover, [aria-current]) { text-decoration-color: currentColor; }
-  /* A link in a line of text, a paragraph's or an address's, stands among words that are no links: it is underlined at
-     rest, in its own colour, and the line grows thicker under the pointer, as in body text, so it is told from the
-     words round it without the pointer on whatever Surface its band has, where colour alone told it from muted words at
-     about 2:1 (a fault of 0.5.0). A row of links, which holds links alone, keeps its line for the pointer. */
+  /* A link in a line of text, a paragraph's or an address's, stands among words that are no links: it is underlined
+     at rest, in its own colour, and the line grows thicker under the pointer, as in body text, so it is told from the
+     words round it without the pointer on whatever Surface its band has, where colour alone told it from muted words
+     at about 2:1. A row of links, which holds links alone, keeps its line for the pointer. */
   .kz-footer :is(p, address) a { text-decoration-color: currentColor; text-decoration-thickness: 0.06em; }
   .kz-footer :is(p, address) a:hover { text-decoration-thickness: 0.12em; }
   /* A row of icon links, such as social media. Each is at least the size a finger or pointer needs. The icons are a
-     little larger than a text icon and stand 1rem apart, so each reads as a link of its own (the owner, 2026-11-12). */
+     little larger than a text icon and stand 1rem apart, so each reads as a link of its own. */
   .kz-footer-social { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; margin: 0; }
   .kz-footer-social a { display: grid; place-items: center; min-inline-size: 1.75rem; min-block-size: 1.75rem; }
   .kz-footer-social .kz-icon { inline-size: 1.75rem; block-size: 1.75rem; }
@@ -92,11 +91,10 @@
   .kz-footer[data-konzilo-rules="full"] .kz-footer-vertical-rule:not([data-konzilo-row="2"]) { margin-block-start: calc(-1 * var(--kz-footer-edge-start)); }
   .kz-footer[data-konzilo-rules="full"] .kz-footer-vertical-rule:not([data-konzilo-row="1"]) { margin-block-end: calc(-1 * var(--kz-footer-padding-end)); }
 
-  /* Column B's text at the end, where the design says so (`footer.b-align`, the owner, 2026-11-12): in a box of column B,
-     which stands at the column's end, every line ends at the box's end, and a row of links or icons wraps from the end.
-     A row of links then carries its separators after each link and overhangs the box's end by one, so that no line ends
-     with one, as at the start it overhangs the start. On a narrow screen, where every box stands at the start, its text
-     does too. */
+  /* Column B's text at the end, where the design says so: in a box of column B, which stands at the column's end,
+     every line ends at the box's end, and a row of links or icons wraps from the end. A row of links then carries
+     its separators after each link and overhangs the box's end by one, so that no line ends with one, as at the
+     start it overhangs the start. On a narrow screen, where every box stands at the start, its text does too. */
   @container (inline-size > 37.5rem) {
     .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-box { justify-items: end; text-align: end; }
     .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-social { justify-content: flex-end; }
@@ -118,7 +116,7 @@
     .kz-footer-band .kz-footer-cell { grid-column: 1; grid-row: auto; justify-content: flex-start; }
     .kz-footer-rule, .kz-footer-vertical-rule { display: none; }
   }
-  /* Nothing of the footer prints, both its bands (footer.md, invariant 6). */
+  /* Nothing of the footer prints, both its bands. */
   @media print {
     .kz-footer { display: none; }
   }

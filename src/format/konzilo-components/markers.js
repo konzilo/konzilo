@@ -1,8 +1,8 @@
-// A list's markers: the attributes of one level of a list from the directive's `markers` (docs/spec/directives.md, List).
-// `markers` holds a value per level, the levels apart by `/`. A value is a sign, a check or a cross, for a level of
-// bullets, or a numbering for a numbered level: a numbering's last part names it, a dotted value below the first level
-// puts the number of the item above before its own, and a trailing `.`, a trailing `)` or brackets around it are its
-// punctuation. A level without a value of its own takes the nearest level above of its kind.
+// A list's markers: the attributes of one level of a list from the directive's `markers`. `markers` holds a value per
+// level, the levels apart by `/`. A value is a sign, a check or a cross, for a level of bullets, or a numbering for a
+// numbered level: a numbering's last part names it, a dotted value below the first level puts the number of the item
+// above before its own, and a trailing `.`, a trailing `)` or brackets around it are its punctuation. A level without a
+// value of its own takes the nearest level above of its kind.
 
 const SIGNS = { v: 'check', '✓': 'check', x: 'cross', '✗': 'cross' };
 const NUMBERINGS = { 1: 'decimal', a: 'lower-latin', A: 'upper-latin', i: 'lower-roman', I: 'upper-roman', α: 'lower-greek', aa: 'double-latin' };

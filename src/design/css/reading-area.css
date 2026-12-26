@@ -1,6 +1,6 @@
 @layer kz-components {
-  /* Reading Area (docs/spec/page.md, The Reading Area), in CSS alone: one column, in document order, until the window has
-     room for two (below). Nothing is measured, so the first paint is the layout. */
+  /* Reading Area, in CSS alone: one column, in document order, until the window has room for two (below). Nothing is
+     measured, so the first paint is the layout. */
   .kz-reading-area {
     --kz-reading-content-size: min(calc(100vw - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide));
     --kz-reading-inset: calc((100vw - var(--kz-reading-content-size)) / 2);
@@ -26,14 +26,12 @@
   .kz-reading-area-flow [data-konzilo-width="bleed-end"] { margin-inline-start: calc(-1 * var(--kz-reading-flow-offset)); }
   .kz-reading-area .kz-figure[data-konzilo-width="wide"] { --kz-figure-caption-offset: 0rem; }
 
-  /* Two columns where the window has room for them: the core sets --kz-reading-columns to 2 by a media query in rem that
-     the CSS emitter works out from the design (src/generator/layout.js), and these rules read it. A browser without
-     style queries keeps one column (the assistant's choice, 2026-11-10). */
+  /* Two columns where the window has room for them: the design's own stylesheet sets --kz-reading-columns to 2 by a
+     media query in rem, worked out from the design (src/design/lengths.js), and these rules read it. A browser
+     without style queries keeps one column. */
   @container style(--kz-reading-columns: 2) {
-    /* Two columns, laid out one of two ways, by what the flow holds (the assistant's choices, 2026-11-10).
-
-       With nothing in the flow that reaches into the Aside, the Aside is a grid column of its own, as tall as the flow,
-       so an Aside Block may stay in view. */
+    /* Two columns, laid out one of two ways, by what the flow holds.  With nothing in the flow that reaches into the
+       Aside, the Aside is a grid column of its own, as tall as the flow, so an Aside Block may stay in view. */
     .kz-reading-area:not([data-konzilo-side="none"]):not(:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"])))) {
       display: grid;
       grid-template-columns: minmax(0, var(--kz-layout-narrow)) minmax(0, 1fr);

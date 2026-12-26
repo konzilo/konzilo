@@ -1,7 +1,6 @@
-// The page parts a Konzilo site's templates place around a body (docs/spec/directives.md, The body of a page and An
-// article; docs/spec/konzilo.md, The templates): what the core does not draw and no directive gives, made from what a
-// template has in hand from the core. Plain JavaScript with no dependency, which the parts' components call, as the
-// directives' components call their renderer.
+// The page parts a template places around a body: what stands on a page beside it and no component gives, made from what
+// the template has in hand. Plain JavaScript, which the parts' components call (../../astro/page-parts/), as the
+// components of a body call their renderer.
 //
 // - titleBand(): the title and trail of a page without a hero, and a term's opening, as a section's head.
 // - section(), valueList(), actionsList(), smallPrint(): a section a template writes itself, and what it holds that
@@ -14,7 +13,7 @@
 // - readMore(): a section of teasers under a heading, and a lone main action to the rest.
 //
 // A body with two or more tables with a head row, the last of them the core's, has the script that lines up a run of
-// tables right after that last table's box or figure (withTableRuns(), components/table-runs.js), written once by
+// tables right after that last table's box or figure (withTableRuns(), table-runs.js), written once by
 // whichever of pageBody(), articleBody() and section() reads it first.
 import { DECK_LINE, headedLayout, sectionLayout, sectionParts } from '../../format/konzilo-components/section.js';
 import { heroAttributes } from './hero-attributes.js';
@@ -83,11 +82,11 @@ export function termOpening(ctx, { term, taxonomy, eyebrow, surface, portrait })
 
 // ---------- A term's portrait ----------
 
-// A term's image, such as an author's portrait (issue #54), is drawn round, cropped to cover its square box round its
-// focal point: on its term's page over the heading group, PORTRAIT.term rem, and in an article's byline before each
-// author's name, PORTRAIT.byline rem (portrait.css). No style may say where the focal point is (directives.md, No inline
-// style), so it is written in steps of a tenth, `data-konzilo-focal-x` and `data-konzilo-focal-y`, which portrait.css reads; the
-// middle, where a crop starts anyway, is left unwritten.
+// A term's image, such as an author's portrait, is drawn round, cropped to cover its square box round its focal point:
+// on its term's page over the heading group, PORTRAIT.term rem, and in an article's byline before each author's name,
+// PORTRAIT.byline rem (portrait.css). No style may say where the focal point is, so it is written in steps of a tenth,
+// `data-konzilo-focal-x` and `data-konzilo-focal-y`, which portrait.css reads; the middle, where a crop starts anyway,
+// is left unwritten.
 const FOCAL_STEP = 10;
 function focalAttributes(focalPoint) {
   const step = (at) => (Number.isFinite(at) ? Math.round(Math.min(1, Math.max(0, at)) * 100 / FOCAL_STEP) * FOCAL_STEP : 50);
@@ -158,12 +157,11 @@ function photoFrom(html, element, sizesFor) {
   return sectionPhoto(pictureFrom(html, element, 'kz-section-picture', sizesFor), caption && innerOf(inside, caption));
 }
 
-// A section from its blocks in order, by the section's rules (directives.md, `section`): each block { kind, text, plain,
-// head, picture, photo }, its kind and text as sectionParts() reads them, `plain` its HTML in a section's body,
-// `head({ long })` its HTML in the head, `picture(sizesFor)` a picture's image as a badge, and `photo(sizesFor)` the
-// media's first picture with its caption, each at the sizes `sizesFor(image's attributes)` gives. With the page's
-// context, its pictures and the figures in its body take the sizes of the widths the section draws them at (konzilo.md,
-// Images).
+// A section from its blocks in order, by the section's rules: each block { kind, text, plain, head, picture, photo },
+// its kind and text as sectionParts() reads them, `plain` its HTML in a section's body, `head({ long })` its HTML in
+// the head, `picture(sizesFor)` a picture's image as a badge, and `photo(sizesFor)` the media's first picture with its
+// caption, each at the sizes `sizesFor(image's attributes)` gives. With the page's context, its pictures and the
+// figures in its body take the sizes of the widths the section draws them at.
 function sectionFrom(blocks, { surface, anchor, align, ctx } = {}) {
   const parts = sectionParts(blocks);
   const layout = sectionLayout(blocks, parts, { align, corners: ctx ? cornerToCorner(ctx.design) : false });
@@ -208,9 +206,9 @@ function blocksOfHtml(html) {
 }
 
 /**
- * A run of blocks the core drew at the top of a body, as a section without a Surface, as if the editor had put
- * :::section around them (directives.md, The body of a page): its pictures first as its media, its eyebrows, heading,
- * deck and actions as its head, and the rest as its body.
+ * A run of blocks the core drew at the top of a body, as a section without a Surface, as if the editor had
+ * put :::section around them: its pictures first as its media, its eyebrows, heading, deck and actions as its head, and
+ * the rest as its body.
  * @param {string} html The run, as the core drew it.
  * @param {object} [ctx] The page's context, by whose design its pictures take the sizes of where the section draws them.
  */
@@ -221,9 +219,9 @@ export const looseSection = (html, ctx) => sectionFrom(blocksOfHtml(String(html 
 export const headingIdOf = (text) => String(text ?? '').toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 
 /**
- * A section a template writes itself, with the markup a :::section in a body gets (directives.md, `section`): its
- * eyebrows, heading, deck and actions, and its body, read together by the section's rules, so that a deck before a
- * form stands in the body, and actions right after the heading or the deck in the head.
+ * A section a template writes itself, with the markup a :::section in a body gets: its eyebrows, heading, deck and
+ * actions, and its body, read together by the section's rules, so that a deck before a form stands in the body, and
+ * actions right after the heading or the deck in the head.
  * @param {object} options
  * @param {string} [options.surface] @param {string} [options.anchor] The section's id.
  * @param {'start' | 'center'} [options.align] `center` centres the section, as `align="center"` does a :::section's;
@@ -257,9 +255,9 @@ export function section({ surface, anchor, align, eyebrow, heading, level = 2, h
 }
 
 /**
- * Actions from links, as `:::list{type="actions"}` draws them (directives.md, `type="actions"`): each a link, the main
- * one a filled button and a link to a service the design knows its icon; nothing for no link. The first link is the
- * main action unless a link says `main` itself; one without its words or its address is left out.
+ * Actions from links, as `:::list{type="actions"}` draws them: each a link, the main one a filled button and a link to
+ * a service the design knows its icon; nothing for no link. The first link is the main action unless a link says `main`
+ * itself; one without its words or its address is left out.
  * @param {{ label: string, href: string, main?: boolean }[]} links
  * @param {{ label?: string }} [options] The list's label, written before it.
  */
@@ -294,8 +292,8 @@ function valueOf(html) {
 }
 
 /**
- * Values under their labels, as `:::list{type="values"}` draws them (directives.md, `type="values"`); nothing for no
- * value. A value is HTML a template has written safe, such as a link or a <time>; one that is empty is left out.
+ * Values under their labels, as `:::list{type="values"}` draws them; nothing for no value. A value is HTML a template
+ * has written safe, such as a link or a <time>; one that is empty is left out.
  * @param {{ label: string, value: string }[]} items
  * @param {{ label?: string }} [options] The list's label, written before it.
  */
@@ -313,10 +311,9 @@ export const smallPrint = (html) => (String(html ?? '').trim() ? tag('p', { clas
 const isBand = (element) => hasClass(element, 'kz-band');
 const isHero = (element) => isBand(element) && hasClass(element, 'kz-hero');
 
-// Where the design puts the page's H1 under the hero (components.md, The H1, the trail and the hero's heading): the band
-// after the hero takes the trail first in its head, and its heading is the H1, with the H1's look. Where that band has
-// no heading, or is a call to action, whose heading calls for an action and names no page, a title band of the page's
-// title stands between them.
+// Where the design puts the page's H1 under the hero: the band after the hero takes the trail first in its head, and
+// its heading is the H1, with the H1's look. Where that band has no heading, or is a call to action, whose heading
+// calls for an action and names no page, a title band of the page's title stands between them.
 function headingBelow(html, ctx) {
   const elements = topElements(html);
   const at = elements.findIndex(isHero);
@@ -376,12 +373,11 @@ export function pageBody(html, ctx, { title = true } = {}) {
 // ---------- An article ----------
 
 /**
- * An article's meta line (directives.md, An article, The opening): the core's line, its metaLine() pieces in order, the
- * authors in a byline, a date as a <time>, the category as a link where it has a page; then the article's topics as
- * pills, each a link to its page where it has one. Nothing where it has neither. Each author that has a portrait has it
- * before the name, inside the link to the author's page where there is one (issue #54): `authors` in the byline's
- * order, as the core's authorsOf() gives them, each name matched in turn with the byline's next piece of the same words,
- * so a comma between two is never taken for one.
+ * An article's meta line: the core's line, its metaLine() pieces in order, the authors in a byline, a date as a <time>,
+ * the category as a link where it has a page; then the article's topics as pills, each a link to its page where it has
+ * one. Nothing where it has neither. Each author that has a portrait has it before the name, inside the link to the
+ * author's page where there is one: `authors` in the byline's order, as authorsOf() gives them, each name
+ * matched in turn with the byline's next piece of the same words, so a comma between two is never taken for one.
  * @param {{ text: string, variable: string | null, url: string | null, datetime: string | null }[]} pieces
  * @param {{ name: string, url?: string | null }[]} topics
  * @param {{ name: string, portrait?: object | null }[]} [authors] Each portrait as portraitPicture() makes it, or null.
@@ -423,7 +419,7 @@ export function metaLineHtml(pieces = [], topics = [], authors = []) {
 /**
  * An article's main image as its opening draws it, made by Astro's getImage() in the widths and with the sizes of
  * where the design puts a hero's picture, behind its text across the window or beside it, as tall as the hero's height
- * makes its box, by the picture's own proportions (heroPictureOf(); konzilo.md, Images); as given where it is no master.
+ * makes its box, by the picture's own proportions (heroPictureOf()); as given where it is no master.
  * @param {{ src: object | string, alt?: string } | undefined} image The article's `image`.
  * @param {object} ctx The page's context.
  * @param {Function} [getImage] Astro's getImage().
@@ -431,9 +427,9 @@ export function metaLineHtml(pieces = [], topics = [], authors = []) {
 export const openingPicture = (image, ctx, getImage) => postPicture(image, heroPictureOf(ctx.design, { ratio: ratioOf(image) }), getImage);
 
 /**
- * An article's opening (directives.md, An article, The opening): a Hero, its picture the article's main image, behind
- * the text or beside it as the design has it; the trail, the headline in up to three parts, the standfirst as its deck,
- * the meta line, and what a type adds after it.
+ * An article's opening: a Hero, its picture the article's main image, behind the text or beside it as the design has
+ * it; the trail, the headline in up to three parts, the standfirst as its deck, the meta line, and what a type adds
+ * after it.
  * @param {object} ctx The page's context.
  * @param {object} options
  * @param {object} options.data The article's data: `headline` or `title`, `eyebrow`, `subheadline`, `standfirst`.
@@ -473,9 +469,9 @@ export function articleOpening(ctx, { data = {}, eyebrow, picture, metaLine = []
 }
 
 /**
- * An article's body (directives.md, An article, The body and its following menu): a band of a Reading Area, its flow
- * the body as the core drew it, a paragraph of one <strong> alone marked as the interview's question, and its Aside the
- * following menu, whose stops are the body's crossheads and its fact boxes with an anchor, or the Aside a type gives.
+ * An article's body: a band of a Reading Area, its flow the body as the core drew it, a paragraph of one <strong> alone
+ * marked as the interview's question, and its Aside the following menu, whose stops are the body's crossheads and its
+ * fact boxes with an anchor, or the Aside a type gives.
  * @param {string} html The body, as `<Body>` drew it.
  * @param {object} ctx The page's context.
  * @param {{ label?: string, menu?: boolean, aside?: string, loader?: string }} [options] `label` the menu's, the
@@ -531,8 +527,8 @@ export function articleBody(html, ctx, { label = ctx.words.articleMenu, menu = t
 export const readMorePicture = (ctx, count, image) => seriesPicture(ctx.design, count, { list: true, place: 'across', ratio: ratioOf(image) });
 
 /**
- * "Read more" (directives.md, An article, "Read more"): a section of teaser cards under a heading, and a lone main
- * action to the rest; nothing where there are no teasers.
+ * "Read more": a section of teaser cards under a heading, and a lone main action to the rest; nothing where there are
+ * no teasers.
  * @param {object} ctx The page's context.
  * @param {{ teasers: object[], heading?: string, more?: { label: string, href: string }, surface?: string }} options
  */

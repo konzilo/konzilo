@@ -1,5 +1,5 @@
-/* A list's markers (docs/spec/directives.md, List): the numberings, the signs and the room they need, on the attributes
-   markerAttributes gives each level. A level without them keeps the design's bullets and numbers, in body-text.css. */
+/* A list's markers: the numberings, the signs and the room they need, on the attributes markerAttributes gives each
+   level. A level without them keeps the design's bullets and numbers, in body-text.css. */
 
 /* The numberings, so a numbered list stays a real <ol>. kn-<numbering> is the bare number, and its punctuation's forms
    stand beside it. A latin or greek numbering doubles after its last letter, y, z, aa, bb, as a symbolic counter does;

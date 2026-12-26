@@ -1,8 +1,8 @@
 @layer kz-components {
   .kz-heading-group { display: grid; gap: calc(var(--kz-space-component-gap) / 2); }
   .kz-heading-group > * { margin: 0; }
-  /* An eyebrow stands closer to its heading than the heading to what follows it, a quarter of the component gap from it
-     against half (the owner, 2026-11-12): it labels the heading, while the deck is the next thing said. */
+  /* An eyebrow stands closer to its heading than the heading to what follows it, a quarter of the component gap from
+     it against half: it labels the heading, while the deck is the next thing said. */
   .kz-heading-group > .kz-heading-group-eyebrow { margin-block-end: calc(var(--kz-space-component-gap) / -4); }
   /* A band of a heading and its content: the heading stands a column-gap above what follows it in the band's flow. */
   .kz-band-content > .kz-heading-group:not(:last-child) { margin-block-end: var(--kz-space-column-gap); }

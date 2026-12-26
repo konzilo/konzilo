@@ -1,4 +1,4 @@
-// What a card series needs stated at build, since no selector can read it from text (docs/spec/directives.md, `cards`).
+// What a card series needs stated at build, since no selector can read it from text.
 
 // A telephone number as people write one: digits, with an optional leading plus, spaces, dots, hyphens, dashes,
 // slashes and parentheses between them, and at least three digits, so "112" is one and "Call us" is none.

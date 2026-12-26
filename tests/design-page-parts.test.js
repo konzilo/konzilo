@@ -1,6 +1,5 @@
-// The page parts a site's templates place (src/page-parts/): the title band and a term's opening, a body as bands, an
-// article's opening, body and "Read more", each drawn from what a template has in hand from the Konzilo core, and held
-// to docs/spec/directives.md's markup. The core itself is not read here; test/konzilo-build.test.js builds with it.
+// The page parts a site's templates place (src/design/render/parts.js): the title band and a term's opening, a body as
+// bands, an article's opening, body and "Read more", each drawn from what a template has in hand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bodyHtml, renderBody, testDesign } from './lib/design.js';
@@ -19,7 +18,7 @@ const context = ({ design, ...options } = {}) => pageContext({ title: 'Planning 
 const tight = (html) => html.replace(/>\s+</g, '><').trim();
 const house = iconHtml('house', 'kz-breadcrumbs-house').replace(/>\s+</g, '><');
 const TRAIL_HTML = `<nav class="kz-breadcrumbs" aria-label="Breadcrumbs" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="trail"><ol role="list"><li><a href="/">${house}<span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>`;
-// A body as the core's Body draws it, with the package's components.
+// A body as the core's Body draws it, with Konzilo's components.
 const drawn = (markdown, ctx = context()) => renderBody(bodyHtml(markdown), ctx);
 
 test('the title band is a section\'s head of its own: the trail, an eyebrow, the page\'s title as its H1 and a deck', () => {
@@ -46,7 +45,7 @@ test('a term\'s opening draws its image as a round portrait over its eyebrow, wi
   assert.equal(tight(termOpening(context(), { term: ADA, portrait })), `<section class="kz-band kz-section"><div class="kz-band-content"><header class="kz-section-head">${TRAIL_HTML}<img class="kz-portrait" data-konzilo-portrait="term" src="/_astro/ada-192.webp" srcset="/_astro/ada-96.webp 96w, /_astro/ada-192.webp 192w" sizes="6rem" width="192" height="288" alt="Ada Lind on the quay" loading="eager" decoding="async" data-konzilo-focal-y="30"><hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">Author</p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Ada Lind</h1><p class="kz-heading-group-deck" data-konzilo-type="lead">Keeps the harbour's history.</p></hgroup></header></div></section>`);
   // Not made by getImage(), as a template that calls the part itself: the master's address, its alt text and its focal point.
   assert.match(termOpening(context(), { term: ADA }), /<img class="kz-portrait" data-konzilo-portrait="term" src="\/_astro\/ada\.webp" alt="Ada Lind on the quay" loading="eager" decoding="async" data-konzilo-focal-y="30"><hgroup/);
-  // A term of any taxonomy with an image is drawn the same; one without draws as before, with no empty frame.
+  // A term of any taxonomy with an image is drawn the same; one without draws its heading alone, with no empty frame.
   assert.match(termOpening(context(), { term: { ...ADA, collection: 'regions' } }), /<img class="kz-portrait" data-konzilo-portrait="term"/);
   const plain = { ...ADA, data: { name: 'Ben Holm' } };
   assert.equal(termOpening(context(), { term: plain }), titleBand(context(), { title: 'Ben Holm', eyebrow: 'Author' }));
@@ -168,7 +167,7 @@ Start small.
 
 Words.`, ctx), ctx));
   assert.match(bare, /<\/section><section class="kz-band kz-section"><div class="kz-band-content"><header class="kz-section-head"><nav class="kz-breadcrumbs".*<h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Planning a garden<\/h1>.*<\/section><section class="kz-band kz-section"><div class="kz-band-content"><div class="kz-section-body kz-body-text"><p>Words\.<\/p>/s);
-  // A call to action's heading calls for an action and names no page, so a title band stands before it too (issue #51),
+  // A call to action's heading calls for an action and names no page, so a title band stands before it too,
   // at whatever level the heading is written.
   for (const level of [2, 4]) {
     const cta = tight(pageBody(drawn(md`::::hero
@@ -211,7 +210,7 @@ test('the meta line is the core\'s pieces: a byline of the authors, the date as 
   assert.equal(metaLineHtml([], [{ name: 'Soil', url: '/topic/soil/' }]), '<p class="kz-article-meta" data-konzilo-type="small"><span class="kz-article-topics"><a class="kz-pill" href="/topic/soil/">Soil</a></span></p>');
 });
 
-test('an article\'s byline draws a small round portrait before each author that has one, in the byline\'s order, its wording and its • as before', () => {
+test('an article\'s byline draws a small round portrait before each author that has one, in the byline\'s order, its wording and its • as without', () => {
   const pieces = [
     { text: 'By ', variable: null, url: null, datetime: null },
     { text: 'Ben Holm', variable: 'authors', url: '/author/ben-holm/', datetime: null },
@@ -228,7 +227,7 @@ test('an article\'s byline draws a small round portrait before each author that 
   // Both: each in its own place, an author with a page has it inside the link, so the picture leads there too.
   const both = metaLineHtml(pieces, [], [{ name: 'Ben Holm', portrait: ben }, { name: 'Ada Lind', portrait: ada }]);
   assert.match(both, /<a href="\/author\/ben-holm\/"><img class="kz-portrait" data-konzilo-portrait="byline" src="\/_astro\/ben-45\.webp" sizes="2\.25rem" alt loading="eager" decoding="async">Ben Holm<\/a>, <img [^>]*src="\/_astro\/ada-45\.webp"[^>]*>Ada Lind<\/span>/);
-  // Without portraits, or authors not given, exactly as before.
+  // Without portraits, or authors not given, the names alone.
   const before = metaLineHtml(pieces, []);
   assert.equal(metaLineHtml(pieces, [], [{ name: 'Ben Holm', portrait: null }, { name: 'Ada Lind', portrait: null }]), before);
   assert.doesNotMatch(before, /<img/);
@@ -451,7 +450,7 @@ test('the section parts\' components draw what the parts draw, from their props 
   assert.match(tight(await render('page-parts/TitleBand', {}, { default: '<p>Under it.</p>' }, { locals })), /<h1[^>]*>Search<\/h1><\/hgroup><\/header><div class="kz-section-body kz-body-text"><p>Under it\.<\/p><\/div>/);
 });
 
-test('a body with two or more tables with a head row writes the script that lines up their runs once, right after the last table\'s box, outside the core\'s box (issue #71)', () => {
+test('a body with two or more tables with a head row writes the script that lines up their runs once, right after the last table\'s box, outside the core\'s box', () => {
   const box = (head) => `<div class="kz-table"><table><caption>Prices</caption>${head ? '<thead><tr><th>Item</th><th>Price</th></tr></thead>' : ''}<tbody><tr><td>Stool</td><td>90</td></tr></tbody></table></div>`;
   const scripts = (html) => [...html.matchAll(/<script data-konzilo-table-runs>([^]*?)<\/script>/g)];
   const two = `<h2 id="stools">Stools</h2>${box(true)}<h2 id="chairs">Chairs</h2>${box(true)}<p>After.</p>`;

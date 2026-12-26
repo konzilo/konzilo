@@ -1,22 +1,19 @@
 @layer kz-components {
-  /* A picture drawn in one colour by its own shape (one-color.js): the element round its <img> lays over it a fill in
-     the colour of its text, masked by the picture's transparency, so the shape follows the Surface and the Mode. It is
-     for an SVG and for a raster picture with transparency. A picture with no transparency, such as a photo, would become
-     a filled box, so it is drawn as it is (the assistant's choice, 2026-11-30, issue #3): the CSS samples the picture's
-     four corners, each scaled up at its own proportions, so that its corner alone covers the box and an SVG is not
-     letterboxed, and where all four are opaque the picture
-     shows and the fill does not; where any is transparent the fill shows and the picture does not. The two masks are
-     each other's complement, so no edge of the picture shows beside the fill's.
-
-     The <img> stays as it was, its alternative text its accessible name, or none where it is empty. The fill is the
-     element's `::before`, so a click and a screen reader reach the picture. In forced colours the fill is the system's
-     text colour, which a background would not be, and in print it prints, as a background otherwise does not.
-     `--kz-one-color-position` places the picture in its box, as its `object-position`, `center` unless a part says.
-
-     The shape is the custom property `--kz-one-color-shape` in the element's `style`, the one style the package writes,
-     since only the page knows its picture; Konzilo's policy admits it by its hash. Where a site's policy refuses it, the
-     picture is drawn as its file and no fill shows: the stylesheet leaves the shape unset, and the masks fall back to the
-     whole box for the picture and to nothing for the fill. */
+  /* A picture drawn in one colour by its own shape (one-color.js): the element round its <img> lays over it a fill
+     in the colour of its text, masked by the picture's transparency, so the shape follows the Surface and the Mode.
+     It is for an SVG and for a raster picture with transparency. A picture with no transparency, such as a photo,
+     would become a filled box, so it is drawn as it is: the CSS samples the picture's four corners, each scaled up
+     at its own proportions, so that its corner alone covers the box and an SVG is not letterboxed, and where all
+     four are opaque the picture shows and the fill does not; where any is transparent the fill shows and the picture
+     does not. The two masks are each other's complement, so no edge of the picture shows beside the fill's.  The
+     <img> stays as it was, its alternative text its accessible name, or none where it is empty. The fill is the
+     element's `::before`, so a click and a screen reader reach the picture. In forced colours the fill is the
+     system's text colour, which a background would not be, and in print it prints, as a background otherwise does
+     not. `--kz-one-color-position` places the picture in its box, as its `object-position`, `center` unless a part
+     says.  The shape is the custom property `--kz-one-color-shape` in the element's `style`, the one style the
+     package writes, since only the page knows its picture; Konzilo's policy admits it by its hash. Where a site's
+     policy refuses it, the picture is drawn as its file and no fill shows: the stylesheet leaves the shape unset,
+     and the masks fall back to the whole box for the picture and to nothing for the fill. */
   .kz-one-color {
     --kz-one-color-shape: initial;
     --kz-one-color-corner: 10000% auto;
@@ -48,8 +45,8 @@
     print-color-adjust: exact;
   }
   /* Chromium's PDF draws an <img> without its mask, so on paper the picture would cover the fill below it. There the
-     fill stands above the picture: where the picture has transparency the fill covers it in its shape, and where it has
-     none the fill is nothing and the picture shows (the assistant's choice, issue #46). */
+     fill stands above the picture: where the picture has transparency the fill covers it in its shape, and where it
+     has none the fill is nothing and the picture shows. */
   @media print {
     .kz-one-color { isolation: isolate; }
     .kz-one-color::before { z-index: 1; }

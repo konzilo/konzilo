@@ -1,11 +1,11 @@
-// The presentations of a post list (docs/spec/directives.md, ::post-list): what the Konzilo core hands a presentation,
-// `{ posts, options, empty, pager }`, each post `{ entry, url }`, and, from a version of the core that gives it, `list`,
-// what the list is of, `{ type: { name, label, plural }, total, terms: { <taxonomy>: [{ id, name, count, url }] }, search }`,
-// drawn as teaser cards, or in `rows` as Content Loop's rows. A term's page calls a presentation itself, with
-// `settled: { taxonomy, term }`, the term it lists.
+// The presentations of a post list: what the core hands a presentation, `{ posts, options, empty, pager }`, each post
+// `{ entry, url }`, and `list`, what the list is of, `{ type: { name, label,
+// plural }, total, terms: { <taxonomy>: [{ id, name, count, url }] }, search }`, drawn as teaser cards, or in `rows` as
+// rows. A term's page calls a presentation itself, with `settled: { taxonomy, term }`, the term it
+// lists.
 //
-// Plain JavaScript with no import of Astro's or the core's: the presentation's component hands it Astro's getEntry() and
-// getImage() (Cards.astro, Featured.astro, Filtered.astro, Rows.astro), and the tests their own.
+// Nothing here imports Astro: the presentation's component hands it Astro's getEntry() and getImage()
+// (../../astro/presentations/), and what draws a list without a site its own.
 import { isPlace, masterWidths, ratioFrom, teaserPictures } from '../images.js';
 import presentations from '../../format/konzilo-components/presentations.json' with { type: 'json' };
 import { iconHtml } from '../directives/icons.js';
@@ -19,7 +19,7 @@ import { withMark } from './render.js';
 // The presentations Konzilo draws, by their names.
 export const PRESENTATIONS = Object.freeze(Object.keys(presentations));
 
-// A post's own words for a teaser, as the core's ownSummary() reads them: its excerpt, else its teaser's text, else its
+// A post's own words for a teaser, as ownSummary() reads them: its excerpt, else its teaser's text, else its
 // standfirst, its white space collapsed.
 export function ownSummary(data = {}) {
   const found = [data.excerpt, data.teaser?.text, data.standfirst].find((one) => typeof one === 'string' && one.trim() !== '');
@@ -43,7 +43,7 @@ export function termsOf(entry, taxonomy) {
   return Object.values(entry?.data ?? {}).filter(Array.isArray).flat().filter((value) => isReference(value) && value.collection === collection);
 }
 
-// A term's name: from the core's `list` where it gives the taxonomy's terms, else from the term's entry.
+// A term's name: from the list where it gives the taxonomy's terms, else from the term's entry.
 async function termName(reference, taxonomy, { list, getEntry }) {
   const listed = list?.terms?.[taxonomy]?.find((term) => term.id === reference.id);
   if (listed?.name) return listed.name;
@@ -58,9 +58,9 @@ async function termName(reference, taxonomy, { list, getEntry }) {
 export const teaserImageOf = (entry) => entry?.data?.teaser?.image ?? entry?.data?.image;
 
 /**
- * The picture a post shows at the start of its row in `rows` (issue #45): its teaser picture, or else its first
- * document's cover, as the core hands it with the post, `{ src, alt }`, which a row draws whole; `{ image: undefined }`
- * where it has neither.
+ * The picture a post shows at the start of its row in `rows`: its teaser picture, or else its first document's cover,
+ * as the core hands it with the post, `{ src, alt }`, which a row draws whole; `{ image: undefined }` where it has
+ * neither.
  * @param {{ entry?: object, documents?: { cover?: { src: object, alt?: string } | null }[] }} post
  * @returns {{ image: object | undefined, cover: boolean }}
  */
@@ -82,7 +82,7 @@ export function ratioOf(image) {
 }
 
 // A post's picture as the attributes of its <img>, for a teaser or an opening: made by Astro's getImage() from the
-// post's image in the widths and with the sizes of where the design draws it (`drawn`, as src/konzilo/images.js gives
+// post's image in the widths and with the sizes of where the design draws it (`drawn`, as src/design/images.js gives
 // them), each width by the core's rule against its master's width (masterWidths()), or as given; null for none.
 export async function postPicture(image, drawn, getImage) {
   if (!image?.src) return null;
@@ -105,11 +105,12 @@ export async function postPicture(image, drawn, getImage) {
  * A post as a teaser: its address, its teaser headline, its own words, its label, the category's name or else its
  * eyebrow, its picture, the teaser's image or else its featured image, and its terms by taxonomy.
  * @param {{ entry: object, url: string | null }} post
- * @param {object} [options] `list`, `getEntry` and `getImage` as the presentation has them; `picture`, the widths and sizes
- *   its picture is made in, `{ widths, sizes }` as teaserPictures() gives them; `taxonomies`, the taxonomies whose terms the
- *   teaser carries; `pictured` false for a teaser with no picture, as a row of `rows` without pictures, whose image is
- *   then not read, since Astro's build keeps an image's original file wherever its address is read; `image`, the picture
- *   it shows where it is not its teaser image, as rowImageOf() gives it, a cover marked `cover` on its picture.
+ * @param {object} [options] `list`, `getEntry` and `getImage` as the presentation has them; `picture`, the widths and
+ *   sizes its picture is made in, `{ widths, sizes }` as teaserPictures() gives them; `taxonomies`, the taxonomies
+ *   whose terms the teaser carries; `pictured` false for a teaser with no picture, as a row of `rows` without pictures,
+ *   whose image is then not read, since Astro's build keeps an image's original file wherever its address is read;
+ *   `image`, the picture it shows where it is not its teaser image, as rowImageOf() gives it, a cover marked `cover` on
+ *   its picture.
  */
 export async function teaserOf({ entry, url, documents }, { list, getEntry, getImage, picture, taxonomies = [], pictured = true, image } = {}) {
   const data = entry?.data ?? {};
@@ -129,10 +130,10 @@ export async function teaserOf({ entry, url, documents }, { list, getEntry, getI
 }
 
 /**
- * The documents a post names, as a row draws them (issue #45): from what the core hands with each post in a list,
- * `documents`, each as its documentOf() gives it, in its order, each `{ href, title, type, size }`, its address, its
- * title, the core's word for its type and its size as a visitor reads it, `sizeText`. None where the core hands none, as
- * a core before Konzilo's documents, or a post that names none.
+ * The documents a post names, as a row draws them: from what the core hands with each post in a list, `documents`, each
+ * as its documentOf() gives it, in its order, each `{ href, title, type, size }`, its address, its title, the core's
+ * word for its type and its size as a visitor reads it, `sizeText`. None where the core hands none, as a core before
+ * Konzilo's documents, or a post that names none.
  * @param {{ address: string, title: string, type: string, sizeText: string }[] | undefined} documents
  */
 export function rowDocuments(documents) {
@@ -143,8 +144,8 @@ export function rowDocuments(documents) {
 
 
 /**
- * The documents of a row as a list of links (issue #45), each straight to its file, with its title and, in
- * `.kz-content-file`, its type and size inside the link, so that its accessible name says it is a file; none for none.
+ * The documents of a row as a list of links, each straight to its file, with its title and, in `.kz-content-file`, its
+ * type and size inside the link, so that its accessible name says it is a file; none for none.
  * @param {{ href: string, title: string, type: string, size: string }[]} documents As rowDocuments() gives them.
  */
 export function documentsHtml(documents = []) {
@@ -156,11 +157,11 @@ export function documentsHtml(documents = []) {
 }
 
 /**
- * A teaser card, a link as a whole where the post has an address (directives.md, ::post-list).
+ * A teaser card, a link as a whole where the post has an address.
  * @param {object} teaser As teaserOf() gives it.
  * @param {{ ground?: string, type?: string, values?: object, body?: boolean }} [options] The Surface around it, its
  *   heading's type, attributes of its own, and whether its words stand together in `div.kz-card-body`, as beside its
- *   picture in a list that asked for one post (issue #17).
+ *   picture in a list that asked for one post.
  */
 export function teaserCard(teaser, { ground, type = 'heading-5', values = {}, body = false } = {}) {
   const linked = typeof teaser.href === 'string';
@@ -186,15 +187,13 @@ export function dateOf(entry) {
   return date && !Number.isNaN(date.getTime()) ? date : null;
 }
 
-// One line of Content Row's metadata, as ContentMetadata.astro writes it: `place` 1 over the heading, 2 under it.
+// One line of a row's metadata: `place` 1 over the heading, 2 under it.
 const metaLine = (place, item) => tag('p', { class: 'kz-content-meta', 'data-konzilo-type': 'label', 'data-konzilo-meta': String(place), 'data-konzilo-separator': 'dot' }, item);
 
 /**
- * A teaser as a row of `rows` (directives.md, `presentation="rows"`), in Content Row's markup, as ContentRow.astro writes
- * it from the same parts, so that what styles Content Loop's rows styles these: where the list asks for pictures, the
- * picture first, linked as the heading is but hidden from a screen reader, or Content Row's plate where the post has
- * none; then its label, its headline as the row's link, its date in the site's words and its text. A post with no
- * address is a row with no link.
+ * A teaser as a row of `rows`: where the list asks for pictures, the picture first, linked as the heading is but hidden
+ * from a screen reader, or a plate where the post has none; then its label, its headline as the row's link, its date in
+ * the site's words and its text. A post with no address is a row with no link.
  * @param {object} teaser As teaserOf() gives it.
  * @param {{ date?: Date | null, pictures?: boolean, dateText: (date: Date) => string }} options `dateText` writes a date
  *   as a visitor reads it.
@@ -202,7 +201,7 @@ const metaLine = (place, item) => tag('p', { class: 'kz-content-meta', 'data-kon
 export function teaserRow(teaser, { date = null, pictures = false, dateText }) {
   const linked = typeof teaser.href === 'string';
   const image = teaser.picture ? voidTag('img', { src: teaser.picture.src, srcset: teaser.picture.srcset, sizes: teaser.picture.sizes, width: teaser.picture.width, height: teaser.picture.height, alt: '', loading: teaser.picture.loading ?? 'lazy', decoding: teaser.picture.decoding }) : '';
-  // A document's cover is drawn whole, at its own proportions (issue #45).
+  // A document's cover is drawn whole, at its own proportions.
   const cover = teaser.picture?.cover ? '' : undefined;
   let picture = '';
   if (pictures && !image) picture = tag('div', { class: 'kz-content-picture', 'data-konzilo-placeholder': '', 'aria-hidden': 'true' });
@@ -217,14 +216,13 @@ export function teaserRow(teaser, { date = null, pictures = false, dateText }) {
 }
 
 /**
- * A list of rows (directives.md, `presentation="rows"`): Content Row's list, each teaser a row, and, where the list is
- * grouped by year, `group` `'year'`, Content Loop's group label before the first row of each year, the year of each
- * post's date in the site's time zone, `timeZone`, UTC where none is given, as the core writes a post's date, in the
- * order the list hands them, so a list by date, latest first, reads its years latest first (issues #45 and #55). A post
- * with no date starts no label, nor ends its year's. presentationHtml() groups only a list whose years each stand
- * together (yearsTogether()).
+ * A list of rows, each teaser a row, and, where the list is grouped by year, `group` `'year'`, a label before the first
+ * row of each year, the year of each post's date in the site's time zone, `timeZone`, UTC where none is given, as the
+ * core writes a post's date, in the order the list hands them, so a list by date, latest first, reads its years latest
+ * first. A post with no date starts no label, nor ends its year's. presentationHtml() groups only a list whose years
+ * each stand together (yearsTogether()).
  * @param {object[]} teasers As teaserOf() gives them.
- * @param {{ dates: (Date | null)[], pictures?: boolean, words: object, group?: 'year', timeZone?: string }} options
+ * @param {{ dates: (Date | null)[], pictures?: boolean, dateText: (date: Date) => string, group?: 'year', timeZone?: string }} options
  */
 export function rowsHtml(teasers, { dates, pictures = false, dateText, group, timeZone = 'UTC' }) {
   const yearOf = yearIn(timeZone);
@@ -238,7 +236,7 @@ export function rowsHtml(teasers, { dates, pictures = false, dateText, group, ti
   }));
 }
 
-// The values of a list's option `group`, by which `rows` groups its rows (issue #45).
+// The values of a list's option `group`, by which `rows` groups its rows.
 export const ROW_GROUPS = Object.freeze(['year']);
 
 // A date's year in the time zone `timeZone`, as a text of digits: the year a visitor there reads it in.
@@ -248,10 +246,10 @@ function yearIn(timeZone) {
 }
 
 /**
- * Whether the years of a list's posts each stand together, as in a list ordered by date, newest or oldest first: no year
- * comes back after another, the posts with no date passed over, each year in the site's time zone, `timeZone`, UTC where
- * none is given. The core hands a presentation no order of its list, so the years tell it; a list by title, whose years
- * come and go, would label a year twice (issue #45).
+ * Whether the years of a list's posts each stand together, as in a list ordered by date, newest or oldest first: no
+ * year comes back after another, the posts with no date passed over, each year in the site's time zone, `timeZone`, UTC
+ * where none is given. The core hands a presentation no order of its list, so the years tell it; a list by title, whose
+ * years come and go, would label a year twice.
  * @param {(Date | null)[]} dates
  * @param {string} [timeZone]
  */
@@ -288,8 +286,8 @@ export function pagerHtml(pager) {
 
 /**
  * The rows a filtered list has, in the fixed order a site writes them whatever order they are given in: the category,
- * the topics, any other taxonomy in the order given, and search last (directives.md, `presentation="filtered"`). A list
- * placed with no rows chosen has one row of topics. A row the page settles is left out.
+ * the topics, any other taxonomy in the order given, and search last. A list placed with no rows chosen has one row of
+ * topics. A row the page settles is left out.
  * @param {string | undefined} filters The option `filters`, the rows' names apart by spaces.
  * @param {{ taxonomy: string } | undefined} settled
  * @returns {{ taxonomies: string[], search: boolean }}
@@ -324,7 +322,7 @@ async function rowTerms(taxonomy, posts, { list, getEntry }) {
   return [...terms].sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || String(a.name).localeCompare(String(b.name))).slice(0, FILTER_VALUES);
 }
 
-// The list's type: the core's `list`, else the site's `types` in the page's context, by the posts' collection.
+// The list's type: `list`, else the site's `types` in the page's context, by the posts' collection.
 function typeOf(posts, list, ctx) {
   if (list?.type?.name) return list.type;
   const collection = posts[0]?.entry?.collection;
@@ -372,49 +370,13 @@ async function filtered(posts, teasers, { ctx, options, list, settled }) {
 }
 
 /**
- * The number of posts a list asked for (issue #17): the core's `list.number`, how many posts one page of the list shows,
- * the number asked for rather than found, which Konzilo 0.15.0 hands every presentation (issue #53). Where a core hands
- * none, a guess from its `list`, its total over every page after its offset and what it leaves out, and its pager: on a
- * page with a next, as many as it shows; on a later last page, what the pages before it showed each; and on its only
- * page, as many as it shows where the list matches more. Undefined where nothing tells it, as where a core without
- * `list.number` shows every post a list matches on one page.
- * @param {{ posts?: object[], list?: { number?: number, total?: number }, pager?: object | null }} props
- * @returns {number | undefined}
- */
-export function numberAsked({ posts = [], list, pager } = {}) {
-  const given = list?.number;
-  if (Number.isInteger(given) && given >= 1) return given;
-  const total = list?.total;
-  if (!Number.isInteger(total) || posts.length === 0) return undefined;
-  if (pager?.next) return posts.length;
-  const page = pager?.items?.find((item) => item.current)?.number ?? 1;
-  if (page > 1) {
-    const each = (total - posts.length) / (page - 1);
-    return Number.isInteger(each) && each >= posts.length ? each : undefined;
-  }
-  return total > posts.length ? posts.length : undefined;
-}
-
-/**
- * Whether a list found one post in all (issue #59): the core's `list.total`, every post the list matches over its pages,
- * is one; and where a core hands no total, the list has one page, so the post it shows is every post it found.
- * @param {{ list?: { total?: number }, pager?: { items?: object[] } | null }} props
- * @returns {boolean}
- */
-export function foundOne({ list, pager } = {}) {
-  const total = list?.total;
-  if (Number.isInteger(total)) return total === 1;
-  return !(pager?.items?.length > 1);
-}
-
-/**
- * A post list as a presentation of this package's draws it: one root, `div.kz-post-list`, with the pager, where the
+ * A post list as a presentation of Konzilo's draws it: one root, `div.kz-post-list`, with the pager, where the
  * list has pages, after its cards, and the list's text in place of them where it matches nothing.
  * @param {'cards' | 'featured' | 'filtered' | 'rows'} name
  * @param {object} props What the core hands the presentation: `posts`, `options`, `empty`, `pager`, `list`,
  *   `settled`, `place`, where the part around the list says where it stands (isPlace()), and, in the live preview,
- *   `data-konzilo-block`. A list that shows one post, since it asked for one (numberAsked(), issue #17) or found one
- *   (foundOne(), issue #59), draws it across its row in `cards` and `featured`.
+ *   `data-konzilo-block`. A list that shows one post, since it asked for one or found one, draws it
+ *   across its row in `cards` and `featured`.
  * @param {object} ctx The page's context.
  * @param {{ getEntry?: Function, getImage?: Function }} [astro] Astro's getEntry() and getImage().
  * @returns {Promise<string>}
@@ -423,24 +385,24 @@ export async function presentationHtml(name, props, ctx, { getEntry, getImage } 
   if (!PRESENTATIONS.includes(name)) throw new Error(`Konzilo has no presentation ${name}; it has ${PRESENTATIONS.join(', ')}.`);
   const { posts = [], options = {}, empty, pager, list, settled, place: given } = props;
   const block = props['data-konzilo-block'];
-  // A list that asked for one post, or found one, in `cards` or `featured`, says so, and draws its teaser across its row,
-  // its picture beside its words where the list is wide enough, since nothing stands beside it (issues #17 and #59); a
-  // lone teaser on the last of several pages keeps its column, as the cards on the pages before it.
-  const one = ['cards', 'featured'].includes(name) && posts.length === 1 && (numberAsked(props) === 1 || foundOne(props));
+  // A list that asked for one post, or found one, in `cards` or `featured`, says so, and draws its teaser across its
+  // row, its picture beside its words where the list is wide enough, since nothing stands beside it; a lone teaser on
+  // the last of several pages keeps its column, as the cards on the pages before it.
+  const one = ['cards', 'featured'].includes(name) && posts.length === 1 && (props.list?.number === 1 || props.list?.total === 1);
   const root = (...content) => withMark(tag('div', { class: 'kz-post-list', 'data-konzilo-presentation': name, 'data-konzilo-number': one ? '1' : undefined }, ...content), block);
   if (posts.length === 0) return root(empty ? tag('p', {}, escapeText(empty)) : '');
   // Each teaser's picture as wide as the design draws it in this post-list presentation with so many posts, by its
   // proportions, in the place the part around the list says it stands in, and where none says, or says a place that is
-  // none of this package's, the widest place a list stands in (issue #47).
+  // none of Konzilo's, the widest place a list stands in.
   const known = given === undefined || isPlace(given);
-  if (!known) ctx.warn(`a post list's presentation ${name} was given the place ${JSON.stringify(given)}, which is none of this package's: it makes its teasers' pictures for the widest place a list stands in`);
+  if (!known) ctx.warn(`a post list's presentation ${name} was given the place ${JSON.stringify(given)}, which is none of Konzilo's: it makes its teasers' pictures for the widest place a list stands in`);
   const place = known ? given : undefined;
   const ratiosOf = () => posts.map((post) => ratioOf(teaserImageOf(post.entry)));
-  // A row takes its picture only where the list asks for pictures (issue #12).
+  // A row takes its picture only where the list asks for pictures.
   if (name === 'rows') {
     const pictures = asksForPictures(options);
     // Each row's picture, its teaser picture or else its first document's cover, read only where the list asks for
-    // pictures (issue #45).
+    // pictures.
     const shown = pictures ? posts.map(rowImageOf) : [];
     const drawn = pictures ? teaserPictures(ctx.design, name, posts.length, shown.map(({ image }) => ratioOf(image)), { place, covers: shown.map(({ cover }) => cover) }) : [];
     const teasers = await Promise.all(posts.map((post, at) => teaserOf(post, { list, getEntry, getImage, picture: drawn[at], pictured: pictures, image: shown[at] })));

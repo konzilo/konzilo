@@ -26,8 +26,7 @@
   .kz-page::before { background: var(--kz-page-fill-light); opacity: var(--kz-page-light-opacity); }
   .kz-page::after { background: var(--kz-page-fill-dark); opacity: var(--kz-page-dark-opacity); }
   .kz-page-main { flex: 1; min-inline-size: 0; }
-  /* Under a footer at the edge of the screen, while it fits, the page is opaque and lies over it (footer.md,
-     Attachment). */
+  /* Under a footer at the edge of the screen, while it fits, the page is opaque and lies over it. */
   .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main { position: relative; isolation: isolate; z-index: 1; background: var(--kz-background); }
   .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main::before,
   .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
@@ -64,8 +63,8 @@
       .kz-page > .kz-page-main { border-block-end: 1px solid var(--kz-border); }
     }
   }
-  /* In dark mode a shadow does not show, so wherever the page casts one on the footer, the hairline marks its edge too
-     (owner, 2026-11-11). */
+  /* In dark mode a shadow does not show, so wherever the page casts one on the footer, the hairline marks its edge
+     too. */
   @container style(--kz-mode: dark) {
     .kz-page > .kz-page-main[data-konzilo-shadow] { border-block-end: 1px solid var(--kz-border); }
   }
@@ -73,19 +72,19 @@
     .kz-page > .kz-page-main { border-block-end: 1px solid var(--kz-border); }
   }
   /* While the page covers a footer at the edge of the screen, and only then, it casts its shadow on the footer, or
-     draws what stands for it (the owner, 2026-11-12, footer.md, Attachment): the counterpart of the header, which casts
-     its shadow once the page lies under it. Scrolled to the very end, where the whole footer shows, the page and the
-     footer lie in one plane, with no shadow, and a hairline parts them only where they are of one colour, as the header
-     at the top keeps its hairline over a first band of its own colour. Here the shadow and the lines are all shadows of
-     the main, two of them, a hairline on top, its colour clear where it is off, and a shadow, clear where it is off, so
-     the edge's height never changes. The main draws the end by itself, and while it covers the footer a discrete
-     scroll-driven animation on the root scroller draws the rest on the main itself, until 0.0625rem short of the end,
-     in the middle of a range twice as long, as the header's flags turn. It reads no flag through a style query: Firefox
-     runs scroll timelines, but its style queries miss a value an animation sets (a fault of 0.6.0), so the edge needs
-     no script there. With no room to scroll the timeline is inactive and the page is at its end. Where a browser lacks
-     scroll timelines, the header's polyfill sets --kz-footer-covered on the page instead, which a style query reads. The
-     change is at once, as the header's shadow comes and goes: a time-based fade would need a script in Firefox, where
-     a transition never starts from an animated value. */
+     draws what stands for it: the counterpart of the header, which casts its shadow once the page lies under it.
+     Scrolled to the very end, where the whole footer shows, the page and the footer lie in one plane, with no shadow,
+     and a hairline parts them only where they are of one colour, as the header at the top keeps its hairline over a
+     first band of its own colour. Here the shadow and the lines are all shadows of the main, two of them, a hairline
+     on top, its colour clear where it is off, and a shadow, clear where it is off, so the edge's height never
+     changes. The main draws the end by itself, and while it covers the footer a discrete scroll-driven animation on
+     the root scroller draws the rest on the main itself, until 0.0625rem short of the end, in the middle of a range
+     twice as long, as the header's flags turn. It reads no flag through a style query: Firefox runs scroll timelines,
+     but its style queries miss a value an animation sets, so the edge needs no script there. With no room to scroll
+     the timeline is inactive and the page is at its end. Where a browser lacks scroll timelines, the header's
+     polyfill sets --kz-footer-covered on the page instead, which a style query reads. The change is at once, as the
+     header's shadow comes and goes: a time-based fade would need a script in Firefox, where a transition never starts
+     from an animated value. */
   .kz-page { --kz-footer-covered: 0; --kz-footer-covered-at: 0.0625rem; }
   @media not print {
     .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main {

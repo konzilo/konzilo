@@ -1,8 +1,8 @@
 ---
-// A term's opening on its page (docs/spec/directives.md, A term's page): the trail, the term's image as a round portrait
-// where it has one, such as an author's, the taxonomy's word as its eyebrow, the term's name as the page's H1 and its
-// description as the deck. `term` is the term's entry, as the core's termPages() hands a term's page it, its image in
-// `data.image`; `taxonomy` its taxonomy's name, read from the entry's collection by default.
+// A term's opening on its page: the trail, the term's image as a round portrait where it has one, such as an author's,
+// the taxonomy's word as its eyebrow, the term's name as the page's H1 and its description as the deck. `term` is the
+// term's entry, as termPages() hands a term's page it, its image in `data.image`; `taxonomy` its taxonomy's
+// name, read from the entry's collection by default.
 import { getImage } from 'astro:assets';
 import { contextOf } from '../../design/render/context.js';
 import { portraitPicture, termOpening } from '../../design/render/parts.js';

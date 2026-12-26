@@ -1,6 +1,6 @@
 @layer kz-components {
-  /* Fact Box (docs/spec/directives.md, `aside`): a box of facts in the reading column, in the flow, on the Surface
-     the site writes. Its eyebrow is a plain label, its heading small and its lists in small type. */
+  /* Fact Box: a box of facts in the reading column, in the flow, on the Surface the site writes. Its eyebrow is a
+     plain label, its heading small and its lists in small type. */
   /* Its inline padding is stated once, in `--kz-part-inline-start` and `-end`, which a table that scrolls in it reaches
      across (table.css); unplated it has none. */
   .kz-fact-box { --kz-part-inline-start: var(--kz-space-plate); --kz-part-inline-end: var(--kz-space-plate); display: flow-root; margin-block: 1.5em; padding-block: var(--kz-space-plate); padding-inline: var(--kz-part-inline-start) var(--kz-part-inline-end); border-radius: var(--kz-radius-card); overflow-wrap: anywhere; }

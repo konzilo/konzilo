@@ -140,7 +140,7 @@
     font-stretch: var(--kz-type-mono-stretch, normal);
     font-variation-settings: var(--kz-type-mono-variation, normal);
   }
-  /* On paper (components.md, Print) no sheet ends right after a heading. */
+  /* On paper no sheet ends right after a heading. */
   @media print {
     :is(h1, h2, h3, h4, h5, h6, [data-konzilo-type^="heading-"], [data-konzilo-type="display"]) { break-after: avoid; }
   }

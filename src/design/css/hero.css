@@ -18,8 +18,8 @@
   .kz-hero .kz-heading-group-heading[data-konzilo-type="display"] { max-inline-size: 14em; }
   /* A picture before the text is a logo, first after the trail and above the heading group, at its own proportions. */
   /* Its height is the recipe's and its width follows, so an SVG with only a viewBox, which has no size of its own, is drawn too. */
-  /* At most 4rem high and never past its own size, so a small raster logo is not blown up; an SVG, which may have no size of
-     its own, is drawn 4rem high (the owner, 2026-11-11). */
+  /* At most 4rem high and never past its own size, so a small raster logo is not blown up; an SVG, which may have no
+     size of its own, is drawn 4rem high. */
   .kz-hero-logo { display: block; justify-self: start; inline-size: auto; block-size: auto; max-block-size: 4rem; max-inline-size: min(100%, 16rem); object-fit: contain; object-position: left center; margin-block-end: var(--kz-space-column-gap); }
   .kz-hero-logo:is([src$=".svg" i], [src*=".svg?" i], [src*=".svg#" i], [src^="data:image/svg" i]) { block-size: 4rem; }
   .kz-hero-logo:dir(rtl) { object-position: right center; }
@@ -87,10 +87,10 @@
      It is one layer in the overlay's colour, and its masks say where it shows. Masks add up to at most the whole layer,
      so nothing laid on the fade can darken the picture past the tested strength. */
   .kz-hero:is([data-konzilo-place="top"], [data-konzilo-place="bottom"])[data-konzilo-surface^="picture-"] {
-    /* The fade's reach follows the window's height, so it softens the picture rather than drawing an edge across a tall
-       window, as the 16rem cap of 24svh did at 2560 × 1300; 48svh darkened too much of the picture at 1512 × 900, so
-       36svh, about 20rem there, and 8rem to 32rem around it (the owner, 2026-11-25, from a site that tried it). The window
-       is a property of its own, since a sample in the presentation stands for a screen its frame is not as tall as. */
+    /* The fade's reach follows the window's height, so it softens the picture rather than drawing an edge across a
+       tall window, as the 16rem cap of 24svh did at 2560 × 1300; 48svh darkened too much of the picture at 1512 ×
+       900, so 36svh, about 20rem there, and 8rem to 32rem around it. The window is a property of its own, since a
+       sample in the presentation stands for a screen its frame is not as tall as. */
     --kz-hero-window: 100svh;
     --kz-scrim-fade-length: clamp(8rem, calc(var(--kz-hero-window) * 0.36), 32rem);
     anchor-scope: --kz-hero-heading;
@@ -109,10 +109,10 @@
     background: var(--kz-scrim);
     mask-image: var(--kz-scrim-fade);
   }
-  /* With the text at the bottom the overlay is whole from the top of the main heading down, and the trail and the eyebrow
-     above it stand in the fade, where their contrast over a bright picture is not checked (the owner, 2026-11-25): the
-     heading is where the checks hold. The heading is the group's, a paragraph in its look where the H1 stands under the
-     hero. A hero without a heading, and a browser without anchor positioning, have it whole from the text's first line. */
+  /* With the text at the bottom the overlay is whole from the top of the main heading down, and the trail and the
+     eyebrow above it stand in the fade, where their contrast over a bright picture is not checked: the heading is
+     where the checks hold. The heading is the group's, a paragraph in its look where the H1 stands under the hero. A
+     hero without a heading, and a browser without anchor positioning, have it whole from the text's first line. */
   .kz-hero[data-konzilo-place="bottom"][data-konzilo-surface^="picture-"] > .kz-hero-content > .kz-hero-text > .kz-heading-group > .kz-heading-group-heading { anchor-name: --kz-hero-heading; }
   .kz-hero[data-konzilo-place="bottom"][data-konzilo-surface^="picture-"] > .kz-hero-content::before {
     inset-block: calc(-1 * var(--kz-scrim-fade-length)) calc(-1 * var(--kz-space-band));

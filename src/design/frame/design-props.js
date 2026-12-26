@@ -26,12 +26,12 @@ export function identityProps(settings, site, { href = '/' } = {}) {
   };
 }
 
-// A menu as the core gives it, entries of `{ title, url, description, items }`, `description` a line of plain text an entry
-// may have, in the shape the header takes; the large menu shows the line under its entry. `current` is the page's
-// address, Astro.url.pathname, since the data has no mark of its own, and `base` the site's base, which an address on the
-// site starts at, so that it stays in a preview. `linkMenu(entry, index)` says which top entries stand in the link menu,
-// all by default, and an entry with no address, which only holds others, never does. The header's children are one
-// level, so lower entries follow theirs in order, and one with no address gives way to the entries it holds.
+// A menu as the core gives it, entries of `{ title, url, description, items }`, `description` a line of plain text an
+// entry may have, in the shape the header takes; the large menu shows the line under its entry. `current` is the page's
+// address, Astro.url.pathname, since the data has no mark of its own, and `base` the site's base, which an address on
+// the site starts at, so that it stays in a preview. `linkMenu(entry, index)` says which top entries stand in the link
+// menu, all by default, and an entry with no address, which only holds others, never does. The header's children are
+// one level, so lower entries follow theirs in order, and one with no address gives way to the entries it holds.
 export function menuProps(entries = [], { current, base = '/', linkMenu } = {}) {
   const start = base.endsWith('/') ? base : `${base}/`;
   const based = (url) => (url.startsWith('/') && !url.startsWith('//') ? `${start}${url.slice(1)}` : url);
@@ -51,7 +51,7 @@ export function menuProps(entries = [], { current, base = '/', linkMenu } = {}) 
   });
 }
 
-// The languages a page is in, in the shape the header takes, from what the core's languageSwitcher() gives: `{ label,
+// The languages a page is in, in the shape the header takes, from what languageSwitcher() gives: `{ label,
 // links }`, each link `{ language, name, url, current }`, its language with its `tag`, and null where the page is in one
 // language alone, which gives none. Each language is named in its own words and linked to the page in it.
 export function languageProps(switcher) {

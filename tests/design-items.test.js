@@ -1,4 +1,4 @@
-// How a form's blocks part into items (src/directives/items.js): seriesItems() with readings of its own, each rule of the
+// How a form's blocks part into items (src/format/konzilo-components/items.js): seriesItems() with readings of its own, each rule of the
 // file's head comment as a case. A block here is a word: `## One` a heading, `picture 1` a picture, `eyebrow 1` an eyebrow,
 // anything else a block of words.
 import test from 'node:test';

@@ -1,7 +1,7 @@
 ---
-// Values under their labels, as :::list{type="values"} draws them (docs/spec/directives.md, `type="values"`), from
-// pairs a template has: `items`, each { label, value }, the value HTML it has written safe, such as a link or a <time>;
-// `label`, the list's own label. An empty value is left out, and an empty list writes nothing.
+// Values under their labels, as :::list{type="values"} draws them, from pairs a template has: `items`, each { label,
+// value }, the value HTML it has written safe, such as a link or a <time>; `label`, the list's own label. An empty
+// value is left out, and an empty list writes nothing.
 import { valueList } from '../../design/render/parts.js';
 
 const { items = [], label } = Astro.props;

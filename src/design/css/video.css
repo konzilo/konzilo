@@ -1,8 +1,8 @@
 @layer kz-components {
   .kz-video video { --kz-video-ratio: 16 / 9; display: block; inline-size: 100%; block-size: auto; aspect-ratio: var(--kz-video-ratio); object-fit: contain; background: var(--kz-background-alt); }
-  /* On paper a video is its poster and the link to its file, and not the player, whose controls a browser prints too. The
-     poster is an image of its own for paper, as a browser prints a video's poster only as a frame of its player; the
-     link's address prints once, as a Konzilo site's notes give it. Both show on paper alone. */
+  /* On paper a video is its poster and the link to its file, and not the player, whose controls a browser prints too.
+     The poster is an image of its own for paper, as a browser prints a video's poster only as a frame of its player;
+     the link's address prints once, as a page's list of its links on paper gives it. Both show on paper alone. */
   .kz-video-poster { display: block; inline-size: 100%; aspect-ratio: var(--kz-video-ratio, 16 / 9); object-fit: contain; }
   .kz-video-address { display: block; margin-block-start: var(--kz-space-component-gap); }
   @media not print {

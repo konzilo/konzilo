@@ -1,10 +1,10 @@
-// Measures a header's giving way (header.md, point 12) and writes the step it needs as `data-konzilo-header-step` on the header:
-// `none`, the last of the steps in its `data-konzilo-header-steps` that it takes, or `scale`, the last resort. header.css shows
-// and hides by it, and it does nothing else. Without it the header shows its narrowest step (the owner, 2026-11-11).
-// A classic script: Header.astro writes it inline as the header's last child, so it fits that header while the rest
-// of the page is still unparsed, before the first paint; a page may hold it once per header, and it sets itself up
-// once. Loaded as a file instead, it fits every header. Each step is tried in one task, so none flickers, and a bar
-// fits when its groups and gaps are no wider than its room, compared exactly. Running it again changes nothing.
+// Measures a header's giving way and writes the step it needs as `data-konzilo-header-step` on the header: `none`, the
+// last of the steps in its `data-konzilo-header-steps` that it takes, or `scale`, the last resort. header.css shows and
+// hides by it, and it does nothing else. Without it the header shows its narrowest step. A classic script: Header.astro
+// writes it inline as the header's last child, so it fits that header while the rest of the page is still unparsed,
+// before the first paint; a page may hold it once per header, and it sets itself up once. Loaded as a file instead, it
+// fits every header. Each step is tried in one task, so none flickers, and a bar fits when its groups and gaps are no
+// wider than its room, compared exactly. Running it again changes nothing.
 (() => {
   const setup = () => {
     const width = (row) => {
@@ -30,7 +30,7 @@
     };
     const all = () => document.querySelectorAll('.kz-header[data-konzilo-header-steps]').forEach(add);
     addEventListener('resize', () => document.querySelectorAll('.kz-header[data-konzilo-header-steps]').forEach(fit), { passive: true });
-    // A header that comes later, or changes what it holds, as the design tool's preview does; watched once the page
+    // A header that comes later, or changes what it holds, as a preview of a design does; watched once the page
     // is parsed, since each header in it fits itself.
     const holds = (node) => node.closest?.('.kz-header') || node.querySelector?.('.kz-header');
     const watch = () => new MutationObserver((changes) => { if (changes.some((change) => holds(change.target) || [...change.addedNodes].some(holds))) all(); })

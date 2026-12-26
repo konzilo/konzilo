@@ -1,4 +1,4 @@
-// A tab's grouping (docs/spec/directives.md, `tabs`).
+// A tab's grouping.
 
 // `blocks` is the panel's blocks in order, each `{ component }`, true for what a directive made. Where the
 // panel is a run of text followed by a run of components, both not empty, it returns their indexes as

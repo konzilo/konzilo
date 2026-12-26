@@ -1,4 +1,4 @@
-// The presentations of a post list (src/presentations/): teasers from posts in the shape the Konzilo core hands a
+// The presentations of a post list (src/design/render/teasers.js): teasers from posts in the shape the core hands a
 // presentation, `{ entry, url }` with the entry's data as its content collection holds it, the pager written from the
 // core's data as its Pager.astro writes it, and a filtered list's rows and keys, with the core's `list` and without it.
 import test from 'node:test';
@@ -27,7 +27,7 @@ test('a teaser takes the core\'s summary, the category\'s name or else the eyebr
   assert.equal(ownSummary({ excerpt: '  ', teaser: { text: 'Teaser\n text' }, standfirst: 'Standfirst' }), 'Teaser text');
   assert.equal(ownSummary({ standfirst: 'Standfirst' }), 'Standfirst');
   assert.equal(ownSummary({ description: 'Not a summary' }), '');
-  // Its picture in the widths and with the sizes the presentation gives it (test/image-sizes.test.js holds them).
+  // Its picture in the widths and with the sizes the presentation gives it.
   assert.deepEqual(await teaserOf(POSTS[0], { getEntry, getImage, taxonomies: ['topics'], picture: { widths: [360, 509, 720], sizes: '(min-width: 40rem) 20rem, 100vw' } }), {
     href: '/soil/', headline: 'Know your soil', text: 'What lies below.', label: 'Guides',
     picture: { src: '/_astro/soil.webp', srcset: '/_astro/soil-360.webp 360w, /_astro/soil-509.webp 509w, /_astro/soil-720.webp 720w', sizes: '(min-width: 40rem) 20rem, 100vw', width: 1200, height: 800, alt: 'A spade in soil', loading: 'lazy', decoding: 'async' },
@@ -84,7 +84,7 @@ test('cards and featured write one root, the mark on it, the pager after the car
   await assert.rejects(presentationHtml('table', { posts: [] }, ctx), /no presentation table/);
 });
 
-test('a presentation given the place its list stands in makes its teasers\' pictures in that place\'s widths and sizes, and given none or one it does not know, in the widest place\'s (issue #47)', async () => {
+test('a presentation given the place its list stands in makes its teasers\' pictures in that place\'s widths and sizes, and given none or one it does not know, in the widest place\'s', async () => {
   const lost = [];
   const ctx = context({ warn: (message) => lost.push(message) });
   const r = ctx.design;
@@ -100,7 +100,7 @@ test('a presentation given the place its list stands in makes its teasers\' pict
     const html = await presentationHtml('cards', { posts: POSTS, options: {}, place }, ctx, { getEntry, getImage });
     assert.equal(pictureOf(html)[1], teaserPictures(r, 'cards', POSTS.length, [1.5], { place })[0].sizes, JSON.stringify(place));
   }
-  // Given none, the widest place's, as before; given one of a site's own, too, with a warning.
+  // Given none, the widest place's; given one of a site's own, too, with a warning.
   const [widest] = teaserPictures(r, 'featured', POSTS.length, [1.5]);
   const none = await presentationHtml('featured', { posts: POSTS, options: {} }, ctx, { getEntry, getImage });
   assert.deepEqual(pictureOf(none)[1], widest.sizes);
@@ -109,7 +109,7 @@ test('a presentation given the place its list stands in makes its teasers\' pict
     assert.equal(await presentationHtml('featured', { posts: POSTS, options: {}, place }, ctx, { getEntry, getImage }), none, JSON.stringify(place));
   }
   assert.equal(lost.length, 4);
-  assert.match(lost[0], /^a post list's presentation featured was given the place "sidebar", which is none of this package's: it makes its teasers' pictures for the widest place a list stands in$/);
+  assert.match(lost[0], /^a post list's presentation featured was given the place "sidebar", which is none of Konzilo's: it makes its teasers' pictures for the widest place a list stands in$/);
 });
 
 test('a filtered list\'s rows stand in a fixed order, the page\'s own left out, with topics where none is chosen', () => {
@@ -185,39 +185,24 @@ test('a filtered list without the core\'s list does the best its page\'s posts a
   assert.match(await presentationHtml('filtered', { posts: POSTS.slice(0, 1), options: {} }, context(), { getEntry }), /Showing 1 post<\/p>/);
 });
 
-test('a list that asked for one post, or found one, draws its teaser across its row in cards and featured, and every other lone teaser keeps its column (issues #17 and #59)', async () => {
+test('a list that asked for one post, or found one, draws its teaser across its row in cards and featured, its picture as wide as that', async () => {
   const ctx = context();
   const r = ctx.design;
   const [soil] = POSTS;
-  // The number asked for, from the core's total over every page: one post shown of more it matches was asked for alone.
+  // One post shown of more it matches was asked for alone.
   for (const name of ['cards', 'featured']) {
-    const html = await presentationHtml(name, { posts: [soil], options: {}, list: { total: 3 } }, ctx, { getEntry, getImage });
+    const html = await presentationHtml(name, { posts: [soil], options: {}, list: { number: 1, total: 3 } }, ctx, { getEntry, getImage });
     const wrapper = name === 'cards' ? '<div class="kz-card-grid kz-cards">' : '<div class="kz-featured">';
     assert.match(html, new RegExp(`^<div class="kz-post-list" data-konzilo-presentation="${name}" data-konzilo-number="1">${wrapper}<article class="kz-card" data-konzilo-surface="raised"><img class="kz-card-picture"[^>]*><div class="kz-card-body"><p class="kz-card-eyebrow" data-konzilo-type="label">Guides</p><h3 class="kz-card-heading" data-konzilo-type="heading-3"><a class="kz-card-link" href="/soil/">Know your soil</a></h3><p class="kz-card-text" data-konzilo-type="small">What lies below.</p></div></article></div></div>$`), name);
     const [one] = teaserPictures(r, name, 1, [1.5], { number: 1 });
     assert.match(html, new RegExp(`sizes="${one.sizes.replace(/[()]/g, '\\$&')}"`), name);
     assert.notEqual(one.sizes, teaserPictures(r, name, 1, [1.5])[0].sizes, name);
   }
-  // Where the core hands no number in its list, as a core before Konzilo 0.15.0: a page past the first, as many shown as
-  // its number before it.
-  const page = (current, next) => ({ label: 'Pages', items: [1, 2, 3].map((number) => ({ number, url: `/${number}/`, label: `Page ${number}`, current: number === current })), previous: null, next: next ? { url: '/next/', label: 'Next' } : null });
-  assert.match(await presentationHtml('cards', { posts: [soil], options: {}, list: { total: 3 }, pager: page(3, false) }, ctx, { getEntry, getImage }), /data-konzilo-number="1"/);
-  // One post of one, whose number no one can tell, found one and so fills its row (issue #59); and so does a list of one
-  // page with no total, whatever it asked for.
-  for (const props of [{ list: { total: 1 } }, {}, { options: { number: 1 } }]) {
-    assert.match(await presentationHtml('cards', { posts: [soil], options: {}, ...props }, ctx, { getEntry, getImage }), /^<div class="kz-post-list" data-konzilo-presentation="cards" data-konzilo-number="1">/, JSON.stringify(props));
-  }
-  // Filtered keeps its column; and so does the last page of a list with pages whose number no one can tell.
-  for (const props of [{ list: { total: 7 }, pager: page(3, false) }, { pager: page(3, false) }]) {
-    const html = await presentationHtml('cards', { posts: [soil], options: {}, ...props }, ctx, { getEntry, getImage });
-    assert.match(html, /^<div class="kz-post-list" data-konzilo-presentation="cards"><div class="kz-card-grid kz-cards"><article class="kz-card" data-konzilo-surface="raised"><img class="kz-card-picture"[^>]*><p class="kz-card-eyebrow"[^>]*>Guides<\/p><h3 class="kz-card-heading" data-konzilo-type="heading-5">/, JSON.stringify(props));
-    assert.ok(html.includes(`sizes="${teaserPictures(r, 'cards', 1, [1.5])[0].sizes}"`), JSON.stringify(props));
-  }
-  const filtered = await presentationHtml('filtered', { posts: [soil], options: {}, list: { total: 3 } }, ctx, { getEntry, getImage });
+  const filtered = await presentationHtml('filtered', { posts: [soil], options: {}, list: { number: 1, total: 3 } }, ctx, { getEntry, getImage });
   assert.doesNotMatch(filtered, /data-konzilo-number|kz-card-body/);
 });
 
-test('a list draws its teaser across its row where the core\'s list.number says it asked for one post, whatever it matches, or where it found one, and keeps its column on the last page of several (issues #53 and #59)', async () => {
+test('a list draws its teaser across its row where list.number says it asked for one post, whatever it matches, or where it found one, and keeps its column on the last page of several', async () => {
   const ctx = context();
   const [soil] = POSTS;
   const page = (current, next) => ({ label: 'Pages', items: [1, 2, 3].map((number) => ({ number, url: `/${number}/`, label: `Page ${number}`, current: number === current })), previous: null, next: next ? { url: '/next/', label: 'Next' } : null });
@@ -226,13 +211,13 @@ test('a list draws its teaser across its row where the core\'s list.number says 
     const html = await presentationHtml(name, { posts: [soil], options: {}, ...props }, ctx, { getEntry, getImage });
     assert.match(html, new RegExp(`^<div class="kz-post-list" data-konzilo-presentation="${name}" data-konzilo-number="1"><div class="[^"]+"><article class="kz-card" data-konzilo-surface="raised"><img class="kz-card-picture"[^>]*><div class="kz-card-body">`), `${name} ${JSON.stringify(props)}`);
   }
-  // Asked for more and found one (issue #59): across its row too, since nothing stands beside it.
+  // Asked for more and found one: across its row too, since nothing stands beside it.
   for (const name of ['cards', 'featured']) for (const props of [{ list: { number: 3, total: 1 } }, { list: { number: 10, total: 1 } }]) {
     const html = await presentationHtml(name, { posts: [soil], options: {}, ...props }, ctx, { getEntry, getImage });
     assert.match(html, new RegExp(`^<div class="kz-post-list" data-konzilo-presentation="${name}" data-konzilo-number="1"><div class="[^"]+"><article class="kz-card" data-konzilo-surface="raised"><img class="kz-card-picture"[^>]*><div class="kz-card-body">`), `${name} ${JSON.stringify(props)}`);
   }
   // Asked for more and found more, one of them on the last of several pages, its column, as the cards of the pages before
-  // it; and one shown of four by a list that asked for two, where the guess would have said one.
+  // it; and one shown of four by a list that asked for two.
   for (const name of ['cards', 'featured']) for (const props of [{ list: { number: 3, total: 7 }, pager: page(3, false) }, { list: { number: 2, total: 4 } }]) {
     const html = await presentationHtml(name, { posts: [soil], options: {}, ...props }, ctx, { getEntry, getImage });
     assert.match(html, new RegExp(`^<div class="kz-post-list" data-konzilo-presentation="${name}"><div class="[^"]+"><article class="kz-card" data-konzilo-surface="raised"><img class="kz-card-picture"[^>]*><p class="kz-card-eyebrow"`), `${name} ${JSON.stringify(props)}`);
@@ -241,9 +226,9 @@ test('a list draws its teaser across its row where the core\'s list.number says 
   assert.doesNotMatch(await presentationHtml('filtered', { posts: [soil], options: {}, list: { number: 1, total: 1 } }, ctx, { getEntry, getImage }), /data-konzilo-number|kz-card-body/);
 });
 
-// ---------- rows (issue #12) ----------
+// ---------- rows ----------
 
-test('rows draws each post as Content Row draws it: its label over its headline, which is the row\'s link, its date in the site\'s words and its teaser text, with no picture', async () => {
+test('rows draws each post as a row: its label over its headline, which is the row\'s link, its date in the site\'s words and its teaser text, with no picture', async () => {
   const pager = { label: 'Pages', items: [{ number: 1, url: '/', label: 'Page 1', current: true }, { number: 2, url: '/page/2/', label: 'Page 2', current: false }], previous: null, next: { url: '/page/2/', label: 'Next page' } };
   const html = await presentationHtml('rows', { posts: POSTS, options: { pictures: false }, empty: 'Nothing yet.', pager, 'data-konzilo-block': '3' }, context(), { getEntry, getImage });
   const row = (body) => `<li class="kz-content-item"><article class="kz-content-row" data-konzilo-image-ratio="3:2"><div class="kz-content-body">${body}</div></article></li>`;
@@ -272,7 +257,7 @@ test('a post with no address is a row without a link, and a list that asked for 
   }
 });
 
-test('rows with the option pictures start each row with its teaser picture, small, made in the widths and sizes a row draws it at, and a post without one with Content Row\'s plate', async () => {
+test('rows with the option pictures start each row with its teaser picture, small, made in the widths and sizes a row draws it at, and a post without one with a plate', async () => {
   const ctx = context();
   const r = ctx.design;
   for (const place of [undefined, 'beside']) {
@@ -281,7 +266,7 @@ test('rows with the option pictures start each row with its teaser picture, smal
     assert.equal((html.match(/<article class="kz-content-row"/g) ?? []).length, 3);
     // The first post's picture, linked as its heading is, hidden from a screen reader, which reads the heading.
     assert.ok(html.includes(`<article class="kz-content-row" data-konzilo-image-ratio="3:2"><a class="kz-content-picture" href="/soil/" aria-hidden="true" tabindex="-1"><img src="/_astro/soil.webp" srcset="${drawn.widths.map((width) => `/_astro/soil-${width}.webp ${width}w`).join(', ')}" sizes="${drawn.sizes}" width="1200" height="800" alt loading="lazy" decoding="async"></a><div class="kz-content-body"><p class="kz-content-meta"`), String(place));
-    // The others have none: Content Row's plate.
+    // The others have none: a plate.
     assert.equal((html.match(/<article class="kz-content-row" data-konzilo-image-ratio="3:2"><div class="kz-content-picture" data-konzilo-placeholder aria-hidden="true"><\/div><div class="kz-content-body">/g) ?? []).length, 2, String(place));
   }
   // A picture far smaller than a card's: 14rem at most beside its words.
@@ -324,7 +309,7 @@ test('rows without pictures read no post\'s image, whose original Astro\'s build
   assert.ok(read > 0);
 });
 
-// ---------- documents in rows (issue #45) ----------
+// ---------- documents in rows ----------
 
 // A report and the documents the core hands with it, as documentOf() gives each: its address, title, type, size, size
 // as a visitor reads it, page count and cover.
@@ -376,7 +361,7 @@ test('with pictures, a post without a teaser picture takes its first document\'s
   assert.equal(read, 0);
 });
 
-test('group="year" groups the rows under Content Row\'s group label by the year of each post\'s date, in the order the list hands them', async () => {
+test('group="year" groups the rows under a group label by the year of each post\'s date, in the order the list hands them', async () => {
   const dated = (id, date) => report(id, { headline: id, date: new Date(date) }, []);
   const posts = [dated('may', '2026-05-04T08:00:00Z'), dated('january', '2026-01-01T00:30:00Z'), dated('december', '2025-12-31T23:30:00Z'), dated('march', '2024-03-01T08:00:00Z'), report('undated', { headline: 'undated' }, [])];
   const warned = [];
@@ -438,7 +423,7 @@ test('a row\'s date is in the page\'s language, which a template gives designPag
   const time = (html) => /<time [^>]*>([^<]+)<\/time>/.exec(html)[1];
   assert.equal(time(await presentationHtml('rows', { posts: post, options: {} }, context({ language: 'sv-SE' }), { getEntry })), '5 oktober 2026');
   assert.equal(time(await presentationHtml('rows', { posts: post, options: {} }, context({ language: 'de' }), { getEntry })), '5. Oktober 2026');
-  // British English where it gives none, as before.
+  // British English where it gives none.
   assert.equal(time(await presentationHtml('rows', { posts: post, options: {} }, context(), { getEntry })), '5 October 2026');
   // A language no Intl knows stops the build, naming it.
   assert.throws(() => context({ language: 'not a tag' }), /takes the page's language as a language tag, such as sv-SE, not "not a tag"/);
@@ -450,7 +435,7 @@ test('a row\'s date is the day in the site\'s time zone, which a template gives 
   // 00:30 on 5 November in Stockholm: its day there, the moment itself still in UTC.
   assert.deepEqual(time(await presentationHtml('rows', { posts: post, options: {} }, context({ timeZone: 'Europe/Stockholm' }), { getEntry })), ['2026-11-04T23:30:00.000Z', '5 November 2026']);
   assert.deepEqual(time(await presentationHtml('rows', { posts: post, options: {} }, context({ language: 'sv-SE', timeZone: 'Europe/Stockholm' }), { getEntry })), ['2026-11-04T23:30:00.000Z', '5 november 2026']);
-  // In UTC where it gives none, as before.
+  // In UTC where it gives none.
   assert.deepEqual(time(await presentationHtml('rows', { posts: post, options: {} }, context(), { getEntry })), ['2026-11-04T23:30:00.000Z', '4 November 2026']);
   assert.deepEqual(time(await presentationHtml('rows', { posts: post, options: {} }, context({ language: 'sv-SE' }), { getEntry })), ['2026-11-04T23:30:00.000Z', '4 november 2026']);
   // A zone no Intl knows stops the build, naming it.

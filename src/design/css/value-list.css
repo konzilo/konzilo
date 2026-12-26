@@ -1,6 +1,6 @@
-/* Value List (docs/spec/directives.md, `list` with type="values"): values with their labels, such as opening hours and
-   telephone numbers. The value is what the reader looks for, so it stands out under its small, muted label, and the
-   pairs stand side by side where they fit, each under a hairline. Key Figures stays for a few large numbers. */
+/* Value List: values with their labels, such as opening hours and telephone numbers. The value is what the reader
+   looks for, so it stands out under its small, muted label, and the pairs stand side by side where they fit, each
+   under a hairline. Key Figures stays for a few large numbers. */
 @layer kz-components {
   :where(.kz-value-list) { margin-block: 0 1em; }
   .kz-value-list {

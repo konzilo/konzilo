@@ -1,7 +1,7 @@
-// Says whether a footer at the edge of the screen fits in the window: `data-konzilo-fit="true"` or `"false"` on the footer,
-// which footer.css reads to give it the reveal only while it fits, a footer exactly as tall as the window included. It
-// does nothing else. Not a polyfill: the reveal is decoration, so without this script the footer simply stands in the
-// flow (the owner, 2026-11-11; footer.md, Attachment). Running it twice changes nothing.
+// Says whether a footer at the edge of the screen fits in the window: `data-konzilo-fit="true"` or `"false"` on the
+// footer, which footer.css reads to give it the reveal only while it fits, a footer exactly as tall as the window
+// included. It does nothing else. Not a polyfill: the reveal is decoration, so without this script the footer simply
+// stands in the flow. Running it twice changes nothing.
 const footers = () => document.querySelectorAll('.kz-footer[data-konzilo-attachment="reveal"]');
 const fit = (footer) => {
   const value = String(footer.getBoundingClientRect().height <= document.documentElement.clientHeight);

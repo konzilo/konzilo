@@ -1,9 +1,8 @@
-/* A term's portrait (issue #54; docs/spec/directives.md, A term's page and An article): a term's image, such as an
-   author's, round in a square box and cropped to cover it, on the term's page over its heading group and, small, in an
-   article's byline before each author's name, inside the link to the author's page where there is one. No style may
-   say where its focal point is (directives.md, No inline style), so the markup writes it in steps of a tenth,
-   `data-konzilo-focal-x` and `data-konzilo-focal-y`, which set the crop's position here; the middle where it writes none. The
-   boxes are the sizes the package makes the portrait in (src/konzilo/images.js, PORTRAIT). */
+/* A term's portrait: a term's image, such as an author's, round in a square box and cropped to cover it, on the
+   term's page over its heading group and, small, in an article's byline before each author's name, inside the link to
+   the author's page where there is one. No style may say where its focal point is, so the markup writes it in steps
+   of a tenth, `data-konzilo-focal-x` and `data-konzilo-focal-y`, which set the crop's position here; the middle where
+   it writes none. The boxes are the sizes the portrait is made in (src/design/images.js, PORTRAIT). */
 @layer kz-components {
   .kz-portrait { display: block; inline-size: 6rem; block-size: 6rem; max-inline-size: none; border-radius: 50%; object-fit: cover; object-position: var(--kz-focal-x, 50%) var(--kz-focal-y, 50%); }
   /* In the byline, the height of about a line of its small type, in the middle of the line, before the name. */

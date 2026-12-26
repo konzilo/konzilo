@@ -67,10 +67,10 @@ const drawnAsParagraph = (block) => block.type === 'paragraph' || isDirective(bl
 
 // Where section.css sets a section's parts side by side, by its rules 1, 2, 4 and 5 and its body in columns, the reason
 // the section cannot be centred, by its name; none where the parts stack. The stylesheet reads the same from the HTML,
-// and keeps a side-by-side layout at the start edge where the attribute reaches it all the same (directives.md, A
-// centred section), so the alignment would be dropped. The two cannot share one statement of it: this reads the editor's
-// tree before anything is drawn, the stylesheet the drawn HTML, by selectors. directive-checks.test.js and
-// directives-section.test.js hold them to the same sections.
+// and keeps a side-by-side layout at the start edge where the attribute reaches it all the same, so the alignment would
+// be dropped. The two cannot share one statement of it: this reads the editor's tree before anything is drawn, the
+// stylesheet the drawn HTML, by selectors. directive-checks.test.js and directives-section.test.js hold them to the
+// same sections.
 function besideReason(attributes, parts, blocks) {
   const head = parts.head.map((at) => blocks[at]);
   const body = parts.body.map((at) => blocks[at]);
@@ -85,11 +85,10 @@ function besideReason(attributes, parts, blocks) {
 
 const isActions = (block) => isDirective(block, 'list') && block.attributes?.type === 'actions';
 
-// A call to action (directives.md, A call to action): CTA Band draws its words in the order written, an eyebrow and the
-// first heading as a heading group, and its lists of actions after them, at the end side. So a block written after a
-// list of actions would be drawn before it, and the band stands neither in columns nor centred, so each of those
-// settings would be dropped. A heading at any level, no heading, no actions and any block among its words are drawn as
-// written, and have no reason.
+// A call to action: its words are drawn in the order written, an eyebrow and the first heading as a heading group,
+// and its lists of actions after them, at the end side. So a block written after a list of actions would be drawn
+// before it, and the band stands neither in columns nor centred, so each of those settings would be dropped. A heading
+// at any level, no heading, no actions and any block among its words are drawn as written, and have no reason.
 function callToAction(attributes, blocks) {
   const reasons = [];
   // Taking out the type would leave a section in columns, which draws but one pair of blocks, so it is never offered.
@@ -130,13 +129,13 @@ const itemInline = (item) => [...(item.children ?? []), ...(item.list?.items ?? 
 const MARKS = ['strong', 'em', 's', 'sup', 'sub'];
 const unwrapped = (nodes) => (nodes.length === 1 && MARKS.includes(nodes[0].type) ? unwrapped(visible(nodes[0].children)) : nodes);
 
-// A styled list (directives.md, `list`) draws the first Markdown list it holds by its type and markers, what stands
-// before it as its label and what stands after it as written. With no list it draws no list, and its blocks stand as
-// plain text, and a further list would be drawn as a plain one. Within the list, an item of a type is drawn from one
-// thing it holds, an action from its link's words and a logo from its picture, and a figure's note as one line of text,
-// so what else such an item holds would be left out: words beside an action's link, a picture in it and a list under
-// it, but not a mark round the link, which is the link still. What an item lacks, a link, a picture, a value or a
-// description under it, a figure's value or its words, is drawn as written, and has no reason.
+// A styled list draws the first Markdown list it holds by its type and markers, what stands before it as its label and
+// what stands after it as written. With no list it draws no list, and its blocks stand as plain text, and a further
+// list would be drawn as a plain one. Within the list, an item of a type is drawn from one thing it holds, an action
+// from its link's words and a logo from its picture, and a figure's note as one line of text, so what else such an item
+// holds would be left out: words beside an action's link, a picture in it and a list under it, but not a mark round the
+// link, which is the link still. What an item lacks, a link, a picture, a value or a description under it, a figure's
+// value or its words, is drawn as written, and has no reason.
 function list(attributes, blocks) {
   const reasons = [];
   // A list's own colours are its logos'; any other list has none for them to decide, so the setting would be dropped.
@@ -170,16 +169,16 @@ function list(attributes, blocks) {
   return reasons;
 }
 
-// A leaf of this package's whose body is its text, an eyebrow and small print, as components.json declares them: a line
-// of text as a paragraph is, which the core's field takes a mark out of.
+// A leaf of Konzilo's whose body is its text, an eyebrow and small print, as konzilo-components.json declares them: a
+// line of text as a paragraph is, which the core's field takes a mark out of.
 const isTextRole = (block) => block.type === 'directive' && components[block.name]?.body === 'text';
 
-// A form (directives.md, Rules for every directive) begins each item at a heading. With none it has no item to draw:
-// what it holds would stand as plain blocks, as a label, or be left out, so that is a reason, with a heading to add.
-// The heading stands first in cards and an accordion, where what they hold then is the first item's own, and last in
-// tabs, a table of contents and a choice, where what stands before the first heading has a role of its own, the label
-// or the question, and keeps it. The form's other reasons are given beside it, so that an editor sees all there is to
-// put right from the start. A choice of one answer is drawn as one answer.
+// A form begins each item at a heading. With none it has no item to draw: what it holds would stand as plain blocks, as
+// a label, or be left out, so that is a reason, with a heading to add. The heading stands first in cards and an
+// accordion, where what they hold then is the first item's own, and last in tabs, a table of contents and a choice,
+// where what stands before the first heading has a role of its own, the label or the question, and keeps it. The form's
+// other reasons are given beside it, so that an editor sees all there is to put right from the start. A choice of one
+// answer is drawn as one answer.
 function form(name, attributes, blocks) {
   const leading = name === 'cards' || name === 'accordion';
   const { intro, items } = seriesItems(blocks, { levelOf, kindOf, leading: name === 'cards' });
@@ -201,19 +200,18 @@ function contents(blocks, [label, ...further]) {
 }
 
 // Where a block holds what the core draws as a link, <a>, each place as the core counts it, `2.1` the first of what the
-// second block holds, with whether the core's field takes the links out of the text there (its
-// src/cms/structure/acts.js): a paragraph, a heading and a text role by itself; a list by each item that holds one,
-// with the items under it, which the field holds as the item's own text; a component by the blocks it holds; and a
-// quotation by its paragraphs, with nothing to do, since the field holds a quotation as one text and takes no mark out
-// of it. What has no place of its own stands on the block that holds it, with nothing to do: a table for its cells, its
-// caption and its note, a quotation for its source, and an embed, which holds the link to its address beside its
-// player. A leaf of a site's own, whose body this package does not know, is a place with nothing to do, and so is a
-// text that holds a footnote's mark, which the core draws as a link to its note: it is no mark of the field's and
-// would stand when the links were taken out, and the reason with it. Every place is given the one reason,
-// `navigation-further-link`, with its texts as they are, as issue #79 settled it. The rest of the core's blocks hold no
-// link: a picture and a gallery, whose captions take none, code and a formula. What a card draws by is render.js's
-// card(), which reads the tree for an <a>; directive-checks.test.js holds the two to each other for every kind of
-// block.
+// second block holds, with whether the core's field takes the links out of the text there (src/cms/structure/acts.js):
+// a paragraph, a heading and a text role by itself; a list by each item that holds one, with the items under it, which
+// the field holds as the item's own text; a component by the blocks it holds; and a quotation by its paragraphs, with
+// nothing to do, since the field holds a quotation as one text and takes no mark out of it. What has no place of its
+// own stands on the block that holds it, with nothing to do: a table for its cells, its caption and its note, a
+// quotation for its source, and an embed, which holds the link to its address beside its player. A leaf of a site's
+// own, whose body Konzilo does not know, is a place with nothing to do, and so is a text that holds a footnote's mark,
+// which the core draws as a link to its note: it is no mark of the field's and would stand when the links were taken
+// out, and the reason with it. Every place is given the one reason, `navigation-further-link`, with its texts as they
+// are. The rest of the core's blocks hold no link: a picture and a gallery, whose captions take none, code and a
+// formula. What a card draws by is render.js's card(), which reads the tree for an <a>; a test holds the two to each
+// other for every kind of block.
 function linkPlaces(block, place, reach = true) {
   const within = (held) => held.flatMap((one, index) => linkPlaces(one, `${place}.${index + 1}`, reach && block.type !== 'quote'));
   // The place of a run of inline nodes, where it holds a link or a footnote's mark: one place, however many it holds.
@@ -234,12 +232,12 @@ function linkPlaces(block, place, reach = true) {
   return within(block.children ?? []);
 }
 
-// Cards (directives.md, `cards`). Those that lead on are link cards, each a link as a whole by the one link in its
-// heading, with an arrow and no marker: markers would be dropped, a heading with no link would leave a link card that
-// leads nowhere, a further link in the heading would lie under the card's own, and a link anywhere else in the card
-// would keep the card from being one. Numbered cards and cards marked by their headings are steps, which have no
-// picture behind their text and no symbol, so those settings would be dropped. A picture in a step, a card with no
-// picture for its symbol and words beside the link in a heading are drawn as written, and have no reason.
+// Cards. Those that lead on are link cards, each a link as a whole by the one link in its heading, with an arrow and no
+// marker: markers would be dropped, a heading with no link would leave a link card that leads nowhere, a further link
+// in the heading would lie under the card's own, and a link anywhere else in the card would keep the card from being
+// one. Numbered cards and cards marked by their headings are steps, which have no picture behind their text and no
+// symbol, so those settings would be dropped. A picture in a step, a card with no picture for its symbol and words
+// beside the link in a heading are drawn as written, and have no reason.
 function cards(attributes, blocks, items) {
   const reasons = [];
   // Cards that lead on are never steps, so their markers are refused once and not as steps'.
@@ -263,8 +261,8 @@ function cards(attributes, blocks, items) {
   return reasons;
 }
 
-// People's cards are Card's person variant (directives.md, `type="people"`): a portrait above the name, and no number,
-// mark or symbol, so each of those settings would be dropped. A link in a name is drawn as a link in the heading.
+// People's cards are Card's person variant: a portrait above the name, and no number, mark or symbol, so each of those
+// settings would be dropped. A link in a name is drawn as a link in the heading.
 function people(attributes) {
   const reasons = [];
   if (attributes.markers !== undefined) reasons.push(about('people-markers', 'markers', unset('markers')));
@@ -289,7 +287,7 @@ function reasonsOf(name, attributes, blocks) {
   }
 }
 
-// What the core's field adds for an act that adds a block (its src/cms/structure/acts.js): a heading on level 3 and a
+// What the core's field adds for an act that adds a block (src/cms/structure/acts.js): a heading on level 3 and a
 // list of one item, each with words to write over.
 const ADDED = {
   heading: () => ({ type: 'heading', level: 3, anchor: null, children: [{ type: 'text', value: 'New heading' }] }),
@@ -324,7 +322,7 @@ const reasonsWithin = (blocks) => blocks.flatMap((block) => (block.type === 'dir
   : block.type === 'quote' ? reasonsWithin(block.children ?? []) : []));
 
 /**
- * The reasons a site cannot publish one of this package's directives as it is written, each by its name. An act is
+ * The reasons a site cannot publish one of Konzilo's directives as it is written, each by its name. An act is
  * offered only where doing it brings no reason the directive did not have, nor any directive within it: each is tried
  * on what the check was handed, and one that would trade its reason for another, the directive's own or that of a
  * directive it holds, such as cards that lead on within a card, is left out.
