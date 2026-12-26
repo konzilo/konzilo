@@ -443,6 +443,39 @@ describe('a page in the preview\'s pane', () => {
         assert.deepEqual(await toldBy(1), [{ how: 'link', to: `${preview}/other/` }], 'the page answers a click');
       });
 
+      // The pane sends its frame to a post's new moment as the dev server has the page drawn again
+      // for the same draft: the page then goes under a transition that the new address cuts short.
+      test('is sent to another address by its pane as it goes to be drawn again, with no error, and the page there shows', async () => {
+        await open('/held/?at=old');
+        // Drawn again once first, as above.
+        sheetGoes = Promise.resolve();
+        await inFrame(() => location.reload());
+        await frame().locator('h1', { hasText: 'Held 2' }).waitFor();
+        await settled();
+        const from = errors.length;
+        await page.evaluate((there) => {
+          window.went = null;
+          addEventListener('message', ({ data }) => {
+            if (data?.type !== 'goes' || window.went !== null) return;
+            window.went = data;
+            document.getElementById('frame').src = there;
+          });
+        }, `${preview}/held/?at=new`);
+        await inFrame(() => {
+          addEventListener('onpageswap' in window ? 'pageswap' : 'pagehide', ({ viewTransition }) => parent.postMessage({ type: 'goes', under: Boolean(viewTransition) }, '*'));
+          location.reload();
+        });
+        await page.waitForFunction(() => window.went !== null);
+        for (const deadline = Date.now() + 10_000; await inFrame(() => location.search).catch(() => null) !== '?at=new';) {
+          assert.ok(Date.now() < deadline, 'the page at the new address never showed');
+          await page.waitForTimeout(50);
+        }
+        await frame().locator('h1', { hasText: 'Held' }).waitFor();
+        await settled();
+        assert.deepEqual(errors.slice(from), [], 'nothing left unhandled');
+        assert.equal(await page.evaluate(() => window.went.under), await inFrame(() => 'CSSViewTransitionRule' in window), 'the page went under a transition, where the browser has them');
+      });
+
       test('stays when a reload would redirect, and follows nothing', async () => {
         await open();
         moved = true;

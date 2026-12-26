@@ -244,8 +244,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     swept = true;
     const media = join(content, 'media');
     const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
-    // Each master is kept as it is made, so that a preview stopped before its first run over a site
-    // with many ends makes only the rest at its next start.
+    // Each master is kept as it is made, so that a preview stopped before its first run is over
+    // makes only the rest at its next start.
     images = { key, of: await imagesOf(originals, masters, { atOnce: MASTERS_AT_ONCE, made: (master) => keepMaster(content, master) }) };
     return images.of;
   };

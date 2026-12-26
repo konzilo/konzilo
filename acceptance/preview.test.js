@@ -1170,7 +1170,11 @@ describe('the live preview', () => {
           // The page is drawn again at the new moment, and shows what goes out before it.
           await untilInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), ON_THE_PAGE * 2);
           assert.equal(await showingInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true })), 1);
-          assert.equal(await momentInPane(), '2099-08-01T09:00:00Z');
+          // Drawn there before the pane hears of the moment, which then names it.
+          for (const deadline = Date.now() + ON_THE_PAGE; await momentInPane() !== '2099-08-01T09:00:00Z';) {
+            assert.ok(Date.now() < deadline, 'the pane never named the new moment');
+            await new Promise((go) => setTimeout(go, 100));
+          }
           // The link is in the form's toolbar, wherever the preview stands.
           const live = page.getByRole('link', { name: 'Live preview', exact: true });
           assert.equal(await paneOf(page).getByRole('link', { name: 'Live preview', exact: true }).count(), 0, 'not in the pane');
