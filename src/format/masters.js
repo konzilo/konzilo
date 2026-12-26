@@ -37,6 +37,10 @@ export const stemOf = (name) => asStem(withoutExtension(name));
 // original is one master, whichever posts show it.
 export const masterStem = (path) => asStem(withoutExtension(path.split('/').pop()).replace(/-[0-9a-f]{10}$/i, ''));
 
+// A master's file name below the content folder's `media/`: its stem, the digits of its original's
+// `hash`, and its own `extension`.
+export const masterName = (stem, { hash, extension }) => `${stem}-${hashDigits(hash)}.${extension}`;
+
 // The extension an uploaded image original's name ends in, by its kind (originals.js). A document's
 // original is named by documentOriginalName() of documents.js, ending in its type.
 const EXTENSIONS = { jpeg: 'jpg', png: 'png', webp: 'webp', svg: 'svg' };

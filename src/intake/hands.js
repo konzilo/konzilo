@@ -2,7 +2,7 @@
 // their IDs, and where a link leads.
 
 import { keepsOrder } from '../format/built-in-types.js';
-import { hashDigits, masterStem } from '../format/masters.js';
+import { masterName, masterStem } from '../format/masters.js';
 import { listChoices, postFieldValue } from './chosen-posts.js';
 import { documentFieldValue } from './documents.js';
 import { bodyHands } from './post-file.js';
@@ -38,7 +38,7 @@ export function masterFor(run, address, from, { icon = false, displayWidth = nul
   }
   const sized = displayWidth !== null && displayWidth <= facts.width;
   const warning = !icon && !sized && !facts.svg && widths?.displayWidth && facts.width < widths.displayWidth ? say('warning.image-narrow', { name, width: facts.width, display: widths.displayWidth }) : undefined;
-  const master = `${stem ?? masterStem(name)}-${hashDigits(facts.hash)}.${facts.extension}`;
+  const master = masterName(stem ?? masterStem(name), facts);
   return { src: `${from}media/${master}`, warning, master, contents: facts.contents };
 }
 

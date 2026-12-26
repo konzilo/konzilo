@@ -2,20 +2,23 @@
 // content folder, and what comes back to the pane.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { after, beforeEach, describe, test } from 'node:test';
+import { basename, dirname, join } from 'node:path';
+import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { parse } from 'yaml';
 
 import { runnerStandIn } from '../acceptance/lib/runner.js';
 import { keyOfPath } from '../src/format/write.js';
+import { imagesFrom } from '../src/intake/images.js';
 import { draftFile, pathProblem, unsavedImage } from '../src/preview/draft.js';
 import { STAND_IN } from '../src/preview/refused-draft.js';
 import { firstRun, previewRunner } from '../src/preview/runner.js';
 import { gitSource } from '../src/preview/source.js';
 import { siteDescription } from '../src/site-description.js';
+import { sharp, shortHash } from './lib/images.js';
 import { namedImages, run, sourcePost, written } from './lib/intake.js';
 
 const site = {
@@ -522,10 +525,146 @@ describe('the runs', () => {
     assert.deepEqual(preview.timeline().map(({ at }) => at), [null, '2027-02-01T10:00:00Z'], 'the unsaved moment, in place of the saved one');
     assert.equal((await preview.take({ path: 'pages/ahead.md', fields: { title: 'Ahead', status: 'draft' } })).moment, null);
     assert.equal((await preview.take({ path: 'pages/live.md', fields: { title: 'Live', status: 'published', date: '2026-10-01T10:00:00Z' } })).moment, null);
-    // What cannot be published is said at its own moment, where the post is checked.
+    // What cannot be published is said as the post is checked at its own moment, where it has no
+    // page yet: the last good one, the draft's, stays.
     const refused = await preview.take({ path: 'pages/ahead.md', fields: { title: '', status: 'scheduled', date: '2026-12-24T09:00:00Z' } });
-    assert.equal(refused.moment, '2026-12-24T09:00:00Z');
+    assert.deepEqual([refused.address, refused.moment, refused.due], ['/pages/ahead/', null, '2026-12-24T09:00:00Z']);
     assert.ok(refused.refusals.some(({ field }) => field?.name === 'title'), JSON.stringify(refused.refusals));
+  });
+
+  // The dev server has the page in the pane drawn again before the pane hears of its draft's new
+  // moment, at the address of the moment the draft has left (ADR 0032).
+  describe('the page in a pane', () => {
+    const CHRISTMAS = '2026-12-24T09:00:00Z';
+    const LATER = '2027-02-01T10:00:00Z';
+    const ahead = (more = {}) => ({ path: 'pages/ahead.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS, ...more } });
+    const at = (moment) => ({ moment, coming: null });
+
+    test('is known by the address and the moment it was given, with the moment its post goes out as its draft now stands', async () => {
+      const preview = runner();
+      assert.equal(await preview.pane('/pages/ahead/', CHRISTMAS), null, 'no draft has a page there yet');
+      let given = CHRISTMAS;
+      await preview.take(ahead());
+      assert.deepEqual(await preview.pane('/pages/ahead/', CHRISTMAS), at(CHRISTMAS));
+      for (const date of [LATER, '2026-11-20T10:00:00Z']) {
+        await preview.take(ahead({ date }));
+        assert.deepEqual(await preview.pane('/pages/ahead/', given), at(date), date);
+        given = date;
+      }
+      await preview.take(ahead({ status: 'draft', date: undefined }));
+      assert.deepEqual(await preview.pane('/pages/ahead/', given), at(null), 'a draft without a moment shows from now');
+      assert.deepEqual(await preview.pane('/pages/ahead/page/2/', given), at(null), 'a list\'s later page is its post\'s');
+      assert.equal(await preview.pane('/pages/ahead/', '2031-01-01T09:00:00Z'), null, 'a moment no pane was given');
+      assert.equal(await preview.pane('/pages/live/', null), null, 'a page no pane shows');
+    });
+
+    test('is known no more by an address its draft has left', async () => {
+      const preview = runner();
+      await preview.take(ahead());
+      await preview.take(ahead({ slug: 'further-ahead' }));
+      assert.equal(await preview.pane('/pages/ahead/', CHRISTMAS), null);
+      assert.deepEqual(await preview.pane('/pages/further-ahead/', CHRISTMAS), at(CHRISTMAS));
+    });
+
+    test('is each form\'s own where two posts have one address at different moments, whichever was changed last', async () => {
+      const preview = runner();
+      const other = (more = {}) => ({ path: 'pages/other.md', fields: { title: 'Ahead', status: 'draft', ...more } });
+      assert.deepEqual(await preview.take(ahead()), { address: '/pages/ahead/', refusals: [], moment: CHRISTMAS });
+      assert.deepEqual(await preview.take(other()), { address: '/pages/ahead/', refusals: [], moment: null });
+      for (const change of [null, ahead({ body: 'Changed.' }), other({ body: 'Changed.' })]) {
+        if (change) await preview.take(change);
+        assert.deepEqual(await preview.pane('/pages/ahead/', CHRISTMAS), at(CHRISTMAS), 'the scheduled post\'s');
+        assert.deepEqual(await preview.pane('/pages/ahead/', null), at(null), 'the draft\'s');
+      }
+      await preview.take(ahead({ date: LATER }));
+      assert.deepEqual(await preview.pane('/pages/ahead/', CHRISTMAS), at(LATER), 'the scheduled post\'s, moved');
+      assert.deepEqual(await preview.pane('/pages/ahead/', null), at(null), 'the draft\'s, which has not moved');
+    });
+
+    test('is of the post last given its address and moment, where another had them before', async () => {
+      const preview = runner();
+      await preview.take(ahead());
+      await preview.take(ahead({ date: LATER }));
+      await preview.take({ path: 'pages/after.md', fields: { title: 'After', slug: 'ahead', status: 'scheduled', date: CHRISTMAS } });
+      await preview.take({ path: 'pages/after.md', fields: { title: 'After', slug: 'ahead', status: 'scheduled', date: '2027-05-01T09:00:00Z' } });
+      assert.deepEqual(await preview.pane('/pages/ahead/', CHRISTMAS), at('2027-05-01T09:00:00Z'));
+      assert.deepEqual(await preview.pane('/pages/ahead/', LATER), at(LATER));
+    });
+
+    test('is forgotten once a thousand others have been given since', async () => {
+      const preview = runner();
+      await preview.take(ahead());
+      const given = (minute) => new Date(Date.UTC(2028, 0, 1, 0, minute)).toISOString().replace('.000Z', 'Z');
+      for (let minute = 0; minute < 1000; minute += 1) await preview.take({ path: 'pages/typed.md', fields: { title: 'Typed', status: 'scheduled', date: given(minute) } });
+      assert.equal(await preview.pane('/pages/ahead/', CHRISTMAS), null);
+      assert.deepEqual(await preview.pane('/pages/typed/', given(0)), at(given(999)));
+    });
+
+    test('follows its publishing set\'s moment, whichever member has moved it', async () => {
+      files['publishing-sets.json'] = JSON.stringify({ sets: [{ members: [{ post: 'ahead' }, { post: 'beside' }] }] });
+      files['pages/beside.md'] = sourcePost({ title: 'Beside', status: 'scheduled', date: '2027-01-10T09:00:00Z' }, 'Words.');
+      const preview = runner();
+      assert.equal((await preview.take(ahead())).moment, '2027-01-10T09:00:00Z');
+      await preview.take({ path: 'pages/beside.md', fields: { title: 'Beside', status: 'scheduled', date: '2027-03-01T09:00:00Z' } });
+      assert.deepEqual(await preview.pane('/pages/ahead/', '2027-01-10T09:00:00Z'), at('2027-03-01T09:00:00Z'));
+    });
+
+    // Clearing the date is a step on the way to another, and the post is out at no other moment.
+    test('stays as it was last good, at its moment, while its draft is refused and has no page at the one it names', async () => {
+      const preview = runner();
+      await preview.take(ahead({ body: 'Good words.' }));
+      const refused = {
+        'its date cleared': [ahead({ date: undefined, body: 'Later words.' }), null],
+        'its title refused, and moved later': [ahead({ title: 'A <b>bold</b> title', slug: 'ahead', date: LATER }), LATER],
+        'its title refused, and a draft': [ahead({ title: 'A <b>bold</b> title', slug: 'ahead', status: 'draft', date: undefined }), null],
+      };
+      for (const [what, [draft, due]] of Object.entries(refused)) {
+        const answered = await preview.take(draft);
+        assert.ok(answered.refusals.length > 0, what);
+        assert.deepEqual([answered.address, answered.moment, answered.due], ['/pages/ahead/', CHRISTMAS, due], what);
+        assert.deepEqual(await preview.pane('/pages/ahead/', CHRISTMAS), at(CHRISTMAS), what);
+        // Another form's draft has every moment run again.
+        await preview.take({ path: 'pages/beside.md', fields: { title: `Beside, ${what}`, status: 'draft' } });
+        await preview.show(CHRISTMAS);
+        assert.match(read('pages/ahead.md'), /Good words\./, what);
+        await preview.show(null);
+        assert.equal(existsSync(join(content, 'pages/ahead.md')), false, `${what}, and nowhere else`);
+      }
+      const moved = await preview.take(ahead({ date: LATER, body: 'Better words.' }));
+      assert.deepEqual(moved, { address: '/pages/ahead/', refusals: [], moment: LATER });
+      assert.deepEqual(await preview.pane('/pages/ahead/', CHRISTMAS), at(LATER));
+      await preview.show(LATER);
+      assert.match(read('pages/ahead.md'), /Better words\./);
+    });
+
+    test('stays while the draft of a post that is out is refused and scheduled', async () => {
+      const preview = runner();
+      await preview.show(null);
+      await preview.take({ path: 'pages/live.md', fields: { title: 'Live', status: 'published', body: 'Good words.' } });
+      await preview.show(null);
+      const { address, moment, refusals } = await preview.take({ path: 'pages/live.md', fields: { title: 'A <b>bold</b> title', slug: 'live', status: 'scheduled', date: LATER } });
+      assert.deepEqual([address, refusals.length > 0], ['/pages/live/', true]);
+      await preview.show(moment);
+      assert.match(read('pages/live.md'), /Good words\./);
+    });
+
+    test('stays while its draft is refused at the same moment, whatever moment is shown in between', async () => {
+      const preview = runner();
+      await preview.take(ahead({ body: 'Good words.' }));
+      await preview.show(CHRISTMAS);
+      const { address, moment, refusals } = await preview.take(ahead({ title: 'A <b>bold</b> title', slug: 'ahead' }));
+      assert.deepEqual([address, moment, refusals.length > 0], ['/pages/ahead/', CHRISTMAS, true]);
+      await preview.show(null);
+      await preview.show(CHRISTMAS);
+      assert.match(read('pages/ahead.md'), /Good words\./);
+    });
+
+    test('is none where its draft has been refused from the first', async () => {
+      const preview = runner();
+      const { address, moment, refusals } = await preview.take(ahead({ title: 'A <b>bold</b> title', slug: 'ahead' }));
+      assert.deepEqual([address, moment, refusals.length > 0], [null, CHRISTMAS, true]);
+      assert.equal(await preview.pane('/pages/ahead/', CHRISTMAS), null);
+    });
   });
 
   test('a draft stands in for its saved file, whatever its status', async () => {
@@ -946,6 +1085,132 @@ describe('an unsaved image, through the real seam', () => {
     const shown = await preview.take({ path: 'pages/one.md', fields: fields('/media/new.svg'), images: [{ name: 'new.svg', data: Buffer.from(SVG).toString('base64') }] });
     assert.ok(shown.refusals.length > 0, JSON.stringify(shown));
     assert.ok(shown.refusals.some(({ reason }) => /script/i.test(reason)), JSON.stringify(shown));
+  });
+});
+
+// The masters of a run stopped before its end, as the container is by a new release or a server that
+// starts anew: a site with a thousand photographs waits minutes for them (ADR 0032).
+describe('a run stopped before every master is made', () => {
+  const STEMS = ['one', 'two', 'three', 'four'];
+  const pictures = new Map();
+  before(async () => {
+    for (const [at, stem] of STEMS.entries()) pictures.set(stem, await sharp({ create: { width: 40 + at, height: 30, channels: 3, background: '#a33' } }).png().toBuffer());
+  });
+  const nameOf = (stem) => `${stem}-${shortHash(pictures.get(stem))}.webp`;
+  const page = (stem) => [`pages/${stem}.md`, sourcePost({ title: stem, status: 'published', image: { src: `/media/${stem}.png`, alt: 'A picture' } }, 'Words.')];
+  const inMedia = (content) => (existsSync(join(content, 'media')) ? readdirSync(join(content, 'media')).sort() : []);
+
+  // A preview over `content` whose source holds `files` and the originals of `stems`, which makes
+  // one master at a time, and notes in `making` each original as its master is made. `stopsAt`: the
+  // stem whose original, once asked for, ends the run.
+  const previewOver = (content, { files = Object.fromEntries(STEMS.map(page)), making = [], stopsAt = null } = {}) => previewRunner({
+    site,
+    content,
+    source: {
+      refresh: async () => {},
+      head: () => 'a-commit',
+      files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })),
+      originals: () => [...pictures].map(([stem, bytes]) => ({ path: `media/${stem}.png`, contents: () => {
+        if (stem === stopsAt) throw new Error('stopped here');
+        return bytes;
+      } })),
+    },
+    images: (originals, masters, { made, ...options }) => imagesFrom(originals, masters, { ...options, atOnce: 1, made: (one) => {
+      making.push(one.path);
+      return made?.(one);
+    } }),
+  });
+
+  test('leaves those it made, and the next run makes the rest alone', async () => {
+    const content = makeFolder();
+    await assert.rejects(previewOver(content, { stopsAt: 'three' }).show(null), /stopped here/);
+    assert.deepEqual(inMedia(content), [nameOf('one'), nameOf('two')].sort());
+    const making = [];
+    await previewOver(content, { making }).show(null);
+    assert.deepEqual(making, ['media/three.png', 'media/four.png']);
+    assert.deepEqual(inMedia(content), STEMS.map(nameOf).sort());
+  });
+
+  // A program killed as it writes leaves the file it had begun, by whatever name it began it.
+  test('takes no master half written for one that is made, and leaves nothing of it', async () => {
+    const content = makeFolder();
+    const whole = await sharp(pictures.get('three')).webp({ quality: 90 }).toBuffer();
+    mkdirSync(join(content, 'media'));
+    mkdirSync(join(content, 'pages'));
+    writeFileSync(join(content, `media/.${nameOf('three')}.0123456789ab.tmp`), whole.subarray(0, whole.length / 2));
+    writeFileSync(join(content, 'pages/.three.md.ba9876543210.tmp'), '---\ntitle: ');
+    const making = [];
+    await previewOver(content, { making }).show(null);
+    assert.deepEqual(making, STEMS.map((stem) => `media/${stem}.png`), 'each is made');
+    assert.deepEqual(readdirSync(join(content, 'media')).sort(), STEMS.map(nameOf).sort());
+    assert.deepEqual(readdirSync(join(content, 'pages')).sort(), STEMS.map((stem) => `${stem}.md`).sort());
+    assert.equal((await sharp(readFileSync(join(content, 'media', nameOf('three')))).stats()).isOpaque, true, 'and whole');
+  });
+
+  // A server that lost its power as a master was written may have left it under its own name, empty
+  // or cut, where nothing had put it on the disk first. The logo's master is one the run writes with
+  // the content files, and not as it is made.
+  const withLogo = { ...Object.fromEntries(STEMS.map(page)), 'settings.json': JSON.stringify({ title: 'A site', logo: { src: '/media/one.png', alt: 'A logo' } }) };
+  const logo = () => `logo-${shortHash(pictures.get('one'))}.webp`;
+
+  test('makes a master again that stands there empty or cut, puts it in its place whole, and goes on', async () => {
+    const content = makeFolder();
+    await previewOver(content, { files: withLogo }).show(null);
+    const names = [...STEMS.map(nameOf), logo()].sort();
+    assert.deepEqual(inMedia(content), names);
+    const whole = new Map(names.map((name) => [name, readFileSync(join(content, 'media', name))]));
+    for (const cut of [(bytes) => bytes.subarray(0, 0), (bytes) => bytes.subarray(0, bytes.length >> 1), (bytes) => bytes.subarray(0, -1)]) {
+      for (const [name, bytes] of whole) writeFileSync(join(content, 'media', name), cut(bytes));
+      // Whoever opened a file goes on with it as it was, since another is put in its place, whole.
+      const open = names.map((name) => [name, openSync(join(content, 'media', name), 'r')]);
+      const making = [];
+      await previewOver(content, { files: withLogo, making }).show(null);
+      assert.deepEqual(making, STEMS.map((stem) => `media/${stem}.png`), 'each is made again, once');
+      for (const [name, file] of open) {
+        assert.ok(readFileSync(join(content, 'media', name)).equals(whole.get(name)), `${name} is whole`);
+        assert.ok(readFileSync(file).equals(cut(whole.get(name))), `${name} was never written over`);
+        closeSync(file);
+      }
+    }
+    const making = [];
+    await previewOver(content, { files: withLogo, making }).show(null);
+    assert.deepEqual(making, [], 'and stays');
+  });
+
+  test('has the disk hold each master whole before it has its name, whichever run writes it', async (t) => {
+    const flushed = new Map();
+    const { writeFileSync: write, renameSync: rename } = fs;
+    t.after(() => {
+      Object.assign(fs, { writeFileSync: write, renameSync: rename });
+      syncBuiltinESMExports();
+    });
+    fs.writeFileSync = (path, bytes, options) => {
+      flushed.set(path, options?.flush === true);
+      return write(path, bytes, options);
+    };
+    const named = new Map();
+    fs.renameSync = (from, to) => {
+      named.set(basename(to), flushed.get(from));
+      return rename(from, to);
+    };
+    syncBuiltinESMExports();
+    const content = makeFolder();
+    const ahead = sourcePost({ title: 'four', status: 'scheduled', date: '2099-03-01T09:00:00Z', image: { src: '/media/four.png', alt: 'A picture' } }, 'Words.');
+    const preview = previewOver(content, { files: { ...withLogo, 'pages/four.md': ahead } });
+    await preview.show(null);
+    await preview.show('2099-03-01T09:00:00Z');
+    const names = [...STEMS.map(nameOf), logo()].sort();
+    assert.deepEqual(inMedia(content), names);
+    assert.deepEqual(Object.fromEntries(names.map((name) => [name, named.get(name)])), Object.fromEntries(names.map((name) => [name, true])));
+  });
+
+  test('keeps no master that no post names once the next run is over', async () => {
+    const content = makeFolder();
+    await assert.rejects(previewOver(content, { stopsAt: 'three' }).show(null), /stopped here/);
+    // Its post left the site meanwhile.
+    const files = Object.fromEntries(STEMS.filter((stem) => stem !== 'one').map(page));
+    await previewOver(content, { files }).show(null);
+    assert.deepEqual(inMedia(content), STEMS.filter((stem) => stem !== 'one').map(nameOf).sort());
   });
 });
 
