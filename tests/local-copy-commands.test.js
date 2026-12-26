@@ -189,6 +189,20 @@ describe('a local copy\'s commands', () => {
     }
   });
 
+  test('refuses to run a site whose own files import the core by its package\'s former name, naming the import to write, and stops it all the same', () => {
+    mkdirSync(join(site, 'src'), { recursive: true });
+    writeFileSync(join(site, 'src/own.js'), "import '@kntnt/konzilo/astro';\n");
+    try {
+      const refused = run(['up']);
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /^konzilo: src\/own\.js:1: import "@konzilo\/core\/astro" in place of "@kntnt\/konzilo\/astro"\n/);
+      assert.deepEqual(calls(), []);
+      assert.equal(run(['down']).status, 0);
+    } finally {
+      rmSync(join(site, 'src/own.js'));
+    }
+  });
+
   test('refuses a folder that is no site\'s, and runs nothing', () => {
     const elsewhere = join(root, 'elsewhere');
     mkdirSync(elsewhere, { recursive: true });

@@ -47,6 +47,7 @@ import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
 import { doesToSite, ownerOf, refusedToOther } from './owner.js';
 import { ownersRelease } from './owners-release.js';
 import { compareMajors, majorOf, releaseToTake } from './pick.js';
+import { PACKAGE_NAMES } from './release-package.js';
 import { SignatureRefusal } from './signatures.js';
 import { LauncherRefusal, MAJOR, siteOf } from './site.js';
 import { commandOf, coreOf, FetchFailure, fetchRelease, nodeFromImage, pinOf, recordUse, removeUnused, siteRecord, stored, storedReleases, storeOf } from './store.js';
@@ -228,7 +229,7 @@ export async function launch({ args, cwd, env, say }) {
     } catch {
       // No package at all.
     }
-    if (name !== '@konzilo/core' || !existsSync(command)) throw new LauncherRefusal(`KONZILO_CHECKOUT names ${checkout}, which is no checkout of Konzilo's core`);
+    if (!PACKAGE_NAMES.includes(name) || !existsSync(command)) throw new LauncherRefusal(`KONZILO_CHECKOUT names ${checkout}, which is no checkout of Konzilo's core`);
     delete given.KONZILO_RELEASE;
     return { node: process.execPath, command, args, env: { ...given, KONZILO_CORE: checkout } };
   }

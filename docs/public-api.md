@@ -180,7 +180,7 @@ Each is `@konzilo/core/astro/<name>`, with the props the comment at its top give
 
 | What | Detail |
 |---|---|
-| The markup, the classes, the states and the custom properties of what the core writes, which a design styles | [The site design contract](site-design.md) |
+| The markup, the classes, the states and the custom properties of what the core writes, which a design styles, each class and custom property beginning with `kz-` | [The site design contract](site-design.md) |
 | The content format: the content files a site's content is kept in, and how its reader reads them | [The content format](../content-format.md) |
 | The source files an editor's save writes, which the source repository keeps | [Source files](../content-format.md#source-files) |
 | The archive: its file, `<site>-<UTC moment>.konzilo`, `.age` after it where it is locked, its manifest, which names the release a site ran, and its parts | [ADR 0006](adr/0006-move-a-site-with-one-archive.md), [archive/index.js](../src/archive/index.js), [Moving a site](../compose/README.md#moving-a-site) |

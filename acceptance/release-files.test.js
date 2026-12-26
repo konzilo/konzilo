@@ -1,4 +1,4 @@
-// A release's files, its package and its Compose files, signed by cosign with a key the test makes,
+// A release's files, its package, the package's twin and its Compose files, signed by cosign with a key the test makes,
 // as a release signs them (scripts/images.js), and checked as Konzilo's command checks what it takes,
 // by Node's own crypto (src/launcher/signatures.js): against the public half of the key that signed
 // them each checks; against the core's maintainers' key, which did not sign them, and where a file
@@ -15,6 +15,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { pins, signFiles, writeComposeAsset } from '../scripts/images.js';
+import { makeTwin } from '../scripts/package-twin.js';
 import { takeTurn } from '../scripts/turn.js';
 import { cosignImage } from '../src/core-signatures.js';
 import { checkFile } from '../src/launcher/signatures.js';
@@ -27,6 +28,8 @@ await takeTurn();
 
 const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
 const release = `v${version}`;
+// The files it takes, or an earlier command of Konzilo's does: the twin, below 1.0.0 alone.
+const files = [`konzilo-compose-${version}.tgz`, `konzilo-core-${version}.tgz`, ...(version.startsWith('0.') ? [`kntnt-konzilo-${version}.tgz`] : [])];
 const references = Object.fromEntries(['web', 'builder', 'service', 'typesense', 'backup'].map((role, at) => [`konzilo-${role}`, `ghcr.io/konzilo/konzilo-${role}:${version}@sha256:${String(at + 1).repeat(64)}`]));
 const escaped = (text) => text.replaceAll('.', '\\.');
 
@@ -66,7 +69,8 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
     const packed = run('npm', ['pack', '--pack-destination', join(releases, release)]);
     assert.equal(packed.status, 0, packed.stderr);
     const asset = writeComposeAsset({ out: join(releases, release), version, references });
-    signFiles({ files: [join(releases, release, `konzilo-core-${version}.tgz`), asset], key: join(folder, 'keys', 'cosign.key') });
+    const pack = join(releases, release, `konzilo-core-${version}.tgz`);
+    signFiles({ files: [pack, makeTwin(pack), asset].filter(Boolean), key: join(folder, 'keys', 'cosign.key') });
     address = await releaseAddress({ folder: releases, published: [release] });
     elsewhere = join(folder, 'elsewhere');
     store = join(folder, 'store');
@@ -81,7 +85,7 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
   });
 
   test('writes the bundle of each file\'s signature beside it', () => {
-    assert.deepEqual(readdirSync(join(releases, release)).sort(), [`konzilo-core-${version}.tgz`, `konzilo-core-${version}.tgz.sigstore.json`, `konzilo-compose-${version}.tgz`, `konzilo-compose-${version}.tgz.sigstore.json`]);
+    assert.deepEqual(readdirSync(join(releases, release)).sort(), files.flatMap((name) => [name, `${name}.sigstore.json`]).sort());
     const bundle = JSON.parse(readFileSync(join(releases, release, `konzilo-compose-${version}.tgz.sigstore.json`), 'utf8'));
     assert.match(bundle.mediaType, /^application\/vnd\.dev\.sigstore\.bundle\.v0\.3\+json$/);
     assert.equal(bundle.messageSignature.messageDigest.algorithm, 'SHA2_256');
@@ -96,7 +100,7 @@ describe('a release\'s files, signed by cosign and checked by Konzilo\'s command
 
   test('checks each file against the public half of the key that signed it, as Konzilo\'s command checks what it takes', () => {
     const key = readFileSync(join(folder, 'keys', 'cosign.pub'), 'utf8');
-    for (const name of [`konzilo-core-${version}.tgz`, `konzilo-compose-${version}.tgz`]) assert.doesNotThrow(() => checkFile({ file: join(releases, release, name), key }), name);
+    for (const name of files) assert.doesNotThrow(() => checkFile({ file: join(releases, release, name), key }), name);
   });
 
   test('refuses a Compose file changed after it was signed, and takes nothing', async () => {

@@ -1,13 +1,14 @@
 // The server test's releases (ADR 0011, ADR 0005), each made as docs/agents/release.md makes one,
 // but for where it publishes, by scripts/images.js: the package `npm pack` makes, with the
-// release's version; the core's images built from this checkout for both platforms, labelled with
-// that version, listed and scanned in the release's own registry, copied by their digests into a
-// registry the test runs on this machine, signed there by the key the environment names, and
-// tagged; and the release's Compose files, which name the images by their digests, the package,
-// the Compose files and the line that installs a site each signed by the same key; checked then as
-// the release checks them, signed out, against the public key; in a folder laid out as GitHub lays
-// out a release's files, which the test's release address lists and a server's launcher fetches
-// from (tests/lib/launcher-releases.js). Versions built of the same files so differ by their
+// release's version, and its twin, made of it (scripts/package-twin.js); the core's images built
+// from this checkout for both platforms, labelled with that version, listed and scanned in the
+// release's own registry, copied by their digests into a registry the test runs on this machine,
+// signed there by the key the environment names, and tagged; and the release's Compose files, which
+// name the images by their digests, the package, its twin, the Compose files and the line that
+// installs a site each signed by the same key; checked then as the release checks them, signed out,
+// against the public key; in a folder laid out as GitHub lays out a release's files, which the
+// test's release address lists and a server's launcher fetches from, whichever of the package and
+// its twin it knows (tests/lib/launcher-releases.js). Versions built of the same files so differ by their
 // digests. The newer major and the release after it change a little of the core's code, by files of
 // their own beside the Compose files, as server/lib/changed-core.js says, and the release after,
 // which does not come up, has its `editors` broken in its Compose files, as BROKEN_EDITORS says,
@@ -35,6 +36,8 @@ import { timedEach } from './record.js';
 // Whether this machine's tar is libarchive's, macOS's own, which writes a file's own metadata as
 // files of their own unless told not to.
 const BSD_TAR = /bsdtar/.test(execFileSync('tar', ['--version'], { encoding: 'utf8' }));
+
+const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
 // The package of the checkout `core`, as `npm pack` makes it, with the version `version`, into the
 // folder `into`: its path. The checkout's own version keeps the bytes `npm pack` made, which a
@@ -107,10 +110,11 @@ export function rewriteCompose(asset, change, more = []) {
 // not scanned where it says so, which its progress says, the release after broken as BROKEN_EDITORS
 // says, and timing each step by `timer` where one is given (server/lib/record.js): { port,
 // registry, releases, made, publicKey, remove() }, `releases` the folder of each release's files,
-// by its tag, which the test's release address serves, `made` each version's { tag, role, scanned, images,
-// package }, `images` what images.json records of each image, `package` its file and SHA-256, and
-// `publicKey` the file of the key its signatures are checked against. The images are built in the
-// machine's one turn, which it gives back once they are made (scripts/turn.js, ADR 0014), since the
+// by its tag, which the test's release address serves, `made` each version's { tag, role, scanned,
+// images, package }, `images` what images.json records of each image, `package` its file and
+// SHA-256, and its twin's SHA-256, `twin`, or null where it has none, and `publicKey` the file of the
+// key its signatures are checked against. The images are built in the machine's one turn, which it
+// gives back once they are made (scripts/turn.js, ADR 0014), since the
 // rest of the test runs on the servers it makes.
 export async function makeReleases({ core, name, versions, say = () => {}, timer = null }) {
   const key = process.env.KONZILO_SIGNING_KEY;
@@ -149,11 +153,11 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
           return asset;
         } } : {}),
       });
-      const { images, files: [asset, line] } = await makeImages({ registry, version, out, key, package: file, network, stageName, say: tell }, steps);
+      const { images, files: [asset, line, , , twin] } = await makeImages({ registry, version, out, key, package: file, network, stageName, say: tell }, steps);
       const compose = join(releases, tag, basename(asset));
       for (const suffix of ['', '.sigstore.json']) renameSync(`${asset}${suffix}`, `${compose}${suffix}`);
-      await timed(version, { check }).check({ out, key: publicKey, network, files: [file, compose, line], say: tell });
-      made[version] = { tag, role, scanned: Boolean(scan), images, package: { file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') } };
+      await timed(version, { check }).check({ out, key: publicKey, network, files: [file, ...(twin ? [twin] : []), compose, line], say: tell });
+      made[version] = { tag, role, scanned: Boolean(scan), images, package: { file, sha256: sha256(file), twin: twin ? sha256(twin) : null } };
     }
     return { port, registry, releases, made, publicKey, remove };
   } catch (error) {

@@ -106,8 +106,9 @@ export function handedReleases(file, { wanted, input, publicKey }) {
 }
 
 // What reached a server of the release `version`, as its release store holds it: { version,
-// package, images }, `package` the SHA-256 of the package, as `sha256sum` says it, and `images` the
-// core's images, by digest, as the Compose file `compose` names them.
+// package, images }, `package` the SHA-256 of the package, or of its twin, whichever the server's
+// launcher took, as `sha256sum` says it, and `images` the core's images, by digest, as the Compose
+// file `compose` names them.
 export const reachedOf = ({ version, sha256sum, compose }) => ({ version, package: sha256sum.trim().split(/\s/)[0], images: coreImagesIn(compose) });
 
 // Where what reached each file, `reached`, [{ file, version, package, images }], is not what the
@@ -120,7 +121,7 @@ export function unlikeMade(manifest, reached) {
       unlike.push(`${file}: ${version} was not made`);
       continue;
     }
-    if (made.package.sha256 !== packed) unlike.push(`${file}: the package of ${version} is not the one made`);
+    if (![made.package.sha256, made.package.twin].includes(packed)) unlike.push(`${file}: the package of ${version} is not the one made`);
     if (JSON.stringify([...images].sort()) !== JSON.stringify(Object.values(made.images).map(({ reference }) => reference).sort())) unlike.push(`${file}: the images of ${version} are not those made`);
   }
   return unlike;

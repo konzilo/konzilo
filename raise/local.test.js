@@ -36,13 +36,15 @@ import { runFolder } from '../scripts/run-folders.js';
 import { removeByName } from '../scripts/teardown.js';
 import { makeReleases } from '../server/lib/release.js';
 import { removedOnce } from '../server/lib/run.js';
+import { formerImports } from '../src/former-name.js';
 import { majorOf } from '../src/launcher/pick.js';
 import { backedUp, backupOf } from './lib/backed-up.js';
 import { broughtForward } from './lib/brought.js';
 import { commandIn } from './lib/command.js';
-import { DATASET_FILES, fill, publishes } from './lib/filled.js';
+import { datasetFiles, fill, publishes } from './lib/filled.js';
 import { countOf, heldBy } from './lib/held.js';
 import { lostIn, notWhole, servicesOff } from './lib/kept.js';
+import { nameMajor, writeImports } from './lib/made-for.js';
 import { signIn } from './lib/person.js';
 import { pathOf } from './lib/plan.js';
 import { releasesOf, takenBefore } from './lib/releases.js';
@@ -73,12 +75,13 @@ describe('a site on a computer, raised from the release before', () => {
   let konzilo;
   let site;
   let path;
-  // What the site is read by, what it holds before the raise, what runs it then, and what the new
-  // release's own steps are to change of its source.
+  // What the site is read by, what it holds before the raise, what runs it then, what the new
+  // release's own steps are to change of its source, and what its developer writes in its own files.
   let known;
   let held;
   let ran;
   let brought;
+  let written = {};
   let pulled = [];
   let standing = true;
   // A test after one that failed says nothing of its own, and is skipped.
@@ -156,7 +159,7 @@ describe('a site on a computer, raised from the release before', () => {
     await runs(['new-site', name], { cwd: work });
     await runs(['eject']);
     mkdirSync(join(work, 'destination'));
-    write({ ...DATASET_FILES, ...BACKUP });
+    write({ ...datasetFiles(releases.before.name), ...BACKUP });
     commit('Write the built-in templates out as the site\'s own, with a dataset and a backup');
     await runs(['up', '--wait-timeout', '600']);
     const at = (host) => `http://localhost:${ports[`KONZILO_PORT_${host}`]}`;
@@ -179,16 +182,27 @@ describe('a site on a computer, raised from the release before', () => {
     address.publish(`v${raise.to.version}`);
     // The launcher asks the address again ten minutes after it last did.
     rmSync(join(store, 'listed.json'), { force: true });
+    const settings = { KONZILO_SIGNING_PUBLIC_KEY: releases.keys.to };
+    const took = `took Konzilo ${raise.to.version}, the newest release of ${majorOf(raise.to.version)}`;
+    const said = [];
     if (path.names) {
-      write({ 'package.json': (text) => {
-        const manifest = JSON.parse(text);
-        return `${JSON.stringify({ ...manifest, engines: { ...manifest.engines, konzilo: path.names } }, null, 2)}\n`;
-      } });
+      nameMajor(folder, path.names);
+      // A site that imports the core by its package's former name is told which imports to change, before
+      // anything of it is started anew.
+      const imports = formerImports(folder);
+      if (imports.length > 0) {
+        const refused = await konzilo(['up', '--wait-timeout', '600'], { cwd: folder, settings });
+        assert.equal(refused.status, 1, refused.stderr);
+        for (const { file, line, now } of imports) assert.ok(refused.stderr.includes(`${file}:${line}: import "${now}"`), refused.stderr);
+        said.push(refused.stderr);
+        written = writeImports(folder);
+        say(`wrote the imports of ${Object.keys(written).length} files anew, as Konzilo ${raise.to.version} says to`);
+      }
       commit(`Make the site for Konzilo ${path.names}`);
     }
     say(`${path.names ? `naming ${path.names} in the site's files, and ` : ''}raising it by konzilo up`);
-    const { stderr } = await runs(['up', '--wait-timeout', '600'], { settings: { KONZILO_SIGNING_PUBLIC_KEY: releases.keys.to } });
-    assert.ok(stderr.includes(`took Konzilo ${raise.to.version}, the newest release of ${majorOf(raise.to.version)}`), stderr);
+    said.push((await runs(['up', '--wait-timeout', '600'], { settings })).stderr);
+    assert.ok(said.some((one) => one.includes(took)), said.join(''));
   });
 
   test('runs each service the release starts, on the image it names', async () => {
@@ -196,7 +210,7 @@ describe('a site on a computer, raised from the release before', () => {
   });
 
   test('holds what it held: its people, its source, its posts, its visitors\' records, its backup and its own files', async () => {
-    const lost = await settled('what the site held', async () => lostIn(held, await everything(), { names: path.names, brought }), { say });
+    const lost = await settled('what the site held', async () => lostIn(held, await everything(), { names: path.names, brought, written }), { say });
     assert.deepEqual(lost, []);
   });
 
@@ -208,6 +222,6 @@ describe('a site on a computer, raised from the release before', () => {
     const [id] = known.consentIds;
     await runs(['compose', 'exec', '-T', 'editors', 'node', '-e', `const { DatabaseSync } = require('node:sqlite'); new DatabaseSync('/service-data/service.sqlite').prepare('DELETE FROM consent_record WHERE consent_id = ?').run('${id}');`]);
     const [record] = held.consentRecords;
-    assert.deepEqual(lostIn(held, await everything(), { names: path.names, brought }), [`the consent record ${id} of ${record.chosen} is gone`]);
+    assert.deepEqual(lostIn(held, await everything(), { names: path.names, brought, written }), [`the consent record ${id} of ${record.chosen} is gone`]);
   });
 });

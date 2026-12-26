@@ -315,6 +315,7 @@ describe('a release\'s steps', () => {
       compose: ({ out }) => ran.push('compose') && `${out}/konzilo-compose-1.2.3.tgz`,
       installLine: ({ out }) => ran.push('install line') && `${out}/konzilo-install.sh`,
       computerScript: ({ out }) => ran.push('computer\'s script') && `${out}/konzilo-computer.sh`,
+      twin: ({ package: pack }) => ran.push('twin') && pack.replace('konzilo-core', 'kntnt-konzilo'),
       signFiles: ({ files }) => ran.push(`sign ${files.map((file) => file.split('/').at(-1)).join(' and ')}`),
     };
     return { ran, steps };
@@ -328,8 +329,15 @@ describe('a release\'s steps', () => {
   test('lists and scans in its own registry, then copies to the registry by digest, signs, tags, and signs its files, the install line and the computer\'s script among them', async () => {
     const { ran, steps } = stepsOf(true);
     await release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', package: '/p/konzilo-core-1.2.3.tgz', say: () => {} }, steps);
-    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'sign', 'tag', 'compose', 'install line', 'computer\'s script', 'sign konzilo-compose-1.2.3.tgz and konzilo-install.sh and konzilo-computer.sh and konzilo-core-1.2.3.tgz', 'stage gone']);
+    assert.deepEqual(ran, ['stage', 'build', 'list', 'scan', 'publish', 'sign', 'tag', 'compose', 'install line', 'computer\'s script', 'twin', 'sign konzilo-compose-1.2.3.tgz and konzilo-install.sh and konzilo-computer.sh and konzilo-core-1.2.3.tgz and kntnt-konzilo-1.2.3.tgz', 'stage gone']);
     assert.equal(JSON.parse(readFileSync(join(out, 'images.json'), 'utf8')).images['konzilo-web'].reference, `ghcr.io/konzilo/konzilo-web:1.2.3@${DIGEST('a')}`);
+  });
+
+  test('signs the package alone where it has no twin, as from 1.0.0 on', async () => {
+    const { ran, steps } = stepsOf(true);
+    const { files } = await release({ registry: 'ghcr.io/konzilo', version: '1.2.3', out, key: '/k/cosign.key', package: '/p/konzilo-core-1.2.3.tgz', say: () => {} }, { ...steps, twin: () => null });
+    assert.deepEqual(files.map((file) => file.split('/').at(-1)), ['konzilo-compose-1.2.3.tgz', 'konzilo-install.sh', 'konzilo-computer.sh', 'konzilo-core-1.2.3.tgz']);
+    assert.ok(ran.includes('sign konzilo-compose-1.2.3.tgz and konzilo-install.sh and konzilo-computer.sh and konzilo-core-1.2.3.tgz'));
   });
 
   test('publishes, signs and tags nothing where the scan stops it', async () => {

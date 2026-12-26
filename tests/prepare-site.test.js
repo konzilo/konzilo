@@ -324,6 +324,22 @@ test('refuses a site that lists Astro or the core among its own packages, naming
   }
 });
 
+// An earlier release's image links the core by its package's former name, and the copy outlives it.
+test('refuses a site whose own files import the core by its package\'s former name, before it copies anything, and leaves no link of that name in the copy', () => {
+  const { site, work, prepare, installs, stderr } = fixture();
+  assert.equal(prepare(), 0);
+  mkdirSync(join(work, 'site/node_modules/@kntnt'), { recursive: true });
+  symlinkSync(CHECKOUT, join(work, 'site/node_modules/@kntnt/konzilo'));
+  writeFileSync(join(site, 'src/own.js'), "import '@kntnt/konzilo/astro';\n");
+  assert.notEqual(prepare(), 0);
+  assert.match(stderr(), /src\/own\.js:1: import "@konzilo\/core\/astro" in place of "@kntnt\/konzilo\/astro"/);
+  assert.equal(installs(), 1);
+  assert.equal(existsSync(join(work, 'site/src/own.js')), false);
+  writeFileSync(join(site, 'src/own.js'), "import '@konzilo/core/astro';\n");
+  assert.equal(prepare(), 0);
+  assert.equal(existsSync(join(work, 'site/node_modules/@kntnt/konzilo')), false);
+});
+
 test('installs again after the site\'s package.json or its lock changes, once each', () => {
   const { site, manifest, prepare, installs } = fixture();
   prepare();

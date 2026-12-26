@@ -8,9 +8,9 @@
 // Compose files, the core's with each image by its digest, in a tarball with every file of the
 // core they name, which the release store keeps as the release's core/, and Konzilo's command runs
 // every Compose command on a site with (src/site-compose.js), signed by the same key as the
-// release's package, the line that installs a site and the script that gives a
-// developer's computer Konzilo's command are, each signature a bundle beside its file,
-// `<file>.sigstore.json`.
+// release's package, the twin of it that a release below 1.0.0 carries, the line that installs a
+// site and the script that gives a developer's computer Konzilo's command are, each signature a
+// bundle beside its file, `<file>.sigstore.json`.
 // docs/agents/release.md runs it at a release, against GitHub's registry, and the server test
 // against a registry of its own (server/site.test.js).
 //
@@ -40,7 +40,8 @@
 // what syft found of its distribution, and grype's findings; konzilo-compose-<version>.tgz;
 // konzilo-install.sh, the line that installs a site; and konzilo-computer.sh, the script that gives a
 // developer's computer Konzilo's command; each with the bundle of its signature beside it.
-// `--package` names the release's package, whose signature goes beside it.
+// `--package` names the release's package, whose signature goes beside it, and beside it too, below
+// 1.0.0, its twin under its former name, made of it here (scripts/package-twin.js), with its own.
 //
 // `check` reads what the release `--out` records as anyone does, signed out: with a Docker config
 // of its own and empty, it pulls each image for each platform, checks each signature and each
@@ -67,6 +68,7 @@ import { isCollection, isPair, parse, parseDocument, visit } from 'yaml';
 
 import { cosignImage, dockerHere, howItEnded, manifestOf, onLoopback, PLATFORMS, toolRun, verifyFiles, verifyImages } from '../src/core-signatures.js';
 import { askMakers, makersImages } from './makers-images.js';
+import { makeTwin } from './package-twin.js';
 import { onPinnedNode } from './pinned-node.js';
 import { pinsNow } from './pins.js';
 import { runFolder, sweepFolders } from './run-folders.js';
@@ -590,6 +592,7 @@ export const STEPS = {
   compose: ({ out, version, images }) => writeComposeAsset({ out, version, references: Object.fromEntries(Object.entries(images).map(([name, { reference }]) => [name, reference])) }),
   installLine: writeInstallLine,
   computerScript: writeComputerScript,
+  twin: ({ package: pack }) => makeTwin(resolve(pack)),
   signFiles,
 };
 
@@ -635,7 +638,7 @@ export async function release({ registry, version, out, key, package: pack, netw
     steps.sign({ registry, images, out, key, network, auth });
     say(`tagging the images ${version}`);
     steps.tag({ registry, images, version });
-    const files = [steps.compose({ out, version, images }), steps.installLine({ out }), steps.computerScript({ out }), ...(pack ? [resolve(pack)] : [])];
+    const files = [steps.compose({ out, version, images }), steps.installLine({ out }), steps.computerScript({ out }), ...(pack ? [resolve(pack), steps.twin({ package: pack })] : [])].filter(Boolean);
     say(`signing ${files.map((file) => basename(file)).join(' and ')}`);
     steps.signFiles({ files, key });
     return { images, files };
