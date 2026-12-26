@@ -10,6 +10,6 @@ oldAddresses: ["/landing/evening-on-the-quay/"]
 
 Walk the quay as the lamps come on.
 
-::post-list{type="article" include="topics:lamps" presentation="list"}
+::post-list{type="article" include="topics:lamps" presentation="rows"}
 
-::post-list{type="article" exclude="topics:lamps" leaveOutShown="false" presentation="list"}
+::post-list{type="article" exclude="topics:lamps" leaveOutShown="false" presentation="rows"}
