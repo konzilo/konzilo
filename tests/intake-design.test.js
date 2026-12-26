@@ -7,7 +7,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
+import { demoSource } from '../src/demo-source.js';
 import { siteDesign, wholeDesign } from '../src/design/index.js';
 import { sourceFilesIn, writeContent } from '../src/intake/content-folder.js';
 import { designIn } from '../src/intake/design.js';
@@ -130,6 +132,25 @@ describe('the site\'s design', () => {
     const waiting = await taken(withFace, { changes: { 'design/design.json': { admin: false, unconfirmed: 'c0ffee' } } });
     assert.deepEqual(waiting.refusals, []);
     assert.deepEqual(waiting.unconfirmed, [{ file: 'design/design.json', commit: 'c0ffee' }]);
+  });
+
+  // Konzilo's own demo content, on a site as `konzilo new-site` makes one.
+  test('leaves every post as it was, whichever design the site has', async () => {
+    const template = new URL('../site-template/', import.meta.url);
+    const site = JSON.parse(readFileSync(new URL('files/site-description.json', template), 'utf8'));
+    const now = new Date('2026-12-01T08:00:00Z');
+    const demo = Object.fromEntries(demoSource(siteDescription(site), fileURLToPath(new URL('demo-content', template)), { now }).map(({ path, content }) => [path, content]));
+    const drawnIn = async (files) => run(demo, site, { now, design: files === null ? null : await designIn(newFolder(files)) });
+    // Every file but the design's own and the ledger, which remembers it.
+    const beside = ({ files }) => files.filter(({ path }) => !path.startsWith('design/') && path !== '.post-ids.json');
+    const [none, ...others] = [await drawnIn(null), await drawnIn(withFace), await drawnIn({ 'design/design.json': design('clamp(1rem, 2vw, 3rem)') })];
+    assert.deepEqual(none.refusals, []);
+    assert.ok(none.files.some(({ path }) => path.startsWith('articles/')), 'the demo has articles');
+    for (const other of others) {
+      assert.deepEqual([other.refusals, other.warnings], [none.refusals, none.warnings]);
+      assert.ok(ofDesign(other).length > 0);
+      assert.deepEqual(beside(other), beside(none));
+    }
   });
 
   test('is what the site is drawn in, whole, and Konzilo\'s own where the site has none', async () => {
