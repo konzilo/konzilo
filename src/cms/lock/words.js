@@ -10,9 +10,10 @@ export const heldWords = (holder) => (holder.yours
   : wordsShown({ name: 'lock.heldBy', values: { name: holder.name, since: momentValue(holder.since) } }));
 
 // Why a form an Admin's purge shuts is read-only, and the title of the dialog that says so, by how
-// the purge stands: waiting, unfinished, or else under way (ADR 0078).
-const SHUT = { waiting: 'lock.shutWaiting', unfinished: 'lock.shutUnfinished' };
-const SHUT_TITLES = { waiting: 'lock.shutTitleWaiting', unfinished: 'lock.shutTitleUnfinished' };
+// the purge stands: waiting for the forms open now or for an update, unfinished, or else under way
+// (ADR 0078).
+const SHUT = { waiting: 'lock.shutWaiting', waitingForUpdate: 'lock.shutWaitingForUpdate', unfinished: 'lock.shutUnfinished' };
+const SHUT_TITLES = { waiting: 'lock.shutTitleWaiting', waitingForUpdate: 'lock.shutTitleWaiting', unfinished: 'lock.shutTitleUnfinished' };
 export const shutTitle = (state) => wordsShown({ name: SHUT_TITLES[state.purge] ?? 'lock.shutTitle' });
 
 // The line above a read-only form: why it is read-only.

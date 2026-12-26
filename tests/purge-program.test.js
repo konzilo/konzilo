@@ -143,6 +143,40 @@ describe('the purge\'s program', () => {
     assert.equal(started, 2, 'once the build had ended');
   });
 
+  // The stop and the program are two processes, so that one may come between any two steps of the
+  // other's.
+  test('makes no purge that was stopped before it took it up, though it held the builds by then, and lets them go; and one it has taken up is not stopped', async () => {
+    const control = controlOf();
+    control.askPurge({ id: 'p1', path: 'articles/aaaaaaaaaaaa.md' });
+    const stopped = [];
+    await running({ ...control, takeBuilds: () => {
+      const took = control.takeBuilds();
+      stopped.push(control.takePurgeBack('p1'));
+      return took;
+    } }, async () => assert.fail('it was stopped'));
+    assert.deepEqual([stopped, control.buildsHeld(), control.purgeRequest(), control.purgeState()], [[true], false, null, null]);
+
+    control.askPurge({ id: 'p2', path: 'articles/aaaaaaaaaaaa.md' });
+    await running(control, async () => {
+      stopped.push(control.takePurgeBack('p2'));
+      return {};
+    });
+    assert.deepEqual([stopped, control.purgeState().state], [[true, false], 'done']);
+  });
+
+  test('purges what it had taken up as it was stopped, once it starts again', async () => {
+    const control = controlOf();
+    control.askPurge({ id: 'p1', path: 'articles/aaaaaaaaaaaa.md' });
+    control.takeUpPurge();
+    control.holdBuilds();
+    const seen = [];
+    await running(control, async ({ path }) => {
+      seen.push(path);
+      return {};
+    });
+    assert.deepEqual([seen, control.purgeRequest(), control.buildsHeld()], [['articles/aaaaaaaaaaaa.md'], null, false]);
+  });
+
   test('says why a purge was refused or broke, and lets the builds go on', async () => {
     const control = controlOf();
     control.askPurge({ id: 'p3', path: 'articles/aaaaaaaaaaaa.md' });

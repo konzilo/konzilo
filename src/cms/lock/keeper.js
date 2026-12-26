@@ -21,8 +21,8 @@
 //   staleBackup the form shows a draft backup from `at`, which a later save makes unsaveable, or,
 //               `takenOver`, the changes it held when it was taken over at `at`, set aside as the
 //               tab took it back, which are never saved
-//   shut        an Admin's purge waits, runs or is unfinished, as `purge` says, and no form opens
-//               until it has ended (ADR 0078)
+//   shut        an Admin's purge waits, runs or is unfinished, as `purge` says by purgeStands(), and
+//               no form opens until it has ended (ADR 0078)
 // A holder is { name, since, yours }, `yours` where it is the Editor's own other tab. A state has
 // `adminsPage` too where the service said with the form's lock that the form is a legal page's own
 // and this person no Admin, who then neither begins a coming version of it nor unpublishes it
@@ -43,8 +43,12 @@ const PURGING = new Set(['waiting', 'warning', 'running', 'unfinished']);
 
 // The refusal of a change while an Admin's purge waits, is under way, or is unfinished, by how it
 // stands, `purge`, which the service may not say.
-const PURGE_REFUSALS = { waiting: 'lock.refusedPurgeWaiting', unfinished: 'lock.refusedPurgeUnfinished' };
+const PURGE_REFUSALS = { waiting: 'lock.refusedPurgeWaiting', waitingForUpdate: 'lock.refusedPurgeWaiting', unfinished: 'lock.refusedPurgeUnfinished' };
 const purgeRefused = (purge) => ({ name: PURGE_REFUSALS[purge] ?? 'lock.refusedPurge' });
+
+// How an Admin's purge stands, `purge` as the service tells a tab, in one word: its state, or
+// `waitingForUpdate` where it waits for an update of the site; null where the service does not say.
+export const purgeStands = (purge) => (purge?.state === 'waiting' && purge.waitsFor === 'update' ? 'waitingForUpdate' : purge?.state ?? null);
 
 // What the locks say of an Admin's purge to a tab, which keeps the purges it saw before they ended
 // in `seen`: `warn`, the tab is to reload before it runs, as it has a form open; `shut`, it waits,
@@ -200,8 +204,8 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
         const { form: shut } = state;
         state = { form: null, mode: 'none' };
         await this.open(shut);
-      } else if (state.mode === 'shut' && news === 'shut' && purge.state !== state.purge) {
-        become({ ...state, purge: purge.state });
+      } else if (state.mode === 'shut' && news === 'shut' && purgeStands(purge) !== state.purge) {
+        become({ ...state, purge: purgeStands(purge) });
       }
       const others = {};
       for (const lock of locks) if (!lock.mine) others[lock.form] = { name: lock.name, yours: lock.yours };
@@ -230,7 +234,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
     // unfinished, as the service says now, where it answers (ADR 0078).
     async purgeRefusal() {
       const answer = await service.locks?.(null);
-      return PURGING.has(answer?.purge?.state) ? purgeRefused(answer.purge.state) : null;
+      return PURGING.has(answer?.purge?.state) ? purgeRefused(purgeStands(answer.purge)) : null;
     },
 
     // Null where the form may be saved, else the refusal, by its name and values. A new entry,

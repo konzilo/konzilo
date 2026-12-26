@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { purgeService } from '../src/cms/deleted/purge.js';
-import { standingWords } from '../src/cms/deleted/purge-dialog.js';
+import { PurgeStanding, standingWords } from '../src/cms/deleted/purge-dialog.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { aReact, find, textOf } from './lib/react.js';
 
 const answer = (status, body) => ({ status, ok: status < 400, json: async () => body });
 
@@ -40,6 +41,7 @@ test('asks for a purge by the entry\'s path and the course, and stops one that w
     answer(404, {}),
     answer(200, { purge: null }),
     answer(409, { purge: { id: 'p1', state: 'running' } }),
+    answer(502, {}),
   ];
   const service = purgeService({ credential: () => 'token mine', ask: async (address, init) => {
     asked.push({ address, method: init.method, body: init.body, type: init.headers['content-type'] });
@@ -50,18 +52,56 @@ test('asks for a purge by the entry\'s path and the course, and stops one that w
   assert.deepEqual(await service.start('articles/a.md', 'anyway'), { busy: true, purge: { id: 'p0', state: 'running', path: 'articles/b.md', forms: [] } });
   assert.deepEqual(await service.start('articles/a.md', 'anyway'), { gone: true });
   assert.equal(await service.stop(), true);
-  assert.equal(await service.stop(), false);
+  assert.equal(await service.stop(), false, 'its program has taken it up');
+  assert.equal(await service.stop(), null, 'the service cannot say');
   assert.equal(asked.at(-1).method, 'DELETE');
+});
+
+// The dialog's last step, drawn for `purge`, whose stop the service answers with `stops`: what it
+// says, its buttons, and how it stands after *Stop waiting*.
+async function standing(purge, stops = null) {
+  const { react, draw } = aReact();
+  globalThis.__SVELTIA_CMS_REACT__ = react;
+  let closed = 0;
+  const page = () => react.createElement(PurgeStanding, { purge, subject: {}, service: { stop: async () => stops }, collectionOf: () => null, onClose: () => {
+    closed += 1;
+  }, onPurge: () => {} });
+  const read = (tree) => ({
+    says: find(tree, ({ props }) => ['status', 'alert'].includes(props.role)).map(textOf),
+    buttons: find(tree, ({ type }) => type === 'button').map(textOf),
+  });
+  try {
+    const tree = await draw(page);
+    const first = read(tree);
+    const stop = find(tree, (element) => element.type === 'button' && textOf(element) === 'Stop waiting')[0];
+    if (!stop) return first;
+    await stop.props.onClick();
+    return { ...first, then: read(await draw(page)).says.slice(1), closed };
+  } finally {
+    delete globalThis.__SVELTIA_CMS_REACT__;
+  }
+}
+
+test('lets an Admin stop a purge that waits for forms or for an update, and says why where it could not be', async () => {
+  const update = { id: 'p1', state: 'waiting', waitsFor: 'update', forms: [] };
+  for (const purge of [update, { id: 'p1', state: 'waiting', forms: [] }]) {
+    const { buttons, then, closed } = await standing(purge, true);
+    assert.deepEqual([buttons, then, closed], [['Stop waiting'], [], 1]);
+  }
+  assert.deepEqual((await standing(update, false)).then, ['The purge had already begun, so it could not be stopped.']);
+  const unsaid = await standing(update, null);
+  assert.deepEqual([unsaid.then, unsaid.closed], [['The purge could not be stopped now. Try again in a moment.'], 0]);
+  assert.deepEqual((await standing({ id: 'p1', state: 'running', forms: [] })).buttons, []);
 });
 
 test('says how a purge stands, and of one that waits for an update that it does, in English and in Swedish', () => {
   const said = (purge) => standingWords(purge, {});
   try {
     assert.match(said({ state: 'running' }), /^Purging\./);
-    assert.equal(said({ state: 'running', waitsFor: 'update' }), 'Konzilo is being updated. The purge runs once the update is done. Nobody may open a form meanwhile.');
+    assert.equal(said({ state: 'waiting', waitsFor: 'update' }), 'Konzilo is being updated. The purge runs once the update is done. Nobody may open a form meanwhile.');
     useInterfaceLanguage('sv');
     assert.match(said({ state: 'running' }), /^Rensar\./);
-    assert.equal(said({ state: 'running', waitsFor: 'update' }), 'Konzilo uppdateras. Rensningen körs när uppdateringen är klar. Ingen får öppna ett formulär under tiden.');
+    assert.equal(said({ state: 'waiting', waitsFor: 'update' }), 'Konzilo uppdateras. Rensningen körs när uppdateringen är klar. Ingen får öppna ett formulär under tiden.');
   } finally {
     useInterfaceLanguage('en');
   }

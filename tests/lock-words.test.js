@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 
 import { say, useInterfaceLanguage } from '../src/cms/interface-language.js';
-import { conflictWords, lineWords, markWords } from '../src/cms/lock/words.js';
+import { conflictWords, lineWords, markWords, shutTitle } from '../src/cms/lock/words.js';
 import { wordsShown } from '../src/cms/refusals.js';
 
 const zone = process.env.TZ;
@@ -65,6 +65,15 @@ test('says why a post made from a data source is read-only, naming the source in
   assert.equal(lineWords({ mode: 'fromSource', source }), 'This post comes from the data source Stock exchange, and only that source changes it. You can read it here, but not change, unpublish or delete it.');
   useInterfaceLanguage('sv');
   assert.equal(lineWords({ mode: 'fromSource', source }), 'Inlägget kommer från datakällan Börsen, och bara den datakällan ändrar det. Du kan läsa det här, men inte ändra, avpublicera eller radera det.');
+});
+
+test('says of a form a purge shuts while it waits for an update that it does (ADR 0078)', () => {
+  useInterfaceLanguage('en');
+  assert.equal(shutTitle({ mode: 'shut', purge: 'waitingForUpdate' }), 'A purge is waiting');
+  assert.equal(lineWords({ mode: 'shut', purge: 'waitingForUpdate' }), 'An Admin is waiting to purge something from the history for good, once Konzilo has been updated. Forms open again once the purge is done.');
+  useInterfaceLanguage('sv');
+  assert.equal(shutTitle({ mode: 'shut', purge: 'waitingForUpdate' }), 'En rensning väntar');
+  assert.equal(lineWords({ mode: 'shut', purge: 'waitingForUpdate' }), 'En Admin väntar på att rensa bort något ur historiken för gott, när Konzilo har uppdaterats. Formulären går att öppna igen när rensningen är klar.');
 });
 
 test('says of a form a purge shuts that it waits, that it is under way, or that it is unfinished (ADR 0078)', () => {

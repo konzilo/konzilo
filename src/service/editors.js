@@ -663,7 +663,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // An Admin's purge (ADR 0078), to an Admin alone: how it stands, who has which form open, and
   // the purges made before, who and when; asked for by a deleted entry's path, or by a passage,
   // and the course to take with the forms open, `anyway` or `wait`; one that is unfinished
-  // finished, by `finish`; and one that waits stopped.
+  // finished, by `finish`; and one its program has not taken up stopped.
   const answerPurge = async (incoming, outgoing) => {
     if (!['GET', 'POST', 'DELETE'].includes(incoming.method)) return answerMethods(incoming, outgoing, ['GET', 'POST', 'DELETE']);
     if (!await asAdmin(incoming, outgoing, adminOf)) return undefined;

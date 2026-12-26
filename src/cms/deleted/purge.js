@@ -71,13 +71,15 @@ export function purgeService({ credential, ask = fetching() }) {
         return null;
       }
     },
-    // Stops a purge that waits: whether it did.
+    // Stops a purge that waits: whether it did, which it does not once the purge has begun, or null
+    // where the service cannot be asked or answers otherwise.
     async stop() {
       try {
         const answer = await asked({ method: 'DELETE' });
-        return answer?.ok === true;
+        if (answer?.ok) return true;
+        return answer?.status === 409 ? false : null;
       } catch {
-        return false;
+        return null;
       }
     },
   };
