@@ -51,8 +51,9 @@ function trialWith(script = {}, { forgejo = 'forgejo:1', next = 'forgejo:1', swe
       return spawn(process.execPath, ['-e', script[`${release} ${key}`] ?? script[key] ?? script[service]]);
     },
     start(options) {
-      asked.push({ release, words: ['hold'], options });
-      return spawn(process.execPath, ['-e', script.hold]);
+      const word = options.command.at(-1);
+      asked.push({ release, words: [word], options });
+      return spawn(process.execPath, ['-e', script[word]]);
     },
     sweep: (what) => {
       swept.push(what.volumes.join(' '));
@@ -391,6 +392,45 @@ test('holds the saves until it is told to end, asking whether they were held all
   await silent.end();
   const { trial: broken } = trialWith({ hold: 'console.error("no space left on device"); process.exit(1)' });
   await assert.rejects(broken.holdSaves(), (error) => error instanceof UpdateRefusal && error.what === 'room' && error.message === 'what people save could not be held while the site\'s data moves, so nothing is updated: no space left on device', 'a full disk by its own name');
+});
+
+test('says what it waits for before it holds the saves, and is stopped by a signal as it waits', async () => {
+  const waits = 'console.log("waits for the build that runs");';
+  const said = [];
+  const hold = await trialWith({ hold: `process.stdin.on("end", () => process.exit(0)); process.stdin.resume(); ${waits} console.log("held");` }).trial.holdSaves({ within: 100, log: (words) => said.push(words) });
+  assert.deepEqual(said, ['waits for the build that runs']);
+  await hold.end();
+  const { trial } = trialWith({ hold: `${waits} setTimeout(() => process.kill(process.ppid, 'SIGTERM'), 50); setInterval(() => {}, 1000);` });
+  await assert.rejects(trial.holdSaves({ log: () => {} }), (error) => error instanceof UpdateRefusal && error.message === 'the update was stopped by SIGTERM, so nothing is updated');
+});
+
+test('has its turn at the builds once nothing holds them, saying what it waits for, until it is told to end', async () => {
+  const { trial, asked } = trialWith({ turn: `${line({ waits: 'waiting for the purge that runs to end, for 30 minutes at the most' })}${line({ taken: true })}process.stdin.on("end", () => process.exit(0)); process.stdin.resume();` });
+  const said = [];
+  const listeners = process.listenerCount('SIGTERM');
+  const turn = await trial.turn((words) => said.push(words));
+  assert.deepEqual(said, ['waiting for the purge that runs to end, for 30 minutes at the most']);
+  assert.deepEqual([asked[0].release, asked[0].options.name, asked[0].options.volumes], ['now', 'site-update-turn', { 'site_build-control': '/live/control' }]);
+  assert.equal(process.listenerCount('SIGTERM'), listeners);
+  await turn.end();
+  await turn.end();
+});
+
+test('refuses the update for now where the builds are held for as long as it waits, where its turn cannot be had, and where a signal stops it as it waits', async () => {
+  const refused = async (script, matching, what) => {
+    await assert.rejects(trialWith({ turn: script }).trial.turn(() => {}), (error) => {
+      assert.ok(error instanceof UpdateRefusal, error.stack);
+      assert.match(error.message, matching);
+      assert.equal(error.what, what);
+      return true;
+    });
+  };
+  await refused(line({ refused: 'the purge that runs has held the site\'s builds back for 30 minutes' }), /^the purge that runs has held the site's builds back for 30 minutes, .*so nothing is updated$/, 'builds');
+  await refused('console.error("docker: Error response from daemon: no such image"); process.exit(125)', /no such image, so nothing is updated$/, 'trial');
+  await refused('console.error("konzilo-trial: Error: ENOSPC: no space left on device, open"); process.exit(1)', /disk filled/, 'room');
+  const listeners = process.listenerCount('SIGTERM');
+  await refused(`${line({ waits: 'waiting' })}setTimeout(() => process.kill(process.ppid, 'SIGTERM'), 50); setInterval(() => {}, 1000);`, /^the update was stopped by SIGTERM, so nothing is updated$/, null);
+  assert.equal(process.listenerCount('SIGTERM'), listeners);
 });
 
 test('adds up the seconds of each step', async () => {

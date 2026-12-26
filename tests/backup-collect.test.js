@@ -132,6 +132,36 @@ test('refuses while a purge waits, holding neither the builds nor the saves', as
   }
 });
 
+// The new version an update starts is up once it has built the site, which a collection holds back.
+test('refuses while an update has its turn at the builds, letting them go again, but for the update\'s own backup, which a purge that waits for the update does not hold up', async () => {
+  const purges = purgeControl(folders.purgeControl);
+  const control = buildControl(folders.control);
+  const turn = control.beginUpdate();
+  try {
+    for (const by of ['export', 'backup']) {
+      const into = fresh();
+      await assert.rejects(collectParts({ into, work: `${into}-work`, collection: collectionFor(by), folders, sleep: async () => {} }), (error) => error instanceof CollectRefusal && error.reason === 'busy' && /^an update of the site is starting its new version/.test(error.message));
+      assert.equal(control.buildsHeld(), false);
+      assert.equal(backupMarks(folders.backupControl).collecting(), null);
+    }
+    purges.askPurge({ id: 'waiting-2', path: 'articles/a0c000000002.md', by: { login: 'anna' }, at: '2026-12-17T03:00:00Z' });
+    const into = fresh();
+    const { parts } = await collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), ofUpdate: true, folders, sleep: async () => {} });
+    assert.ok(parts.length > 0);
+  } finally {
+    turn.release();
+    purges.takePurgeRequest('waiting-2');
+  }
+  // The backup it takes before its turn gives way to a purge as any does.
+  purges.askPurge({ id: 'waiting-3', path: 'articles/a0c000000002.md', by: { login: 'anna' }, at: '2026-12-17T03:00:00Z' });
+  try {
+    const into = fresh();
+    await assert.rejects(collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), ofUpdate: true, folders, sleep: async () => {} }), { reason: 'purge' });
+  } finally {
+    purges.takePurgeRequest('waiting-3');
+  }
+});
+
 test('waits while another collection runs, one for the backup too, and takes over one that was stopped', async () => {
   let time = Date.parse('2026-12-17T03:00:00Z');
   const marks = backupMarks(folders.backupControl, { now: () => time });

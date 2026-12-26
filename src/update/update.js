@@ -20,14 +20,19 @@
 //      copy of the site with the files to be taken. One that leaves the site any worse than its
 //      last build did ends the update, the live site untouched, and is recorded as failed;
 //   5. a backup to each of the site's backup destinations (ADR 0099), or, where it names none, a
-//      whole archive of the site into the folder `updates` beside the site's: while the trial builds,
-//      or, where the release moves data, after it, with what people save held from then until the
-//      update is done, since bringing the previous version back would then take the backup in;
-//   6. it takes the files, starts the site with the programs that read the site's files started
+//      whole archive of the site into the folder `updates` beside the site's, while the trial builds;
+//   6. it waits until no purge, backup or export holds the site's builds, half an hour at the most,
+//      and none begins from then until the new version has built the site (src/trial/turn.js), since
+//      the new version is up only then; where one holds them for longer, the update is refused and
+//      nothing is recorded as failed;
+//   7. where the release moves data, it holds what people save until the update is done, and takes
+//      another backup of what has changed since, since bringing the previous version back would then
+//      take the backup in;
+//   8. it takes the files, starts the site with the programs that read the site's files started
 //      again where they moved, and waits until each host that answered before answers again and the
 //      first build has lost no post the trial proved, which takes the trial's pages over where
 //      nothing was saved since;
-//   7. where the new version does not come up, it stops it, brings the previous commit, the
+//   9. where the new version does not come up, it stops it, brings the previous commit, the
 //      folder's repository and the previous release back together, takes the backup in again
 //      where Forgejo or the service had already moved their data forward (choice.js), starts the
 //      previous version again, and says what failed, and where a step of that fails in turn,
@@ -347,7 +352,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
         const made = new Date();
         const own = ownArchive(folder, { site: current.project().site, made });
         log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${dirname(own)}, which only the account reads, and which goes once the update has passed`);
-        const { file, withoutRelease = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, docker: current, log });
+        const { file, withoutRelease = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, ofUpdate: true, docker: current, log });
         chmodSync(file, 0o600);
         return { file, withoutRelease };
       }
@@ -767,6 +772,18 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     throw new TrialFailure(`${tried}, failed its trial beside the live site, which is as it was, Konzilo ${inUse} at ${from.slice(0, 8)}: ${error.message}`, { worse: error.worse });
   }
 
+  // The new version is up once it has built the site, which a purge or a collection of the site's parts
+  // that holds the builds keeps it from, so the update waits for them now, while the site is untouched,
+  // and from here on none begins, until the new version's first build is made or the version before is
+  // back.
+  let turn;
+  try {
+    turn = await times.of('wait for the builds', () => trial.turn(log));
+  } catch (error) {
+    letGo();
+    throw error;
+  }
+
   // From here people's saves wait where the new version moves the site's data, until it has been
   // found to run or the previous version is back, since bringing that back then takes a backup in: one
   // more, taken now, of the little that has changed since the first, at the destination that took it.
@@ -786,7 +803,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
       if (moves.length > 0) {
         log(`the new version moves ${partsSaid(moves)} data forward, so what people save waits until the update is done`);
         heldFrom = performance.now();
-        hold = await trial.holdSaves();
+        hold = await trial.holdSaves({ log });
         const first = backup;
         if (first.file) {
           // Another of its size may find no room beside it.
@@ -803,6 +820,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     return await switchOver();
   } finally {
     await letSave();
+    await turn.end();
     log(`the update's steps took, in seconds: ${times.said()}`);
   }
 
@@ -876,7 +894,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
       await letSave();
       return stood;
     };
-    return bringBack(server, { ...state, unheld: !replace }, { log, opening, command, next, held, closing: (text) => {
+    return bringBack(server, { ...state, unheld: !replace }, { log, opening, command, next, held, freeing: turn.end, closing: (text) => {
       throw new UpdateFailure(`${opening}. ${text}`, { broughtBack: true });
     } });
   }

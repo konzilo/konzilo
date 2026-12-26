@@ -337,8 +337,9 @@ export const noteFailed = (server, version, log, { files = null, by = 'start', w
 // nothing is down but what was before the update, `state.down`, and takes the mark away; then gives
 // `closing` what is said of the version that runs again. A step that fails leaves the mark, so that
 // the next start or update tries again, and throws an UpdateFailure that says which, and the commands
-// that finish it by hand.
-export async function bringBack(server, state, { log, opening, closing, command, next = server.core, resetsFiles = state.moved, held = async () => false }) {
+// that finish it by hand. `freeing()` is called before the backup is taken in, which makes the site's
+// volumes anew, so that nothing of the update's own has one still.
+export async function bringBack(server, state, { log, opening, closing, command, next = server.core, resetsFiles = state.moved, held = async () => false, freeing = async () => {} }) {
   const { git } = server;
   const { from, inUse, backup, moved, data } = state;
   const previous = server.core;
@@ -399,6 +400,7 @@ export async function bringBack(server, state, { log, opening, closing, command,
     await stepBack('took the backup in again', async () => {
       const { unmoved, ...taken } = now;
       server.markUpdate({ ...taken, backIn });
+      await freeing();
       await server.restore(backup, log);
       server.markUpdate({ ...taken, backIn: { ...backIn, done: true } });
     }, ['restore', 'up']);

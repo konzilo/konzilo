@@ -289,6 +289,8 @@ function standIn(script = {}) {
   const failures = [];
   // The destination each backup was asked for, null where it may be any.
   const backups = [];
+  // Each turn it has had at the site's builds.
+  const turns = [];
   let versions = 0;
   // How the web server stood, by the mark, each time the site was asked whether it has run since.
   const asked = [];
@@ -299,6 +301,7 @@ function standIn(script = {}) {
     asked,
     failures,
     backups,
+    turns,
     get remote() {
       return remote;
     },
@@ -423,6 +426,19 @@ function standIn(script = {}) {
           assert.deepEqual(proven, PROVEN);
           if (script.lost instanceof Error) throw script.lost;
           return script.lost ?? [];
+        },
+        // Its turn at the site's builds, which `script.held`, a refusal, keeps from it: how many steps
+        // had been taken as it began, and as it ended.
+        turn: async (log) => {
+          if (script.held) {
+            log('waiting for the purge that runs to end, for 30 minutes at the most');
+            throw script.held;
+          }
+          const turn = { from: steps.length, to: null };
+          turns.push(turn);
+          return { end: async () => {
+            turn.to ??= steps.length;
+          } };
         },
         // `script.broken`: the step after which the hold did not stand all the while.
         holdSaves: async () => {
@@ -553,7 +569,7 @@ test('takes the commit the site repository\'s branch moved to and the newest rel
   assert.ok(said.includes('checking the signatures of the 2 images of Konzilo 0.43.1, the newest release of 0.43, which the site\'s files at bbbbbbbb name'), said.join('\n'));
   assert.ok(said.includes('Konzilo 0.44.0, of a newer major, 0.44, is out: the site\'s files name 0.43, so it waits for the site\'s developer, who names it in them, as engines.konzilo in package.json'), said.join('\n'));
   assert.deepEqual(said.slice(said.indexOf('taking a backup'), said.indexOf('taking a backup') + 3), ['taking a backup', 'the backup was not taken at destination 1, sftp:backup@example.net:/site, cannot reach the server', 'took the snapshot ffffffff of backup destination 2']);
-  assert.match(said.at(-1), /^the update's steps took, in seconds: release \d+\.\d, room \d+\.\d, .*trial: copy 4\.0, trial: build 20\.0, hand-over \d+\.\d, switch \d+\.\d$/);
+  assert.match(said.at(-1), /^the update's steps took, in seconds: release \d+\.\d, room \d+\.\d, .*trial: copy 4\.0, trial: build 20\.0, hand-over \d+\.\d, wait for the builds \d+\.\d, switch \d+\.\d$/);
   assert.deepEqual(said.slice(-3, -1), ['waiting until each host that answered before the update answers again, for 3 minutes at most', 'updated the site from Konzilo 0.43.0, at aaaaaaaa, to Konzilo 0.43.1, at bbbbbbbb']);
 });
 
@@ -1025,6 +1041,43 @@ test('tries nothing, and records nothing as failed, where the server has no room
   assert.deepEqual([(await updated(standIn({ runs: false }).server)).error.what, (await updated(standIn({ changes: [' M site-description.json'] }).server)).error.what, (await updated(standIn({ fetch: new Error('git fetch failed (128): fatal: unable to access') }).server)).error.what], ['down', 'files', 'repository']);
 });
 
+test('has its turn at the site\'s builds from before it holds the saves until the new version has built the site, or the one before is back, and lets it go before it takes the backup in again', async () => {
+  const turnOf = async (script) => {
+    const site = standIn(script);
+    const { error, said } = await updated(site.server);
+    assert.equal(site.turns.length, 1);
+    const [{ from, to }] = site.turns;
+    assert.ok(to !== null, 'and has ended');
+    return { error, said, before: site.steps.slice(0, from), during: site.steps.slice(from, to), after: site.steps.slice(to) };
+  };
+  const plain = await turnOf({});
+  assert.equal(plain.before.at(-1), 'clear');
+  assert.deepEqual(plain.during, ['mark', 'forward', 'up', 'untilAnswering', 'lost', 'record 0.43.1', 'unmark', 'forget']);
+  assert.match(plain.said.at(-1), /, wait for the builds \d+\.\d, switch /);
+  const moving = await turnOf({ moves: ['service'] });
+  assert.deepEqual([moving.before.at(-1), moving.during.slice(0, 3)], ['clear', ['hold', 'backup', 'mark']]);
+  const down = { up: new Error('failed'), failing: [{ service: 'builder', said: 'builder is unhealthy' }] };
+  const back = await turnOf(down);
+  assert.ok(back.error instanceof UpdateFailure);
+  assert.deepEqual(back.during.filter((one) => one === 'up').length, 2, 'whose first build waits for a purge too');
+  // The volume its lock lies in is made anew then.
+  const restored = await turnOf({ ...down, moves: ['service'], after: { forgejo: FORGEJO, service: 24 } });
+  assert.deepEqual([restored.during.includes('restore'), restored.after[0]], [false, 'restore']);
+  assert.equal((await turnOf({ moves: ['service'], backupAgain: new UpdateRefusal('no backup', { what: 'backup' }) })).error.message, 'no backup');
+  assert.equal((await turnOf({ moves: ['service'], hold: new UpdateRefusal('not held', { what: 'trial' }) })).error.message, 'not held');
+});
+
+test('leaves the live site as it is, and records nothing as failed, where something holds the site\'s builds for as long as it waits, or it is stopped as it waits', async () => {
+  for (const held of [new UpdateRefusal('the purge that runs has held the site\'s builds back for 30 minutes, so nothing is updated', { what: 'builds' }), new UpdateRefusal('the update was stopped by SIGINT, so nothing is updated')]) {
+    const site = standIn({ held, moves: ['service'] });
+    const { error, said } = await updated(site.server, { repository: 'https://git.example.org/later.git' });
+    assert.equal(error, held);
+    untouched(site.steps);
+    assert.deepEqual([site.steps.slice(-2), site.failures, site.marked, site.named, site.snapshots.kept], [['unname', 'forget'], [], null, null, false]);
+    assert.ok(said.includes('waiting for the purge that runs to end, for 30 minutes at the most'), said.join('\n'));
+  }
+});
+
 test('holds the saves until the new version has been found to run where it moves the site\'s data, once a backup taken beside the trial has left little for the one taken then', async () => {
   const moving = standIn({ moves: ['forgejo', 'service'] });
   const { said, done } = await updated(moving.server);
@@ -1407,7 +1460,8 @@ function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', don
   mkdirSync(site);
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
   const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), heard: async (onLine, ...args) => done(args, onLine), project: () => ({ site: 'site' }) };
-  const exportArchive = async ({ file }) => {
+  const exportArchive = async ({ file, ofUpdate }) => {
+    assert.equal(ofUpdate, true, 'which passes the update\'s own turn at the builds');
     writeFileSync(file, 'the whole site', { mode: 0o644 });
     return { file, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
   };
@@ -1526,7 +1580,7 @@ test('refuses, naming the file, what to look at and what to run, where the mark 
     }
     // One that cannot be written, as on a full disk, leaves the one before it as it was.
     server.markUpdate(UPDATING);
-    mkdirSync(`${file}.new`);
+    mkdirSync(`${file}.new-${process.pid}`);
     assert.throws(() => server.markUpdate({ ...UPDATING, stopped: true }), /EISDIR/);
     assert.deepEqual(server.unfinishedUpdate(), UPDATING);
   } finally {

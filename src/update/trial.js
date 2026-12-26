@@ -121,6 +121,27 @@ export function trialOn({ folder, current, projectAt, git }) {
     return answerIn(done.stdout);
   };
   const program = (...args) => ['node', TRIAL, ...args];
+  // Does `work()`, during which a signal that ends a program stops the children at work and has it throw
+  // an UpdateRefusal that says so.
+  const stoppable = async (work) => {
+    stopped = null;
+    const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    const stop = (signal) => {
+      stopped ??= signal;
+      for (const child of children) child.kill('SIGTERM');
+    };
+    for (const signal of SIGNALS) process.on(signal, stop);
+    try {
+      const done = await work();
+      goOn();
+      return done;
+    } catch (error) {
+      goOn();
+      throw error;
+    } finally {
+      for (const signal of SIGNALS) process.off(signal, stop);
+    }
+  };
   // The time and the memory the site gives its builder, which the trial's build has too
   // (compose.yaml).
   const asBuilder = () => {
@@ -154,20 +175,10 @@ export function trialOn({ folder, current, projectAt, git }) {
     // Does `work()`, during which a signal that ends a program stops the trial's containers and has it
     // throw an UpdateRefusal that says so, and removes what the trial left, however it ended.
     async whole(work, log) {
-      stopped = null;
       tell = log ?? tell;
-      const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-      const stop = (signal) => {
-        stopped ??= signal;
-        for (const child of children) child.kill('SIGTERM');
-      };
-      for (const signal of SIGNALS) process.on(signal, stop);
       try {
-        const done = await work();
-        goOn();
-        return done;
+        return await stoppable(work);
       } finally {
-        for (const signal of SIGNALS) process.off(signal, stop);
         cleared(clear, tell);
       }
     },
@@ -326,13 +337,42 @@ export function trialOn({ folder, current, projectAt, git }) {
       return answerIn(stdout);
     },
 
+    // The update's turn at the site's builds, had until `end()` is called, or this process is gone, once
+    // nothing holds them, which it waits for, saying by `log` for what (src/trial/turn.js): { end() }.
+    // Throws an UpdateRefusal where they are held for as long as it waits, by a name of its own, since
+    // that passes by itself.
+    async turn(log) {
+      const { name, volumes, images } = current.project();
+      const child = current.start({ name: `${name}-update-turn`, image: images.core, volumes: { [volumes['build-control']]: '/live/control' }, command: program('turn') });
+      let ended;
+      await stoppable(async () => {
+        const first = await new Promise((resolve, reject) => {
+          ended = toEnd(child, (line) => {
+            const said = jsonIn(line);
+            if (said?.waits) log(said.waits);
+            else if (said) resolve(said);
+          });
+          ended.then((done) => resolve({ done }), reject);
+        });
+        if (first.refused) throw new UpdateRefusal(`${first.refused}, which the new version's first build would wait for, so nothing is updated`, { what: 'builds' });
+        if (!first.taken) throw notTried('the wait for what holds the site\'s builds', first.done);
+      });
+      children.delete(child);
+      return {
+        async end() {
+          child.stdin.end();
+          await ended.catch(() => {});
+        },
+      };
+    },
+
     // Holds what people save on the site until `end()` is called, or this process is gone, once it
     // holds, which waits until the site's builds and backups are at rest: { broken(), end() }.
     // `broken()` says whether a save may have gone through since: where the hold is gone, where its
     // program says that it did not stand all the while, or where it does not answer `within` ms. It
-    // asks, since this process hears nothing while a command it waits for runs.
-    async holdSaves({ within = 10_000 } = {}) {
-      goOn();
+    // asks, since this process hears nothing while a command it waits for runs. `log`: says what it waits
+    // for before it holds.
+    async holdSaves({ within = 10_000, log = () => {} } = {}) {
       const { name, volumes, images } = current.project();
       const child = current.start({ name: `${name}-update-hold`, image: images.core, volumes: { [volumes['backup-control']]: '/backup-control', [volumes['build-control']]: '/live/control:ro' }, command: program('hold') });
       const said = [];
@@ -343,7 +383,15 @@ export function trialOn({ folder, current, projectAt, git }) {
       createInterface({ input: child.stdout }).on('line', (line) => (waiting.length > 0 ? waiting.shift()(line) : answers.push(line)));
       const closed = new Promise((resolve) => child.on('close', () => resolve(null)));
       const answer = () => Promise.race([answers.length > 0 ? answers.shift() : new Promise((resolve) => waiting.push(resolve)), closed]);
-      if (await answer() !== 'held') {
+      const first = await stoppable(async () => {
+        children.add(child);
+        for (;;) {
+          const line = await answer();
+          if (line === null || line === 'held') return line;
+          log(line);
+        }
+      }).finally(() => children.delete(child));
+      if (first !== 'held') {
         const why = lastSaid(Buffer.concat(said).toString());
         throw new UpdateRefusal(`what people save could not be held while the site's data moves, so nothing is updated: ${why}`, { what: isFull(why) ? 'room' : 'trial' });
       }
