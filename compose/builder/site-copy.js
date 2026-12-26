@@ -6,6 +6,8 @@
 // - node_modules, dist and .astro, which npm, the image's links and Astro write, and the
 //   node_modules npm keeps in a workspace's folder;
 // - what the program that has the copy leaves out of it, its content, which it writes there itself;
+// - the demo content laid in a developer's copy of a site with no content of its own, whose files whoever
+//   lays it in notes, and brings up to date itself (src/developer/demo-in-copy.js);
 // - what an install made among the code, wherever it made it: the lock npm writes for a site that has
 //   none, and what the install scripts of the site, of its workspaces and of its packages wrote.
 //
@@ -19,7 +21,9 @@
 // The note holds `files`, what the install made that the site's folder does not hold, and `written`,
 // what it wrote that the folder holds too, as where a person's own `npm install` on their computer
 // made the same there. Once the folder holds one of those no more, only an install tells whether the
-// copy should.
+// copy should. Where the site has npm workspaces, `stood` says how each of those in one stood in the
+// site's folder at the install, by its path: until a person has made it anew there, the copy keeps
+// what the install made, which is of the workspace's source as it now is.
 //
 //   node site-copy.js <command> <the site's folder> <the program's work folder> <what installed-from.js gives> [--exclude=./<what the program leaves out>]...
 //
@@ -32,10 +36,15 @@
 // - `take`, after that, notes what it made and what it was installed from, and puts it in the copy's
 //   place.
 // - `clear`, before the site's code is copied into a copy that is kept, takes away what is no longer
-//   to be there; from a copy without a note, nothing.
+//   to be there; from a copy without a note, nothing. It writes what of the site's code is not to be
+//   copied over what the copy holds, a pattern for tar on each line, in <work>/left-out.
 
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+
+import { demoIn, hasContent } from '../../src/developer/demo-laid.js';
+import { openFolder, openFolders } from '../../src/open-folders.js';
+import { workspacesOf } from '../../src/site-workspaces.js';
 
 const MADE_THERE = ['node_modules', 'dist', '.astro'];
 // What is beside the site's code in its folder and no copy is given, as prepare-site.sh leaves out.
@@ -75,11 +84,12 @@ function entriesOf(root, path) {
 
 // Hands `found(path, kind, given)` each entry of the site's code in `folder`, the copy or the
 // install's, but its own and any node_modules, by its path: `given` the kind the site's folder holds
-// there, or undefined where it holds none; a folder after what is in it.
+// there, or undefined where it holds none; a folder after what is in it, and opened, whoever closed it.
 function walk(folder, found, path = '') {
   const given = entriesOf(site, path);
   if (given === null) return;
   if (path === '') for (const name of NEVER_THERE) given.delete(name);
+  openFolder(join(folder, path));
   for (const [name, kind] of entriesOf(folder, path) ?? []) {
     if (name === 'node_modules' || (path === '' && own.has(name))) continue;
     const at = join(path, name);
@@ -97,6 +107,9 @@ function there(path) {
     return false;
   }
 }
+
+// Without these two nothing can be told of the copy.
+for (const path of [copy, join(copy, 'node_modules')]) openFolder(path);
 
 const record = existsSync(join(copy, RECORD)) ? readFileSync(join(copy, RECORD), 'utf8').trim() : null;
 
@@ -151,6 +164,13 @@ function check() {
   process.exitCode = 1;
 }
 
+// How the file at `path` in the site's folder stands, or null where there is none, or one touched
+// after `by`, a moment in ms.
+function stands(path, by = Infinity) {
+  const stat = lstatSync(join(site, path), { throwIfNoEntry: false });
+  return stat?.isFile() && stat.ctimeMs <= by ? `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` : null;
+}
+
 function take() {
   const begun = statSync(BEGUN).mtimeMs;
   const files = [];
@@ -162,38 +182,50 @@ function take() {
       if (kind !== 'folder' || readdirSync(join(install, path)).length === 0) files.push(path);
     } else if (given !== kind || (kind !== 'folder' && lstatSync(join(install, path)).ctimeMs > begun)) written.push(path);
   });
+  const workspaces = there(join(install, 'package.json')) ? workspacesOf(site, JSON.parse(readFileSync(join(install, 'package.json'), 'utf8'))) : [];
+  // One a person has made anew since npm began is newer than what npm was given.
+  const stood = written.filter((path) => workspaces.some((folder) => path.startsWith(`${folder}/`))).map((path) => [path, stands(path, begun)]);
   mkdirSync(join(install, 'node_modules'), { recursive: true });
-  writeFileSync(join(install, NOTE), JSON.stringify({ from: installedFrom, files: files.sort(), written: written.sort() }));
+  writeFileSync(join(install, NOTE), JSON.stringify({ from: installedFrom, files: files.sort(), written: written.sort(), ...(stood.length > 0 ? { stood: Object.fromEntries(stood) } : {}) }));
   writeFileSync(join(install, RECORD), `${installedFrom}\n`);
 
   // By renames alone, the copy's own record gone first and node_modules last, which brings the new
   // one, so that a stop on the way, however unlikely, leaves a copy that any release installs again.
   rmSync(join(copy, RECORD), { force: true });
   mkdirSync(REPLACED);
+  // A folder is moved to another by who may write in it.
+  const moves = (from, to) => {
+    openFolder(from);
+    renameSync(from, to);
+  };
   const put = (name) => {
-    if (there(join(copy, name))) renameSync(join(copy, name), join(REPLACED, name));
-    if (there(join(install, name))) renameSync(join(install, name), join(copy, name));
+    if (there(join(copy, name))) moves(join(copy, name), join(REPLACED, name));
+    if (there(join(install, name))) moves(join(install, name), join(copy, name));
   };
   const made = readdirSync(install).filter((name) => !leftOut.includes(name));
   for (const name of new Set([...readdirSync(copy).filter((held) => !own.has(held)), ...made])) if (name !== 'node_modules') put(name);
   // Astro's caches, which an install has no part in, and which spare a build every image it has made.
   for (const [name] of entriesOf(copy, 'node_modules') ?? []) {
-    if (name.startsWith('.astro') && !there(join(install, 'node_modules', name))) renameSync(join(copy, 'node_modules', name), join(install, 'node_modules', name));
+    if (name.startsWith('.astro') && !there(join(install, 'node_modules', name))) moves(join(copy, 'node_modules', name), join(install, 'node_modules', name));
   }
   put('node_modules');
 }
 
 function clear() {
   const note = noted();
+  const keeps = Object.entries(note?.stood ?? {}).filter(([path, stood]) => stood !== null && stood === stands(path) && there(join(copy, path)));
+  writeFileSync(join(work, 'left-out'), keeps.filter(([path]) => !path.includes('\n')).map(([path]) => `./${path.replace(/[\\*?[\]]/g, '\\$&')}\n`).join(''));
   if (note === null) return;
+  const laid = new Set(hasContent(site) ? [] : demoIn(work));
   const files = new Set(note.files);
   const written = new Set(note.written);
   walk(copy, (path, kind, given) => {
     if (given === kind) {
       if (files.delete(path)) written.add(path);
-    } else if (given === undefined && (files.has(path) || written.has(path))) {
+    } else if (given === undefined && (files.has(path) || written.has(path) || (kind === 'file' && laid.has(path)))) {
       return;
     } else if (kind !== 'folder' || given !== undefined) {
+      openFolders(join(copy, path));
       rmSync(join(copy, path), { recursive: true, force: true });
     } else {
       // Empty, but where it holds what stays.

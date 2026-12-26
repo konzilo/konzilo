@@ -6,9 +6,11 @@
 // change to a component, the data source and the script each take the image's core and Astro, all
 // of them find one Astro, the image's, npm installs no second one in any work copy, and a second
 // start with nothing changed installs nothing. What an install makes among the site's code, in a
-// workspace's folder and in public/, stays there from start to start. What is taken out of the site's
-// code is gone from the site at the next start, also from a copy that an earlier release made, which
-// is installed once more.
+// workspace's folder and in public/, stays there from start to start; what a person's own install or
+// build leaves in that folder starts no install, and no node_modules comes from it; and a change to the
+// workspace's source does start one, so that the site is built with what it now makes. What is taken
+// out of the site's code is gone from the site at the next start, also from a copy that an earlier
+// release made, which is installed once more.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -224,7 +226,11 @@ describe('a site that takes the core and Astro from the image', () => {
   // What an install made that is not in the copy of `service`.
   const lost = (service) => MADE.filter((path) => inCopy(service, `test -f ${path} && echo yes || true`).trim() !== 'yes');
 
-  test('installs nothing at a second start with nothing changed, and keeps the links and what the install made among the code', () => {
+  test('installs nothing at a second start with nothing changed but what a workspace\'s own build made, and keeps the links and what the install made among the code', () => {
+    const mark = join(site.directory, 'workspaces/mark');
+    for (const folder of ['dist', 'node_modules/for-the-computer']) mkdirSync(join(mark, folder), { recursive: true });
+    writeFileSync(join(mark, 'dist/index.js'), "export default 'made on the computer';\n");
+    writeFileSync(join(mark, 'node_modules/for-the-computer/index.js'), '');
     const record = 'stat -c %Y node_modules/.konzilo-installed-from';
     const before = Object.fromEntries(['builder', 'preview'].map((service) => [service, inCopy(service, record)]));
     site.compose('stop', 'builder', 'preview');
@@ -233,6 +239,7 @@ describe('a site that takes the core and Astro from the image', () => {
       assert.equal(inCopy(service, record), made, service);
       assert.equal(inCopy(service, 'readlink node_modules/astro'), `${dirname(ASTRO)}\n`, service);
       assert.deepEqual(lost(service), [], service);
+      assert.equal(inCopy(service, 'ls workspaces/mark/node_modules'), 'tint\n', service);
     }
   });
 
@@ -267,5 +274,13 @@ describe('a site that takes the core and Astro from the image', () => {
     assert.notEqual(after[0], before[0]);
     assert.deepEqual(after.slice(1), before.slice(1));
     for (const service of services) assert.deepEqual(lost(service), [], service);
+  });
+
+  test('builds the site with what a workspace\'s scripts make of its source as it now is, from the next start on', async () => {
+    const path = join(site.directory, 'workspaces/mark/make.js');
+    writeFileSync(path, readFileSync(path, 'utf8').replace('made with', 'made anew with'));
+    site.compose('stop', 'builder');
+    site.up();
+    assert.ok((await (await fetch(`${site.origin.site}/one-astro/`)).text()).includes('The mark is made anew with one, the site two.'));
   });
 });

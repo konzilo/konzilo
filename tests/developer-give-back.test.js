@@ -4,13 +4,14 @@
 // command has had its hands in.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { partOf } from '../src/developer/follow.js';
+import { asideOf, partOf } from '../src/developer/follow.js';
 import { clearParts, entriesOf, giveBack, standingOf } from '../src/developer/give-back.js';
+import { saidInTheWay } from '../src/developer/in-the-way.js';
 
 const ID = '0123456789ab';
 let root;
@@ -25,6 +26,8 @@ const write = (folder, path, text) => {
 };
 const read = (folder, path) => (existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : null);
 const files = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1)).sort();
+// What giveBack() gives where there is nothing to say.
+const NOTHING = { given: [], left: [], kept: [], links: [], failed: [], fictions: [], twins: [], stands: [], names: [] };
 const back = (more = {}) => giveBack({ copy, site, before, stood, laid: ['src'], id: ID, ...more });
 
 // A site's folder, and the copy made of it, which holds the built-in templates besides, as the script
@@ -118,11 +121,11 @@ test('says nothing of a link of the site\'s own, and names it where the script r
   for (const folder of [site, copy]) for (const name of ['one', 'two', 'three']) symlinkSync('notes.txt', join(folder, name));
   stood = standingOf(site);
   before = entriesOf(copy);
-  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back(), NOTHING);
   rmSync(join(copy, 'one'));
   rmSync(join(copy, 'two'));
   write(copy, 'two', 'a file\n');
-  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: ['one', 'two'], failed: [] });
+  assert.deepEqual(await back(), { ...NOTHING, links: ['one', 'two'] });
   assert.ok(lstatSync(join(site, 'two')).isSymbolicLink());
 });
 
@@ -145,7 +148,7 @@ test('leaves the files of a folder that cannot be read, and names the folder', {
 
 test('names what a script removed too, where another worked in the copy and none makes it now', async () => {
   rmSync(join(copy, 'notes.txt'));
-  assert.deepEqual(await back({ sole: () => false }), { given: [], left: ['notes.txt'], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back({ sole: () => false }), { ...NOTHING, left: ['notes.txt'] });
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
@@ -171,7 +174,7 @@ test('says nothing of a save that konzilo dev has not yet brought to the copy, a
   write(copy, 'content/posts/a.md', 'a save\n');
   write(site, 'content/posts/a.md', 'the save after it\n');
   setTimeout(() => write(copy, 'content/posts/a.md', 'the save after it\n'), 300);
-  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back(), NOTHING);
   assert.equal(read(site, 'content/posts/a.md'), 'the save after it\n');
 });
 
@@ -180,7 +183,7 @@ test('removes no file a person moved away and back, whose copy is gone', async (
   rmSync(join(copy, 'notes.txt'));
   await new Promise((go) => setTimeout(go, 20));
   renameSync(join(site, 'aside.txt'), join(site, 'notes.txt'));
-  assert.deepEqual(await back(), { given: [], left: ['notes.txt'], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back(), { ...NOTHING, left: ['notes.txt'] });
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
@@ -191,7 +194,7 @@ test('overwrites no file a person put another in the place of for a while', asyn
   write(copy, 'content/posts/a.md', 'a trial\n');
   await new Promise((go) => setTimeout(go, 20));
   renameSync(join(site, 'aside.md'), join(site, 'content/posts/a.md'));
-  assert.deepEqual(await back(), { given: [], left: ['content/posts/a.md'], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back(), { ...NOTHING, left: ['content/posts/a.md'] });
   assert.equal(read(site, 'content/posts/a.md'), 'first\n');
 });
 
@@ -206,6 +209,122 @@ test('gives a file the new name a script gave it, by its case alone or in anothe
   assert.deepEqual({ left, failed }, { left: [], failed: [] });
   assert.deepEqual(files(join(site, 'names')), pairs.map(([, now]) => now).sort());
   for (const [old, now] of pairs) assert.equal(read(site, `names/${now}`), `${old}\n`, now);
+});
+
+// Such as Report.txt and report.txt on a Mac, whose file system cannot hold both for a test to give back:
+// here the one folder has two names, so that a file in it has them too. The two are written side by
+// side, every other time where the file system gives no file a second name.
+test('of two new files whose names the site\'s folder takes for one, gives back one and names the other, each time', async () => {
+  for (let time = 0; time < 40; time += 1) {
+    const [one, two] = [`one-${time}`, `two-${time}`];
+    mkdirSync(join(site, one));
+    symlinkSync(one, join(site, two));
+    stood = standingOf(site);
+    before = entriesOf(copy);
+    for (let n = 0; n < 5; n += 1) write(copy, `more-${time}/${n}.txt`, 'x');
+    write(copy, `${one}/report.txt`, 'of the one\n');
+    write(copy, `${two}/report.txt`, 'of the other\n');
+    const { given, twins, ...rest } = await back(time % 2 === 0 ? {} : { linkFile: async () => { throw Object.assign(new Error('no links here'), { code: 'ENOTSUP' }); } });
+    const [there] = given.filter((path) => path.endsWith('report.txt'));
+    const other = there === `${one}/report.txt` ? `${two}/report.txt` : `${one}/report.txt`;
+    assert.equal(given.length, 6, given.join());
+    assert.deepEqual(twins, [{ path: other, as: there }]);
+    assert.deepEqual({ given: [], twins: [], ...rest }, NOTHING);
+    assert.equal(read(site, there), read(copy, there));
+  }
+});
+
+test('takes away no file that a script gave such a name, where the new one cannot be written', { skip: process.getuid() === 0 && 'root writes anywhere' }, async (t) => {
+  if (!existsSync(join(site, 'NOTES.TXT'))) return t.skip('the two names are two files here');
+  renameSync(join(copy, 'content/posts/a.md'), join(copy, 'content/posts/A.md'));
+  chmodSync(join(site, 'content/posts'), 0o555);
+  try {
+    const { given, failed } = await back();
+    assert.deepEqual({ given, failed: failed.map(({ path }) => path) }, { given: [], failed: ['content/posts/A.md'] });
+  } finally {
+    chmodSync(join(site, 'content/posts'), 0o755);
+  }
+  // A person who saved it meanwhile has it as it is, by its name.
+  write(site, 'content/posts/a.md', 'by the person\n');
+  assert.deepEqual(await back(), { ...NOTHING, left: ['content/posts/A.md'] });
+  assert.equal(read(site, 'content/posts/a.md'), 'by the person\n');
+});
+
+// An editor saves by a rename of its own, which may come in the very instant before the file is moved
+// aside.
+test('puts back what a person saved right before a file is moved aside to be given another name', async (t) => {
+  if (!existsSync(join(site, 'NOTES.TXT'))) return t.skip('the two names are two files here');
+  renameSync(join(copy, 'content/posts/a.md'), join(copy, 'content/posts/A.md'));
+  const movesAside = async (from, to) => {
+    write(site, 'content/posts/saved', 'by the person\n');
+    renameSync(join(site, 'content/posts/saved'), from);
+    renameSync(from, to);
+  };
+  assert.deepEqual(await back({ moveAside: movesAside }), { ...NOTHING, left: ['content/posts/A.md'] });
+  assert.equal(read(site, 'content/posts/a.md'), 'by the person\n');
+  assert.deepEqual(files(site).filter((path) => path.startsWith('content/')), ['content/posts/a.md', 'content/posts/b.md']);
+});
+
+// Renaming a folder there would take a person's own files in it along.
+test('says that a folder keeps its name where a script gave it another that the site\'s folder takes for the same', async () => {
+  renameSync(join(copy, 'content/posts'), join(copy, 'content/Posts'));
+  const { names, ...rest } = await back();
+  const isOne = existsSync(join(site, 'CONTENT'));
+  assert.deepEqual({ names, ...rest }, { ...NOTHING, given: ['content/Posts/a.md', 'content/Posts/b.md', ...(isOne ? [] : ['content/posts/a.md', 'content/posts/b.md'])], names: isOne ? [{ path: 'content/Posts', is: 'content/posts' }] : [] });
+  assert.deepEqual(files(site).filter((path) => path.startsWith('content/')), isOne ? ['content/posts/a.md', 'content/posts/b.md'] : ['content/Posts/a.md', 'content/Posts/b.md']);
+});
+
+// Neither takes the other's place by itself, so that what is there stays whole.
+test('leaves a folder that a script made a file of, and a file it made a folder of, and names what stands there', async () => {
+  const mine = files(site);
+  rmSync(join(copy, 'content/posts'), { recursive: true });
+  write(copy, 'content/posts', 'a file now\n');
+  rmSync(join(copy, 'notes.txt'));
+  write(copy, 'notes.txt/one.md', 'one\n');
+  write(copy, 'notes.txt/more/two.md', 'two\n');
+  write(copy, 'new.md', 'new\n');
+  assert.deepEqual(await back(), { ...NOTHING, given: ['new.md'], stands: [{ path: 'content/posts', is: 'folder' }, { path: 'notes.txt', is: 'file' }] });
+  assert.deepEqual(files(site), [...mine, 'new.md'].sort());
+  rmSync(join(copy, 'notes.txt'), { recursive: true });
+  mkdirSync(join(copy, 'notes.txt'));
+  rmSync(join(copy, 'content/posts'));
+  assert.deepEqual((await back()).stands, [{ path: 'notes.txt', is: 'file' }], 'a folder with nothing in it too');
+});
+
+test('leaves a file a person makes in the very moment a new one of the script\'s is moved there', async () => {
+  write(copy, 'made.txt', 'by the script\n');
+  const linkFile = async (from, to) => {
+    writeFileSync(to, 'by the person\n');
+    linkSync(from, to);
+  };
+  assert.deepEqual(await back({ linkFile }), { ...NOTHING, left: ['made.txt'] });
+  assert.equal(read(site, 'made.txt'), 'by the person\n');
+  assert.deepEqual(files(site).filter((path) => path.includes('.part')), []);
+});
+
+// As a script does that copies Report.txt to report.txt.
+test('names a new file whose name the site\'s folder takes for that of one it has, whatever it holds', async () => {
+  for (const text of ['kept\n', 'another\n']) {
+    symlinkSync('.', join(site, `same-${text.length}`));
+    write(copy, `same-${text.length}/notes.txt`, text);
+    assert.deepEqual(await back(), { ...NOTHING, twins: [{ path: `same-${text.length}/notes.txt`, as: 'notes.txt' }] });
+    assert.equal(read(site, 'notes.txt'), 'kept\n');
+    rmSync(join(copy, `same-${text.length}`), { recursive: true });
+  }
+});
+
+test('says what stood in the way of what a script made, and what to do', () => {
+  const said = saidInTheWay('sort', {
+    twins: [{ path: 'report.txt', as: 'Report.txt' }],
+    stands: [{ path: 'content/posts', is: 'folder' }, { path: 'notes', is: 'file' }, { path: 'old', is: 'folder' }],
+    names: [{ path: 'images', is: 'Images' }],
+  });
+  assert.equal(said.length, 4);
+  assert.match(said[0], /^left these folders .* remove the folder yourself, and run sort again: content\/posts, old$/);
+  assert.match(said[1], /^left these files .* remove the file yourself, and run sort again: notes$/);
+  assert.match(said[2], /^did not give back these new files, .*: report\.txt \(taken for Report\.txt\)$/);
+  assert.match(said[3], /keep the names they had, .* rename them there yourself: Images \(sort named it images\)$/);
+  assert.deepEqual(saidInTheWay('sort', NOTHING), []);
 });
 
 test('names a file it cannot write, gives back the rest, and leaves no part of any', async (t) => {
@@ -250,6 +369,18 @@ test('clears away the parts that a run killed as it gave back has left, and noth
   write(site, `content/posts/${partOf('ba9876543210', 3)}`, 'half');
   clearParts(site, [ID]);
   assert.deepEqual(files(site), [...mine, `content/posts/${partOf('ba9876543210', 3)}`].sort(), 'another run\'s stay, which may be writing them');
+});
+
+// A file is moved aside for an instant while another spelling of its name is given to it.
+test('puts back a file that a run killed in that instant had moved aside, and nothing where its place is taken', () => {
+  const mine = files(site);
+  renameSync(join(site, 'notes.txt'), join(site, asideOf(ID, 4, 'notes.txt')));
+  write(site, `content/posts/${asideOf(ID, 5, 'a.md')}`, 'as it was before\n');
+  assert.equal(standingOf(site).size, mine.length - 1, 'neither is taken for the site\'s own meanwhile');
+  clearParts(site, [ID]);
+  assert.deepEqual(files(site), mine);
+  assert.equal(read(site, 'notes.txt'), 'kept\n');
+  assert.equal(read(site, 'content/posts/a.md'), 'first\n');
 });
 
 test('clears those away past a folder that cannot be read', { skip: process.getuid() === 0 && 'root reads every folder' }, () => {

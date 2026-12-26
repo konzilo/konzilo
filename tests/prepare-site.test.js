@@ -6,11 +6,14 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import { openFolders } from '../src/open-folders.js';
 
 // What prepare-site.sh notes of what an install made in the copy, beside the record of it.
 const NOTE = '.konzilo-made-by-install';
@@ -72,7 +75,10 @@ const ASTRO = realpathSync(join(CHECKOUT, 'node_modules/astro'));
 // Each fixture's folder, which goes once the file's tests have run.
 const roots = [];
 after(() => {
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  for (const root of roots) {
+    openFolders(root);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 // A site with a package.json, which lists a package of its own and, where `pin` names one, a package
@@ -118,6 +124,141 @@ test('installs at the first preparation, and not at the next when nothing has ch
   assert.equal(installs(), 1);
   assert.equal(prepare(), 0);
   assert.equal(installs(), 1);
+});
+
+// Were a part more in it, each such site would be installed anew by the release that brought it. The parts
+// written out here, each ended by a zero byte, are all that its record is made of.
+test('reckons a site with no workspaces by its package.json, lock, .npmrc, Node and platform alone, and asks Git nothing', () => {
+  const { site, work, bin, prepare, installs } = fixture();
+  writeFileSync(join(bin, 'git'), '#!/bin/sh\ntouch "$(dirname "$0")/asked"\n');
+  chmodSync(join(bin, 'git'), 0o755);
+  mkdirSync(join(site, 'packages/mark/src'), { recursive: true });
+  writeFileSync(join(site, 'packages/mark/package.json'), '{"name":"mark"}');
+  for (const more of [{}, { workspaces: [] }, { workspaces: ['none/*'] }]) {
+    const text = JSON.stringify({ name: 'a-site', ...more });
+    writeFileSync(join(site, 'package.json'), text);
+    assert.equal(prepare(), 0);
+    const parts = [process.version, process.platform, process.arch, 'package.json', 'present', text, 'package-lock.json', 'present', '{"lockfileVersion":3}', '.npmrc', 'absent'];
+    assert.equal(readFileSync(join(work, 'site/node_modules/.konzilo-installed-from'), 'utf8').trim(), createHash('sha256').update(parts.map((part) => `${part}\0`).join('')).digest('hex'), text);
+  }
+  assert.equal(installs(), 3, 'one for each package.json');
+  writeFileSync(join(site, 'packages/mark/src/index.js'), 'changed');
+  writeFileSync(join(site, 'src/page.astro'), 'changed');
+  assert.equal(prepare(), 0);
+  assert.equal(installs(), 3);
+  assert.equal(existsSync(join(bin, 'asked')), false);
+});
+
+// An npm workspace is a package among the site's code, which npm links rather than installs, and whose
+// own scripts it runs at an install. Here npm itself installs, from the site's folder alone.
+describe('a site with npm workspaces', () => {
+  const NPM_ITSELF = process.env.PATH;
+  // The site, with a workspace `mark` whose `prepare` makes dist/index.js of what src/word.txt says.
+  const workspaces = (names = ['workspaces/*']) => {
+    const { site, work } = fixture();
+    const write = (path, text) => {
+      mkdirSync(dirname(join(site, path)), { recursive: true });
+      writeFileSync(join(site, path), text);
+    };
+    const mark = (more = {}) => write('workspaces/mark/package.json', JSON.stringify({ name: 'mark', version: '1.0.0', scripts: { prepare: 'node make.js' }, ...more }));
+    write('package.json', JSON.stringify({ name: 'a-site', private: true, workspaces: names }));
+    rmSync(join(site, 'package-lock.json'));
+    mark();
+    write('workspaces/mark/make.js', "const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');\nmkdirSync('dist', { recursive: true });\nwriteFileSync('dist/index.js', readFileSync('src/word.txt', 'utf8'));\n");
+    write('workspaces/mark/src/word.txt', 'first');
+    let last = null;
+    // Prepares the copy, and says whether that installed.
+    const installs = () => {
+      const { status, stderr } = spawnSync('sh', [SCRIPT, work, '--exclude=./content'], { cwd: site, encoding: 'utf8', env: { ...process.env, PATH: NPM_ITSELF } });
+      assert.equal(status, 0, stderr);
+      const now = statSync(join(work, 'site/node_modules/.konzilo-installed-from')).mtimeMs;
+      const did = now !== last;
+      last = now;
+      return did;
+    };
+    const held = (path) => (existsSync(join(work, 'site', path)) ? readFileSync(join(work, 'site', path), 'utf8') : null);
+    return { site, work, write, mark, installs, held, made: () => held('workspaces/mark/dist/index.js') };
+  };
+
+  test('is installed again where a workspace\'s source or its package.json changes, and what its scripts make is new', () => {
+    const { site, write, mark, installs, made } = workspaces();
+    assert.equal(installs(), true);
+    assert.equal(made(), 'first');
+    assert.equal(installs(), false);
+    write('workspaces/mark/src/word.txt', 'second');
+    assert.equal(installs(), true);
+    assert.equal(made(), 'second');
+    assert.equal(installs(), false);
+    mark({ description: 'changed' });
+    assert.equal(installs(), true);
+    write('workspaces/other/package.json', JSON.stringify({ name: 'other', version: '1.0.0' }));
+    assert.equal(installs(), true, 'a new workspace');
+    rmSync(join(site, 'workspaces/other'), { recursive: true });
+    assert.equal(installs(), true, 'one that is gone');
+    assert.equal(installs(), false);
+  });
+
+  // As a person's own build on their computer, and a `konzilo run` that builds it, leave them.
+  test('is not installed for what is made in a workspace\'s folder, start after start', () => {
+    const { write, installs } = workspaces();
+    write('.gitignore', '/dist/\n*.tsbuildinfo\n');
+    write('workspaces/mark/.gitignore', '/lib/\n');
+    installs();
+    for (const time of ['one', 'two', 'three']) {
+      for (const path of ['dist/index.js', 'src/dist/part.js', 'lib/index.js', 'lib/deep/part.js', 'mark.tsbuildinfo', 'package-lock.json', '.cache/x', 'node_modules/tint/index.js']) write(`workspaces/mark/${path}`, `built ${time}`);
+      assert.equal(installs(), false, time);
+      assert.equal(installs(), false, `${time}, and again`);
+    }
+    write('workspaces/mark/src/lib/index.js', 'written');
+    assert.equal(installs(), true, 'only what is ignored there is no source');
+  });
+
+  // Made on the computer by the person's own `npm install` before the source was changed, and laid over the
+  // copy's at each start, it would show what the source no longer says.
+  test('keeps what an install made there over what the site\'s folder held of it by then, and takes a later build of the person\'s', () => {
+    const { write, installs, made } = workspaces();
+    write('workspaces/mark/dist/index.js', 'made on the computer');
+    write('workspaces/mark/dist/[own] more.js', 'the person\'s');
+    assert.equal(installs(), true);
+    write('workspaces/mark/src/word.txt', 'second');
+    assert.equal(installs(), true);
+    for (let start = 0; start < 2; start += 1) {
+      assert.equal(made(), 'second');
+      assert.equal(installs(), false);
+    }
+    write('workspaces/mark/dist/index.js', 'built on the computer since');
+    for (let start = 0; start < 2; start += 1) {
+      assert.equal(installs(), false);
+      assert.equal(made(), 'built on the computer since');
+    }
+  });
+
+  // npm puts what one workspace alone takes in a node_modules of its own, on the computer for that computer.
+  test('takes no node_modules of the site\'s folder, at any depth, and keeps the one npm made in the copy', () => {
+    const { write, mark, installs, held } = workspaces();
+    write('pinned/package.json', JSON.stringify({ name: 'pinned', version: '1.0.0' }));
+    mark({ dependencies: { pinned: 'file:../../pinned' }, scripts: { prepare: 'node make.js && mkdir -p node_modules/here && echo here > node_modules/here/index.js' } });
+    const theirs = ['node_modules/own/bin', 'workspaces/mark/node_modules/esbuild/bin', 'src/deep/node_modules/x/bin'];
+    for (const path of theirs) write(path, 'for the computer');
+    for (const what of ['a new copy', 'one that is kept']) {
+      assert.equal(installs(), what === 'a new copy');
+      assert.deepEqual(theirs.filter((path) => held(path) !== null), [], what);
+      assert.equal(held('workspaces/mark/node_modules/here/index.js'), 'here\n', what);
+    }
+  });
+
+  test('counts a workspace that Git is told to ignore whole, and one in a folder that is no repository', () => {
+    const { site, write, installs } = workspaces();
+    write('.gitignore', '/workspaces/\n');
+    installs();
+    write('workspaces/mark/src/word.txt', 'second');
+    assert.equal(installs(), true);
+    mkdirSync(join(site, '.git'));
+    write('.git/HEAD', 'no repository');
+    write('workspaces/mark/src/word.txt', 'third');
+    assert.equal(installs(), true);
+    assert.equal(installs(), false);
+  });
 });
 
 // Where a link in the work copy leads, and that it is a link.
@@ -614,6 +755,34 @@ test('keeps through an install what the program that has the copy made there, an
   for (const path of MADE) assert.equal(readFileSync(join(work, 'site', path), 'utf8'), 'made', path);
 });
 
+// As `chmod 000` leaves one, by a script of the site's own, or by one of a package's in node_modules.
+test('makes the copy ready whatever folder of it a script has left closed, with an install or without', { skip: process.getuid() === 0 && 'root reads every folder' }, () => {
+  const { site, work, manifest, prepare, installs, stderr } = fixture();
+  mkdirSync(join(site, 'src/held'));
+  writeFileSync(join(site, 'src/held/page.astro'), '<p>Held</p>');
+  prepare();
+  const closed = ['made/inner', 'src/held', 'src', 'node_modules/.cache/inner'];
+  const close = (mode) => {
+    openFolders(join(work, 'site/node_modules/.cache'));
+    for (const path of closed) {
+      mkdirSync(join(work, 'site', path), { recursive: true });
+      writeFileSync(join(work, 'site', path, 'left.txt'), 'left');
+    }
+    for (const path of closed) chmodSync(join(work, 'site', path), mode);
+  };
+  for (const [mode, version, count] of [[0o000, '1.0.0', 1], [0o500, '1.0.0', 1], [0o000, '1.0.1', 2], [0o000, '1.0.1', 2], [0o300, '1.0.2', 3]]) {
+    close(mode);
+    writeFileSync(join(site, 'package.json'), manifest(version));
+    const how = `${mode.toString(8)} at ${version}`;
+    assert.equal(prepare(), 0, `${how}: ${stderr()}`);
+    assert.equal(installs(), count, how);
+    assert.equal(existsSync(join(work, 'site/made')), false, how);
+    assert.deepEqual(readdirSync(join(work, 'site/src')).sort(), ['held', 'page.astro'], how);
+    assert.deepEqual(readdirSync(join(work, 'site/src/held')), ['page.astro'], how);
+    assert.deepEqual(readdirSync(join(work, 'install')), ['site'], how);
+  }
+});
+
 // An install script may write down where it ran, as in a link it makes.
 test('has a path that an install script wrote down as it ran lead to the copy', () => {
   const { site, work, bin, prepare } = fixture();
@@ -692,7 +861,7 @@ test('copies none of the settings and passwords beside the site\'s code, and cop
 // what the copy leaves out, a server's settings among them, which it may not read (ADR 0087).
 test('has the builder count none of what the copy leaves out as the site\'s code', () => {
   const script = readFileSync(SCRIPT, 'utf8');
-  const left = [...script.replace(/^#.*$/gm, '').matchAll(/--exclude=\.\/([\w.-]+)/g)].map(([, name]) => name);
+  const left = [...script.replace(/^#.*$/gm, '').matchAll(/--exclude=(?:\.\/)?([\w.-]+)/g)].map(([, name]) => name);
   assert.ok(left.includes('server.env'));
   const builder = readFileSync(fileURLToPath(new URL('../src/build/site-commands.js', import.meta.url)), 'utf8');
   const [, listed] = /const own = readdirSync\(site\)\.filter\(\(name\) => !\[([^\]]*)\]\.includes\(name\) && !name\.startsWith\('\.'\)\)/.exec(builder) ?? [];
@@ -706,4 +875,5 @@ test('has the builder count none of what the copy leaves out as the site\'s code
 test('is copied into the builder\'s image with what it runs beside it', () => {
   const dockerfile = readFileSync(fileURLToPath(new URL('../compose/builder/Dockerfile', import.meta.url)), 'utf8');
   for (const file of ['prepare-site.sh', 'installed-from.js', 'image-packages.js', 'site-copy.js']) assert.match(dockerfile, new RegExp(`^COPY compose/builder/${file} compose/builder/${file}$`, 'm'), file);
+  assert.match(dockerfile, /^COPY src src$/m, 'and what those import of the core');
 });
