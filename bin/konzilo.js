@@ -141,19 +141,21 @@ try {
     if (onServer) await checkImages(serverOf({ folder, key: request.key }), { log });
     if (request.list) {
       const docker = dockerOf({ folder });
-      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination, docker });
+      const { destination, snapshots } = await snapshotsOf({ folder, destination: request.destination, docker, log });
       // A site whose folder goes by another name, or another's in the same destination, by its name.
       const own = docker.project().site;
       const isOther = ({ site: of }) => (of ?? own) !== own;
       log(`destination ${request.destination}, ${destination}, holds ${snapshots.length === 1 ? 'one snapshot' : `${snapshots.length} snapshots`}${snapshots.length > 0 ? `, oldest first, each by its ID and when it was taken${snapshots.some(isOther) ? `, and its site where that is another than ${own}` : ''}` : ''}`);
       for (const one of snapshots) process.stdout.write(`${shortOf(one)}  ${momentOf(one.time)}${isOther(one) ? `  ${one.site}` : ''}\n`);
     } else {
-      const restore = async (begins, unchanged) => {
-        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, changing: begins, unchanged, files: handing.files, server: onServer });
-        handing.done(brought.manifest, restoreArguments({ ...request, replace: true, snapshot: shortOf(brought.snapshot) }));
+      // Marked by the snapshot chosen, without whose ID a restore over what it left may be refused.
+      let again;
+      const restore = async (begins) => {
+        const brought = await restoreSite({ folder, destination: request.destination, snapshot: request.snapshot, replace: request.replace, log, chosen: (snapshot) => { again = restoreArguments({ ...request, replace: true, snapshot: shortOf(snapshot) }); }, changing: () => begins?.(again), files: handing.files, server: onServer });
+        handing.done(brought.manifest, again);
         return brought;
       };
-      const restored = await (onServer ? markedWhile(folder, restore, handedArgs(args)) : restore());
+      const restored = await (onServer ? markedWhile(folder, restore) : restore());
       for (const line of restoreSaid(restored, request.destination, { server: onServer })) log(line);
       process.stdout.write(`${restored.snapshot.id}\n`);
     }

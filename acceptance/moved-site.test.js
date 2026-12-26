@@ -3,11 +3,11 @@
 // new-site` made under another, as the line that installs a site makes one with no repository. The
 // copy is exported scrubbed; on the server, where a site runs under the folder's name already, the
 // archive is refused without `--replace`, and with it too while another folder's site goes by the
-// archive's name. Taken then, the site a start opens is the one brought in, by its own name, with
-// its people and its posts, nothing left of the one that ran there; it is backed up under that name,
-// and a restore onto another new server, whose folder goes by the other name again, brings it back,
-// its backups going on in the same series. A project of someone else's stands beside throughout, and
-// is not touched.
+// archive's name, running or down, until its data is taken away by the command the refusal gives.
+// Taken then, the site a start opens is the one brought in, by its own name, with its people and its
+// posts, nothing left of the one that ran there; it is backed up under that name, and a restore onto
+// another new server, whose folder goes by the other name again, brings it back, its backups going on
+// in the same series. A project of someone else's stands beside throughout, and is not touched.
 //
 // Both servers are this machine, as in own-server.test.js: names under `.localhost` with
 // certificates of the web server's own CA, its ports on free ones of the loopback, and a stand-in
@@ -53,10 +53,13 @@ describe('a site taken from a computer to a server under another name', () => {
 
   const volumesOf = (project) => docker('volume', 'ls', '--quiet', '--filter', `label=com.docker.compose.project=${project}`).split('\n').filter(Boolean).sort();
   const containersOf = (project) => docker('ps', '--all', '--quiet', '--filter', `label=com.docker.compose.project=${project}`).split('\n').filter(Boolean);
+  const networksOf = (project) => docker('network', 'ls', '--quiet', '--filter', `label=com.docker.compose.project=${project}`).split('\n').filter(Boolean);
+  // What is left of the projects by which a destination is read for a site that holds nothing yet.
+  const leftOfReading = () => ['volume', 'network'].flatMap((kind) => docker(kind, 'ls', '--format', '{{.Name}}').split('\n').filter((one) => one.startsWith(`${landed}-reads-`)));
   const stateOfBeside = () => ({
     containers: containersOf(beside).map((id) => docker('inspect', '--format', '{{.Id}} {{.State.StartedAt}} {{.State.Running}}', id)),
     volumes: volumesOf(beside).map((volume) => docker('volume', 'inspect', '--format', '{{.Name}} {{.CreatedAt}}', volume)),
-    networks: docker('network', 'ls', '--quiet', '--filter', `label=com.docker.compose.project=${beside}`),
+    networks: networksOf(beside),
   });
 
   // Forgejo's API, of the copy, or of a server's site over HTTPS with its certificate checked.
@@ -144,7 +147,7 @@ describe('a site taken from a computer to a server under another name', () => {
   // The server's site is the one that was brought there, whole.
   async function isTheSite({ site, landing }) {
     assert.equal(JSON.parse(site.compose('config', '--format', 'json')).name, name, 'the project a start opens');
-    assert.deepEqual([containersOf(landed), volumesOf(landed)], [[], []], 'nothing of the project of the folder\'s name');
+    assert.deepEqual([containersOf(landed), volumesOf(landed), networksOf(landed)], [[], [], []], 'nothing of the project of the folder\'s name');
     const api = apiOf(site);
     assert.deepEqual(await peopleOf(api), people);
     const { content } = await api(`/repos/${name}/source/contents/${post}`);
@@ -205,20 +208,25 @@ describe('a site taken from a computer to a server under another name', () => {
     docker('run', '--rm', '--user', '0', '--entrypoint', 'chown', '--volume', `${destination}:/d`, `konzilo-builder:${landed}`, '1000:1000', '/d');
     assert.ok(volumesOf(landed).includes(`${landed}_forgejo-data`));
 
-    const refused = konzilo(server, 'import', archive);
-    assert.equal(refused.status, 1, refused.stderr);
-    assert.match(refused.stderr, new RegExp(`this site's Compose project, ${landed}, holds data already, in ${landed}_forgejo-data`));
-    assert.equal(server.landing.compose('ps', '--services', '--status', 'running').includes('forgejo'), true, 'it runs on');
     // A site of that name in another folder of the machine, as the copy is here, is not the server's to
-    // replace, and stands as it did; then the computer is gone, which was never the server.
+    // replace, whether it runs or is down, and stands as it did.
     const copys = volumesOf(name);
-    const another = konzilo(server, 'import', '--replace', archive);
-    assert.equal(another.status, 1, another.stderr);
-    assert.ok(another.stderr.includes(`the archive's site goes by the name ${name}, and so does the site in ${copy.directory}, which --replace does not replace from here, so nothing is changed.`), another.stderr);
-    assert.deepEqual(volumesOf(name), copys);
+    const refuses = (said, ...args) => {
+      const refused = konzilo(server, 'import', ...args, archive);
+      assert.equal(refused.status, 1, refused.stderr);
+      assert.ok(refused.stderr.includes(said), refused.stderr);
+      assert.equal(server.landing.compose('ps', '--services', '--status', 'running').includes('forgejo'), true, 'what the folder names runs on');
+    };
+    refuses(`the archive's site goes by the name ${name}, and so does the site in ${copy.directory}, which --replace does not replace from here, so nothing is changed.`, '--replace');
     assert.ok(copy.compose('ps', '--services', '--status', 'running').split('\n').includes('forgejo'), 'the copy runs on');
-    assert.equal(server.landing.compose('ps', '--services', '--status', 'running').includes('forgejo'), true, 'and so does what the folder names');
-    copy.remove();
+    copy.compose('down');
+    const takenAway = ['docker', 'compose', '--project-name', name, 'down', '--volumes'];
+    refuses(`Nothing here tells whose it is, so --replace does not replace it, and nothing is changed. Where it is no longer to be, take it away first by ${takenAway.join(' ')}, and import again`, '--replace');
+    assert.deepEqual(volumesOf(name), copys);
+    // The computer is gone, which was never the server: by the command it gives, as it is typed there.
+    execFileSync(takenAway[0], takenAway.slice(1), { cwd: server.landing.directory, env: typed(server), stdio: 'ignore' });
+    assert.deepEqual(volumesOf(name), []);
+    refuses(`this site's Compose project, ${landed}, holds data already, in ${landed}_`);
 
     const imported = readReachAround(server.landing.env, () => konzilo(server, 'import', '--replace', archive));
     assert.equal(imported.status, 0, imported.stderr);
@@ -238,11 +246,13 @@ describe('a site taken from a computer to a server under another name', () => {
     const at = { folder: server.landing.directory, docker: dockerOf({ folder: server.landing.directory, env: typed(server) }) };
     const { snapshots } = await snapshotsOf(at);
     assert.deepEqual(snapshots.map(({ id, site }) => [id, site]), [[first, name]]);
+    assert.deepEqual([volumesOf(landed), networksOf(landed), leftOfReading()], [[], [], []], 'the list leaves nothing');
     const lines = [];
     // As the command runs it, once the images' signatures are checked.
     const restored = await restoreSite({ ...at, server: true, log: (line) => lines.push(line) });
     assert.equal(restored.snapshot.id, first);
     assert.ok(lines.some((line) => line.endsWith(`, of the site ${name}`)), lines.join('\n'));
+    assert.deepEqual(leftOfReading(), [], 'nor does the restore');
     server.site.up();
     await isTheSite(server);
 

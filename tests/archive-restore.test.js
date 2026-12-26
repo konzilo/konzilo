@@ -95,6 +95,8 @@ function dockerOf({ held = [], answers = {}, fails = {}, running = ['purge'], ag
     calls,
     project: () => ({ name: 'acme', site: 'acme', volumes: { state: 'acme_state', 'site-public': 'acme_site-public', 'purges-made': 'acme_purges-made' }, images: { core: 'konzilo-builder:acme' } }),
     existing: () => held,
+    foldersOf: () => ({ made: [], recorded: [] }),
+    aside: () => ({ project: 'acme-reads-1', backup: program('backup'), remove: () => {} }),
     backup: program('backup'),
     collect: program('collect'),
     compose(...args) {
@@ -238,12 +240,23 @@ test('says when it begins to change the project, as the import does, and never w
   assert.deepEqual(said, ['reading the archive', 'changing', 'replacing the data']);
   const refusing = dockerOf({ held: ['acme_forgejo-data'], answers: answering({ purges: [] }) });
   await assert.rejects(restoreSite({ folder: '/srv/acme', docker: refusing, changing: () => assert.fail('nothing changed'), importArchive: imported }), RestoreRefusal);
-  // A project that holds nothing yet gets every volume the backup's program mounts, empty, as it
-  // first runs, which a later start would take for a site.
+  // A project that holds nothing is not changed by what reads the destination, which has one of its own.
   const fresh = dockerOf({ answers: answering({ purges: [] }) });
   const seen = [];
-  await restoreSite({ folder: '/srv/acme', docker: { ...fresh, backup: (args) => seen.push(args[0]) && fresh.backup(args) }, changing: () => seen.push('changing'), importArchive: imported });
-  assert.deepEqual(seen.slice(0, 2), ['changing', 'snapshots']);
+  await restoreSite({ folder: '/srv/acme', docker: { ...fresh, backup: () => assert.fail('read in the site\'s project'), aside: (name) => ({ ...fresh.aside(name), remove: () => seen.push('taken away') }) }, chosen: ({ id }) => seen.push(id), changing: () => seen.push('changing'), importArchive: async ({ changing }) => {
+    changing();
+    return { site: 'acme' };
+  } });
+  assert.deepEqual(seen, [SNAPSHOT.id, 'taken away', 'changing']);
+});
+
+test('takes what it read a destination by away where a signal stops it, the unlocked archive first', async () => {
+  const signals = new EventEmitter();
+  const ended = [];
+  const docker = dockerOf({ answers: answering({ purges: [] }), beforeEach: ({ args }) => args?.[0] === 'dump' && signals.emit('SIGINT', 'SIGINT') });
+  let removed = 0;
+  await restoreSite({ folder: '/srv/acme', docker: { ...docker, aside: (name) => ({ ...docker.aside(name), remove: () => (removed += 1) }) }, signals, exit: (status) => ended.push([status, removed]), importArchive: imported });
+  assert.deepEqual(ended, [[130, 1]]);
 });
 
 test('starts the purge\'s program again where the import refuses before it changes anything', async () => {

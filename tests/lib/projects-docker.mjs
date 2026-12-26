@@ -7,7 +7,9 @@
 // files COMPOSE_ENV_FILES names there, a later one before an earlier. `backups.json` is a backup
 // destination, { snapshots: [{ id, time, site, file }], purges: { <site>: [purge] } }, which
 // the backup's program answers from by the site its container is told it is of. A command that holds
-// the words in `fails` fails, and `log` has every command, a line each: { project, args }.
+// the words in `fails` fails, and `log` has every command, a line each: { project, args }. `meanwhile`,
+// { words, command, args, options }, is what runs beside the first command that holds the words, to its
+// end before that one is answered.
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,6 +57,16 @@ if (existsSync(join(at, 'fails')) && args.join(' ').includes(readFileSync(join(a
   // Read, as Docker reads what it is handed.
   if (args.includes('-i')) readFileSync(0);
   fail('no space left on device');
+}
+
+if (existsSync(join(at, 'meanwhile'))) {
+  const { words, command: beside, args: given_, options } = JSON.parse(readFileSync(join(at, 'meanwhile'), 'utf8'));
+  if (args.join(' ').includes(words)) {
+    rmSync(join(at, 'meanwhile'));
+    const { status, stderr } = spawnSync(beside, given_, { ...options, encoding: 'utf8' });
+    if (status !== 0) fail(`what runs beside failed: ${stderr}`);
+    Object.assign(held, JSON.parse(readFileSync(join(at, 'docker.json'), 'utf8')));
+  }
 }
 
 const ofProject = (one) => one.project === project;
@@ -121,6 +133,7 @@ const COMPOSE = {
       held.containers = [...held.containers.filter((one) => !ofProject(one) || one.service !== service), { project, service, folder: directory, running: true }];
     }
     for (const name of VOLUMES) make(`${project}_${name}`);
+    held.networks = [...new Set([...held.networks, `${project}_default`])];
     keep();
   },
   start() {

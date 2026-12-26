@@ -263,7 +263,7 @@ async function serverSite({ listed = [failed], named = major } = {}) {
   // volumes as it first runs, those `makes` holds.
   const [volumes, makes] = [join(bin, 'volumes'), join(bin, 'makes')];
   writeFileSync(makes, '');
-  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `case " $* " in *" run "*konzilo-backup.js*) [ -s '${volumes}' ] || cat '${makes}' >'${volumes}' ;; *" volume rm "*) grep -vx "$3" '${volumes}' >'${volumes}.new'; mv '${volumes}.new' '${volumes}' ;; esac`, `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, `[ ! -e '${join(bin, 'fails')}' ] || case " $* " in *"$(cat '${join(bin, 'fails')}')"*) cat >/dev/null; echo 'no space left on device' >&2; exit 1 ;; esac`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) ${file === 'config.json' ? `name=$(sed -n 's/^KONZILO_SITE=//p' .env 2>/dev/null); sed "s/acme/\${name:-acme}/g"` : 'cat'} '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
+  writeFileSync(join(bin, 'docker'), ['#!/bin/sh', `case " $* " in *" run "*konzilo-backup.js*) [ -n "$COMPOSE_PROJECT_NAME" ] || [ -s '${volumes}' ] || cat '${makes}' >'${volumes}' ;; *" volume rm "*) grep -vx "$3" '${volumes}' >'${volumes}.new'; mv '${volumes}.new' '${volumes}' ;; esac`, `printf '%s\\n' "$*" >>'${join(bin, 'log')}'`, `[ ! -e '${join(bin, 'wait')}' ] || touch '${join(bin, 'asked')}'`, `while [ -e '${join(bin, 'wait')}' ]; do sleep 0.05; done`, `[ ! -e '${join(bin, 'fails')}' ] || case " $* " in *"$(cat '${join(bin, 'fails')}')"*) cat >/dev/null; echo 'no space left on device' >&2; exit 1 ;; esac`, 'case " $* " in', ...Object.entries(says).map(([asked, file]) => `  *"${asked}"*) ${file === 'config.json' ? `name=$(sed -n 's/^KONZILO_SITE=//p' .env 2>/dev/null); sed "s/acme/\${name:-acme}/g"` : 'cat'} '${join(bin, file)}' ;;`), '  *) cat >/dev/null ;;', 'esac', ''].join('\n'));
   chmodSync(join(bin, 'docker'), 0o755);
   const start = ({ cwd = site, ...env }, ...args) => spawn(process.execPath, [join(CHECKOUT, 'bin/konzilo.js'), ...args], { cwd, env: {
     PATH: `${bin}:${process.env.PATH}`, HOME: bin, GIT_CONFIG_NOSYSTEM: '1', KONZILO_ON_SERVER: '1', KONZILO_STORE: store, KONZILO_RELEASE: inUse, KONZILO_CORE: core, KONZILO_RELEASE_ADDRESS: listing.address, KONZILO_SIGNING_PUBLIC_KEY: join(bin, 'signing.pub'),
@@ -467,7 +467,7 @@ test('names a restore that did not finish as it was asked, its destination and i
   rmSync(join(bin, 'fails'));
   const refused = await run('start', '--key', publicKey);
   assert.equal(refused.status, 1);
-  assert.ok(refused.stderr.includes(`\n  konzilo restore --replace --key ${publicKey} --destination 2 ${SNAPSHOT.slice(0, 8)}\n  konzilo start\n`), refused.stderr);
+  assert.ok(refused.stderr.includes(`\n  konzilo restore --replace --destination 2 --key ${publicKey} ${SNAPSHOT.slice(0, 8)}\n  konzilo start\n`), refused.stderr);
 });
 
 // The release that is to run what was brought back is the store's to say, so an import or a restore

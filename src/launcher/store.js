@@ -207,6 +207,20 @@ function heldReleases(store, { but = null } = {}) {
   return held;
 }
 
+// The folders of the sites that this store's account has run Konzilo in, each as its record names it,
+// whether it is there still or not.
+export function recordedFolders(store) {
+  const sites = join(store, 'sites');
+  return (existsSync(sites) ? readdirSync(sites).filter((one) => one.endsWith('.json')) : []).flatMap((name) => {
+    try {
+      const { folder } = JSON.parse(readFileSync(join(sites, name), 'utf8'));
+      return typeof folder === 'string' ? [folder] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 // The releases that stay, { staying, inUse }: `staying`, a set of each one a site's folder runs or ran
 // before, or an update of it that has not finished took, and of those that launchers and updates
 // still running hold, without the process `but`'s, where it is given; `inUse` those a folder runs. The

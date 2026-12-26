@@ -188,7 +188,7 @@ const noRelease = async (major) => {
 // the folder is about to take the archive's files, of this release's major, as a server records the
 // release that runs them. Throws an ImportBroke where it broke once it had begun to change the
 // project.
-export async function importSite({ folder, file, unlock, replace = false, keep = [], empty = [], changing = () => {}, releaseOf = noRelease, laterOf = null, takingFiles = () => {}, source = 'archive', docker = dockerOf({ folder }), log = () => {} }) {
+export async function importSite({ folder, file, unlock, replace = false, keep = [], changing = () => {}, releaseOf = noRelease, laterOf = null, takingFiles = () => {}, source = 'archive', docker = dockerOf({ folder }), log = () => {} }) {
   // The folder's project, as its own files name it.
   const own = docker.project();
   // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
@@ -197,17 +197,19 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
   try {
     const unpacked = join(work, 'archive');
     log(`reading ${file}`);
-    // Refuses `project` where it holds data that is not to be replaced.
-    const mayFill = (project) => {
-      const refused = heldIn(project, { folder, docker, own, replace, empty, source, command: source === 'backup' ? 'restore' : 'import' });
-      if (refused) throw new ImportRefusal(refused);
+    // Refuses where a project of `projects`, the one to fill first, holds data that is not to be replaced.
+    const mustBeFree = (...projects) => {
+      for (const project of projects) {
+        const refused = heldIn(project, { folder, docker, own, replace, source });
+        if (refused) throw new ImportRefusal(refused);
+      }
     };
     let manifest;
     try {
       manifest = await readArchive(resolve(file), { into: unpacked, core: coreVersion(), forgejo: own.forgejo, unlock });
     } catch (error) {
       if (!laterOf || !(error instanceof ArchiveRefusal) || error.core === null) throw error;
-      mayFill(own);
+      mustBeFree(own);
       throw new LaterRelease(await laterOf({ core: error.core, takesFiles: await mayTakeFiles(folder), changedAlone: await changedAlone(folder), runs: docker.compose('ps', '--services', '--status', 'running').trim() !== '' }));
     }
     const bundle = join(unpacked, 'site.bundle');
@@ -219,7 +221,6 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     const earlier = compareMajors(majorOf(manifest.core), majorOf(coreVersion())) < 0;
     const refusal = refusalOf(manifest, own, { source, bundled: bundled || takesFiles, changed: site && !bundled && !takesFiles ? await changedAlone(folder) : [], commit: commit.slice(0, 8), repository: gitOf(folder).remote() !== null, ...(earlier ? { aside: changesAsPatch(folder, { source }) } : {}) });
     if (refusal) throw new ImportRefusal(refusal);
-    mayFill(own);
 
     // The project filled, and the archive's commit where the folder takes its files.
     let project = own;
@@ -229,10 +230,13 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
       archived = await archiveFiles(folder, bundle);
       const { major } = archived;
       if (major === null) throw new ImportRefusal(`the ${source}'s site files name no major of Konzilo, as engines.konzilo in package.json, so this folder, which follows no repository, cannot take them`);
-      if (major !== majorOf(coreVersion())) throw new OtherMajor({ major, version: await releaseOf(major), source });
+      if (major !== majorOf(coreVersion())) {
+        mustBeFree(own);
+        throw new OtherMajor({ major, version: await releaseOf(major), source });
+      }
       project = await projectFilled({ folder, docker, own, commit: archived.commit, into: asTaken });
-      mayFill(project);
     }
+    mustBeFree(...(project.name === own.name ? [own] : [project, own]));
     if (!project.instancePassword) throw new ImportRefusal('this site\'s Compose project names no instance password, instance-password, among its secrets');
     const instancePassword = await readFile(project.instancePassword, 'utf8').then((text) => text.trim(), () => null);
     if (!instancePassword) throw new ImportRefusal(`the instance password, ${project.instancePassword.replace(asTaken, folder)}, cannot be read. Put it there, and import again`);
@@ -259,9 +263,8 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     try {
       if (archived) {
         // While the folder still names it: once it holds the archive's files, Compose finds another.
-        const holding = project.name === own.name ? [] : docker.existing(Object.values(own.volumes));
-        if (holding.length > 0) {
-          doing(`${holding.every((name) => empty.includes(name)) ? `removing the empty volumes of ${own.name} the ${source}'s reading made` : `stopping ${own.name} and removing its data`}, since the site goes by the ${source}'s name from here, ${project.name}`);
+        if (project.name !== own.name && docker.existing(Object.values(own.volumes)).length > 0) {
+          doing(`stopping ${own.name} and removing its data, since the site goes by the ${source}'s name from here, ${project.name}`);
           clear(own);
         }
         takingFiles();

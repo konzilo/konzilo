@@ -14,6 +14,7 @@ import { parseEnv } from 'node:util';
 import { letContainersRead } from '../developer/person-overlay.js';
 import { thisPerson, userOn } from '../developer/person.js';
 import { isLocalName } from '../local-names.js';
+import { recordedFolders, storeOf } from '../launcher/store.js';
 import { heldSite } from '../update/site-hold.js';
 import { siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { Refusal } from './refusal.js';
@@ -148,8 +149,22 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     filesTaken() {
       env = environmentOf(folder);
     },
-    // The folders the containers of the project `name` were made from, each once.
-    foldersOf: (name) => [...new Set(must(['ps', '--all', '--filter', `label=com.docker.compose.project=${name}`, '--format', '{{.Label "com.docker.compose.project.working_dir"}}']).split('\n').filter(Boolean))],
+    // The same Docker, whose Compose has a project of this process's own in place of the site's,
+    // `name`, by which a backup destination is read for a site whose project holds nothing yet. For a
+    // container, Compose makes every volume and network its service uses, which would be the site's
+    // and pass for its data, while another command may fill the site's meanwhile. `project` is its
+    // name, and remove() takes away all it made.
+    aside(name) {
+      const project = `${name}-reads-${process.pid}`;
+      const own = dockerOf({ folder, env: { ...given, COMPOSE_PROJECT_NAME: project }, person });
+      return { ...own, project, remove: () => own.compose('down', '--volumes', '--remove-orphans') };
+    },
+    // What tells whose the project `name` is, { made, recorded }: the folders its containers were made
+    // from, each once, and those of the sites this account has run Konzilo in, whichever theirs are.
+    foldersOf: (name) => ({
+      made: [...new Set(must(['ps', '--all', '--filter', `label=com.docker.compose.project=${name}`, '--format', '{{.Label "com.docker.compose.project.working_dir"}}']).split('\n').filter(Boolean))],
+      recorded: recordedFolders(storeOf(given)),
+    }),
     compose: (...args) => must(['compose', ...args]),
     // The project's command `args`, `input` its standard input.
     composeWith: ({ input }, ...args) => must(['compose', ...args], { input }),
