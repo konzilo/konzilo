@@ -1,7 +1,7 @@
-// The site's own check of what its components hold: the module its site description
-// names under `componentChecks`, by a path in the site repository or a package specifier, found
-// from the site repository as every reader finds it (site-repository.js). Its export
-// `componentProblems(name, attributes, blocks)` gives, for one of the site's components,
+// The site's own check of what its own components hold: the module of its files its site description
+// names under `componentChecks`, by a path in the site repository (site-repository.js), which is never
+// asked of Konzilo's, whose check runs without it (post-file.js). Its export
+// `componentProblems(name, attributes, blocks)` gives, for one of the site's own components,
 // the reasons the site cannot publish what it holds: `name` the directive's, `attributes` its
 // values as written, and `blocks` the body check's model of a container's blocks
 // (format/body.js). The intake refuses the post for each reason.

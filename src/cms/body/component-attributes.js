@@ -88,10 +88,11 @@ function takes(setting, value) {
 }
 
 // Why an attribute does not take a value, as text, in the site's own words where it gives them,
-// `{value}` filled in, and otherwise in the core's, which name the attribute by its label; or null
-// where it takes it.
+// `{value}` filled in, in Konzilo's for a setting of its own, by a name of the catalogues, and
+// otherwise in the core's, which name the attribute by its label; or null where it takes it.
 export function refusalOf(setting, value, name = '') {
   if (takes(setting, value)) return null;
-  if (setting.refusal) return setting.refusal.replaceAll('{value}', value);
+  if (typeof setting.refusal === 'string') return setting.refusal.replaceAll('{value}', value);
+  if (setting.refusal) return say(setting.refusal.name, { value });
   return say('refusal.directive-value', { attribute: setting.label ?? name, value });
 }

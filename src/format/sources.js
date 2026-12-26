@@ -38,7 +38,7 @@ const SETTING_NAME = /^[a-z][a-zA-Z0-9_]*$/;
 //               settings: [ { name, label, secret } ] } }
 //
 // `label` one text or one by interface language, as a type's is; `module` a path in the site
-// repository or a package specifier, as `componentChecks` names its module; `types` and `datasets`
+// repository or a package specifier (site-repository.js); `types` and `datasets`
 // what it may write, each by name, none where left out; `every` and `staleAfter` minutes; `settings`
 // in the order declared, `secret` false where left out. Each dataset a source lists names it as its
 // `source`, and each dataset that names a source is listed by it. Each problem is pushed to
@@ -113,7 +113,7 @@ function namesOf(given, path, what, declared, problems) {
 // A whole number of minutes from `least` to `most`, or null.
 const minutesOf = (value, least, most) => (Number.isInteger(value) && value >= least && value <= most ? value : null);
 
-// The module, found as the module `componentChecks` names is (site-repository.js).
+// The module, a path in the site repository or a package specifier, found by site-repository.js.
 function moduleOf(given, path, problems) {
   if (isSiteFile(given, ['.js', '.mjs'])) return given;
   problems.push(`${path}: must be the path of a JavaScript module in the site repository, from its root, such as sources/exchange.js, or a package specifier, a scoped package's name and the path of a file it exports, such as @example/sources/exchange`);

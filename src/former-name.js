@@ -41,17 +41,16 @@ export const formerImports = (folder) => codeIn(folder).sort(byText).flatMap((fi
   return former ? [{ file, line: at + 1, former, now: `${PACKAGE}${former.slice(FORMER.length)}` }] : [];
 }));
 
-// The refusal of the site in `folder` whose own files import the package by its former name, a line for
-// each import, as GNU writes a diagnostic of a file's line, and a last one that says by itself what to
-// change, in the classes too, since an update that tries the release tells its owner that one alone
-// (trial/verdict.js); or null where none does.
-export function formerNameRefusal(folder) {
+// What the site in `folder` whose own files import the package by its former name is told:
+// { lines, closing }, a line for each import, as GNU writes a diagnostic of a file's line, and a last one
+// that says by itself what to change, in the classes too; or null where none does.
+export function formerNames(folder) {
   const imports = formerImports(folder);
   if (imports.length === 0) return null;
   const files = [...new Set(imports.map(({ file }) => file))];
   const where = files.length === 1 ? files[0] : `${files.length} files, ${files[0]} the first`;
-  return [
-    ...imports.map(({ file, line, former, now }) => `${file}:${line}: import ${JSON.stringify(now)} in place of ${JSON.stringify(former)}`),
-    `In the site's own files, import ${PACKAGE} in place of ${FORMER}, in ${where}, and begin Konzilo's CSS classes and custom properties with kz-, never konzilo- or kn-, as docs/site-design.md in Konzilo's repository lists them.`,
-  ].join('\n');
+  return {
+    lines: imports.map(({ file, line, former, now }) => `${file}:${line}: import ${JSON.stringify(now)} in place of ${JSON.stringify(former)}`),
+    closing: `In the site's own files, import ${PACKAGE} in place of ${FORMER}, in ${where}, and begin Konzilo's CSS classes and custom properties with kz-, never konzilo- or kn-, as docs/site-design.md in Konzilo's repository lists them.`,
+  };
 }

@@ -13,9 +13,12 @@ import { fileURLToPath } from 'node:url';
 import { runSteps } from '@konzilo/core/migrations';
 
 const template = fileURLToPath(new URL('../site-template/files/', import.meta.url));
-// The example step of site-template/README.md, *A site's migration steps*, as the guide gives it.
+// The example steps of site-template/README.md, *A site's migration steps* and *Components in a site's
+// own templates*, as the guide gives them.
 const guide = readFileSync(fileURLToPath(new URL('../site-template/README.md', import.meta.url)), 'utf8');
-const exampleStep = /```js\n {3}\/\/ migrations\/0001-rename-summary\.js\n([\s\S]*?) {3}```/.exec(guide)[1].replace(/^ {3}/gm, '');
+const stepOf = (name) => new RegExp(`\`\`\`js\\n {3}// migrations/${name}\\.js\\n([\\s\\S]*?) {3}\`\`\``).exec(guide)[1].replace(/^ {3}/gm, '');
+const exampleStep = stepOf('0001-rename-summary');
+const namingStep = stepOf('0001-name-the-sites-components');
 
 describe('the helper a site\'s tests run its migration steps with', () => {
   let folder;
@@ -75,5 +78,25 @@ describe('the helper a site\'s tests run its migration steps with', () => {
     for (const path of ['articles/aaaaaaaaaaaa.md', 'articles/bbbbbbbbbbbb.md']) assert.doesNotMatch(text(path), /summary/);
     assert.equal(text('articles/cccccccccccc.md'), given[2].text);
     assert.deepEqual(refusals, []);
+  });
+
+  test('the guide\'s step that names a site\'s own components gives them their new names in the bodies alone, once, and leaves Konzilo\'s and the text as they are', async () => {
+    const site = siteWith({ '0001-name-the-sites-components.js': namingStep });
+    const file = join(site, 'site-description.json');
+    const description = JSON.parse(readFileSync(file, 'utf8'));
+    description.components = {
+      'site-booking': { label: 'Booking', form: 'leaf', body: 'none', attributes: { quay: { type: 'string', label: 'Quay' } } },
+      'site-price': { label: 'Price', form: 'container', body: 'blocks' },
+    };
+    description.types.page.elements = ['paragraph', 'section', 'site-booking', 'site-price'];
+    writeFileSync(file, JSON.stringify(description));
+    const page = (slug, body) => ({ path: `pages/${slug}.md`, text: `---\ntitle: "::booking"\nslug: ${slug}\nstatus: published\ndate: 2026-11-01T08:00:00Z\n---\n\n${body}\n` });
+    const given = page('aaaaaaaaaaaa', '::booking{quay="Quay"}\n\n::::section\n\n:::price\n\nA price, and a booking by the quay.\n\n:::\n\n::::\n\n::booking');
+    const named = page('aaaaaaaaaaaa', '::site-booking{quay="Quay"}\n\n::::section\n\n:::site-price\n\nA price, and a booking by the quay.\n\n:::\n\n::::\n\n::site-booking');
+    const { failed, files, refusals } = await runSteps({ site, files: [given] });
+    assert.equal(failed, undefined);
+    assert.equal(files[0].text, named.text);
+    assert.deepEqual(refusals, []);
+    assert.deepEqual((await runSteps({ site, files: [named] })).changed, []);
   });
 });

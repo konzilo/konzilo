@@ -57,16 +57,29 @@ A choice that has no page now is left out with a warning on *Publishing*, and th
 
 An Admin may choose a page as the start page in the editor's *Site settings*, under *Start page*, and edit it as any page. `src/pages/[...start].astro` draws it at the root, through Konzilo's `Body`, from the `entry` that Konzilo's `startPages()` gives it, a canvas without header and footer, and its post list's later pages at `/page/2/` and on; where none is chosen, as on a site in several languages, it draws the template's own start page, the newest articles ([ADR 0033](../docs/adr/0033-keep-menus-settings-and-the-sites-identity-in-files-an-admin-edits.md)). A site whose start route draws only a page of its own shows that, and the chosen page nowhere, so a design's start route draws `entry` where it has one.
 
-## A site that takes a design package
+## Components in a site's own templates
 
-A site may take its look from a design package, which holds a design's components, presentations and styles, installed in the site repository and named by its package specifiers ([ADR 0054](../docs/adr/0054-take-a-sites-design-from-the-konzilo-design-system.md), [ADR 0060](../docs/adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md)):
+Every site has Konzilo's components, `hero`, `section`, `aside`, `list`, `cards`, `accordion`, `tabs`, `toc`, `choice`, `eyebrow`, `small` and `breadcrumbs`, drawn in its design, with nothing to declare ([`content-format.md`](../content-format.md#konzilos-components), [ADR 0100](../docs/adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)). A type's `elements` says which of them its posts may hold, and a built-in type that names no `elements` has the core's. A site with templates of its own may add to them in three ways:
 
-- **Its components** are the site's by `componentsFrom` in `site-description.json`, the package's JSON file of them, with the site's labels under `componentLabels`, and what they hold is checked by `componentChecks`, the package's module ([`content-format.md`](../content-format.md#a-sites-own-components)). The package's file gives the texts an editor reads where that check refuses a component, in each language the package has them in, and the site gives texts of its own over them under `componentLabels` too ([`content-format.md`](../content-format.md#what-a-components-check-gives)). A type's `elements` names those its posts may hold.
-- **Its Astro components draw them,** registered in `astro.config.mjs`: each component's by its directive's name under `konzilo({ directives })`, and each presentation a post list names under `presentations`, as the template registers its own form, list and cards.
-- **Its styles stand in place of the template's own:** its body styles and tokens go to `bodyStyles` and `tokens`, the class its body styles are written for to `bodyClass`, and its stylesheets to the layout, in place of those in `src/styles/`. The editor's body field shows a body's text in the same body styles, under that class.
-- **The widths it draws images at go to `images`:** for each context, a body's image, a gallery's, the lightbox's, a hero's and a card's, the widths of its versions and its `sizes`, so that a browser loads a version no wider than the design draws the image, and the aspect ratio it draws a body's, a gallery's, a hero's or a card's image in, `ratio`, if any, to which each image is cropped around its focal point. A context it leaves out keeps the core's, which fit the template's own measures and crop nothing. The template's templates take a card's and the main image's from `imageVersions()`, with the image, for its focal point ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)).
+- **Give one of them another label,** under `componentLabels` in `site-description.json`, by the component's name, its own label, its settings' and the texts an editor reads where what it holds is refused.
+- **Draw one of them itself,** by its name under `konzilo({ directives })` in `astro.config.mjs`, such as `directives: { hero: './src/components/Hero.astro' }`. The component is given the settings as props, and what the hero holds as its slot, as a slot for each block and as a tree, `content` ([what a site's design can count on](../docs/site-design.md)). What a hero may hold stays Konzilo's, so every page that has one stays valid. The site's component takes no later fix of Konzilo's.
+- **Have a component of its own,** declared under `components` by a name that begins with `site-`, such as `site-booking`, named in the `elements` of each type that may hold it, and drawn by the component the site gives under `directives`. No component of Konzilo's ever takes a name that begins so. What it holds may be checked by a module of the site's own files, which `componentChecks` names ([`content-format.md`](../content-format.md#a-sites-own-components), [ADR 0060](../docs/adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md)).
 
-Konzilo Design is one such package, and a site's choice, not the core's: nothing here requires it. A site that `new-site` has just made is wired to it by its own command, `konzilo-design wire <site>`, run from a checkout of [`konzilo/konzilo-design`](https://github.com/konzilo/konzilo-design) on the site's folder; its first release with the command is 0.23.0. It writes the configuration, the site description's declarations, a thin layout and the templates, and removes the template's own styles. What it writes, and how a later release reaches the site, is in its guide, [*How a site takes its design*](https://github.com/konzilo/konzilo-design/blob/main/docs/spec/konzilo.md#how-a-site-takes-its-design).
+**A site from before Konzilo had components of its own** may have taken them from a package, by `componentsFrom`, or declared one by a name without `site-`. `konzilo up`, `konzilo dev`, `konzilo build` and `konzilo run` refuse such a site before anything of it runs, and name each line to change. An update refuses it too, says what to change, and leaves the site on the version it runs:
+
+1. **Leave out `componentsFrom`,** `componentChecks` where it names a package, and the package's drawings under `directives` and `presentations`. The posts that hold `hero`, `section` and the rest stay as they are. Labels under `componentLabels` stay too.
+2. **Begin each name of the site's own components with `site-`,** under `components`, in each type's `elements` and in `konzilo({ directives })`, and in the module `componentChecks` names.
+3. **Write a migration step** that gives the posts the new names ([below](#a-sites-migration-steps)), in the same change:
+
+   ```js
+   // migrations/0001-name-the-sites-components.js
+   const NAMES = /^(:{2,})(booking|price)(?=[[{\s]|$)/gm;
+   const named = ({ data, body }) => ({ data, body: body.replace(NAMES, '$1site-$2') });
+
+   export const posts = { article: named, page: named };
+   ```
+
+   Name the site's own components between the parentheses, and each type that may hold one. A site with demo content of its own changes the names there too, which no step reads.
 
 ## A site's data sources
 

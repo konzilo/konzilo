@@ -27,7 +27,7 @@ const RED = 'rgb(197, 48, 48)';
 // A section with one setting of two values, and the reasons its check gives by name, with their
 // texts in two languages.
 const COMPONENTS = {
-  section: {
+  'site-section': {
     label: 'Section',
     form: 'container',
     body: 'blocks',
@@ -52,7 +52,7 @@ const SECTION = '<section class="site-section" data-surface={Astro.props.surface
 // in the site's own words.
 const TAKES_NO_LIST = 'A section of this site takes no list.';
 const CHECKS = `export function componentProblems(name, attributes, blocks) {
-  if (name !== 'section') return [];
+  if (name !== 'site-section') return [];
   const reasons = [];
   if (!blocks.some((block) => block.type === 'heading')) reasons.push({ name: 'no-heading', acts: [{ act: 'add', block: 'heading', at: 1 }] });
   blocks.forEach((block, at) => {
@@ -63,7 +63,7 @@ const CHECKS = `export function componentProblems(name, attributes, blocks) {
 }
 `;
 
-const section = (words, setting = '') => `:::section${setting}\n\n${words}\n\n:::`;
+const section = (words, setting = '') => `:::site-section${setting}\n\n${words}\n\n:::`;
 const LINES = Array.from({ length: 160 }, (_, at) => `Line ${at + 1}.`);
 // A canvas the site takes, whose second section is long enough for the page to scroll; then its
 // first section, and then its last, with a setting the site does not take, each written alone and
@@ -87,7 +87,7 @@ describe('a refused block in the structure field\'s tree', () => {
     const description = JSON.parse(readFileSync(described, 'utf8'));
     description.components = COMPONENTS;
     description.componentChecks = 'component-checks.js';
-    description.types.canvas = { ...description.types.canvas, editor: 'structure', elements: [...description.types.canvas.elements, 'section'] };
+    description.types.canvas = { ...description.types.canvas, editor: 'structure', elements: [...description.types.canvas.elements, 'site-section'] };
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     writeFileSync(join(site.directory, 'component-checks.js'), CHECKS);
     writeFileSync(join(site.directory, 'src/components/Section.astro'), SECTION);
@@ -95,7 +95,7 @@ describe('a refused block in the structure field\'s tree', () => {
     const config = readFileSync(configured, 'utf8');
     const directives = "directives: { form: './src/components/Form.astro' }";
     assert.ok(config.includes(directives), 'the template gives its form component through directives');
-    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', section: './src/components/Section.astro' }"));
+    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', 'site-section': './src/components/Section.astro' }"));
     site.up('--build');
   }, { timeout: 900_000 });
 
@@ -335,7 +335,7 @@ describe('a refused block in the structure field\'s tree', () => {
         // opens on: its line is whole and red, and its refusals stand under the text, the site's
         // reason by name with its button and the one it gives as a text as written.
         assert.deepEqual(await caret(), [true, 0]);
-        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, section', told: [NO_HEADING, NO_LIST], leads: [] }));
+        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, site-section', told: [NO_HEADING, NO_LIST], leads: [] }));
         await ruled([true, true, 'solid', RED]);
 
         // In the paragraph after it, a block with no refusal: the line is dashed, and a way to the
@@ -345,7 +345,7 @@ describe('a refused block in the structure field\'s tree', () => {
           text.setSelectionRange(text.value.length, text.value.length);
         });
         await page.keyboard.press('ArrowLeft');
-        await until(async () => assert.deepEqual(await under(), { where: null, told: [], leads: ['line 1 (section)'] }));
+        await until(async () => assert.deepEqual(await under(), { where: null, told: [], leads: ['line 1 (site-section)'] }));
         await ruled([true, false, 'dashed', RED]);
         await tree().locator('.kz-tree-told-leads button').click();
         assert.deepEqual(await caret(), [true, 0]);
@@ -357,7 +357,7 @@ describe('a refused block in the structure field\'s tree', () => {
         assert.equal(await source.inputValue(), `${section('### New heading\n\nOnly words.\n\n- One item')}\n\nAfter.`);
         assert.deepEqual(await caret(), [true, 0]);
         await counts('1 problem on the page');
-        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, section', told: [NO_LIST], leads: [] }));
+        await until(async () => assert.deepEqual(await under(), { where: 'Line 1, site-section', told: [NO_LIST], leads: [] }));
         await ruled([true, true, 'solid', RED]);
         await marked(frameOf(page), [['0', '1 problem', 'dashed']]);
 

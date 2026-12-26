@@ -9,12 +9,17 @@ import { markerAttributes } from '../src/format/konzilo-components/markers.js';
 import { readComponents, withComponents } from '../src/format/components.js';
 import { label } from '../src/checks.js';
 import { directiveRegistry } from '../src/astro/directives.js';
+import { CATALOGUES } from '../src/catalogues.js';
+import { partsIn, reasonIn } from '../src/refusals.js';
 import rules from '../src/format/rules.json' with { type: 'json' };
 import { DIRECTIVES } from '../src/design/render/render.js';
 
+// What a setting says of a value it does not take, in a language.
+const told = ({ refusal }, value, language = 'en') => reasonIn(language, { name: refusal.name, values: { value } });
+
 test('the core reads each component, its label in both languages, and a page may hold them all', () => {
   const problems = [];
-  const read = readComponents(components, rules, 'components', problems, label);
+  const read = readComponents(components, rules, 'components', problems, label, { konzilos: true });
   assert.deepEqual(problems, []);
   assert.deepEqual(Object.keys(read), ['hero', 'section', 'aside', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
   assert.deepEqual(Object.values(read).map(({ element }) => element), Object.keys(read).map((name) => (name === 'list' ? 'list-directive' : name)), 'only the list is named as an element of the core\'s');
@@ -25,9 +30,17 @@ test('the core reads each component, its label in both languages, and a page may
     assert.deepEqual(Object.keys(one), ['en', 'sv'], at);
     for (const words of Object.values(one)) assert.ok(words !== '' && words.trim() === words, at);
   }
-  // An attribute that takes listed values or a pattern says why it refuses another, with the value.
+  // An attribute that takes listed values or a pattern says why it refuses another, with the value, by a name of the
+  // catalogues, whole and in its parts, in every language the interface comes in.
   for (const [name, one] of Object.entries(components)) for (const [attribute, setting] of Object.entries(one.attributes ?? {})) {
-    if (setting.values || setting.pattern) assert.match(setting.refusal ?? '', /\{value\}/, `${name}.${attribute}`);
+    if (!setting.values && !setting.pattern) continue;
+    const refusal = { name: setting.refusal?.name, values: { value: 'xyzzy' } };
+    const told = Object.keys(CATALOGUES).map((language) => ({ whole: reasonIn(language, refusal), ...partsIn(language, refusal) }));
+    for (const { whole, short, what, how } of told) {
+      for (const words of [whole, what]) assert.match(words, /xyzzy/, `${name}.${attribute}`);
+      for (const words of [short, how]) assert.ok(words, `${name}.${attribute}`);
+    }
+    for (const part of Object.keys(told[0])) assert.notEqual(told[0][part], told[1][part], `${name}.${attribute}: ${part} in each language's own words`);
   }
 });
 
@@ -71,7 +84,7 @@ test('a section takes align start or center, start where it is left out, and ref
   assert.equal(align.type, 'string');
   assert.deepEqual(align.values, ['start', 'center']);
   assert.equal(align.default, 'start');
-  assert.equal(align.refusal.replaceAll('{value}', 'middle'), 'A section\'s alignment is start or center, and start where this is left out, not middle.');
+  assert.match(told(align, 'middle'), /alignment is ‘start’ or ‘center’, not ‘middle’/);
 });
 
 // A section's type: `cta`, or an ordinary section where it is left out.
@@ -81,7 +94,7 @@ test('a section takes the type cta, none where it is left out, and refuses any o
   assert.deepEqual(type.label, { en: 'Type', sv: 'Typ' });
   assert.deepEqual(type.values, ['cta']);
   assert.equal(Object.hasOwn(type, 'default'), false);
-  assert.equal(type.refusal.replaceAll('{value}', 'banner'), 'A section\'s type is cta, a call to action, not banner. Leave the type out for an ordinary section.');
+  assert.match(told(type, 'banner'), /type is ‘cta’, a call to action, not ‘banner’/);
 });
 
 // A styled list's types, key figures among them.
@@ -89,7 +102,7 @@ test('a styled list takes the types description, values, logos, actions and figu
   const { type } = components.list.attributes;
   assert.deepEqual(type.values, ['description', 'values', 'logos', 'actions', 'figures']);
   assert.equal(Object.hasOwn(type, 'default'), false);
-  assert.equal(type.refusal.replaceAll('{value}', 'numbers'), 'A styled list is description, values, logos, actions or figures, not numbers. Leave the type out for a list with the design\'s bullets or markers.');
+  assert.match(told(type, 'numbers'), /type is ‘description’, ‘values’, ‘logos’, ‘actions’ or ‘figures’, not ‘numbers’/);
 });
 
 // A logo's colours where it stands: `one` or `own`, and the
@@ -104,8 +117,8 @@ test('a hero takes logoColors and a styled list colors, one or own, the design\'
   }
   assert.deepEqual(logoColors.label, { en: 'Logo’s colours', sv: 'Logotypens färger' });
   assert.deepEqual(colors.label, { en: 'Logos’ colours', sv: 'Logotypernas färger' });
-  assert.equal(logoColors.refusal.replaceAll('{value}', 'two'), 'An opening\'s logo is drawn in one colour, one, or in its own colours, as its file has them, own, not two. Leave it out for the design\'s own.');
-  assert.equal(colors.refusal.replaceAll('{value}', 'two'), 'A styled list of logos draws them in one colour, one, or in their own colours, as their files have them, own, not two. Leave it out for the design\'s own.');
+  assert.match(told(logoColors, 'two'), /logo is drawn in one colour, ‘one’, or in the colours its file has, ‘own’, not in ‘two’/);
+  assert.match(told(colors, 'two'), /logos are drawn in one colour, ‘one’, or in the colours their files have, ‘own’, not in ‘two’/);
 });
 
 // Cards' types, people's cards among them.
@@ -114,7 +127,7 @@ test('cards take the types navigation and people, and refuse any other by name',
   assert.deepEqual(type.label, { en: 'Type', sv: 'Typ' });
   assert.deepEqual(type.values, ['navigation', 'people']);
   assert.equal(Object.hasOwn(type, 'default'), false);
-  assert.equal(type.refusal.replaceAll('{value}', 'team'), 'Cards are of the type navigation or people, or of none, not team.');
+  assert.match(told(type, 'team'), /of the type ‘navigation’ or ‘people’, not ‘team’/);
 });
 
 test('the markers a list and cards take are what markerAttributes reads, and heading the cards\' own', () => {
@@ -131,7 +144,7 @@ test('the markers a list and cards take are what markerAttributes reads, and hea
   // A timeline marked by its headings is the cards' own: a list has no heading to mark it by.
   assert.match('heading', cards);
   assert.doesNotMatch('heading', list);
-  assert.equal(components.cards.attributes.markers.refusal.replaceAll('{value}', 'years'), 'Cards take one marker: v or ✓ for a check, x or ✗ for a cross, a numbering, 1, a, A, i, I, α or aa, with a full stop or a bracket after it, or in brackets, or heading for steps marked by their headings, such as years. years is none of those.');
+  assert.match(told(components.cards.attributes.markers, 'years'), /markers cannot be ‘years’; write one marker, .*‘heading’ for steps/);
 });
 
 // The accordion alone says that it holds questions and answers, so that the core names those it draws as questions in the

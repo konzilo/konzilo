@@ -25,10 +25,10 @@ const integration = join(core, 'src/astro/index.js');
 const site = {
   languages: ['en_GB', 'sv_SE'],
   types: {
-    notice: { label: 'Notice', plural: 'Notices', collection: 'notices', address: '/notices/{slug}/', elements: ['paragraph', 'chart'] },
+    notice: { label: 'Notice', plural: 'Notices', collection: 'notices', address: '/notices/{slug}/', elements: ['paragraph', 'site-chart'] },
   },
   components: {
-    chart: { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true }, caption: { type: 'string', label: 'Caption' } } },
+    'site-chart': { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true }, caption: { type: 'string', label: 'Caption' } } },
   },
   datasets: {
     'share-price': {
@@ -76,7 +76,7 @@ const AS_OF = exampleOf('src/astro/sources.js');
 const notice = (title, body) => ['---', `title: ${JSON.stringify(title)}`, '---', '', body, ''].join('\n');
 
 const files = {
-  'astro.config.mjs': astroConfig(integration, { directives: { chart: './src/components/Chart.astro' } }),
+  'astro.config.mjs': astroConfig(integration, { directives: { 'site-chart': './src/components/Chart.astro' } }),
   'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
   'site-description.json': JSON.stringify(site),
   // The chart writes what it is handed, and draws the rows as a table.
@@ -145,8 +145,8 @@ const files = {
   // Each notice has a Markdown alternate, which llms.txt lists and llms-full.txt holds.
   'content/settings/en-GB.json': settingsFile(site, { groups: { ai: { types: { notice: { markdown: true, llms: true, llmsFull: true } } } }, locale: 'en_GB' }),
   'content/settings/sv-SE.json': settingsFile(site, { groups: { ai: { types: { notice: { markdown: true, llms: true, llmsFull: true } } } }, locale: 'sv_SE' }),
-  'content/notices/en-GB/prices.md': notice('Prices', 'The closing prices.\n\n::chart{dataset="share-price" caption="Closing prices"}'),
-  'content/notices/sv-SE/kurser.md': notice('Kurser', 'Stängningskurserna.\n\n::chart{dataset="share-price"}'),
+  'content/notices/en-GB/prices.md': notice('Prices', 'The closing prices.\n\n::site-chart{dataset="share-price" caption="Closing prices"}'),
+  'content/notices/sv-SE/kurser.md': notice('Kurser', 'Stängningskurserna.\n\n::site-chart{dataset="share-price"}'),
 };
 
 describe('a dataset, as a site\'s templates and components are given it', () => {

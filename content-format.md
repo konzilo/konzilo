@@ -78,7 +78,7 @@ The site description, `site-description.json`, declares the site's content model
 
 - **`language`**, a locale such as `en_GB`, or **`languages`**, several, the main one first, which put each post into a language's folder ([Several languages](#several-languages)).
 - **`timeZone`**, the site's time zone by its IANA name, such as `Europe/Stockholm`, UTC where it declares none; a name the runtime does not know refuses the description, and one it knows is taken as the runtime names the zone, whatever case or alias it is written in, so that `europe/stockholm` is `Europe/Stockholm`. A post's address takes its date's day in it ([A post's address](#a-posts-address)), a post list's date condition compares a post's date as a day in it ([Post lists](#post-lists)), and `consent.json`'s `revised` is a day in it. Every moment a file holds stays in UTC, a field of the type `moment` among them, and a field of the type `date` a day with no zone.
-- **`types`**, the post types: the core's built-in `canvas`, `page` and `article`, each by its name ([The built-in types](#the-built-in-types)), and any of the site's own, each by a name of the site's own. Each has its `collection`, the folder of its files; its `address`, where visitors reach a post, a path from the site's root ending in `{slug}/`, or in `{path}/` for a hierarchical type, before which a step may hold the post's date or its term ([A post's address](#a-posts-address)), and none for a type whose posts have no page of their own; `hierarchical`, whether its posts have parents; `elements`, the body elements its posts may hold, by their names in the rule data ([The body](#the-body)); and `fields`, what its frontmatter holds after the title, in that order ([A post's file](#a-posts-file)). A field of the site's own shown as a `select` lists its `options`, each a string, which is its own value and its label in every language, or an object of a value and its label by locale, `{ "value": "battery", "label": { "en_GB": "Battery", "sv_SE": "Batteri" } }`, the two kinds mixed as the site likes, and an option's object may name under `schema` the schema.org value it stands for, such as `FULL_TIME`, leaving out its label, which is then its value ([Job postings, events and offices](#job-postings-events-and-offices)): the value is what a post's file holds, and the label is what an editor picks and a visitor reads, a label for each of the site's languages and for no other, a site in one language giving it by its one locale; the values differ from each other, and so do the labels in each language. A field of the site's own shown as a `country`, `{ "type": "string", "control": "country" }`, is the choice of one of every country ISO 3166-1 gives a two-letter code, which the form names in the Admin's or editor's interface language, ordered by that name, and which a post's file holds as its code, `"SE"`; it takes no `options`, and a template names it in the page's language with the helper `countryName(code, Astro.url)`. A field of the site's own may declare `"translated"`, `true` or `false`, of any kind: on a site in several languages it is written per language, or holds the same value in every language; left out, a text shown as text or a text area is written per language, and every other kind, a select, a country, a number, a yes or no, a date, a choice of documents and a choice of posts, holds the same value in each ([Several languages](#several-languages)). A site in one language takes it, and it changes nothing there. A type of the site's own may list `structuredDataTypes`, the structured data types its posts may have, each once, its default first, such as `["BlogPosting", "Article"]`; one that lists none offers what a page offers. It may instead offer `JobPosting`, `Event` or `LocalBusiness`, alone, and name under `structuredData` which of its fields gives which property ([Job postings, events and offices](#job-postings-events-and-offices)). A type's `feed`, and a taxonomy's, the address of an RSS feed the site builds, holds no file, but a post at a feed's address is refused; on a site in several languages it may be one for each language, by locale, as a type's address may, every language's, `{ "en_GB": "/feed/", "sv_SE": "/flode/" }`, and each language's feed stands under its prefix at its address in that language ([Several languages](#several-languages)).
+- **`types`**, the post types: the core's built-in `canvas`, `page` and `article`, each by its name ([The built-in types](#the-built-in-types)), and any of the site's own, each by a name of the site's own. Each has its `collection`, the folder of its files; its `address`, where visitors reach a post, a path from the site's root ending in `{slug}/`, or in `{path}/` for a hierarchical type, before which a step may hold the post's date or its term ([A post's address](#a-posts-address)), and none for a type whose posts have no page of their own; `hierarchical`, whether its posts have parents; `elements`, the body elements its posts may hold, by their names in the rule data ([The body](#the-body)), which a built-in type may leave to the core; and `fields`, what its frontmatter holds after the title, in that order ([A post's file](#a-posts-file)). A field of the site's own shown as a `select` lists its `options`, each a string, which is its own value and its label in every language, or an object of a value and its label by locale, `{ "value": "battery", "label": { "en_GB": "Battery", "sv_SE": "Batteri" } }`, the two kinds mixed as the site likes, and an option's object may name under `schema` the schema.org value it stands for, such as `FULL_TIME`, leaving out its label, which is then its value ([Job postings, events and offices](#job-postings-events-and-offices)): the value is what a post's file holds, and the label is what an editor picks and a visitor reads, a label for each of the site's languages and for no other, a site in one language giving it by its one locale; the values differ from each other, and so do the labels in each language. A field of the site's own shown as a `country`, `{ "type": "string", "control": "country" }`, is the choice of one of every country ISO 3166-1 gives a two-letter code, which the form names in the Admin's or editor's interface language, ordered by that name, and which a post's file holds as its code, `"SE"`; it takes no `options`, and a template names it in the page's language with the helper `countryName(code, Astro.url)`. A field of the site's own may declare `"translated"`, `true` or `false`, of any kind: on a site in several languages it is written per language, or holds the same value in every language; left out, a text shown as text or a text area is written per language, and every other kind, a select, a country, a number, a yes or no, a date, a choice of documents and a choice of posts, holds the same value in each ([Several languages](#several-languages)). A site in one language takes it, and it changes nothing there. A type of the site's own may list `structuredDataTypes`, the structured data types its posts may have, each once, its default first, such as `["BlogPosting", "Article"]`; one that lists none offers what a page offers. It may instead offer `JobPosting`, `Event` or `LocalBusiness`, alone, and name under `structuredData` which of its fields gives which property ([Job postings, events and offices](#job-postings-events-and-offices)). A type's `feed`, and a taxonomy's, the address of an RSS feed the site builds, holds no file, but a post at a feed's address is refused; on a site in several languages it may be one for each language, by locale, as a type's address may, every language's, `{ "en_GB": "/feed/", "sv_SE": "/flode/" }`, and each language's feed stands under its prefix at its address in that language ([Several languages](#several-languages)).
 - **`search`**, the site's search page, a page of the site's design at its `address`, a path from the site's root ending in `/`, such as `/search/`, or on a site in several languages one for each language, by locale, as a feed's may, `{ "en_GB": "/search/", "sv_SE": "/sok/" }`, each language's search page standing under its prefix at its address in that language; it holds no file, but a post at its address is refused, and so is a declaration that gives a feed the search page's address in a language. A template reads the search page's address through `searchPage()` of `@konzilo/core/astro/search`, never `search.address`, which is an object once a site gives it by locale. A site that changes the address of its search page or of a feed leaves nothing at the old one by itself: whoever changes it adds a rule on the *Redirects* page from the old address to the new ([The redirect rules](#the-redirect-rules)).
 - **`adminPath`**, the site's admin path: a path of one segment, a slash and then `a` to `z` in lowercase, digits, hyphens and underscores, such as `/editor`, `/admin` where the description declares none, or `false`, which switches it off. The public site answers it, at its root and on a site in several languages under each language's prefix too, `/admin`, `/sv/admin` and `/en/admin`, each with and without its last slash, with a temporary redirect, `302`, to the editor's address, which no cache keeps; an address below it, such as `/admin/anything/`, is answered as any other address. It holds no file, but a post, a term's page, an other address and a rule at it are refused, naming the address, whatever its query; with it switched off, nothing is. A path the core keeps for itself, a type's feed, the search page and a language's prefix refuse the description.
 - **`taxonomies`**, each with its `collection`, the folder of its terms' files, `hierarchical`, whether its terms have parents, and `image`, whether its terms may have an image, `false` unless it says `true` ([A term](#a-term)). A taxonomy's `address`, such as `/category/{slug}/`, or with `{path}/`, its parents' slugs and its own, in a hierarchical one, gives each term that has a file a page there, the site design's; on a site in several languages it may be one for each language, by locale, as a type's may, `{ "sv_SE": "/kategori/{slug}/", "en_GB": "/category/{slug}/" }`, and a term's page stands under each language's prefix, at the address in that language ([Several languages](#several-languages)); it holds no file of its own, but a post at a term's page's address is refused, and links, menu entries and rules may lead to the page. A taxonomy without one has no pages.
@@ -88,7 +88,7 @@ The site description, `site-description.json`, declares the site's content model
 - **`images`**, the widths an image is checked against, which decide which images the site refuses, not how a file names them.
 - **`datasets`**, each a file of its own, `datasets/<name>.csv`, with its columns, its key and who writes it ([Datasets](#datasets)).
 - **`sources`**, the site's data sources, modules of its own that the core runs on a schedule, each with the post types and datasets it writes, and the contract its answer is held to ([Data sources](#data-sources)).
-- **`components`**, the site's own components, each a directive a body may hold beside the core's elements, **`componentsFrom`**, the components it takes from a package, with **`componentLabels`**, the labels it gives them and the texts it gives their reasons, and **`componentChecks`**, the module that checks what they hold ([A site's own components](#a-sites-own-components), [What a component's check gives](#what-a-components-check-gives)).
+- **`components`**, the site's own components, each a directive a body may hold beside the core's elements and Konzilo's components, by a name that begins with `site-`, and **`componentChecks`**, the module of the site's own files that checks what they hold ([A site's own components](#a-sites-own-components), [What a component's check gives](#what-a-components-check-gives)). **`componentLabels`** gives Konzilo's components labels of the site's, and the reasons they are refused for texts of the site's ([Konzilo's components](#konzilos-components)).
 
 What the description declares for the editors alone, such as `interfaceLanguage`, a type's `label` and `plural`, and a field's `label` and `control`, is not described here; nor are `security`, a form's fields and its own `button` text, which decide no content file.
 
@@ -101,6 +101,14 @@ Three post types are the core's own, and a site uses one by naming it among its 
 | `canvas` | `date`, `modified`, `breadcrumb`, `teaser`, `seo` |
 | `page` | `date`, `modified`, `breadcrumb`, `teaser`, `seo` |
 | `article` | `date`, `modified`, `image`, `breadcrumb`, `eyebrow`, `headline`, `subheadline`, `standfirst`, `authors`, `category`, `topics`, `teaser`, `seo` |
+
+A built-in type that names no `elements` holds the core's, Konzilo's components among them ([Konzilo's components](#konzilos-components)); one that names them holds those it names and no other:
+
+| Type | What its posts' bodies hold by default |
+|---|---|
+| `canvas` | `paragraph`, `heading`, `list`, `embed`, `image`, `gallery`, `post-list`, `form`, and all twelve of Konzilo's components |
+| `page` | What a canvas holds, and `quote`, `code`, `table` and `consent-objection` |
+| `article` | `paragraph`, `heading`, `list`, `quote`, `code`, `table`, `footnotes`, `embed`, `image`, `gallery`, and of Konzilo's components `aside`, `eyebrow` and `list-directive` |
 
 A canvas and a page offer every structured data type, `WebPage`, `AboutPage`, `ContactPage`, `CollectionPage`, `Article`, `BlogPosting` and `NewsArticle`, `WebPage` their default, and an article the kinds of article, `Article`, `BlogPosting` and `NewsArticle`, `Article` its default.
 
@@ -467,7 +475,8 @@ The body is Markdown, as GFM, GitHub's Markdown, writes it, with raw HTML where 
 | [Post lists](#post-lists) | `post-list` |
 | [Forms](#forms) | `form` |
 | [The right to object](#the-right-to-object) | `consent-objection` |
-| [A site's own components](#a-sites-own-components) | the component's name, or `<name>-directive` |
+| [Konzilo's components](#konzilos-components) | the component's name, and `list-directive` for the styled list |
+| [A site's own components](#a-sites-own-components) | the component's name, which begins with `site-` |
 
 ### Paragraphs
 
@@ -824,7 +833,7 @@ A farm in summer
 
 A post list, a list of posts the site picks at every build, is the leaf directive `::post-list{…}` alone on its line. Its attributes come in this order, each only when it is not at its default: `type`, the post type it lists, required; `include` and `exclude`, terms as `<taxonomy>:<slug>,<slug>`, taxonomies apart by a space, on a site in several languages each term by its slug in the language of the post the list sits in; `where`, conditions on fields, `<field><op><value>` apart by `;`, a field of the type `post` with `=` and `!=` alone, by a chosen post's content file or `this` ([Posts that choose posts](#posts-that-choose-posts)); `order`, `direction`, `offset` (0 by default) and `number` (10 by default, at most 100); `leaveOutThis` and `leaveOutShown` (`true` by default); `pages` (`false` by default), `true` for the one list in a post that has pages of its own, at the post's address and `<address>page/<n>/`; `firstPage` (`false` by default), `true` for a list shown on the first page of that list with pages alone, which the list with pages itself does not take; `presentation`, one the site description declares, required; `empty`, the text shown when no post matches; then the options of the presentations, in the order the site description declares them. [ADR 0039](docs/adr/0039-write-a-post-list-as-a-directive-evaluated-at-every-build.md) gives each attribute's values.
 
-A body's lists are evaluated in the order they are written, those in a site's components at any depth among them, so a list that leaves out the posts shown leaves out the posts of its type that the lists written above it showed, wherever each stands. A list in a component counts in its place whether the component shows its body or not.
+A body's lists are evaluated in the order they are written, those in a component at any depth among them, so a list that leaves out the posts shown leaves out the posts of its type that the lists written above it showed, wherever each stands. A list in a component counts in its place whether the component shows its body or not.
 
 On each later page of a post's list with pages, every other list shows its first slice again, but for a list with `firstPage`, which is not shown there. It still leaves out its posts from the lists below it, as on the first page, so each page of the list with pages holds the same posts whether or not the lists above it are shown. On a post without a list with pages, `firstPage` changes nothing.
 
@@ -884,45 +893,28 @@ We count the visits to these pages, and store nothing in your browser to do so.
 ::consent-objection
 ```
 
-### A site's own components
+### Konzilo's components
 
-A site declares components of its own in its site description, under `components`, each by the name of its directive: its `label`, the name an editor reads; its `form`, `leaf`, a directive on a line of its own, or `container`, around blocks; its `body`, a leaf's `none` or `text`, a label in brackets after its name, or a container's `blocks`; and its `attributes`, each by its name in camelCase, with its `type`, `string`, `integer`, `boolean` or `dataset`, the `values` it takes or a `pattern` of them, its `default` or `required`, the `label` an editor reads, and the `refusal`, the site's words for a value it does not take, with `{value}` for the value. An attribute of the type `dataset` takes as its values the names of the datasets the site declares ([Datasets](#datasets)), which the editor offers by their labels, so it has no `values`, `pattern`, `default` or `refusal` of its own; a post whose component names a dataset the site does not declare is refused, naming the post, the component and the datasets the site declares, as one that names an undeclared form is. No component is named as the core's own directives, `post-list`, `form` and `consent-objection`. A container may say `"questions": true`: it holds questions and answers, which the page's structured data names, each heading at the level of its first heading an item, with the blocks after it up to the next such heading, what stands before its first heading in no item. Where every item's heading ends in a question mark, `?`, `？` or `؟`, the page is an `FAQPage` beside what else it is, and each item a question, its heading's text the question and its blocks' the answer, at any depth of the body, several such components on a page giving one list, and one within another's answer part of that answer alone ([ADR 0090](docs/adr/0090-mark-up-author-pages-embedded-videos-and-questions-and-answers-in-the-structured-data.md)).
+Konzilo has components of its own, which every site has without declaring them: directives a body holds, each drawn by Konzilo with the site's design ([ADR 0100](docs/adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)). Which of them a type's posts may hold, its `elements` says, as for every body element.
 
-A component is a body element by its name, or by `<name>-directive` where the core has an element of that name, as Markdown's list is `list`; a type's `elements` names it so, and the directive keeps the component's name. A leaf's label holds the inline elements of a heading. A container holds blocks, each an element the type takes, images and other components among them, a blank line after its opening fence and before its closing one, and its fence is one colon longer than the longest fence inside it. An attribute at its default is left out, the others are written in the order the site description declares them, and a value the component does not take is refused, in the site's words where it gives a `refusal`.
+| Component | Written as | Its settings |
+|---|---|---|
+| An opening, with the page's heading | `:::hero` | `surface`, `height`, `logoColors` |
+| A section | `:::section` | `surface`, `anchor`, `body`, `align`, `type` |
+| A fact box | `:::aside` | `anchor` |
+| A styled list, round a list | `:::list`, in `elements` as `list-directive`, since Markdown's list is `list` | `type`, `markers`, `colors` |
+| Cards, one from each heading | `:::cards` | `type`, `markers`, `picture`, `symbol` |
+| An accordion, one item from each heading | `:::accordion` | `first`, `expand` |
+| Tabs, one from each heading | `:::tabs` | |
+| A table of contents of what it holds | `:::toc` | |
+| A choice, one answer from each heading | `:::choice` | |
+| An eyebrow, a line above a heading | `::eyebrow[Text]` | |
+| Small print | `::small[Text]` | |
+| Breadcrumbs, the page's place on the site | `::breadcrumbs` | |
 
-A site may take its components from a package, such as its design system's, by `componentsFrom`: a package specifier, `@` and a scoped package's name and then the path of a JSON file the package exports, such as `@example/design/directives/components.json`, or the path of a JSON file in the site repository, from its root. The file holds components as `components` does, and the site takes them whole: their names, forms, bodies and attributes are the package's. Under `componentLabels`, by a component's name, the site gives one it takes labels of its own: the component's `label`, and an attribute's under `attributes`, each one text for every language, or one by interface language over the package's, which need not give British English where the package gives it. It gives the texts of a component's reasons there too, under the component's `reasons` ([What a component's check gives](#what-a-components-check-gives)). The site's own components, under `components`, stand beside those it takes, after them. A name both declare is refused, and so are labels for a component or an attribute, and texts for a reason, that the package does not declare.
+The first nine are containers, which hold blocks: each an element the type takes, images and other components among them, with a blank line after the opening fence and before the closing one, and a fence one colon longer than the longest fence inside it. The last three are leaves, on a line of their own, and the label of `eyebrow` and `small` holds the inline elements of a heading. A setting at its default is left out, and the others are written in the order above. Konzilo's declarations, `src/format/konzilo-components.json`, hold each setting's values and the reasons a component is refused for what it holds, such as cards with no heading to begin a card at.
 
-`componentChecks` names the JavaScript module that checks what a component holds beyond its attributes, by its path in the site repository, from its root, such as `component-checks.js`, or by a package specifier, such as `@example/design/directives/checks`: its export `componentProblems(name, attributes, blocks)` gives the reasons the site cannot publish a component, and the post is refused for each ([What a component's check gives](#what-a-components-check-gives)). A site with components of its own beside a package's names a module of its own, which may ask the package's. A package specifier is found from the site repository's root, as Node finds a `require()` of it there, in the `node_modules` of that folder and then of each folder above it, so a package exports each file under `default` or by a plain path.
-
-A site with three components of its own:
-
-```json site-description=components
-{
-  "language": "en_GB",
-  "images": { "smallestWidth": 400, "displayWidth": 1280 },
-  "components": {
-    "section": {
-      "label": "Section",
-      "form": "container",
-      "body": "blocks",
-      "attributes": {
-        "surface": { "type": "string", "label": "Surface", "values": ["page", "raised"], "default": "page" }
-      }
-    },
-    "eyebrow": { "label": "Eyebrow", "form": "leaf", "body": "text" },
-    "list": { "label": "Series", "form": "container", "body": "blocks" }
-  },
-  "types": {
-    "page": {
-      "collection": "pages",
-      "address": "/{slug}/",
-      "elements": ["paragraph", "heading", "list", "section", "eyebrow", "list-directive"]
-    }
-  }
-}
-```
-
-A section on its raised surface, holding an eyebrow, a heading and a series:
+A section on its raised surface, holding an eyebrow, a heading and a styled list:
 
 ```markdown body site=components read
 ::::section{surface="raised"}
@@ -942,37 +934,79 @@ A section on its raised surface, holding an eyebrow, a heading and a series:
 ```
 
 ```html rendered
-<div data-directive="section" data-surface="raised"><div data-directive="eyebrow">Opening <em>hours</em></div><h2>Every day</h2><div data-directive="list"><ul>
+<div data-directive="section" data-surface="raised" data-align="start"><div data-directive="eyebrow">Opening <em>hours</em></div><h2>Every day</h2><div data-directive="list"><ul>
 <li>From 10 to 18</li>
 <li>Closed on midsummer's eve</li>
 </ul></div></div>
 ```
 
-The same components taken from a package that declares them, with their check, on a site in Swedish that gives two of them labels of its own:
+Under `componentLabels`, by a component's name, a site gives one of Konzilo's labels of its own: the component's `label`, and a setting's under `attributes`, each one text for every language, or one by interface language, which takes the place of Konzilo's in that language alone. The texts of the reasons it is refused for are given there too, under the component's `reasons` ([What a component's check gives](#what-a-components-check-gives)). Labels for a component Konzilo does not have, or for a setting or a reason the component does not have, are refused.
 
-```json
+A site changes none of Konzilo's declarations. One that draws a component in its own way names its own drawing in the integration (`docs/site-design.md`), and the component keeps its name, its settings and what it is refused for, so no post is written anew.
+
+### A site's own components
+
+A site declares components of its own in its site description, under `components`, each by the name of its directive, which begins with `site-`, such as `site-booking`. No name of Konzilo's begins so, so a component a later release of Konzilo brings never meets one of the site's, and a name without it is refused, naming the component. Each has its `label`, the name an editor reads; its `form`, `leaf`, a directive on a line of its own, or `container`, around blocks; its `body`, a leaf's `none` or `text`, a label in brackets after its name, or a container's `blocks`; and its `attributes`, each by its name in camelCase, with its `type`, `string`, `integer`, `boolean` or `dataset`, the `values` it takes or a `pattern` of them, its `default` or `required`, the `label` an editor reads, and the `refusal`, the site's words for a value it does not take, with `{value}` for the value. An attribute of the type `dataset` takes as its values the names of the datasets the site declares ([Datasets](#datasets)), which the editor offers by their labels, so it has no `values`, `pattern`, `default` or `refusal` of its own; a post whose component names a dataset the site does not declare is refused, naming the post, the component and the datasets the site declares, as one that names an undeclared form is. A container may say `"questions": true`: it holds questions and answers, which the page's structured data names, each heading at the level of its first heading an item, with the blocks after it up to the next such heading, what stands before its first heading in no item. Konzilo's accordion says so. Where every item's heading ends in a question mark, `?`, `？` or `؟`, the page is an `FAQPage` beside what else it is, and each item a question, its heading's text the question and its blocks' the answer, at any depth of the body, several such components on a page giving one list, and one within another's answer part of that answer alone ([ADR 0090](docs/adr/0090-mark-up-author-pages-embedded-videos-and-questions-and-answers-in-the-structured-data.md)).
+
+A component of the site's own is a body element by its name, which a type's `elements` names, and is written as Konzilo's are. Its attributes are written in the order the site description declares them, one at its default left out, and a value it does not take is refused, in the site's words where it gives a `refusal`. It may stand in Konzilo's containers, and Konzilo's components in its own.
+
+`componentChecks` names the JavaScript module that checks what a component of the site's own holds beyond its attributes, by its path in the site repository, from its root, such as `component-checks.js`: its export `componentProblems(name, attributes, blocks)` gives the reasons the site cannot publish a component, and the post is refused for each ([What a component's check gives](#what-a-components-check-gives)). It is asked only of the site's own: Konzilo checks its own components itself. The module may import what the site's packages export, but `componentChecks` names no package's module itself.
+
+A site with two components of its own, a booking and a price, beside Konzilo's, and a label of its own for Konzilo's fact box:
+
+```json site-description=components
 {
-  "language": "sv_SE",
+  "language": "en_GB",
   "images": { "smallestWidth": 400, "displayWidth": 1280 },
-  "componentsFrom": "@example/design/directives/components.json",
-  "componentLabels": {
-    "section": { "label": { "sv": "Sektion" }, "attributes": { "surface": { "label": { "sv": "Yta" } } } },
-    "list": { "label": { "sv": "Serie" } }
+  "components": {
+    "site-booking": {
+      "label": { "en": "Booking", "sv": "Bokning" },
+      "form": "container",
+      "body": "blocks",
+      "attributes": {
+        "room": { "type": "string", "label": { "en": "Room", "sv": "Rum" }, "values": ["any", "large"], "default": "any" }
+      }
+    },
+    "site-price": { "label": { "en": "Price", "sv": "Pris" }, "form": "leaf", "body": "text" }
   },
-  "componentChecks": "@example/design/directives/checks",
+  "componentLabels": {
+    "aside": { "label": { "en": "Good to know", "sv": "Bra att veta" } }
+  },
   "types": {
     "page": {
       "collection": "pages",
       "address": "/{slug}/",
-      "elements": ["paragraph", "heading", "list", "section", "eyebrow", "list-directive"]
+      "elements": ["paragraph", "heading", "list", "section", "aside", "eyebrow", "list-directive", "site-booking", "site-price"]
     }
   }
 }
 ```
 
+A booking of the large room, with its price, in one of Konzilo's sections:
+
+```markdown body site=components read
+::::section
+
+## The large room
+
+:::site-booking{room="large"}
+
+Holds forty people.
+
+::site-price[1,200 kronor a _day_]
+
+:::
+
+::::
+```
+
+```html rendered
+<div data-directive="section" data-surface="page" data-align="start"><h2>The large room</h2><div data-directive="site-booking" data-room="large"><p>Holds forty people.</p><div data-directive="site-price">1,200 kronor a <em>day</em></div></div></div>
+```
+
 #### What a component's check gives
 
-`componentProblems(name, attributes, blocks)` is called for each of the site's components a body holds: `name` is the directive's name, `attributes` the settings written on it, by name, each of its type, and `blocks` what a container holds, as the core's model of a body has it, none for a leaf. It gives a list of reasons, an empty one where the component can be published as it is.
+`componentProblems(name, attributes, blocks)` is called for each of the site's own components a body holds: `name` is the directive's name, `attributes` the settings written on it, by name, each of its type, and `blocks` what a container holds, as the core's model of a body has it, none for a leaf. It gives a list of reasons, an empty one where the component can be published as it is.
 
 A reason is one of two shapes. A text is words an editor reads, shown as they are whatever the interface language, and its refusal stands on the component. An object gives the reason by name, with what it is about and what would put it right. Only its `name` is needed:
 
@@ -983,7 +1017,7 @@ A reason is one of two shapes. A text is words an editor reads, shown as they ar
 - **`acts`**, what would put it right: a list of acts, each one of the five a field knows how to do, and never code. An act is done to the component, or to the block its **`path`** names, a place as `block` is, and is one that can be done to that block:
   - `{ "act": "set", "attribute": "surface", "value": "page" }` sets a setting to a value. The block it is done to is a directive that declares the setting, and the value is one the setting takes: a text for a setting of the type `string` or `dataset`, a whole number for `integer`, and true or false for `boolean`; one of the setting's `values` where it declares them; for a setting that names a form or a dataset, one the site declares; and a value its `pattern` matches where it has one.
   - `{ "act": "unset", "attribute": "picture" }` takes a setting out. The block it is done to is a directive that declares the setting and does not need it: a `required` setting is never taken out.
-  - `{ "act": "add", "block": "heading", "at": 1 }` adds a block to what a container holds: the component, or the component at `path`, whose `body` is `blocks`. `block` is the new block's element, as a type's `elements` names it, so a component by its own name, or by `<name>-directive`, and one the container takes. `at` is the place it takes among the blocks held there, counted as `block` counts, from 1 to one past the last, or `"start"` or `"end"`. `attributes` gives the new block its settings, by name, where it is a directive: each a setting it declares, on a value the setting takes, as `set` is held to.
+  - `{ "act": "add", "block": "heading", "at": 1 }` adds a block to what a container holds: the component, or the component at `path`, whose `body` is `blocks`. `block` is the new block's element, as a type's `elements` names it, so a component by its own name, and Konzilo's styled list by `list-directive`, and one the container takes. `at` is the place it takes among the blocks held there, counted as `block` counts, from 1 to one past the last, or `"start"` or `"end"`. `attributes` gives the new block its settings, by name, where it is a directive: each a setting it declares, on a value the setting takes, as `set` is held to.
   - `{ "act": "level", "path": "2", "level": 2 }` puts a heading on a level. The block at `path` is a heading, and the level one a heading takes, 2 to 6.
   - `{ "act": "unmark", "path": "1", "mark": "strong" }` takes every mark of one kind out of a block's text, which keeps its words: `strong`, `em`, `s`, `sup`, `sub`, `a` or `code`. The block it is done to holds text: a paragraph, a heading, a list's item, or a leaf component whose `body` is `text`.
 
@@ -1003,21 +1037,21 @@ Anything else breaks the build, with an error that names the component and says 
 - an `add` done to a block that is no container, of a block the container does not take, at a place further than one past the last, or with `attributes` the new block does not declare or on values they do not take;
 - an `unmark` done to a block that holds no text, such as a container, a whole list or a code block.
 
-An act is held to the site's components and the rule data, and not to the post: a check is not told the post's type, so a block it adds may be one that type does not take, which the site then refuses in its turn.
+An act is held to the components and the rule data, and not to the post: a check is not told the post's type, so a block it adds may be one that type does not take, which the site then refuses in its turn.
 
-A component declares **`reasons`**, the texts of the reasons its check gives by name, each by the reason's name: **`short`**, a short name of a few words, with no full stop; **`what`**, what is wrong; and **`how`**, what to do. A reason has all three, each one text for every language, or one by interface language, British English, `en`, among them, as a label is. `{key}` in a text is where the reason's value by that key goes, and a reason gives a value for every key its texts hold, in whichever language. The editor tells a reason by its texts in the interface language, each in British English where that language has none, and the command line and the build log tell it in British English, what is wrong and then what to do. A package gives its components' `reasons` in the file `componentsFrom` names, so a site that takes its components takes their reasons' texts. Under `componentLabels`, by the component's name and then `reasons`, a site gives a reason of a component it takes texts of its own over the package's, any of the three, as it gives labels: one text for every language, or one by interface language, which need not give British English.
+A component declares **`reasons`**, the texts of the reasons its check gives by name, each by the reason's name: **`short`**, a short name of a few words, with no full stop; **`what`**, what is wrong; and **`how`**, what to do. A reason has all three, each one text for every language, or one by interface language, British English, `en`, among them, as a label is. `{key}` in a text is where the reason's value by that key goes, and a reason gives a value for every key its texts hold, in whichever language. The editor tells a reason by its texts in the interface language, each in British English where that language has none, and the command line and the build log tell it in British English, what is wrong and then what to do. Konzilo's components declare theirs so too. Under `componentLabels`, by the component's name and then `reasons`, a site gives a reason of one of Konzilo's texts of its own over Konzilo's, any of the three, as it gives labels: one text for every language, or one by interface language, which need not give British English.
 
-The editor runs no check of a site's, a package's no more than a site's. It has such a reason from the live preview's answer to each draft, and each refusal carries its reason's texts with it, so the editor tells it in the interface language with nothing else of the site's.
+The editor runs no component's check, Konzilo's no more than a site's. It has such a reason from the live preview's answer to each draft, and each refusal carries its reason's texts with it, so the editor tells it in the interface language with nothing else of the site's.
 
-A site whose cards have a check, with the texts of the two reasons it gives:
+A site whose steps, a component of its own, have a check, with the texts of the two reasons it gives:
 
 ```json site-description=reasons
 {
   "language": "en_GB",
   "images": { "smallestWidth": 400, "displayWidth": 1280 },
   "components": {
-    "cards": {
-      "label": { "en": "Cards", "sv": "Kort" },
+    "site-steps": {
+      "label": { "en": "Steps", "sv": "Steg" },
       "form": "container",
       "body": "blocks",
       "attributes": {
@@ -1026,10 +1060,10 @@ A site whose cards have a check, with the texts of the two reasons it gives:
       },
       "reasons": {
         "numbered-picture": {
-          "short": { "en": "Picture behind numbered cards", "sv": "Bild bakom numrerade kort" },
+          "short": { "en": "Picture behind numbered steps", "sv": "Bild bakom numrerade steg" },
           "what": {
-            "en": "Numbered cards are drawn as steps, which have no picture behind them, so the picture of each of the {cards} cards would be left out.",
-            "sv": "Numrerade kort ritas som steg, som inte har någon bild bakom sig, så bilden i vart och ett av de {cards} korten skulle utelämnas."
+            "en": "Numbered steps have no picture behind them, so the picture of each of the {steps} steps would be left out.",
+            "sv": "Numrerade steg har ingen bild bakom sig, så bilden i vart och ett av de {steps} stegen skulle utelämnas."
           },
           "how": {
             "en": "Take out the picture, or the markers.",
@@ -1037,14 +1071,14 @@ A site whose cards have a check, with the texts of the two reasons it gives:
           }
         },
         "before-first-heading": {
-          "short": { "en": "Block before the first card", "sv": "Block före första kortet" },
+          "short": { "en": "Block before the first step", "sv": "Block före första steget" },
           "what": {
-            "en": "Each card begins at a heading. This block stands before the first heading, so it belongs to no card and would be left out.",
-            "sv": "Varje kort börjar vid en rubrik. Det här blocket står före den första rubriken, så det hör inte till något kort och skulle utelämnas."
+            "en": "Each step begins at a heading. This block stands before the first heading, so it belongs to no step and would be left out.",
+            "sv": "Varje steg börjar vid en rubrik. Det här blocket står före den första rubriken, så det hör inte till något steg och skulle utelämnas."
           },
           "how": {
-            "en": "Add a heading above it, or move it into a card.",
-            "sv": "Lägg till en rubrik ovanför det, eller flytta in det i ett kort."
+            "en": "Add a heading above it, or move it into a step.",
+            "sv": "Lägg till en rubrik ovanför det, eller flytta in det i ett steg."
           }
         }
       }
@@ -1055,7 +1089,7 @@ A site whose cards have a check, with the texts of the two reasons it gives:
     "page": {
       "collection": "pages",
       "address": "/{slug}/",
-      "elements": ["paragraph", "heading", "cards"]
+      "elements": ["paragraph", "heading", "site-steps"]
     }
   }
 }
@@ -1065,13 +1099,13 @@ Its check, `component-checks.js`:
 
 ```js component-checks site=reasons
 export function componentProblems(name, attributes, blocks) {
-  if (name !== 'cards') return [];
+  if (name !== 'site-steps') return [];
   const reasons = [];
   const headings = blocks.filter((block) => block.type === 'heading').length;
   if (attributes.markers === 'numbers' && attributes.picture === 'behind') {
     reasons.push({
       name: 'numbered-picture',
-      values: { cards: headings },
+      values: { steps: headings },
       attribute: 'picture',
       acts: [{ act: 'unset', attribute: 'picture' }, { act: 'unset', attribute: 'markers' }],
     });
@@ -1093,7 +1127,7 @@ A page of that site that is refused for both reasons:
 ```markdown refused-body site=reasons
 Three steps.
 
-:::cards{markers="numbers" picture="behind"}
+:::site-steps{markers="numbers" picture="behind"}
 
 How we work.
 
@@ -1108,7 +1142,7 @@ Then we build.
 :::
 ```
 
-The first refusal stands on the cards, block `2`, and is about the setting `picture`, written on line 3 from column 28, with two acts, each done to block `2`: `picture` taken out, or `markers`. The command line reads *Numbered cards are drawn as steps, which have no picture behind them, so the picture of each of the 2 cards would be left out. Take out the picture, or the markers.* The second stands on the paragraph within them, block `2.1`, on line 5, with one act: a heading added to block `2` at place 1. An editor whose interface is in Swedish reads its short name as *Block före första kortet*.
+The first refusal stands on the steps, block `2`, and is about the setting `picture`, written on line 3 from column 33, with two acts, each done to block `2`: `picture` taken out, or `markers`. The command line reads *Numbered steps have no picture behind them, so the picture of each of the 2 steps would be left out. Take out the picture, or the markers.* The second stands on the paragraph within them, block `2.1`, on line 5, with one act: a heading added to block `2` at place 1. An editor whose interface is in Swedish reads its short name as *Block före första steget*.
 
 ### Inline elements
 
@@ -1437,7 +1471,7 @@ at,event.en_GB,event.sv_SE,_status,_date
 A *data source* is a module of the site's own that the core runs on a schedule, such as one that reads a distributor's press releases or a trading venue's prices, and whose answer it writes as source files, under the source's own machine account, through the intake, which checks them as it checks any save. The site description declares each under `sources`, by its name, lowercase letters and digits with single hyphens inside, starting with a letter, and at most 33 characters, so that its machine account, `source-<name>`, is a Forgejo login:
 
 - **`label`**, one text, or one by interface language, as a type's label is.
-- **`module`**, the module, a path in the site repository from its root, such as `sources/exchange.js`, or a package specifier, such as `@example/sources/exchange`, found as the module `componentChecks` names is ([A site's own components](#a-sites-own-components)).
+- **`module`**, the module, a path in the site repository from its root, such as `sources/exchange.js`, or a package specifier, such as `@example/sources/exchange`, found from the site repository's root, as Node finds a `require()` of it there, in the `node_modules` of that folder and then of each folder above it, so a package exports the file under `default` or by a plain path.
 - **`types`**, the post types it may write, by name, none of them a type that requires a featured image, since a source brings no image; and **`datasets`**, the datasets it may write, by name, each of which names this source as its `source`, as each dataset that names a source is listed in that source's `datasets`. Left out, each is none, and a source writes at least one type or dataset.
 - **`every`**, the minutes between its runs, a whole number from 1 to 1440, and **`staleAfter`**, the minutes without a successful run after which its data is stale, a whole number no less than `every`.
 - **`settings`**, the values an Admin gives it, such as a key to the distributor's interface, each by a name of a field's shape, `{ "label", "secret" }`, its label one text or one by interface language, and `secret` `false` where it is left out. The values are kept in the service's data, never in Git.
@@ -2354,7 +2388,7 @@ The site's reader gives these shapes a meaning beyond Markdown's:
 - **A paragraph of one address an embed service takes** is that service's player ([Embeds](#embeds)).
 - **An empty `<a id>` before a heading's text** is the heading's id ([Headings](#headings)).
 - **A quote's last paragraph wrapped in `<cite>`** is its citation ([Quotes](#quotes)).
-- **A directive the rule data registers**, the post list or the form, or one of the site's own components, is that component; any other reads as its text ([Post lists](#post-lists), [Forms](#forms), [A site's own components](#a-sites-own-components)).
+- **A directive the rule data registers**, the post list or the form, one of Konzilo's components or one of the site's own, is that component; any other reads as its text ([Post lists](#post-lists), [Forms](#forms), [Konzilo's components](#konzilos-components), [A site's own components](#a-sites-own-components)).
 - **A formula**, `$…$` in the text or `$$` on lines around a block of LaTeX, is Temml's MathML ([Formulas](#formulas)).
 - **An empty HTML comment**, `<!-- -->`, shows nothing.
 

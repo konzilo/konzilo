@@ -6,7 +6,7 @@ Every class and every custom property the core writes begins with `kz-`, and so 
 
 ## What a site gives the integration
 
-`konzilo({ … })` in `astro.config.mjs` takes each of these from the site. A design package hands over what is its own, and the site adds what only it knows, such as the presentations its description declares.
+`konzilo({ … })` in `astro.config.mjs` takes each of these from the site. What the site leaves out is Konzilo's.
 
 | Option | What it takes |
 |---|---|
@@ -14,7 +14,7 @@ Every class and every custom property the core writes begins with `kz-`, and so 
 | `bodyClass` | The one class the site's templates wrap a body in, which its body styles are written for, and which the editor's body field puts on its text, so that they match there too; it takes `bodyStyles` |
 | `tokens` | `{ colors: { primary, base } }`, the custom property that holds each theme colour, declared on `:root` or `html` outside any conditional rule, with a colour a build can read: `light-dark()` is not one |
 | `presentations` | A component for each presentation the description declares, each a path from the site's root, or a package's by its name |
-| `directives` | A component for a directive, in the same way |
+| `directives` | A component for a directive, in the same way: one of the site's own components, `site-…`, the form, or one of Konzilo's, which the site then draws in its place |
 | `searchPage`, `termPage` | A page of the design, in the same way |
 | `images` | The widths, sizes and aspect ratio in which the design draws an image, by context, `body`, `gallery`, `lightbox`, `hero` and `card`, each `{ widths, sizes, ratio }`: its widths whole numbers of pixels up to 2520, its sizes the text of a `sizes` attribute, and its ratio a width and a height with a colon between, `'16:9'`, which the lightbox takes none of; a context, or a part of one, left out keeps the core's, whose ratio is none, each image's own |
 | `linkNotes` | Whether a printed page gives the addresses of its main content's links as numbered notes (*Printing*, below): `true` by default, and `false` turns them off in every page, the live preview and share links alike; a paged list's printed line is written either way |
@@ -29,7 +29,9 @@ A post's field of the type `post` chooses other posts of the site, such as a cas
 
 A type's `elements` in `site-description.json` decides what its body may hold, and so what its block menu offers: a row that is missing is an element the type does not take.
 
-A component a site declares, or takes from a package such as the design system's (`content-format.md`, *A site's own components*), is drawn by the component the site gives for its directive through `directives`, with its attributes as props, typed, those not given at their defaults, and its body, if it has one, rendered as its default slot and as a tree in the prop `content`, and a container each block of its body as a slot of its own. Without one, it is the core's plain rendering: a `div` with `data-directive="<name>"` and `data-<attribute>` for each attribute with a value, its name in kebab case, holding its body. The design system draws the hero, the section, the aside, the list and the five components that show a list in another form, each a directive of its own, and the text roles so (ADR 0068).
+A component a site declares, whose name begins with `site-` (`content-format.md`, *A site's own components*), is drawn by the component the site gives for its directive through `directives`, with its attributes as props, typed, those not given at their defaults, and its body, if it has one, rendered as its default slot and as a tree in the prop `content`, and a container each block of its body as a slot of its own. Without one, it is the core's plain rendering: a `div` with `data-directive="<name>"` and `data-<attribute>` for each attribute with a value, its name in kebab case, holding its body.
+
+Konzilo's components, `hero`, `section` and the rest (`content-format.md`, *Konzilo's components*), are drawn by Konzilo. A site draws one itself by naming it under `directives`, such as `directives: { hero: './src/components/Hero.astro' }`, and its component is given what a site's own is: the same props, the same tree, the same slots, and the same place and mark in the live preview. What the component may hold stays Konzilo's, so every post that holds one is as valid as before, and the component takes no later fix of Konzilo's drawing (ADR 0060, ADR 0100).
 
 The tree is a hast `root` of the body as the core renders it, a container's blocks or a leaf's label, with a component within as its plain rendering, holding its own body. No attribute is called `content`, and each component is given a tree of its own, which it may change. A component that lays itself out by what it holds, such as a list whose items begin at its headings, reads the tree, and a simple one places its slot. What a component draws from the tree it draws itself, a component within as its plain rendering and an image without the lightbox the core adds to the slots, so a design that wants them places the slot, or each block's own slot. A component that passes the props it does not take on to its root leaves the tree out of them, since Astro writes an object it is given there as an attribute, `content="[object Object]"`, on the public site too, and the core cannot stop it:
 

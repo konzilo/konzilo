@@ -8,19 +8,19 @@
         "type": "string",
         "label": { "en": "Surface", "sv": "Platta" },
         "values": ["page", "raised", "inverse", "tint", "brand", "accent", "tint-secondary", "brand-secondary", "accent-secondary", "tint-tertiary", "brand-tertiary", "accent-tertiary"],
-        "refusal": "An opening stands on page, raised, inverse, tint, brand or accent, or on tint, brand or accent in the second or third colour, such as tint-secondary or brand-tertiary, not on {value}. Leave it out for the design's own."
+        "refusal": { "name": "refusal.component-hero-surface" }
       },
       "height": {
         "type": "string",
         "label": { "en": "Height", "sv": "Höjd" },
         "values": ["third", "half", "two-thirds", "full"],
-        "refusal": "An opening's height is third, half, two-thirds or full, its share of the screen, not {value}. Leave it out for the design's own."
+        "refusal": { "name": "refusal.component-hero-height" }
       },
       "logoColors": {
         "type": "string",
         "label": { "en": "Logo’s colours", "sv": "Logotypens färger" },
         "values": ["one", "own"],
-        "refusal": "An opening's logo is drawn in one colour, one, or in its own colours, as its file has them, own, not {value}. Leave it out for the design's own."
+        "refusal": { "name": "refusal.component-hero-logo-colors" }
       }
     }
   },
@@ -34,32 +34,32 @@
         "label": { "en": "Surface", "sv": "Platta" },
         "values": ["page", "raised", "inverse", "tint", "brand", "accent", "tint-secondary", "brand-secondary", "accent-secondary", "tint-tertiary", "brand-tertiary", "accent-tertiary"],
         "default": "page",
-        "refusal": "A section stands on page, raised, inverse, tint, brand or accent, or on tint, brand or accent in the second or third colour, such as tint-secondary or brand-tertiary, not on {value}."
+        "refusal": { "name": "refusal.component-section-surface" }
       },
       "anchor": {
         "type": "string",
         "label": { "en": "Anchor", "sv": "Ankare" },
         "pattern": "^[a-z0-9_-]+$",
-        "refusal": "A section's anchor is lowercase letters a to z, digits, hyphens and underscores, so {value} cannot be one."
+        "refusal": { "name": "refusal.component-section-anchor" }
       },
       "body": {
         "type": "string",
         "label": { "en": "Body", "sv": "Innehåll" },
         "values": ["columns"],
-        "refusal": "A section's body is columns, or stacked where this is left out, not {value}."
+        "refusal": { "name": "refusal.component-section-body" }
       },
       "align": {
         "type": "string",
         "label": { "en": "Alignment", "sv": "Justering" },
         "values": ["start", "center"],
         "default": "start",
-        "refusal": "A section's alignment is start or center, and start where this is left out, not {value}."
+        "refusal": { "name": "refusal.component-section-align" }
       },
       "type": {
         "type": "string",
         "label": { "en": "Type", "sv": "Typ" },
         "values": ["cta"],
-        "refusal": "A section's type is cta, a call to action, not {value}. Leave the type out for an ordinary section."
+        "refusal": { "name": "refusal.component-section-type" }
       }
     },
     "reasons": {
@@ -164,7 +164,7 @@
         "type": "string",
         "label": { "en": "Anchor", "sv": "Ankare" },
         "pattern": "^[a-z0-9_-]+$",
-        "refusal": "A fact box's anchor is lowercase letters a to z, digits, hyphens and underscores, so {value} cannot be one."
+        "refusal": { "name": "refusal.component-aside-anchor" }
       }
     }
   },
@@ -177,19 +177,19 @@
         "type": "string",
         "label": { "en": "Type", "sv": "Typ" },
         "values": ["description", "values", "logos", "actions", "figures"],
-        "refusal": "A styled list is description, values, logos, actions or figures, not {value}. Leave the type out for a list with the design's bullets or markers."
+        "refusal": { "name": "refusal.component-list-type" }
       },
       "markers": {
         "type": "string",
         "label": { "en": "Markers", "sv": "Markörer" },
         "pattern": "^(?:[v✓x✗]|\\((?:aa|[1aAiIα])(?:\\.(?:aa|[1aAiIα]))*\\)|(?:aa|[1aAiIα])(?:\\.(?:aa|[1aAiIα]))*[.)]?)?(?:/(?:[v✓x✗]|\\((?:aa|[1aAiIα])(?:\\.(?:aa|[1aAiIα]))*\\)|(?:aa|[1aAiIα])(?:\\.(?:aa|[1aAiIα]))*[.)]?)?)*$",
-        "refusal": "Markers are one value for each level, the levels apart by /: v or ✓ for a check, x or ✗ for a cross, or a numbering, 1, a, A, i, I, α or aa, with a full stop or a bracket after it, or in brackets, and dotted below the first level, such as 1./a) or 1/1.1. {value} is none of those."
+        "refusal": { "name": "refusal.component-list-markers" }
       },
       "colors": {
         "type": "string",
         "label": { "en": "Logos’ colours", "sv": "Logotypernas färger" },
         "values": ["one", "own"],
-        "refusal": "A styled list of logos draws them in one colour, one, or in their own colours, as their files have them, own, not {value}. Leave it out for the design's own."
+        "refusal": { "name": "refusal.component-list-colors" }
       }
     },
     "reasons": {
@@ -267,25 +267,25 @@
         "type": "string",
         "label": { "en": "Type", "sv": "Typ" },
         "values": ["navigation", "people"],
-        "refusal": "Cards are of the type navigation or people, or of none, not {value}."
+        "refusal": { "name": "refusal.component-cards-type" }
       },
       "markers": {
         "type": "string",
         "label": { "en": "Markers", "sv": "Markörer" },
         "pattern": "^(?:[v✓x✗]|\\((?:aa|[1aAiIα])\\)|(?:aa|[1aAiIα])[.)]?|heading)$",
-        "refusal": "Cards take one marker: v or ✓ for a check, x or ✗ for a cross, a numbering, 1, a, A, i, I, α or aa, with a full stop or a bracket after it, or in brackets, or heading for steps marked by their headings, such as years. {value} is none of those."
+        "refusal": { "name": "refusal.component-cards-markers" }
       },
       "picture": {
         "type": "string",
         "label": { "en": "Picture", "sv": "Bild" },
         "values": ["behind"],
-        "refusal": "A card's picture stands behind its text, or above it where this is left out, not {value}."
+        "refusal": { "name": "refusal.component-cards-picture" }
       },
       "symbol": {
         "type": "string",
         "label": { "en": "Symbol", "sv": "Symbol" },
         "values": ["item", "heading"],
-        "refusal": "A card's symbol stands by the card, item, or in its heading, heading, not {value}."
+        "refusal": { "name": "refusal.component-cards-symbol" }
       }
     },
     "reasons": {
@@ -396,14 +396,14 @@
         "label": { "en": "First item", "sv": "Första delen" },
         "values": ["open", "closed"],
         "default": "closed",
-        "refusal": "An accordion's first item is open or closed, not {value}."
+        "refusal": { "name": "refusal.component-accordion-first" }
       },
       "expand": {
         "type": "string",
         "label": { "en": "Open at once", "sv": "Öppna samtidigt" },
         "values": ["one", "many"],
         "default": "many",
-        "refusal": "An accordion opens one item at a time or many, not {value}."
+        "refusal": { "name": "refusal.component-accordion-expand" }
       }
     },
     "reasons": {
