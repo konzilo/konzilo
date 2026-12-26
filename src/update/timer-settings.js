@@ -3,9 +3,10 @@
 // night, in the server's time, in which it takes a minor. No program of the site reads either, so
 // one it cannot read stops the timer alone, which takes and asks nothing until it is put right.
 
-import { chmodSync, chownSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { writeWhole } from '../launcher/files.js';
 import { MODES, windowOf } from './timer-choice.js';
 import { UpdateRefusal } from './refusals.js';
 
@@ -43,14 +44,5 @@ export function setMode(folder, mode) {
   const last = lines.findLastIndex((line) => MODE_LINE.test(line));
   const line = `${MODE_SETTING}=${mode}`;
   const written = last === -1 ? [...lines, line] : lines.flatMap((one, at) => (at === last ? [line] : MODE_LINE.test(one) ? [] : [one]));
-  const { mode: rights, uid, gid } = statSync(file);
-  const beside = `${file}.new-${process.pid}`;
-  try {
-    writeFileSync(beside, `${written.join('\n')}\n`, { mode: 0o600 });
-    chownSync(beside, uid, gid);
-    chmodSync(beside, rights & 0o777);
-    renameSync(beside, file);
-  } finally {
-    rmSync(beside, { force: true });
-  }
+  writeWhole(file, `${written.join('\n')}\n`, { as: statSync(file) });
 }

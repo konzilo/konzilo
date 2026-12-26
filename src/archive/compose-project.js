@@ -7,6 +7,7 @@
 // `.env`, as the server's own `docker compose` does.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 import { letContainersRead } from '../developer/person-overlay.js';
@@ -199,9 +200,14 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     startIn: (service, command) => spawn('docker', full(['compose', 'exec', '-T', service, ...command]), { cwd: folder, env, stdio: stdio() }),
     // Runs Docker's command `args`, one of the project's where it is Compose's, to its end, whatever its
     // status, while this process goes on: { status, signal, stdout, stderr, error }, as spawnSync()
-    // gives it, for a program whose status and output say more than that it failed.
-    done: (...args) => new Promise((resolve) => {
+    // gives it, for a program whose status and output say more than that it failed. heard() gives each
+    // line it writes on its standard error to `onLine` as it comes.
+    done(...args) {
+      return this.heard(() => {}, ...args);
+    },
+    heard: (onLine, ...args) => new Promise((resolve) => {
       const child = spawn('docker', full(args), { cwd: folder, env, stdio: stdio() });
+      createInterface({ input: child.stderr }).on('line', onLine);
       const said = { stdout: [], stderr: [] };
       for (const stream of ['stdout', 'stderr']) child[stream].on('data', (chunk) => said[stream].push(chunk));
       const answer = (more) => resolve({ status: null, signal: null, stdout: Buffer.concat(said.stdout).toString(), stderr: Buffer.concat(said.stderr).toString(), ...more });

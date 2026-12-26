@@ -127,11 +127,11 @@ describe('the words', () => {
     assert.equal(heldRowsShown({ label: 'Share price', count: 3, total: 5 }), 'Share price: it would remove 3 of the dataset’s 5 rows.');
     assert.equal(heldRowsShown({ label: 'Share price', count: 3, total: 5, earlier: 1 }), 'Share price: it would remove 3 of the dataset’s 5 rows. That includes 1 row removed before this run, a change not published yet.');
     assert.equal(heldRowsShown({ label: 'Share price', count: 4, total: 6, earlier: 2 }), 'Share price: it would remove 4 of the dataset’s 6 rows. That includes 2 rows removed before this run, a change not published yet.');
-    assert.equal(earlierPostsShown(1), 'That includes 1 post withdrawn before this run, a change not published yet.');
-    assert.equal(earlierPostsShown(2), 'That includes 2 posts withdrawn before this run, a change not published yet.');
+    assert.equal(earlierPostsShown(1), 'That includes 1 post an earlier run withdrew or dated ahead, a change not published yet.');
+    assert.equal(earlierPostsShown(2), 'That includes 2 posts an earlier run withdrew or dated ahead, a change not published yet.');
     useInterfaceLanguage('sv');
     assert.equal(heldRowsShown({ label: 'Aktiekurs', count: 4, total: 6, earlier: 2 }), 'Aktiekurs: den skulle ta bort 4 av datamängdens 6 rader. Där ingår 2 rader som togs bort före den här körningen, en ändring som inte är publicerad än.');
-    assert.equal(earlierPostsShown(2), 'Där ingår 2 inlägg som drogs tillbaka före den här körningen, en ändring som inte är publicerad än.');
+    assert.equal(earlierPostsShown(2), 'Där ingår 2 inlägg som en tidigare körning drog tillbaka eller gav ett framtida datum, en ändring som inte är publicerad än.');
   });
 
   test('count in the interface language\'s plural, its number grouped as the language groups it', () => {

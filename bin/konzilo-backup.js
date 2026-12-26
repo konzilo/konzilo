@@ -22,10 +22,11 @@
 //   let-go                 says that the update `now --keep` was taken for has ended, so that the next
 //                          backup lets go of what its level no longer keeps; run by the release the
 //                          update began at, in the container of the one in use
-//   parts [--site] [--release] [--whole] [--go] [--beyond]
+//   parts [--site] [--release] [--whole] [--of-update] [--go] [--beyond]
 //                          collects the site's parts, the site, the release in use or both, with
 //                          Forgejo's keys and `state` where whole, and writes them as a tar on its
-//                          standard output, for `konzilo export`; with --go it says `held` once it
+//                          standard output, for `konzilo export`; with --of-update it is the archive
+//                          an update takes of a site with no destination; with --go it says `held` once it
 //                          holds the saves, and copies once it has read a line on its standard
 //                          input, so that whoever asked may make a save meanwhile; with --beyond it
 //                          first reads there, as a line of JSON, what an archive made before holds, or
@@ -73,6 +74,7 @@ import { backupProgram } from '../src/backup/program.js';
 import { purgesFile, recordWith } from '../src/backup/purges.js';
 import { readySsh, resticCalls, resticOf } from '../src/backup/restic.js';
 import { updateHeldIn } from '../src/backup/update-hold.js';
+import { waitSaid } from '../src/backup/waiting.js';
 import { buildControl } from '../src/build/record.js';
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
@@ -95,6 +97,10 @@ const [command = 'run', ...rest] = process.argv.slice(2);
 // This run's collection, by which its marks are its own, apart from any other run's, the backup at
 // its time and one asked for by `now`, in the same container, among them.
 const collection = collectionFor(command === 'parts' ? 'export' : 'backup');
+// Whether an update takes this backup, which keeps each snapshot until the update has ended, or this
+// archive, for itself.
+const keeps = command === 'now' && rest.includes('--keep');
+const ofUpdate = keeps || (command === 'parts' && rest.includes('--of-update'));
 // This run's own folder in the backup's work, for the parts it collects and the archive it writes,
 // renewed while it runs, so that the backup's sweep takes away one a killed run left.
 const own = runFolder(WORK, collection);
@@ -150,7 +156,7 @@ async function ready() {
   await mkdir(HOME, { recursive: true });
 }
 
-const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls });
+const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls, onWait: (wait) => say(waitSaid({ ...wait, what: `the lock another program holds on ${destination.setting}, ${destination.repository}, to go` })) });
 const numbered = (number) => {
   const destination = destinations.find((one) => String(one.number) === String(number));
   if (!destination) refused(`there is no destination ${number}: ${destinations.length === 0 ? 'the site names none' : `the site names ${destinations.map((one) => one.number).join(', ')}`}${refusals.length > 0 ? `, and refuses ${refusals.map(({ setting }) => setting).join(', ')}` : ''}`);
@@ -174,7 +180,7 @@ async function archive() {
   const file = join(folder, `${site}.konzilo`);
   holdArchive(folder, new Date());
   try {
-    const collected = await collectParts({ into: parts, work: pass, collection, earlier, onNoneKept: () => rm(earlier.file, { force: true }), log: say });
+    const collected = await collectParts({ into: parts, work: pass, collection, ofUpdate, earlier, onNoneKept: () => rm(earlier.file, { force: true }), log: say });
     if (collected.withoutRelease) say(`${ARCHIVE_WITHOUT_RELEASE}${collected.withoutRelease}`);
     const missing = partsMissing([...collected.parts, ...collected.kept], { holds: collected.holds, whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
@@ -254,12 +260,11 @@ try {
     const numbers = rest.filter((one) => !['--keep', '--twice'].includes(one));
     let chosen = numbers.length > 0 ? numbers.map(numbered) : destinations;
     if (chosen.length === 0) refused('the site names no backup destination to back up to');
-    const keep = rest.includes('--keep');
-    if (keep) backupMarks(FOLDERS.backupControl).keepEach();
+    if (keeps) backupMarks(FOLDERS.backupControl).keepEach();
     // Backs up to `chosen` and says how each stands, once what this run kept is gone where it makes no
     // other.
     const backUp = async ({ last }) => {
-      const state = await program().now(chosen, { keep });
+      const state = await program().now(chosen, { keep: keeps });
       if (last) await rm(own, { recursive: true, force: true });
       process.stdout.write(`${JSON.stringify(state)}\n`);
       return state;
@@ -289,7 +294,7 @@ try {
         say('held');
         await nextLine();
       };
-      const collected = await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), earlier: before, onHeld, log: say });
+      const collected = await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), ofUpdate, earlier: before, onHeld, log: say });
       if (beyond) await noteCollection(into, collected);
       if (collected.withoutRelease) say(`${WITHOUT_RELEASE}${collected.withoutRelease}`);
       await pipeline(Readable.from(folderTar(into)), process.stdout);

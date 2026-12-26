@@ -10,6 +10,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 
@@ -19,6 +20,8 @@ import { writeArchiveBeyond } from '../src/backup/beyond.js';
 import { collectParts } from '../src/backup/collect.js';
 import { collectionFor } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
+import { purgeControl } from '../src/purge/control.js';
+import { claimWhileAsked } from '../src/trial/claim.js';
 import { git, ORIGINAL, RELEASE, sha256, siteVolumes } from './lib/site-volumes.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-beyond-'));
@@ -35,10 +38,10 @@ function siteOf() {
   return {
     ...site,
     control: buildControl(site.folders.control),
-    async take(earlier = null, { onNoneKept = () => assert.fail('something of the first is taken') } = {}) {
+    async take(earlier = null, { ofUpdate = false, onNoneKept = () => assert.fail('something of the first is taken') } = {}) {
       const into = join(at, `parts-${(taken += 1)}`);
       const said = [];
-      const collected = await collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), folders: site.folders, earlier, onNoneKept: () => onNoneKept([into, `${into}-work`]), sleep: async () => {}, log: (line) => said.push(line) });
+      const collected = await collectParts({ into, work: `${into}-work`, collection: collectionFor('backup'), folders: site.folders, ofUpdate, earlier, onNoneKept: () => onNoneKept([into, `${into}-work`]), sleep: async () => {}, log: (line) => said.push(line) });
       const file = join(at, `archive-${taken}.konzilo`);
       const { left } = await writeArchiveBeyond(file, { collected, earlier, kind: 'whole', holds: collected.holds, visitorsLeftOnServer: false, site: 'acme', made: collected.at, ...VERSIONS, hosts: ['example.org'], instruction: '# An archive\n', lock: null });
       rmSync(into, { recursive: true });
@@ -142,6 +145,42 @@ test('holds nothing of what a purge between the two took, and takes nothing from
   assert.deepEqual(back.originals, [sha256(ORIGINAL)]);
   assert.equal(existsSync(join(back.parts, 'release')), false);
   assert.equal(readFileSync(second.file).includes('an original to purge'), false);
+});
+
+test('is the update\'s own within its claim on the builds, after a purge that ran as it was asked for and over one that waits for it, with all that was saved between the two', async () => {
+  const site = siteOf();
+  site.save({ 'secret.md': '# Words to purge\n' });
+  const oid = site.upload('an original to purge');
+  const first = await site.take(null, { ofUpdate: true });
+  site.save({ 'later.md': '# Saved between the two\n' });
+  // The purge holds the builds as the update asks for them.
+  site.control.holdBuilds();
+  const input = new PassThrough();
+  const waited = [];
+  let claim;
+  const taken = new Promise((go) => {
+    claim = claimWhileAsked({ folder: site.folders.control, input, every: 5, say: (line) => (line.waits ? waited.push(line.waits) : go(line)) });
+  });
+  try {
+    site.purge({ path: 'secret.md', oid, at: '2026-12-17T05:00:00.000Z', control: site.control });
+    site.control.releaseBuilds();
+    assert.deepEqual(await taken, { taken: true });
+    purgeControl(site.folders.purgeControl).askPurge({ id: 'later', passage: 'Saved between' });
+
+    await assert.rejects(site.take(first.left), { reason: 'busy' }, 'no backup but the update\'s own');
+    const second = await site.take(first.left, { ofUpdate: true, onNoneKept: () => rmSync(first.file) });
+    assert.deepEqual(second.collected.kept, []);
+    // One more, with nothing purged since, though a purge waits still.
+    const third = await site.take(second.left, { ofUpdate: true });
+    assert.ok(third.collected.kept.includes('site.bundle'));
+    for (const { file } of [second, third]) {
+      const back = await site.restored(file);
+      assert.deepEqual([back.saved('secret.md'), back.saved('later.md'), back.originals], [null, '# Saved between the two', [sha256(ORIGINAL)]]);
+    }
+  } finally {
+    input.end();
+    await claim;
+  }
 });
 
 test('leaves out what is gone from the site though no purge took it, and is written by no archive that has changed since', async () => {

@@ -131,6 +131,36 @@ test('starts no site a person stopped while the new version was tried, and chang
   assert.deepEqual([silent.ups, silent.marked], [[], null]);
 });
 
+// The kernel let its claim go as it was stopped, so a purge that waited may have begun since.
+test('claims the site\'s builds anew as it finishes an update that was stopped, or brings the version before back, from before it looks whether the new version is up until the site is, but for a backup it takes in again', async () => {
+  const claimOf = async (script, how = started) => {
+    const site = standIn({ updating: UPDATING, ...script });
+    await how(site.server);
+    assert.equal(site.claims.length, 1);
+    const [{ from, to, atMost }] = site.claims;
+    assert.ok(to !== null, 'and has ended');
+    return { atMost, before: site.steps.slice(0, from), during: site.steps.slice(from, to), after: site.steps.slice(to) };
+  };
+  for (const how of [started, updated]) {
+    const finished = await claimOf({ resting: ['builder stopped with status 0'], down: [] }, how);
+    assert.deepEqual([finished.before.filter((step) => step !== 'clear'), finished.during, finished.after], [[], [`look at 0.43.1 since ${TAKEN}`, 'up', `look at 0.43.1 since ${TAKEN}`, 'untilAnswering', 'record 0.43.1', 'unmark', 'forget'], []]);
+    assert.equal(finished.atMost, 30 * 60_000);
+    const back = await claimOf({}, how);
+    assert.deepEqual([back.during.at(-2), back.during.at(-1), back.after], ['up', 'unmark', []]);
+  }
+  const half = await claimOf({ updating: { ...UPDATING, stopped: true }, after: { forgejo: FORGEJO, service: 24 }, runs: false });
+  assert.equal(half.after[0], 'restore', 'which makes the volume its lock lies in anew');
+  // A purge that holds them ends only where its program runs.
+  assert.equal((await claimOf({ purges: false })).atMost, 0);
+  // One that had passed waits for no build, and the volumes of a site half restored are made anew.
+  const passed = standIn({ updating: UPDATING, inUse: '0.43.1' });
+  await started(passed.server);
+  const restoring = standIn({ updating: { ...UPDATING, stopped: true, backIn: { moved: ['service'], done: false } }, runs: false, after: { forgejo: null, service: null } });
+  await started(restoring.server);
+  assert.ok(restoring.steps.includes('restore'), restoring.steps.join(' '));
+  assert.deepEqual([passed.claims, restoring.claims], [[], []]);
+});
+
 // After a restart of the server Docker starts every program but the builder, which stopped as it
 // made the new version's first build, so that nobody knows yet whether that builds.
 test('starts the builder of a stopped update\'s new version again where that alone is down, as after a restart of the server, and finishes the update only where it builds', async () => {
@@ -296,6 +326,8 @@ function standIn(script = {}) {
   const backups = [];
   // The backup each bringing back took in again.
   const restored = [];
+  // Each claim it has had on the site's builds.
+  const claims = [];
   let versions = 0;
   // How the web server stood, by the mark, each time the site was asked whether it has run since.
   const asked = [];
@@ -307,6 +339,7 @@ function standIn(script = {}) {
     failures,
     backups,
     restored,
+    claims,
     get remote() {
       return remote;
     },
@@ -432,6 +465,19 @@ function standIn(script = {}) {
           if (script.lost instanceof Error) throw script.lost;
           return script.lost ?? [];
         },
+        // Its claim on the site's builds, which `script.held`, a refusal, keeps from it: how many steps
+        // had been taken as it began, and as it ended.
+        claim: async (log, { atMost = null } = {}) => {
+          if (script.held) {
+            log('waiting for the purge that runs to end, for 30 minutes at the most');
+            throw script.held;
+          }
+          const claim = { from: steps.length, to: null, atMost };
+          claims.push(claim);
+          return { end: async () => {
+            claim.to ??= steps.length;
+          } };
+        },
         // `script.broken`: the step after which the hold did not stand all the while.
         holdSaves: async () => {
           step('hold');
@@ -469,6 +515,7 @@ function standIn(script = {}) {
         return (script.down ?? ['editors has not started']).map((said) => ({ service: said.split(' ')[0], said, again: false }));
       },
       runs: () => (typeof script.runs === 'function' ? script.runs(steps) : script.runs ?? true),
+      purges: () => script.purges ?? true,
       // How the web server stands once the site is stopped, and why people may have saved since it
       // stood as the mark has it, by default since the site runs.
       webStopped: () => {
@@ -564,7 +611,7 @@ test('takes the commit the site repository\'s branch moved to and the newest rel
   assert.ok(said.includes('checking the signatures of the 2 images of Konzilo 0.43.1, the newest release of 0.43, which the site\'s files at bbbbbbbb name'), said.join('\n'));
   assert.ok(said.includes('Konzilo 0.44.0, of a newer major, 0.44, is out: the site\'s files name 0.43, so it waits for the site\'s developer, who names it in them, as engines.konzilo in package.json'), said.join('\n'));
   assert.deepEqual(said.slice(said.indexOf('taking a backup'), said.indexOf('taking a backup') + 3), ['taking a backup', 'the backup was not taken at destination 1, sftp:backup@example.net:/site, cannot reach the server', 'took the snapshot ffffffff of backup destination 2']);
-  assert.match(said.at(-1), /^the update's steps took, in seconds: release \d+\.\d, room \d+\.\d, .*trial: copy 4\.0, trial: build 20\.0, hand-over \d+\.\d, switch \d+\.\d$/);
+  assert.match(said.at(-1), /^the update's steps took, in seconds: release \d+\.\d, room \d+\.\d, .*trial: copy 4\.0, trial: build 20\.0, hand-over \d+\.\d, wait for the builds \d+\.\d, switch \d+\.\d$/);
   assert.deepEqual(said.slice(-3, -1), ['waiting until each host that answered before the update answers again, for 3 minutes at most', 'updated the site from Konzilo 0.43.0, at aaaaaaaa, to Konzilo 0.43.1, at bbbbbbbb']);
 });
 
@@ -1036,6 +1083,43 @@ test('tries nothing, and records nothing as failed, where the server has no room
   assert.deepEqual([(await updated(standIn({ runs: false }).server)).error.what, (await updated(standIn({ changes: [' M site-description.json'] }).server)).error.what, (await updated(standIn({ fetch: new Error('git fetch failed (128): fatal: unable to access') }).server)).error.what], ['down', 'files', 'repository']);
 });
 
+test('claims the site\'s builds from before it holds the saves until the new version has built the site, or the one before is back, and lets it go before it takes the backup in again', async () => {
+  const claimOf = async (script) => {
+    const site = standIn(script);
+    const { error, said } = await updated(site.server);
+    assert.equal(site.claims.length, 1);
+    const [{ from, to }] = site.claims;
+    assert.ok(to !== null, 'and has ended');
+    return { error, said, before: site.steps.slice(0, from), during: site.steps.slice(from, to), after: site.steps.slice(to) };
+  };
+  const plain = await claimOf({});
+  assert.equal(plain.before.at(-1), 'clear');
+  assert.deepEqual(plain.during, ['mark', 'forward', 'up', 'untilAnswering', 'lost', 'record 0.43.1', 'unmark', 'forget']);
+  assert.match(plain.said.at(-1), /, wait for the builds \d+\.\d, switch /);
+  const moving = await claimOf({ moves: ['service'] });
+  assert.deepEqual([moving.before.at(-1), moving.during.slice(0, 3)], ['clear', ['hold', 'backup', 'forget']]);
+  const down = { up: new Error('failed'), failing: [{ service: 'builder', said: 'builder is unhealthy' }] };
+  const back = await claimOf(down);
+  assert.ok(back.error instanceof UpdateFailure);
+  assert.deepEqual(back.during.filter((one) => one === 'up').length, 2, 'whose first build waits for a purge too');
+  // The volume its lock lies in is made anew then.
+  const restored = await claimOf({ ...down, moves: ['service'], after: { forgejo: FORGEJO, service: 24 } });
+  assert.deepEqual([restored.during.includes('restore'), restored.after[0]], [false, 'restore']);
+  assert.equal((await claimOf({ moves: ['service'], backupAgain: new UpdateRefusal('no backup', { what: 'backup' }) })).error.message, 'no backup');
+  assert.equal((await claimOf({ moves: ['service'], hold: new UpdateRefusal('not held', { what: 'trial' }) })).error.message, 'not held');
+});
+
+test('leaves the live site as it is, and records nothing as failed, where something holds the site\'s builds for as long as it waits, or it is stopped as it waits', async () => {
+  for (const held of [new UpdateRefusal('the purge that runs has held the site\'s builds back for 30 minutes, so nothing is updated', { what: 'builds' }), new UpdateRefusal('the update was stopped by SIGINT, so nothing is updated')]) {
+    const site = standIn({ held, moves: ['service'] });
+    const { error, said } = await updated(site.server, { repository: 'https://git.example.org/later.git' });
+    assert.equal(error, held);
+    untouched(site.steps);
+    assert.deepEqual([site.steps.slice(-2), site.failures, site.marked, site.named, site.snapshots.kept], [['unname', 'forget'], [], null, null, false]);
+    assert.ok(said.includes('waiting for the purge that runs to end, for 30 minutes at the most'), said.join('\n'));
+  }
+});
+
 test('holds the saves until the new version has been found to run where it moves the site\'s data, once a backup taken beside the trial has left little for the one taken then', async () => {
   const moving = standIn({ moves: ['forgejo', 'service'] });
   const { said, done } = await updated(moving.server);
@@ -1427,8 +1511,9 @@ function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', don
   const site = join(folder, 'site');
   mkdirSync(site);
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
-  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), done: async (...args) => done(args), startIn, project: () => ({ site: 'site' }) };
-  const exportArchive = async ({ file }) => {
+  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), heard: async (onLine, ...args) => done(args, onLine), startIn, project: () => ({ site: 'site' }) };
+  const exportArchive = async ({ file, ofUpdate }) => {
+    assert.equal(ofUpdate, true, 'which passes the update\'s own claim on the builds');
     writeFileSync(file, 'the whole site', { mode: 0o644 });
     return { file, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
   };
@@ -1547,7 +1632,7 @@ test('refuses, naming the file, what to look at and what to run, where the mark 
     }
     // One that cannot be written, as on a full disk, leaves the one before it as it was.
     server.markUpdate(UPDATING);
-    mkdirSync(`${file}.new`);
+    mkdirSync(`${file}.new-${process.pid}`);
     assert.throws(() => server.markUpdate({ ...UPDATING, stopped: true }), /EISDIR/);
     assert.deepEqual(server.unfinishedUpdate(), UPDATING);
   } finally {
@@ -1679,13 +1764,16 @@ test('takes the backup by the backup\'s own program through Compose, and reads w
     const asked = [];
     const server = siteIn(folder, {
       environment: 'KONZILO_BACKUP_1=sftp:backup@example.net:/site\nKONZILO_BACKUP_2=s3:s3.example.net/site\n',
-      done: (args) => {
+      done: (args, onLine) => {
         asked.push(args.join(' '));
+        for (const line of ['backing up to KONZILO_BACKUP_1, KONZILO_BACKUP_2', 'waiting for the export that runs to end, for 30 minutes at the most']) onLine(`konzilo-backup: ${line}`);
         return { status: 1, signal: null, stdout: Buffer.from(`${JSON.stringify(state)}\n`), stderr: Buffer.from('konzilo-backup: warning: the backup to KONZILO_BACKUP_1, sftp:backup@example.net:/site, failed\n') };
       },
     });
-    assert.deepEqual(await server.backup(() => {}), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'], withoutRelease: null });
+    const said = [];
+    assert.deepEqual(await server.backup((line) => said.push(line)), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'], withoutRelease: null });
     assert.deepEqual(asked, ['compose exec -T backup node /konzilo/bin/konzilo-backup.js now --keep']);
+    assert.deepEqual(said, ['waiting for the export that runs to end, for 30 minutes at the most'], 'as the backup begins to wait, what it waits for alone');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

@@ -58,7 +58,7 @@ const LEFT_OUT = `${BACKUP_SAYS}${WITHOUT_RELEASE}`;
 const NONE_TAKEN = `${BACKUP_SAYS}${NONE_KEPT}`;
 
 // The steps that take the parts, each into `parts`, the folder of parts, from `context`:
-// { folder, docker, parts, holds, kind, visitorsLeftOnServer, onHeld, log }.
+// { folder, docker, parts, holds, kind, visitorsLeftOnServer, ofUpdate, onHeld, log }.
 export const steps = {
   // Every part, as the backup collects them, in a container of the `collect` service's own, which
   // says each step on its standard error, and `held` while it holds the saves, waiting then for a
@@ -70,8 +70,8 @@ export const steps = {
   // `beyond` is given, as exportSite() takes it, only what has changed since the archive before is
   // collected, and { kept, madeOf } is given too, as collectParts() gives them; that archive goes as
   // soon as the collection says that nothing of it is taken.
-  async parts({ docker, parts, holds, kind, beyond = null, onHeld = async () => {}, log = () => {} }) {
-    const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), '--go', ...(beyond ? ['--beyond'] : [])]);
+  async parts({ docker, parts, holds, kind, ofUpdate = false, beyond = null, onHeld = async () => {}, log = () => {} }) {
+    const child = docker.collect(['parts', ...holds.map((part) => `--${part}`), ...(kind === 'whole' ? ['--whole'] : []), ...(ofUpdate ? ['--of-update'] : []), '--go', ...(beyond ? ['--beyond'] : [])]);
     // A collection that ended before the line it waits for has closed its input: what it said and
     // its status answer for it below, as for any other of its failures.
     child.stdin.on('error', () => {});
@@ -157,13 +157,14 @@ export async function targetOf(file, site, made, locked) {
 // `visitorsLeftOnServer`: where the site is held, whether visitors' data stays out of the archive.
 // `file`: where it goes, as targetOf() takes it. `lock`: where the site is held, { recipients } or
 // { passphrase }, as writeArchive() takes it, or null where it is left unlocked; the release alone
-// is never locked. `onHeld`: what runs while the saves are held, before Forgejo's data is copied.
+// is never locked. `ofUpdate`: whether an update takes it for itself, as collectParts() takes it
+// (src/backup/collect.js). `onHeld`: what runs while the saves are held, before Forgejo's data is copied.
 // `log`: a line for whoever runs the command. `beyond`: of a whole archive left unlocked, with
 // `visitorsLeftOnServer` not asked for, that another is to be made after, or is itself, as an update's
 // two are: { earlier }, what the archive before it left, or null for the first, and `left` is then
 // what this one leaves for the next (src/backup/beyond.js); the archive before goes at once where
 // nothing of it is taken, and `lock` cannot be given.
-export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, beyond = null, docker = dockerOf({ folder }), made = new Date(), onHeld = async () => {}, log = () => {} }) {
+export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServer = false, lock = null, ofUpdate = false, beyond = null, docker = dockerOf({ folder }), made = new Date(), onHeld = async () => {}, log = () => {} }) {
   if (beyond && lock) throw new TypeError('An archive that another is made after, or is made after another, is left unlocked');
   const site = holds.includes('site');
   const project = docker.project();
@@ -176,7 +177,7 @@ export async function exportSite({ folder, file, holds, kind, visitorsLeftOnServ
   // nothing leaves behind.
   const own = await ownFolder('konzilo-export-');
   const parts = join(own.folder, 'parts');
-  const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, beyond, onHeld, log };
+  const context = { folder, docker, parts, holds, kind, visitorsLeftOnServer, ofUpdate, beyond, onHeld, log };
   try {
     await mkdir(parts);
     log(`collecting the ${site ? (holds.includes('release') ? 'site and the release in use' : 'site') : 'release in use'} from the site's project`);

@@ -3,19 +3,19 @@
 // ran, succeeded and changed anything, its last failure and what it says, whether it is stale or
 // turned off, and each post or dataset the last build refused as it wrote it; its settings, a secret
 // one never shown back, only whether one is kept, and left empty keeping it, and whether it runs at
-// its interval; a way to run it at once; and its run held back, the titles of the posts it would
-// withdraw and each dataset's rows by count, which an Admin confirms. Every moment is shown in the
-// browser's time zone, which the page names, with the site's beside it where it is another (ADR
-// 0083). What each part of the page has just done is said in two live regions of its own, kept
-// mounted, a status for news and an alert for a problem. It is React, since that is what Sveltia
-// takes, with its styles on the elements.
+// its interval; a way to run it at once; and its run held back, the posts it would take off the site
+// by title, each withdrawn or dated ahead and to when, and each dataset's rows by count, which an
+// Admin confirms. Every moment is shown in the browser's time zone, which the page names, with the
+// site's beside it where it is another (ADR 0083). What each part of the page has just done is said
+// in two live regions of its own, kept mounted, a status for news and an alert for a problem. It is
+// React, since that is what Sveltia takes, with its styles on the elements.
 
 import { heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
 import { momentShown } from '../submissions/client.js';
 import { browserTimeZone, zoneNote } from '../time-zone.js';
-import { confirmSource, countShown, earlierPostsShown, heldRowsShown, labelShown, readSources, refusedDatasetShown, refusedPostShown, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from './client.js';
+import { confirmSource, countShown, earlierPostsShown, heldPostsShown, heldRowsShown, labelShown, readSources, refusedDatasetShown, refusedPostShown, runSource, saveSource, sourceFailureShown, sourceProblemsShown } from './client.js';
 
 const SECTION = { border: '1px solid rgba(128, 128, 128, 0.3)', borderRadius: 6, margin: '0 0 16px', padding: 12, display: 'grid', gap: 10, maxWidth: '40em' };
 const HEADING = { margin: 0, font: '600 15px/1.3 system-ui, sans-serif' };
@@ -92,7 +92,7 @@ function Facts({ source }) {
   ];
 }
 
-// The run held back: when, what it would withdraw and remove, and the way to confirm it, which asks
+// The run held back: when, what it would take off the site, and the way to confirm it, which asks
 // first and names the held run by its moment, so that a later held run is never confirmed unseen.
 function Held({ source, prefix, onShown }) {
   const { createElement: h, useState } = react();
@@ -101,7 +101,7 @@ function Held({ source, prefix, onShown }) {
   const confirming = said?.name === 'sources.confirming';
   const problem = (name, values = {}, more = {}) => setSaid({ name, words: say(name, values), alert: true, ...more });
   const confirm = async () => {
-    if (!globalThis.confirm(say('sources.confirmQuestion', { source: labelShown(source.label) }))) return;
+    if (!globalThis.confirm(say('sources.confirmQuestion', { source: labelShown(source.label), held: say('sources.held') }))) return;
     setSaid({ name: 'sources.confirming', words: say('sources.confirming') });
     const result = await confirmSource({ credential: signedInCredential, name: source.name, at: held.at });
     if (result?.written) onShown('sources.confirmed');
@@ -117,7 +117,7 @@ function Held({ source, prefix, onShown }) {
     h('h3', { id: heading, style: { ...HEADING, fontSize: 14 } }, say('sources.held')),
     h('p', { style: PROBLEM }, say('sources.heldAt', { at: momentShown(held.at) })),
     held.posts.count > 0 ? h('p', { style: PLAIN }, countShown({ one: 'sources.heldPosts.one', other: 'sources.heldPosts.other' }, held.posts.total, { count: { number: held.posts.count } })) : null,
-    held.posts.count > 0 ? h('ul', { style: LIST }, (held.posts.titles ?? []).map((title, at) => h('li', { key: at }, title))) : null,
+    held.posts.count > 0 ? h('ul', { style: LIST }, heldPostsShown(held.posts).map((words, at) => h('li', { key: at }, words))) : null,
     held.posts.earlier > 0 ? h('p', { style: PLAIN }, earlierPostsShown(held.posts.earlier)) : null,
     held.datasets.length > 0 ? h('ul', { style: LIST }, held.datasets.map((dataset) => h('li', { key: dataset.name }, heldRowsShown(dataset)))) : null,
     h('div', { style: WAYS },

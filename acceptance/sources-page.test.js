@@ -3,11 +3,12 @@
 // reach nothing, so that no run leaves this copy: an Editor sees a failing source and a stale one on
 // the *Publishing* page, with the zone of their moments, and has no way to the *Sources* page, which
 // an Admin's menu has; an Admin sets a secret setting, which is never shown back, runs the source at
-// once and sees its success; a run that would withdraw most of the source's posts and remove most
-// of a dataset's rows, as the last build published them, is held, shows the posts by title and the
-// rows by count, and the Admin's confirmation writes it, the focus on what the page says of it; and
-// a source turned off offers no run, is not run at its interval and leaves the *Publishing* page,
-// and its kept secret is removed.
+// once and sees its success; a run that would withdraw one post and date the others ahead is held,
+// and shows of each which it is, and to when; one that would withdraw most of the source's posts and
+// remove most of a dataset's rows, as the last build published them, is held in its place, shows the
+// posts by title and the rows by count, and the Admin's confirmation writes it, the focus on what
+// the page says of it; and a source turned off offers no run, is not run at its interval and leaves
+// the *Publishing* page, and its kept secret is removed.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,8 +23,8 @@ const TITLES = ['First report', 'Second report', 'Third report'];
 const DAYS = ['2026-12-01', '2026-12-02', '2026-12-03'];
 
 const MODULES = {
-  // Writes three reports and three rows with the right key, and withdraws and removes them all once
-  // an Admin sets its mode to withdraw.
+  // Writes three reports and three rows with the right key, dates two reports ahead and withdraws the
+  // third once an Admin sets its mode to ahead, and withdraws and removes them all by withdraw.
   exchange: `export function read({ settings }) {
     if (settings.apiKey !== ${JSON.stringify(KEY)}) throw new Error('the key was refused');
     const titles = ${JSON.stringify(TITLES)};
@@ -31,8 +32,9 @@ const MODULES = {
     if (settings.mode === 'withdraw') {
       return { posts: titles.map((_, at) => ({ key: 'r' + at, withdrawn: true })), rows: { prices: { remove: days.map((date) => ({ date })) } } };
     }
+    const ahead = settings.mode === 'ahead';
     return {
-      posts: titles.map((title, at) => ({ key: 'r' + at, type: 'report', title, date: '2026-12-01T07:00:00Z', body: 'The text of ' + title + '.' })),
+      posts: titles.map((title, at) => (ahead && at === 2 ? { key: 'r2', withdrawn: true } : { key: 'r' + at, type: 'report', title, date: ahead ? '2099-01-01T12:00:00Z' : '2026-12-01T07:00:00Z', body: 'The text of ' + title + '.' })),
       rows: { prices: { put: days.map((date, at) => ({ date, close: at + 1 })) } },
     };
   }`,
@@ -152,7 +154,7 @@ describe('the Sources page', () => {
     assert.equal((await until('the reports written', async () => ((await reports()).length === 3 ? reports() : null), 60_000)).length, 3);
   }, { timeout: 300_000 });
 
-  test('a run that would withdraw most of the source\'s posts is held, shows them by title and the rows by count, and the Admin\'s confirmation writes it', async () => {
+  test('a run that would take most of the source\'s posts off the site is held, shows each by title as withdrawn or dated ahead and the rows by count, and the Admin\'s confirmation writes it', async () => {
     // What a run removes is counted against what the last build published, so the reports are
     // published first.
     await until('the reports published', async () => {
@@ -161,17 +163,24 @@ describe('the Sources page', () => {
       return files.length === 3 && files.every((file) => posts.find((post) => post.file === file)?.status === 'live');
     });
     const exchange = exchangeOn(anna.page);
-    await exchange.getByLabel('Mode').fill('withdraw');
-    await exchange.getByLabel('API key').fill('');
-    await exchange.getByRole('button', { name: 'Save' }).click();
-    await exchange.getByText('Saved.').waitFor({ timeout: 30_000 });
-    await exchange.getByRole('button', { name: 'Run now' }).click();
-    await exchange.getByText('The run is held back. What it would remove is said below.').waitFor({ timeout: 180_000 });
-
     const held = exchange.getByRole('region', { name: 'Held back' });
-    await held.waitFor();
-    await held.getByText('It would withdraw 3 of its 3 posts:').waitFor();
-    assert.deepEqual(await held.getByRole('listitem').allTextContents(), [...TITLES, 'Prices: it would remove 3 of the dataset’s 3 rows.']);
+    const ranAs = async (mode) => {
+      await exchange.getByLabel('Mode').fill(mode);
+      await exchange.getByLabel('API key').fill('');
+      await exchange.getByRole('button', { name: 'Save' }).click();
+      await exchange.getByText('Saved.').waitFor({ timeout: 30_000 });
+      await exchange.getByRole('button', { name: 'Run now' }).click();
+      await exchange.getByText('The run is held back. What it would remove is said below.').waitFor({ timeout: 180_000 });
+      await held.getByText('It would take 3 of the source’s 3 posts off the site:').waitFor();
+    };
+    await ranAs('ahead');
+    const [third, ...others] = await held.getByRole('listitem').allTextContents();
+    assert.equal(third, 'The source has withdrawn ‘Third report’.');
+    assert.deepEqual(others.map((words) => words.replace(/at \d\d:\d\d/, 'at a time')), ['First report', 'Second report'].map((title) => `The source has given ‘${title}’ the date 1 January 2099 at a time, and it would leave the site until then.`));
+
+    await ranAs('withdraw');
+    await held.getByRole('listitem').filter({ hasText: 'Prices' }).waitFor();
+    assert.deepEqual(await held.getByRole('listitem').allTextContents(), [...TITLES.map((title) => `The source has withdrawn ‘${title}’.`), 'Prices: it would remove 3 of the dataset’s 3 rows.']);
     assert.equal((await reports()).length, 3, 'nothing of it is written');
 
     await held.getByRole('button', { name: 'Confirm and write it' }).click();

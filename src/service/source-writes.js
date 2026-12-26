@@ -13,6 +13,9 @@ import { SOURCE_ITEM } from '../format/source-post.js';
 // files it attaches among them, and body, and nothing else.
 export const postVersion = ({ type, title, date, fields = {}, body = '' }) => createHash('sha256').update(JSON.stringify([type, title, momentOf(date), fields, body])).digest('hex');
 
+// The folder a file is in, from its path.
+export const folderOf = (path) => path.slice(0, path.lastIndexOf('/'));
+
 // The key the ledger knows a post by, from its source file's path: its ID, or `<tag>/<ID>` on a
 // site in several languages (ADR 0026).
 export function postKey(path) {

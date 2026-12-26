@@ -14,7 +14,8 @@
 //                  site's files take
 //   build [bytes]  the trial build, `bytes` what is written beside it on the same disk meanwhile, as
 //                  a line of JSON for each thing it has to say: { copied: true }
-//                  once the live site's builds are let go, and last { result }, as trialBuild() of
+//                  once the live site's builds are let go, { waits } for each thing that holds them
+//                  that it waits for first, said, and last { result }, as trialBuild() of
 //                  src/trial/build.js gives it with `refused`, why there was none though nothing is
 //                  wrong with the new version, else null, and `what`, which refusal it is
 //   hand-over      the pages of the trial that passed put in the live builder's work folder, which
@@ -26,11 +27,17 @@
 //                  of the trial's own neither has nor answers, as JSON, a list
 //   lost           whether the site's last build shows every post the trial proved, given on the
 //                  standard input as JSON, as `build` gave it in `proven`: a JSON list of what it lost
+//   claim          claims the site's builds for the update for as long as it runs (src/trial/claim.js), as
+//                  a line of JSON for each thing it has to say: { waits } for each thing that holds them
+//                  that it waits for, said, and then { taken: true }, or { refused }, why not. `claim
+//                  <ms>`, as an update that was stopped is finished, waits that long at the most, and
+//                  goes on all the same, { taken: true, despite }, what holds them still, said
 //   hold           holds the saves for as long as it runs, once the site's builds and backups are at
-//                  rest (src/backup/update-holder.js): says `held` once it does, and then answers each
-//                  line it is given by `whole`, or `broken` where the hold has not stood all the while
+//                  rest (src/backup/update-holder.js): a line for each thing it waits for first, and
+//                  `held` once it does, and then answers each line it is given by `whole`, or
+//                  `broken` where the hold has not stood all the while
 //
-// `build` and `hold` end once their standard input does, so that neither outlives the command that
+// `build`, `claim` and `hold` end once their standard input does, so that none outlives the command that
 // started it, however that ended.
 
 import { execFile } from 'node:child_process';
@@ -42,6 +49,7 @@ import { promisify } from 'node:util';
 
 import { commandTimeLimit } from '../src/arrangement.js';
 import { holdWhileAsked } from '../src/backup/update-holder.js';
+import { waitTeller } from '../src/backup/waiting.js';
 import { nodeOptions } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { siteCommands, siteFolderIn } from '../src/build/site-commands.js';
@@ -54,6 +62,7 @@ import { handOver } from '../src/trial/hand-over.js';
 import { lostOn } from '../src/trial/lost.js';
 import { backupBeside, endedForRoom, freeOn, noRoom, sizeOf } from '../src/trial/room.js';
 import { unloadedSources } from '../src/trial/sources.js';
+import { claimWhileAsked } from '../src/trial/claim.js';
 
 const run = promisify(execFile);
 const LIVE = { work: '/live/work', control: '/live/control', public: '/live/public', forgejo: '/live/forgejo' };
@@ -70,6 +79,17 @@ const endWithInput = () => {
   process.stdin.on('close', () => process.exit(1));
   process.stdin.on('end', () => process.exit(1));
   process.stdin.resume();
+};
+// The standard input, which a signal that stops the program ends too.
+const untilStopped = () => {
+  const input = process.stdin.pipe(new PassThrough());
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.on(signal, () => {
+      process.stdin.unpipe(input);
+      input.end();
+    });
+  }
+  return input;
 };
 
 const release = () => {
@@ -135,6 +155,7 @@ const COMMANDS = {
         describe: () => described(folder),
         sources: (site) => unloadedSources(site, folder),
         core: join(folder, 'node_modules/@kntnt/konzilo'),
+        onWait: waitTeller((waits) => say({ waits })),
         onCopied: () => {
           since = Date.now();
           say({ copied: true });
@@ -177,22 +198,18 @@ const COMMANDS = {
     say(await lostOn(LIVE, JSON.parse(await text(process.stdin))));
   },
 
+  async claim(atMost) {
+    await claimWhileAsked({ folder: LIVE.control, input: untilStopped(), say, ...(atMost === undefined ? {} : { within: Number(atMost), goesOn: true }) });
+  },
+
   async hold() {
-    // A signal lets it go as the end of its input does.
-    const input = process.stdin.pipe(new PassThrough());
-    for (const signal of ['SIGTERM', 'SIGINT']) {
-      process.on(signal, () => {
-        process.stdin.unpipe(input);
-        input.end();
-      });
-    }
-    await holdWhileAsked({ folder: '/backup-control', builds: LIVE.control, input, say: (words) => process.stdout.write(`${words}\n`) });
+    await holdWhileAsked({ folder: '/backup-control', builds: LIVE.control, input: untilStopped(), say: (words) => process.stdout.write(`${words}\n`) });
   },
 };
 
 const [command, ...args] = process.argv.slice(2);
 if (!Object.hasOwn(COMMANDS, command)) {
-  console.error('usage: konzilo-trial room | build | hand-over | loads | lacking | lost | hold');
+  console.error('usage: konzilo-trial room | build | hand-over | loads | lacking | lost | claim [ms] | hold');
   process.exit(2);
 }
 try {

@@ -21,14 +21,18 @@
 //      last build did ends the update, the live site untouched, and is recorded as failed;
 //   5. a backup to each of the site's backup destinations (ADR 0099), or, where it names none, a
 //      whole archive of the site into the folder `updates` beside the site's, while the trial builds;
-//      and, where the release moves data, a second one, made after the first of what has changed
-//      since, with what people save held from before it until the update is done, since bringing the
-//      previous version back would then take it in;
-//   6. it takes the files, starts the site with the programs that read the site's files started
+//   6. it waits until no purge, backup or export holds the site's builds, half an hour at the most,
+//      and none begins from then until the new version has built the site (src/trial/claim.js), since
+//      the new version is up only then; where one holds them for longer, the update is refused and
+//      nothing is recorded as failed;
+//   7. where the release moves data, it holds what people save until the update is done, and takes
+//      another backup, made after the first of what has changed since, at the destination that took
+//      that one, since bringing the previous version back would then take it in;
+//   8. it takes the files, starts the site with the programs that read the site's files started
 //      again where they moved, and waits until each host that answered before answers again and the
 //      first build has lost no post the trial proved, which takes the trial's pages over where
 //      nothing was saved since;
-//   7. where the new version does not come up, it stops it, brings the previous commit, the
+//   9. where the new version does not come up, it stops it, brings the previous commit, the
 //      folder's repository and the previous release back together, takes the backup in again
 //      where Forgejo or the service had already moved their data forward (choice.js), starts the
 //      previous version again, and says what failed, and where a step of that fails in turn,
@@ -56,7 +60,7 @@ import { dockerOf } from '../archive/compose-project.js';
 import { exportSite } from '../archive/export.js';
 import { importSite } from '../archive/import.js';
 import { restoreSite } from '../archive/restore.js';
-import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS } from '../backup/diagnostics.js';
+import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS, waitsToldTo } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
 import { holdsOwnTemplates } from '../built-in-templates.js';
 import { momentOf } from '../format/moment.js';
@@ -72,11 +76,11 @@ import { isNewHere, waysOn } from './failed-start.js';
 import { markedWhile, restoreUnfinished, unfinishedSaid } from './restore-mark.js';
 import { answering, hostChecks, rootsWith, untilAnswering } from './hosts.js';
 import { byDigest, removeOldImages } from './old-images.js';
-import { openedSince, siteRuns, webStopped } from './opened-since.js';
+import { openedSince, purgesRun, siteRuns, webStopped } from './opened-since.js';
 import { lastWords, TrialFailure, UpdateFailure, UpdateRefusal } from './refusals.js';
 import { checkedImages, checkImages, imagesIn, RELEASE_COMPOSE_FILES, releaseOf } from './release-images.js';
 import { bySsh, gitOf, holdsCredentials, NAMED } from './site-git.js';
-import { askedFirst, bringBack, hasMoved, letGoOf, lostOf, noteDown, noteFailed, partsSaid, restoreLeft, resumeUpdate, shownBackup, untilAnswered } from './stopped-update.js';
+import { askedFirst, bringBack, claimedToFinish, hasMoved, letGoOf, lostOf, noteDown, noteFailed, partsSaid, restoreLeft, resumeUpdate, shownBackup, untilAnswered } from './stopped-update.js';
 import { isFull } from '../trial/room.js';
 import { stepTimes, trialOn } from './trial.js';
 import { containersIn, hasFailed, stateSaid, untilUp } from './up.js';
@@ -339,6 +343,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     },
     // Whether the site runs, whatever release it is of.
     runs: () => siteRuns(containersIn(current.compose('ps', '--all', '--format', 'json'))),
+    // Whether the purge's program does.
+    purges: () => purgesRun(containersIn(current.compose('ps', '--all', '--format', 'json'))),
     // How the web server stands once the site is stopped, for the update's mark, and why people may
     // have saved on the site since it stood as `web`, that, or null where nobody can have
     // (opened-since.js).
@@ -365,14 +371,15 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
         const made = new Date();
         const own = ownArchive(folder, { site: current.project().site, made });
         log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${dirname(own)}, which only the account reads, and which goes once the update has passed`);
-        const { file, withoutRelease = null, left = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, beyond: more || before ? { earlier: before?.left ?? null } : null, docker: current, log });
+        const { file, withoutRelease = null, left = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, ofUpdate: true, beyond: more || before ? { earlier: before?.left ?? null } : null, docker: current, log });
         chmodSync(file, 0o600);
         if (more) kept = { left };
         return { file, withoutRelease };
       }
+      const waits = waitsToldTo(log);
       const now = ['node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep'];
       if (more) {
-        kept = { asked: twoBackups(current.startIn('backup', [...now, '--twice', ...(to === null ? [] : [String(to)])])) };
+        kept = { asked: twoBackups(current.startIn('backup', [...now, '--twice', ...(to === null ? [] : [String(to)])]), { heard: waits }) };
         try {
           return backupTaken(await kept.asked.answer(), to);
         } catch (error) {
@@ -390,7 +397,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
           before.asked.end();
         }
       }
-      return backupTaken(await current.done('compose', 'exec', '-T', 'backup', ...now, ...(to === null ? [] : [String(to)])), to);
+      return backupTaken(await current.heard(waits, 'compose', 'exec', '-T', 'backup', ...now, ...(to === null ? [] : [String(to)])), to);
     },
     // Takes `backup` in again, over the data the project holds, by the release in use, marked until
     // it has finished (restore-mark.js), which takes the mark of any that broke before it away.
@@ -489,12 +496,12 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
   // Nothing of a trial's stands in the way of a start.
   noteDown(() => server.trial.clear(), 'what the trial of an update that was stopped left could not be removed, which the next konzilo update does', log);
   letGoOfLeft(server, log);
-  const resumed = await resumeUpdate(server, { log, command: 'konzilo start', replace });
-  if (resumed?.finished) return { release: resumed.state.version };
-  if (resumed) {
-    await bringBack(server, resumed.state, { log, command: 'konzilo start', resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => log(text) });
-    return { release: resumed.state.inUse };
-  }
+  const resumed = await claimedToFinish(server, log, async (freeing) => {
+    const met = await resumeUpdate(server, { log, command: 'konzilo start', replace });
+    if (met && !met.finished) await bringBack(server, met.state, { log, command: 'konzilo start', resetsFiles: met.resetsFiles, opening: met.opening, freeing, closing: (text) => log(text) });
+    return met;
+  });
+  if (resumed) return { release: resumed.finished ? resumed.state.version : resumed.state.inUse };
   const files = await checkImages(server, { log });
   log('starting the site, which waits until every container is up');
   try {
@@ -615,20 +622,21 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     throw new UpdateRefusal(`what the trial of an update that was stopped left could not be removed, so nothing is updated: ${lastWords(error)}`, { what: 'trial' });
   }
   letGoOfLeft(server, log);
-  const resumed = await resumeUpdate(server, { log, command: 'konzilo update', replace }).catch((error) => {
-    if (error instanceof UpdateRefusal) error.what ??= 'unfinished';
-    throw error;
+  const resumed = await claimedToFinish(server, log, async (freeing) => {
+    const met = await resumeUpdate(server, { log, command: 'konzilo update', replace }).catch((error) => {
+      if (error instanceof UpdateRefusal) error.what ??= 'unfinished';
+      throw error;
+    });
+    if (!met || met.finished) return met;
+    const { version, failed } = met.state;
+    return bringBack(server, met.state, { log, command: 'konzilo update', resetsFiles: met.resetsFiles, opening: met.opening, freeing, closing: (text) => {
+      throw new UpdateFailure(`${met.opening}. ${text}. ${failed ? `konzilo update tries Konzilo ${version} again, unless a newer release of its major is out by then` : `Run konzilo update again to take Konzilo ${version}`}`, { broughtBack: true });
+    } });
   });
-  if (resumed?.finished) {
+  if (resumed) {
     const { from, to, version } = resumed.state;
     log('konzilo update, run again, takes what has come out since');
     return { from, to, release: version, updated: true };
-  }
-  if (resumed) {
-    const { version, failed } = resumed.state;
-    await bringBack(server, resumed.state, { log, command: 'konzilo update', resetsFiles: resumed.resetsFiles, opening: resumed.opening, closing: (text) => {
-      throw new UpdateFailure(`${resumed.opening}. ${text}. ${failed ? `konzilo update tries Konzilo ${version} again, unless a newer release of its major is out by then` : `Run konzilo update again to take Konzilo ${version}`}`, { broughtBack: true });
-    } });
   }
   const changes = server.git.changes();
   if (changes.length > 0) throw new UpdateRefusal(`the site's folder has changes Git tracks and no commit holds, which an update would leave out or lose: ${changes.map((line) => line.slice(3)).join(', ')}. Commit them, or set them aside, and update again`, { what: 'files' });
@@ -807,6 +815,18 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     throw new TrialFailure(`${tried}, failed its trial beside the live site, which is as it was, Konzilo ${inUse} at ${from.slice(0, 8)}: ${error.message}`, { worse: error.worse });
   }
 
+  // The new version is up once it has built the site, which a purge or a collection of the site's parts
+  // that holds the builds keeps it from, so the update waits for them now, while the site is untouched,
+  // and from here on none begins, until the new version's first build is made or the version before is
+  // back.
+  let claim;
+  try {
+    claim = await times.of('wait for the builds', () => trial.claim(log));
+  } catch (error) {
+    letGo();
+    throw error;
+  }
+
   // From here people's saves wait where the new version moves the site's data, until it has been
   // found to run or the previous version is back, since bringing that back then takes a backup in: one
   // more, taken now, made after the first of the little that has changed since, at the destination that
@@ -827,7 +847,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
       if (moves.length > 0) {
         log(`the new version moves ${partsSaid(moves)} data forward, so what people save waits until the update is done`);
         heldFrom = performance.now();
-        hold = await trial.holdSaves();
+        hold = await trial.holdSaves({ log });
         const first = backup;
         await takeBackup('second backup', { to: first.destination ?? null });
         server.forget(first);
@@ -840,6 +860,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
     return await switchOver();
   } finally {
     await letSave();
+    await claim.end();
     log(`the update's steps took, in seconds: ${times.said()}`);
   }
 
@@ -913,7 +934,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
       await letSave();
       return stood;
     };
-    return bringBack(server, { ...state, unheld: !replace }, { log, opening, command, next, held, closing: (text) => {
+    return bringBack(server, { ...state, unheld: !replace }, { log, opening, command, next, held, freeing: claim.end, closing: (text) => {
       throw new UpdateFailure(`${opening}. ${text}`, { broughtBack: true });
     } });
   }
