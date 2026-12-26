@@ -88,7 +88,9 @@ describe('a local copy of a person of another user ID than the containers\' user
     const docker = dockerOf({ folder: site, env, person: ANNA });
     for (const run of [docker.collect, docker.backup]) await ended(run(['parts']));
     assert.deepEqual(composed().map(({ args }) => args.slice(args.indexOf('--no-deps') + 2)[0]), ['person', 'collect', 'person', 'backup']);
-    assert.ok(composed().every(({ files }) => files.at(-1) === join(core, 'compose/person.yaml')));
+    // The person's own last, but for the one by which what the program sends goes into no log.
+    const [own, unlogged] = [join(core, 'compose/person.yaml'), join(core, 'src/archive/unlogged.yaml')];
+    assert.deepEqual(composed().map(({ files }) => files.slice(files.indexOf(own))), [[own], [own, unlogged], [own], [own, unlogged]]);
     writeFileSync(join(bin, 'unread'), '');
     try {
       assert.throws(() => docker.collect(['parts']), /the site's src\/a\.js cannot be read: EACCES/);

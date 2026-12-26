@@ -24,7 +24,7 @@ export class ProjectRefusal extends Refusal {}
 // carries, and the releases, of which it carries the one in use.
 export const CARRIED = Object.freeze(['forgejo-data', 'service-data', 'state', 'site-public']);
 
-// The Compose file by which a container that sends an archive has no log.
+// The Compose file by which a container that sends an archive, or answers the command, has no log.
 const UNLOGGED = fileURLToPath(new URL('unlogged.yaml', import.meta.url));
 
 // How long a container that is going already may take to go, in ms.
@@ -88,13 +88,16 @@ export function dockerOf({ folder, env: given = process.env, person }) {
   // first container that reads one of the release's files.
   const copied = Boolean(env.KONZILO_PERSON_USER);
   if (copied) letContainersRead(env);
+  // The same, for a container of its own whose answer the command reads, which has no log
+  // (unlogged.yaml).
+  const unlogged = () => ({ ...env, COMPOSE_FILE: `${env.COMPOSE_FILE}:${UNLOGGED}` });
   // Docker's arguments, a Compose command's with the site's folder as its project's.
   const full = (args) => (args[0] === 'compose' ? siteCompose(folder, args.slice(1)) : args);
   // Its standard streams, with the open file by which this process holds the site, where it does, so
   // that the site is held until Docker has done what it was asked, though this process is killed.
   const stdio = () => ['pipe', 'pipe', 'pipe', ...(heldSite() === null ? [] : [heldSite()])];
-  const sync = (args, { input } = {}) => {
-    const done = spawnSync('docker', full(args), { cwd: folder, env, input, maxBuffer: 1 << 28, stdio: stdio() });
+  const sync = (args, { input, logged = true } = {}) => {
+    const done = spawnSync('docker', full(args), { cwd: folder, env: logged ? env : unlogged(), input, maxBuffer: 1 << 28, stdio: stdio() });
     if (done.error?.code === 'ENOENT') throw new ProjectRefusal('Docker is not installed here, or not on the PATH: run the command on the machine whose Docker runs the site');
     if (done.error) throw done.error;
     return done;
@@ -104,7 +107,6 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     if (done.status !== 0) throw failed(`docker ${args.slice(0, 2).join(' ')}`, done);
     return done.stdout.toString();
   };
-  const unlogged = { ...env, COMPOSE_FILE: `${env.COMPOSE_FILE}:${UNLOGGED}` };
   // The backup's program with `args` in a container of `service`'s own, with no log, since what it
   // says is an archive or a part of one (unlogged.yaml), which starts nothing it depends on: where
   // the services read a copy of the site's folder, that is brought up to now first
@@ -114,7 +116,7 @@ export function dockerOf({ folder, env: given = process.env, person }) {
       const copying = sync(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', 'person']);
       if (copying.status !== 0) throw failed('copying the site\'s folder for the services', copying);
     }
-    return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env: unlogged, stdio: stdio() });
+    return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env: unlogged(), stdio: stdio() });
   };
   // The arguments of a throwaway container: removed when it ends, with no network, with each of
   // `volumes`, by its name in Docker, at its path, and called `name` where it is given one.
@@ -184,8 +186,8 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     // secrets and its way out, to reach a destination, as collect() starts it.
     backup: (args) => programIn('backup', args),
     // Runs a service's command in a container of its own, which mounts what the service mounts and
-    // `volumes`, `input` its standard input, and gives what it wrote.
-    runService: (service, command, { input, volumes = [] } = {}) => must(serviceRun(service, command, { volumes }), { input }),
+    // `volumes`, `input` its standard input, with no log, and gives what it wrote.
+    runService: (service, command, { input, volumes = [] } = {}) => must(serviceRun(service, command, { volumes }), { input, logged: false }),
     // Starts the same, and gives the child process, its streams piped, so that what it writes is read
     // as it writes it, and so that it can be told that this process has gone by its standard input's
     // end. `site`: the folder its container has as the site's, where it is another. `settings`: what
