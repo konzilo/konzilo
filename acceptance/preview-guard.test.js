@@ -458,7 +458,10 @@ describe('a page in the preview\'s pane', () => {
           addEventListener('message', ({ data }) => {
             if (data?.type !== 'goes' || window.went !== null) return;
             window.went = data;
-            document.getElementById('frame').src = there;
+            // A task later, as an answer comes: Chromium tells of the skip then alone.
+            setTimeout(() => {
+              document.getElementById('frame').src = there;
+            }, 0);
           });
         }, `${preview}/held/?at=new`);
         await inFrame(() => {
