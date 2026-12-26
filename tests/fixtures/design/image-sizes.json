@@ -83,6 +83,7 @@
     {"settings":{},"picture":"hero-logo","options":{"side":"end","ratio":5},"sizes":"16rem"},
     {"settings":{},"picture":"hero-logo","options":{},"sizes":"16rem"},
     {"settings":{},"picture":"badge","options":{"ratio":1},"sizes":"4rem"},
+    {"settings":{},"picture":"badge","options":{},"sizes":"8rem"},
     {"settings":{},"picture":"logo","options":{"ratio":3},"sizes":"(min-width: 90.0003rem) 13.5rem, calc(8.5713vw + 5.7858rem)"},
     {"settings":{},"picture":"symbol","options":{"layout":"item"},"sizes":"(min-width: 90rem) 4.7554rem, (min-width: 81.7968rem) calc(2.2233vw + 2.7544rem), (min-width: 73.5937rem) calc(2.1565vw + 2.809rem), (min-width: 65.3906rem) calc(2.0913vw + 2.857rem), (min-width: 57.1875rem) calc(2.0275vw + 2.8987rem), (min-width: 48.9843rem) calc(1.9652vw + 2.9344rem), (min-width: 40.7812rem) calc(1.9043vw + 2.9642rem), (min-width: 32.5781rem) calc(1.8447vw + 2.9885rem), (min-width: 24.375rem) calc(1.7866vw + 3.0074rem), 3.4429rem"},
     {"settings":{},"picture":"symbol","options":{"layout":"heading","ratio":1},"sizes":"(min-width: 90rem) 1.6699rem, (min-width: 81.7968rem) calc(0.3973vw + 1.3123rem), (min-width: 73.5937rem) calc(0.3939vw + 1.3152rem), (min-width: 65.3906rem) calc(0.3904vw + 1.3177rem), (min-width: 57.1875rem) calc(0.387vw + 1.32rem), (min-width: 48.9843rem) calc(0.3835vw + 1.3219rem), (min-width: 40.7812rem) calc(0.3801vw + 1.3236rem), (min-width: 32.5781rem) calc(0.3766vw + 1.325rem), (min-width: 24.375rem) calc(0.3732vw + 1.3262rem), 1.4171rem"},

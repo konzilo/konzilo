@@ -29,10 +29,10 @@ describe('a length of a design', () => {
       ['clamp(3rem, 1vw, 2rem)', 3],
       ['CALC( 1rem * pow(2, 3) )', 8],
       ['calc(1rem * tan(45deg))', 1],
+      [`calc(${'('.repeat(400)}1rem${')'.repeat(401)}`, 1],
       ['calc(1rem * tan(0.125turn))', 1],
       // The window's width as a number of rem.
       ['calc(1rem * tan(atan2(100vw, 1rem)))', 60],
-      ['calc(1rem * (100vw / 1rem))', 60],
     ]) near(read(value), rem, value);
   });
 
@@ -47,42 +47,45 @@ describe('a length of a design', () => {
     const others = {
       '--kz-one': 'calc(1rem + var(--kz-two))', '--kz-two': 'var(--kz-one)',
       ...Object.fromEntries(Array.from({ length: 40 }, (_, at) => [`--kz-many-${at + 1}`, `calc(var(--kz-many-${at}) + var(--kz-many-${at}))`])), '--kz-many-0': '1rem',
+      ...Object.fromEntries(Array.from({ length: 40 }, (_, at) => [`--kz-empty-${at + 1}`, `var(--kz-empty-${at})var(--kz-empty-${at})`])), '--kz-empty-0': '',
     };
     for (const [value, why] of [
       ['var(--kz-one)', /comes back to itself, by --kz-one, --kz-two, --kz-one/],
       ['var(--kz-tried)', /comes back to itself, by --kz-tried, --kz-tried/],
-      ['var(--kz-many-40)', /too long/],
+      ['var(--kz-many-40)', /too long/], ['var(--kz-empty-40)', /too long/],
       ['var(--kz-none)', /names --kz-none, which the design has no value for/],
       ['var(2rem)', /var\(\) that names no value/],
       ['2em', /given in em/], ['50%', /given in %/], ['10vh', /given in vh/], ['1rem-1rem', /given in rem-1rem/],
       ['auto', /no formula/], ['', /no formula/], ['1rem 2rem', /more than one value/], ['1rem + 2rem', /more than one value/],
       ['calc(1rem -1rem)', /no formula/], ['calc(1rem + (2rem)', /parenthesis open|no formula/], ['calc(1rem +)', /no formula/],
-      ['calc(1rem + 2)', /a length and a number/], ['pow(2rem, 2)', /a length where a number belongs/], ['calc(1rem * 1rem)', /no length/], ['2', /no length/],
+      ['calc(1rem + 2)', /puts a length and a number together/], ['pow(2rem, 2)', /a length where a number belongs/], ['calc(1rem * 1rem)', /multiplies a length by a length/], ['calc(1rem * (100vw / 1rem))', /divides by a length, which not every browser does/], ['2', /a number, not to a length/], ['atan2(1rem, 1rem)', /comes to an angle/],
       ['clamp(1rem, 2rem)', /gives clamp\(\) 2 values/], ['round(1rem, 2rem)', /takes round\(\)/], ['constructor(1rem)', /takes constructor\(\)/],
       ['"2rem"', /no part of a length/], [2, /no text/], [undefined, /missing/],
-      ['('.repeat(5000), /no formula|too long/],
+      [`calc(${'('.repeat(5000)}1rem${')'.repeat(5001)}`, /too long/], [`calc(${'('.repeat(400)}1rem`, /no formula/],
     ]) assert.throws(() => read(value, 60, others), (error) => error instanceof UnreadableLength && why.test(error.message), String(value).slice(0, 40));
   });
 });
 
-// The measures of the default design with `values` in place of its own, and what is warned of.
-function measured(values = {}) {
-  const warned = [];
-  const design = { ...defaultDesign, values: { ...defaultDesign.values, ...values } };
-  return { measures: measuresOf(design, { warn: (message) => warned.push(message) }), warned, design };
+// The default design with `values` in place of its own.
+const designOf = (values = {}) => ({ ...defaultDesign, values: { ...defaultDesign.values, ...values } });
+// What the build's log is told while a test `t` runs.
+function warningsIn(t) {
+  const { mock } = t.mock.method(console, 'warn', () => {});
+  return () => mock.calls.map(({ arguments: [message] }) => message);
 }
 const bendsNear = (found, expected) => assert.ok(found.length === expected.length && found.every((bend, i) => Math.abs(bend - expected[i]) < 1e-6), `bends at ${found}, not ${expected}`);
 
 describe('a design\'s measures', () => {
-  test('bend where the formulas they are written as do, whichever those are', () => {
-    const { measures, warned } = measured({
+  test('bend where the formulas they are written as do, whichever those are', (t) => {
+    const warned = warningsIn(t);
+    const measures = measuresOf(designOf({
       '--kz-layout-narrow': 'min(45rem, 60vw)',
       '--kz-space-band': 'max(2rem, min(5rem, 10vw - 1rem), 6vw)',
       '--kz-space-component-gap': 'calc(1rem + 1vw)',
       // A step from one length to the next within a hundredth of a rem, on a window of 48rem.
       '--kz-layout-aside-min': 'clamp(14rem, 14rem + (100vw - 48rem) * 999, 18rem)',
-    });
-    assert.deepEqual(warned, []);
+    }));
+    assert.deepEqual(warned(), []);
     assert.deepEqual(measures.wide.bends, []);
     bendsNear(measures.sideMargin.bends, [(1 - 0.4286) / 0.028571, (3 - 0.4286) / 0.028571]);
     bendsNear(measures.narrow.bends, [75]);
@@ -94,9 +97,10 @@ describe('a design\'s measures', () => {
     near(measures.contentArea.at(200), 75, 'the content area at Wide');
   });
 
-  test('take a curve as straight pieces, none a hundredth of a pixel off it and none below it', () => {
-    const { measures: { heading2, body }, warned } = measured();
-    assert.deepEqual(warned, [], 'every value of the default design is read');
+  test('take a curve as straight pieces, none a hundredth of a pixel off it and none below it', (t) => {
+    const warned = warningsIn(t);
+    const { heading2, body } = measuresOf(designOf());
+    assert.deepEqual(warned(), [], 'every value of the default design is read');
     bendsNear(body.bends, [24.375, 90]);
     assert.ok(heading2.bends.length <= 10, `${heading2.bends.length} bends`);
     for (let window = 20; window < 120; window += 0.1) {
@@ -107,27 +111,28 @@ describe('a design\'s measures', () => {
     }
   });
 
-  test('take the default design\'s value for one that cannot be read, with a warning that names it', () => {
-    const { measures, warned, design } = measured({ '--kz-layout-wide': '80em', '--kz-space-band': 'calc(1rem / (100vw - 48rem) * 1rem)', '--kz-type-base': 'var(--kz-type-base)', '--kz-layout-narrow': '40rem' });
+  test('take the default design\'s value for one that cannot be read, with a warning that names it', (t) => {
+    const warned = warningsIn(t);
+    const design = designOf({ '--kz-layout-wide': '80em', '--kz-space-band': 'calc(1rem / (100vw - 48rem) * 1rem)', '--kz-type-base': 'var(--kz-type-base)', '--kz-layout-narrow': '40rem' });
+    const measures = measuresOf(design);
     near(measures.wide.at(60), 75, 'Wide');
     near(measures.band.at(100), 5, 'the band');
     near(measures.heading2.at(20), 1.0625 * 1.067 ** 4, 'a size whose base comes back to itself');
     near(measures.narrow.at(60), 40, 'Narrow, the design\'s own');
-    assert.deepEqual(warned.map((message) => /^The design's (--[\w-]+) /.exec(message)?.[1]), ['--kz-layout-wide', '--kz-space-band', '--kz-type-small-size', '--kz-type-heading-2-size', '--kz-type-heading-5-size']);
-    assert.match(warned[0], /^The design's --kz-layout-wide is given in em, .*, so Konzilo works out the widths of images with its default design's in its place\.$/);
+    assert.deepEqual(warned().map((message) => /^Konzilo: the design's (--[\w-]+) /.exec(message)?.[1]), ['--kz-layout-wide', '--kz-space-band', '--kz-type-small-size', '--kz-type-heading-2-size', '--kz-type-heading-5-size']);
+    assert.match(warned()[0], /^Konzilo: the design's --kz-layout-wide is given in em, .*, so Konzilo works out the widths of images with its default design's in its place\.$/);
+    // Lengths that come to nothing between two windows tried, or bend without end, are read no further.
+    const wild = designOf({ '--kz-layout-wide': 'calc(1rem * pow((tan(atan2(100vw, 1rem)) - 48.2) * (tan(atan2(100vw, 1rem)) - 48.8), 0.5))', '--kz-layout-narrow': 'calc(1rem * tan(tan(atan2(100vw, 1rem))))' });
+    near(measuresOf(wild).wide.at(60), 75, 'Wide');
+    assert.deepEqual(warned().slice(5).map((message) => /(--[\w-]+) (comes to no length|bends too often)/.exec(message)?.slice(1)), [['--kz-layout-wide', 'comes to no length'], ['--kz-layout-narrow', 'bends too often']]);
     // Each is told of once, however many images are drawn in the design.
-    measuresOf(design, { warn: (message) => warned.push(message) });
-    assert.equal(warned.length, 5);
+    measuresOf(design);
+    assert.equal(warned().length, 7);
   });
 });
 
 describe('the reading area\'s two columns', () => {
-  const queries = (values) => {
-    const warned = [];
-    const found = readingColumnQueries({ values: { ...defaultDesign.values, ...values } }, { warn: (message) => warned.push(message) });
-    assert.deepEqual(warned, []);
-    return found;
-  };
+  const queries = (values) => readingColumnQueries(designOf(values));
   test('stand from the window on which Narrow, the column gap and the least Aside fit in the content area', () => {
     assert.deepEqual(queries(), ['(width >= 66.5775rem)']);
     // 45rem, 3rem and 14rem in the window less 2rem on each side.
