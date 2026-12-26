@@ -1,0 +1,14 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+interface Props extends HTMLAttributes<'dl'> {
+  figures: { value: string; label: string; note?: string }[];
+}
+const { figures, class: className, ...attributes } = Astro.props;
+---
+<dl {...attributes} class:list={['kz-key-figures', className]}>
+  {figures.map(({ value, label, note }) => <div class="kz-key-figures-item">
+    <dt data-konzilo-type="small">{label}</dt>
+    <dd class="kz-key-figures-value" data-konzilo-type="heading-1">{value}</dd>
+    {note && <dd class="kz-key-figures-note" data-konzilo-type="small">{note}</dd>}
+  </div>)}
+</dl>

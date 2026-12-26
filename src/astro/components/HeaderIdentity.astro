@@ -1,0 +1,20 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import type { Identity } from './frame-types';
+interface Props extends HTMLAttributes<'a'> { identity: Identity }
+const { identity: i, class: className, ...attributes } = Astro.props;
+if (!i.name && !i.logo) throw new TypeError('Header identity requires a logo or name');
+if (i.logo && !i.logo.svg && !i.logo.src && !i.logo.light) throw new TypeError('Header logo requires a source or inline SVG');
+---
+<a {...attributes} class:list={['kz-header-identity', className]} href={i.href} aria-label={i.label} data-konzilo-slogan-place={i.sloganPlace ?? 'beside'}>
+  <span class="kz-brand" data-konzilo-axis={i.brandAxis ?? 'row'}>
+    {i.logo && <span class="kz-brand-logo">
+      {i.logo.svg ? <span aria-hidden="true" set:html={i.logo.svg} /> : <>
+        <img src={i.logo.light ?? i.logo.src} alt={i.name ? '' : i.label} data-konzilo-logo="light" />
+        {i.logo.dark && <img src={i.logo.dark} alt={i.name ? '' : i.label} data-konzilo-logo="dark" />}
+      </>}
+    </span>}
+    {i.name && <span class="kz-brand-name"><span>{i.name}</span></span>}
+  </span>
+  {i.slogan && <span class="kz-header-slogan" aria-hidden="true"><span>{i.slogan}</span></span>}
+</a>

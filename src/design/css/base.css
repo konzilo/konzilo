@@ -1,0 +1,147 @@
+@layer kz-base {
+  /* Italics come from a typeface's own italic, never from a browser slanting its upright. */
+  :root { font-synthesis-style: none; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: var(--kz-typeface-main);
+    font-size: var(--kz-type-body-size);
+    line-height: var(--kz-type-body-line-height);
+    font-weight: var(--kz-type-body-weight);
+    letter-spacing: var(--kz-type-body-letter-spacing);
+    font-feature-settings: var(--kz-type-body-features);
+    font-stretch: var(--kz-type-body-stretch, normal);
+    font-variation-settings: var(--kz-type-body-variation, normal);
+  }
+  img, svg, video { max-inline-size: 100%; block-size: auto; }
+  :where(legend) { padding: 0; }
+  :where(a) { color: var(--kz-link); text-underline-offset: 0.18em; }
+  :focus-visible { outline: 2px solid var(--kz-focus); outline-offset: 2px; }
+  [data-konzilo-type="display"] {
+    font-family: var(--kz-typeface-display);
+    font-size: var(--kz-type-display-size);
+    line-height: var(--kz-type-display-line-height);
+    font-weight: var(--kz-type-display-weight);
+    letter-spacing: var(--kz-type-display-letter-spacing);
+    font-feature-settings: var(--kz-type-display-features);
+    font-stretch: var(--kz-type-display-stretch, normal);
+    font-variation-settings: var(--kz-type-display-variation, normal);
+  }
+  [data-konzilo-type="heading-1"] {
+    font-family: var(--kz-typeface-heading-1);
+    font-size: var(--kz-type-heading-1-size);
+    line-height: var(--kz-type-heading-1-line-height);
+    font-weight: var(--kz-type-heading-1-weight);
+    letter-spacing: var(--kz-type-heading-1-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-1-features);
+    font-stretch: var(--kz-type-heading-1-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-1-variation, normal);
+    color: var(--kz-text-heading-1);
+  }
+  [data-konzilo-type="heading-2"] {
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-2-size);
+    line-height: var(--kz-type-heading-2-line-height);
+    font-weight: var(--kz-type-heading-2-weight);
+    letter-spacing: var(--kz-type-heading-2-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-2-features);
+    font-stretch: var(--kz-type-heading-2-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-2-variation, normal);
+  }
+  [data-konzilo-type="heading-3"] {
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-3-size);
+    line-height: var(--kz-type-heading-3-line-height);
+    font-weight: var(--kz-type-heading-3-weight);
+    letter-spacing: var(--kz-type-heading-3-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-3-features);
+    font-stretch: var(--kz-type-heading-3-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-3-variation, normal);
+  }
+  [data-konzilo-type="heading-4"] {
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-4-size);
+    line-height: var(--kz-type-heading-4-line-height);
+    font-weight: var(--kz-type-heading-4-weight);
+    letter-spacing: var(--kz-type-heading-4-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-4-features);
+    font-stretch: var(--kz-type-heading-4-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-4-variation, normal);
+  }
+  [data-konzilo-type="heading-5"] {
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-5-size);
+    line-height: var(--kz-type-heading-5-line-height);
+    font-weight: var(--kz-type-heading-5-weight);
+    letter-spacing: var(--kz-type-heading-5-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-5-features);
+    font-stretch: var(--kz-type-heading-5-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-5-variation, normal);
+  }
+  [data-konzilo-type="heading-6"] {
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-6-size);
+    line-height: var(--kz-type-heading-6-line-height);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-heading-6-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-6-features);
+    font-stretch: var(--kz-type-heading-6-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-6-variation, normal);
+  }
+  [data-konzilo-type="lead"] {
+    font-family: var(--kz-typeface-main);
+    font-size: var(--kz-type-lead-size);
+    line-height: var(--kz-type-lead-line-height);
+    font-weight: var(--kz-type-lead-weight);
+    letter-spacing: var(--kz-type-lead-letter-spacing);
+    font-feature-settings: var(--kz-type-lead-features);
+    font-stretch: var(--kz-type-lead-stretch, normal);
+    font-variation-settings: var(--kz-type-lead-variation, normal);
+  }
+  [data-konzilo-type="body"] {
+    font-family: var(--kz-typeface-main);
+    font-size: var(--kz-type-body-size);
+    line-height: var(--kz-type-body-line-height);
+    font-weight: var(--kz-type-body-weight);
+    letter-spacing: var(--kz-type-body-letter-spacing);
+    font-feature-settings: var(--kz-type-body-features);
+    font-stretch: var(--kz-type-body-stretch, normal);
+    font-variation-settings: var(--kz-type-body-variation, normal);
+  }
+  [data-konzilo-type="small"] {
+    font-family: var(--kz-typeface-main);
+    font-size: var(--kz-type-small-size);
+    line-height: var(--kz-type-small-line-height);
+    font-weight: var(--kz-type-small-weight);
+    letter-spacing: var(--kz-type-small-letter-spacing);
+    font-feature-settings: var(--kz-type-small-features);
+    font-stretch: var(--kz-type-small-stretch, normal);
+    font-variation-settings: var(--kz-type-small-variation, normal);
+  }
+  [data-konzilo-type="label"] {
+    font-family: var(--kz-typeface-label);
+    font-size: var(--kz-type-label-size);
+    line-height: var(--kz-type-label-line-height);
+    font-weight: var(--kz-type-label-weight);
+    letter-spacing: var(--kz-type-label-letter-spacing);
+    font-feature-settings: var(--kz-type-label-features);
+    font-stretch: var(--kz-type-label-stretch, normal);
+    font-variation-settings: var(--kz-type-label-variation, normal);
+    font-variant-numeric: tabular-nums;
+    text-transform: uppercase;
+  }
+  [data-konzilo-type="mono"] {
+    font-family: var(--kz-typeface-monospace);
+    font-size: var(--kz-type-mono-size);
+    line-height: var(--kz-type-mono-line-height);
+    font-weight: var(--kz-type-mono-weight);
+    letter-spacing: var(--kz-type-mono-letter-spacing);
+    font-feature-settings: var(--kz-type-mono-features);
+    font-stretch: var(--kz-type-mono-stretch, normal);
+    font-variation-settings: var(--kz-type-mono-variation, normal);
+  }
+  /* On paper (components.md, Print) no sheet ends right after a heading. */
+  @media print {
+    :is(h1, h2, h3, h4, h5, h6, [data-konzilo-type^="heading-"], [data-konzilo-type="display"]) { break-after: avoid; }
+  }
+}

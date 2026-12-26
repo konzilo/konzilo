@@ -1,0 +1,40 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import type { FooterBandData, FooterCellName } from './frame-types';
+import { FOOTER_CELLS, layoutFooter } from '../../design/frame/footer.js';
+import footerFit from '../../design/frame/footer-fit.js?url&no-inline';
+import scrollTimelinePolyfill from '../../design/frame/scroll-timeline-polyfill.js?url&no-inline';
+// Two bands of four cells, laid out here, with no script; the attachment is CSS (footer.css). What stands in a cell
+// comes from the site: as data, or in a slot named for the band and the cell, such as `upper-a1`. A cell the data
+// does not mention is filled if it has a slot. At the edge of the screen a small script says whether the footer fits
+// in the window, for the reveal (footer.md, Attachment), and where a browser lacks scroll timelines, their polyfill
+// says whether the page still covers the footer, for its shadow; any other footer loads nothing. `bAlign` sets the
+// text in column B's boxes at their end on a wide screen, where the boxes stand.
+interface Props extends HTMLAttributes<'footer'> {
+  upper?: FooterBandData; lower?: FooterBandData; fill?: 'column' | 'row';
+  attachment?: 'flow' | 'reveal'; rules?: 'content' | 'full'; bAlign?: 'start' | 'end';
+  horizontalRules?: boolean; verticalRule?: boolean;
+}
+const { upper, lower, fill, attachment = 'flow', rules = 'content', bAlign = 'start', horizontalRules, verticalRule, class: className, ...attributes } = Astro.props;
+const withSlots = (name: string, band?: FooterBandData) => ({ ...band, cells: Object.fromEntries((FOOTER_CELLS as FooterCellName[]).map((cell) => [cell, band?.cells?.[cell] ?? Astro.slots.has(`${name}-${cell}`)])) });
+const layout = layoutFooter({ upper: withSlots('upper', upper), lower: withSlots('lower', lower), fill, horizontalRules, verticalRule });
+const headingOf = (level = 2) => `h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+---
+{layout.bands.length > 0 && <footer {...attributes} class:list={['kz-footer', className]} data-konzilo-attachment={attachment} data-konzilo-rules={rules} data-konzilo-b-align={bAlign === 'end' ? 'end' : undefined}>
+  {layout.bands.map((band) => <div class="kz-footer-band" data-konzilo-band={band.name} data-konzilo-surface={band.surface} data-konzilo-rows={band.rows} data-konzilo-joined={band.joined || undefined}>
+    {band.join && <div class="kz-footer-rule" aria-hidden="true" data-konzilo-join="true" />}
+    {band.horizontal && <div class="kz-footer-rule" aria-hidden="true" data-konzilo-only={band.horizontal} />}
+    {band.vertical && <div class="kz-footer-vertical-rule" aria-hidden="true" data-konzilo-row={band.vertical} />}
+    {band.cells.map((cell) => { const Heading = headingOf(cell.level); return <div class="kz-footer-cell" data-konzilo-cell={cell.name} data-konzilo-column={cell.column} data-konzilo-columns={cell.columns} data-konzilo-row={cell.row}>
+      <div class="kz-footer-box">
+        {cell.heading && <Heading data-konzilo-type="heading-5">{cell.heading}</Heading>}
+        {cell.text && <p class="kz-footer-muted">{cell.text}</p>}
+        {cell.links?.length ? <ul class="kz-footer-links">{cell.links.map((link) => <li><a href={link.href} data-konzilo-consent-open={link.consentOpen || undefined} aria-current={link.current ? 'page' : undefined}>{link.label}</a></li>)}</ul> : null}
+        {cell.content && <Fragment set:html={cell.content} />}
+        <slot name={`${band.name}-${cell.name}`} />
+      </div>
+    </div>; })}
+  </div>)}
+  {attachment === 'reveal' && <script is:inline data-konzilo-polyfill="scroll-timeline" define:vars={{ src: scrollTimelinePolyfill }}>if (!CSS.supports('animation-timeline: scroll()')) import(src);</script>}
+  {attachment === 'reveal' && <script is:inline type="module" src={footerFit} data-konzilo-footer-fit></script>}
+</footer>}

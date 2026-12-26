@@ -1,0 +1,44 @@
+@layer kz-components {
+  .kz-toc { margin-block: 1.5em; color: var(--kz-text); overflow-wrap: anywhere; }
+  .kz-toc > .kz-toc-label { margin-block: 0 0.75em; }
+  .kz-toc ol { list-style: none; margin: 0; padding: 0; }
+  .kz-toc li { margin-block: 0.5em; }
+  .kz-toc ol ol { padding-inline-start: 1.25em; }
+  .kz-toc a { color: var(--kz-text); text-decoration: none; }
+  .kz-toc ol ol a { color: var(--kz-text-muted); }
+  .kz-toc a:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+  .kz-toc[data-konzilo-surface] { padding: var(--kz-space-plate); border-radius: var(--kz-radius-card); }
+  /* A following menu (directives.md, `toc`) stands on a rail along its links and marks the link of the section being
+     read (the owner, 2026-11-23): a browser with CSS scroll markers by `:target-current`, any other by the polyfill's
+     `aria-current="location"`, which it sets on the same link, and with script off nothing. */
+  .kz-toc[data-konzilo-follow] { scroll-target-group: auto; }
+  .kz-toc[data-konzilo-follow] > ol { border-inline-start: 1px solid var(--kz-border); }
+  .kz-toc[data-konzilo-follow] li { margin-block: 0; }
+  .kz-toc[data-konzilo-follow] ol ol { padding-inline-start: 0; }
+  .kz-toc[data-konzilo-follow] a {
+    display: block;
+    margin-inline-start: -0.125rem;
+    padding-block: 0.3em;
+    padding-inline: 0.875em 0;
+    border-inline-start: 0.1875rem solid transparent;
+    color: var(--kz-text-muted);
+    transition: color var(--kz-duration-feedback) var(--kz-easing-standard), border-color var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+  .kz-toc[data-konzilo-follow] ol ol a { padding-inline-start: 1.875em; }
+  .kz-toc[data-konzilo-follow] a:hover { color: var(--kz-text); }
+  /* The mark: the text colour and an accent bar on the rail, only colours, so no line of the menu moves. Each state has
+     a rule of its own, since a browser that does not know `:target-current` drops every selector of a rule naming it. */
+  .kz-toc[data-konzilo-follow] a:target-current { color: var(--kz-text); border-inline-start-color: var(--kz-accent); }
+  .kz-toc[data-konzilo-follow] a[aria-current="location"] { color: var(--kz-text); border-inline-start-color: var(--kz-accent); }
+  @media (forced-colors: active) {
+    .kz-toc[data-konzilo-follow] a:target-current { border-inline-start-color: currentColor; }
+    .kz-toc[data-konzilo-follow] a[aria-current="location"] { border-inline-start-color: currentColor; }
+  }
+  /* On paper a following menu is a plain table of contents: no rail and no mark, its links in the text colour. */
+  @media print {
+    .kz-toc[data-konzilo-follow] > ol { border-inline-start: 0; }
+    .kz-toc[data-konzilo-follow] a { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; color: var(--kz-text); }
+    .kz-toc[data-konzilo-follow] ol ol a { padding-inline-start: 1.25em; color: var(--kz-text-muted); }
+    .kz-toc[data-konzilo-surface] { border: 1px solid var(--kz-border); }
+  }
+}

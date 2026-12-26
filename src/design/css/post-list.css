@@ -1,0 +1,52 @@
+@layer kz-components {
+  /* Post List (docs/spec/directives.md, `::post-list`): the core's teaser cards in the presentation the site declares.
+     `cards` and `filtered` hold a series, laid out as every series is (cards.css); `filtered` puts Visitor Filters over it.
+     `rows` holds Content Row's list, which content-loop.css lays out as Content Loop's rows, so nothing here. */
+  .kz-post-list { min-inline-size: 0; }
+  /* `filtered`: its pills filter the cards by CSS, as Visitor Filters does anywhere (visitor-filters.css), and need no
+     "Show"; nothing here waits for a script, so nothing moves when the page has loaded. */
+  /* `featured`: the latest large, the next two small beside it, and any further posts after them as the small ones. The
+     columns follow the list's own width at the series' minimum card width: one, then two, the latest across both, then
+     three, the latest over two columns and two rows. Its picture grows to fill what the two beside it take. */
+  .kz-post-list[data-konzilo-presentation="featured"] { container-type: inline-size; }
+  .kz-featured { display: grid; gap: var(--kz-space-column-gap); grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .kz-featured > .kz-card { min-inline-size: 0; }
+  @container (width >= 32rem) {
+    .kz-featured { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kz-featured > .kz-card:first-child { grid-column: 1 / -1; }
+  }
+  @container (width >= 50rem) {
+    .kz-featured { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kz-featured > .kz-card:first-child { grid-column: span 2; grid-row: span 2; }
+    .kz-featured > .kz-card:first-child > .kz-card-picture { flex: 1 0 auto; }
+  }
+  /* A list that asked for one post, or found one in all, `data-konzilo-number="1"`, in `cards` or `featured` (issues #17 and
+     #59): its one teaser stands across the list's width, where every other lone teaser keeps its column. From a list of 40rem its picture stands at
+     the start edge, half the list less half the column gap, cropped to 16:9 of its width, and its words beside it in the
+     other half, in the middle of its height; on a Surface the picture meets the card's frame at its start edge, its top
+     and, where it is the taller, its foot. Under 40rem the teaser stacks as a card. The picture keeps its 16:9, so its
+     `sizes` can say how wide it is drawn (the assistant's choices, 2026-11-30). */
+  .kz-post-list:is([data-konzilo-presentation="cards"], [data-konzilo-presentation="featured"])[data-konzilo-number="1"] { container-type: inline-size; }
+  .kz-post-list:is([data-konzilo-presentation="cards"], [data-konzilo-presentation="featured"])[data-konzilo-number="1"] > :is(.kz-cards, .kz-featured) { grid-template-columns: minmax(0, 1fr); }
+  .kz-post-list[data-konzilo-presentation="featured"][data-konzilo-number="1"] > .kz-featured > .kz-card:first-child { grid-column: auto; grid-row: auto; }
+  @container (width >= 40rem) {
+    .kz-post-list[data-konzilo-number="1"] .kz-card:has(> .kz-card-picture) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--kz-space-column-gap);
+      align-items: center;
+    }
+    .kz-post-list[data-konzilo-number="1"] .kz-card > .kz-card-picture { align-self: start; }
+    .kz-post-list[data-konzilo-number="1"] .kz-card[data-konzilo-surface]:has(> .kz-card-picture) { padding: 0; }
+    .kz-post-list[data-konzilo-number="1"] .kz-card[data-konzilo-surface] > .kz-card-picture {
+      inline-size: 100%;
+      margin: 0;
+      border-radius: 0;
+      border-start-start-radius: max(0rem, calc(var(--kz-radius-card) - var(--kz-frame-width)));
+      border-end-start-radius: max(0rem, calc(var(--kz-radius-card) - var(--kz-frame-width)));
+    }
+    .kz-post-list[data-konzilo-number="1"] .kz-card[data-konzilo-surface] > .kz-card-picture + .kz-card-body { padding-block: var(--kz-space-plate); padding-inline-end: var(--kz-space-plate); }
+    /* Without a picture its words stand in the reading column's width. */
+    .kz-post-list[data-konzilo-number="1"] .kz-card:not(:has(> .kz-card-picture)) > .kz-card-body { max-inline-size: var(--kz-layout-narrow); }
+  }
+}

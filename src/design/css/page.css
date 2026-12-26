@@ -1,0 +1,146 @@
+@property --kz-footer-covered-at { syntax: '<length>'; inherits: true; initial-value: 0; }
+@layer kz-components {
+  :root { --kz-page-light-opacity: 1; --kz-page-dark-opacity: 0; }
+  [data-konzilo-mode="light"] { --kz-page-light-opacity: 1; --kz-page-dark-opacity: 0; }
+  [data-konzilo-mode="dark"] { --kz-page-light-opacity: 0; --kz-page-dark-opacity: 1; }
+  .kz-page {
+    --kz-page-fill-light: var(--kz-background);
+    --kz-page-fill-dark: var(--kz-background);
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100vh;
+    min-block-size: 100dvh;
+    overflow-x: clip;
+    background: var(--kz-background);
+    color: var(--kz-text);
+  }
+  /* Mode markers inherit through any number of nested local mode selections.
+     Both fills are painted on the sheet, above its opaque fallback colour. */
+  .kz-page::before, .kz-page::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .kz-page::before { background: var(--kz-page-fill-light); opacity: var(--kz-page-light-opacity); }
+  .kz-page::after { background: var(--kz-page-fill-dark); opacity: var(--kz-page-dark-opacity); }
+  .kz-page-main { flex: 1; min-inline-size: 0; }
+  /* Under a footer at the edge of the screen, while it fits, the page is opaque and lies over it (footer.md,
+     Attachment). */
+  .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main { position: relative; isolation: isolate; z-index: 1; background: var(--kz-background); }
+  .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main::before,
+  .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+  .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main::before { background: var(--kz-page-fill-light); opacity: var(--kz-page-light-opacity); }
+  .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main::after { background: var(--kz-page-fill-dark); opacity: var(--kz-page-dark-opacity); }
+  .kz-page-main[data-konzilo-shadow] { position: relative; z-index: 1; box-shadow: var(--kz-shadow-page); }
+  .kz-page-main[data-konzilo-edge-line] { border-block-end: 1px solid var(--kz-border); }
+  /* Where the page's last colour is the footer's first, the edge between them must still show. The page's last colour
+     is its last child's Surface, or the page's own where that has none; one Surface kind is one colour. */
+  .kz-page { --kz-footer-same: 0; }
+  .kz-page:has(> .kz-page-main > :last-child:is(:not([data-konzilo-surface]), [data-konzilo-surface="page"])):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="page"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="raised"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="raised"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="tint"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="tint"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="tint-secondary"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="tint-secondary"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="tint-tertiary"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="tint-tertiary"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="brand"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="brand"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="brand-secondary"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="brand-secondary"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="brand-tertiary"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="brand-tertiary"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="inverse"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="inverse"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="accent"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="accent"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="accent-secondary"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="accent-secondary"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="accent-tertiary"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="accent-tertiary"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="status-info"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="status-info"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="status-success"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="status-success"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="status-warning"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="status-warning"]),
+  .kz-page:has(> .kz-page-main > :last-child[data-konzilo-surface="status-error"]):has(> .kz-footer .kz-footer-band:first-child[data-konzilo-surface="status-error"]) { --kz-footer-same: 1; }
+  /* Where no shadow results, as at the end of the page or with a footer too tall for the window, a hairline parts them;
+     under a footer at the edge of the screen that fits, the page casts its shadow anyway while it covers it (below). */
+  @media not print {
+    @container style(--kz-footer-same: 1) {
+      .kz-page:not(:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"])) > .kz-page-main:not([data-konzilo-shadow]) { border-block-end: 1px solid var(--kz-border); }
+    }
+    @container style(--kz-footer-same: 1) and style(--kz-shadow-page: none) {
+      .kz-page > .kz-page-main { border-block-end: 1px solid var(--kz-border); }
+    }
+  }
+  /* In dark mode a shadow does not show, so wherever the page casts one on the footer, the hairline marks its edge too
+     (owner, 2026-11-11). */
+  @container style(--kz-mode: dark) {
+    .kz-page > .kz-page-main[data-konzilo-shadow] { border-block-end: 1px solid var(--kz-border); }
+  }
+  @container style(--kz-mode: dark) and style(--kz-footer-same: 1) {
+    .kz-page > .kz-page-main { border-block-end: 1px solid var(--kz-border); }
+  }
+  /* While the page covers a footer at the edge of the screen, and only then, it casts its shadow on the footer, or
+     draws what stands for it (the owner, 2026-11-12, footer.md, Attachment): the counterpart of the header, which casts
+     its shadow once the page lies under it. Scrolled to the very end, where the whole footer shows, the page and the
+     footer lie in one plane, with no shadow, and a hairline parts them only where they are of one colour, as the header
+     at the top keeps its hairline over a first band of its own colour. Here the shadow and the lines are all shadows of
+     the main, two of them, a hairline on top, its colour clear where it is off, and a shadow, clear where it is off, so
+     the edge's height never changes. The main draws the end by itself, and while it covers the footer a discrete
+     scroll-driven animation on the root scroller draws the rest on the main itself, until 0.0625rem short of the end,
+     in the middle of a range twice as long, as the header's flags turn. It reads no flag through a style query: Firefox
+     runs scroll timelines, but its style queries miss a value an animation sets (a fault of 0.6.0), so the edge needs
+     no script there. With no room to scroll the timeline is inactive and the page is at its end. Where a browser lacks
+     scroll timelines, the header's polyfill sets --kz-footer-covered on the page instead, which a style query reads. The
+     change is at once, as the header's shadow comes and goes: a time-based fade would need a script in Firefox, where
+     a transition never starts from an animated value. */
+  .kz-page { --kz-footer-covered: 0; --kz-footer-covered-at: 0.0625rem; }
+  @media not print {
+    .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main {
+      --kz-page-edge-line: transparent;
+      --kz-page-edge-shadow: 0 0 transparent;
+      --kz-page-edge-end: transparent;
+      border-block-end: 0;
+      box-shadow: 0 1px 0 var(--kz-page-edge-end), 0 0 transparent;
+    }
+    /* Longhands, with the duration `auto` written out, as the header's flags have them; steps(2, jump-none) keeps to
+       the two ends, turning in the middle. */
+    @supports (animation-timeline: scroll()) {
+      .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main {
+        animation-name: kz-page-edge;
+        animation-duration: auto;
+        animation-timing-function: steps(2, jump-none);
+        animation-fill-mode: both;
+        animation-timeline: scroll(root);
+        animation-range: calc(100% - 2 * var(--kz-footer-covered-at)) 100%;
+      }
+    }
+    @supports not (animation-timeline: scroll()) {
+      @container style(--kz-footer-covered: 1) {
+        .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main { box-shadow: 0 1px 0 var(--kz-page-edge-line), var(--kz-page-edge-shadow); }
+      }
+    }
+    /* While it covers the footer: the design's shadow or line, or, where page and footer are of one colour, the shadow
+       its edge needs; the hairline where no shadow shows, at strength zero or in dark mode, as everywhere else. */
+    .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main[data-konzilo-edge-line] { --kz-page-edge-line: var(--kz-border); }
+    @container not style(--kz-shadow-page: none) {
+      .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main[data-konzilo-shadow] { --kz-page-edge-shadow: var(--kz-shadow-page); }
+    }
+    @container style(--kz-footer-same: 1) and (not style(--kz-shadow-page: none)) {
+      .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main:not([data-konzilo-edge-line]) { --kz-page-edge-shadow: var(--kz-shadow-page); }
+    }
+    @container style(--kz-footer-same: 1) {
+      .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main { --kz-page-edge-end: var(--kz-border); }
+    }
+    @container style(--kz-footer-same: 1) and (style(--kz-shadow-page: none) or style(--kz-mode: dark)) {
+      .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main { --kz-page-edge-line: var(--kz-border); }
+    }
+    @container style(--kz-mode: dark) {
+      .kz-page:has(> .kz-footer[data-konzilo-attachment="reveal"][data-konzilo-fit="true"]) > .kz-page-main[data-konzilo-shadow] { --kz-page-edge-line: var(--kz-border); }
+    }
+  }
+  /* While it covers the footer, then at the very end, one plane. */
+  @keyframes kz-page-edge {
+    from { box-shadow: 0 1px 0 var(--kz-page-edge-line), var(--kz-page-edge-shadow); }
+    to { box-shadow: 0 1px 0 var(--kz-page-edge-end), 0 0 transparent; }
+  }
+  /* No footer prints (footer.css), so the page's end has no edge to mark on paper. */
+  @media print {
+    .kz-page > .kz-page-main[data-konzilo-shadow] { box-shadow: none; }
+    .kz-page > .kz-page-main[data-konzilo-edge-line] { border-block-end: 0; }
+  }
+}

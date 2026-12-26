@@ -1,0 +1,59 @@
+@layer kz-components {
+  /* An action (actions.css) is drawn with these recipes: the main action as the filled button, the others outlined. */
+  .kz-button, .kz-actions .kz-action {
+    --kz-button-direction: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    /* A label longer than its line wraps, centred, rather than leaving the window or widening its column, and a word
+       longer than the line, as at a large text size on a phone, breaks too. */
+    flex: 0 1 auto;
+    justify-self: start;
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    padding: 0.8em 1.3em;
+    border: 0;
+    border-radius: var(--kz-radius-control);
+    font-family: var(--kz-typeface-main);
+    font-size: var(--kz-type-small-size);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-small-letter-spacing);
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    background: var(--kz-button-background);
+    color: var(--kz-button-text);
+    box-shadow: inset 0 0 0 var(--kz-frame-width) var(--kz-frame-ring, var(--kz-frame-color));
+    transition: background var(--kz-duration-feedback) var(--kz-easing-standard), color var(--kz-duration-feedback) var(--kz-easing-standard), box-shadow var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+  .kz-button:is(:hover, :active), .kz-actions .kz-action:is(:hover, :active) { background: var(--kz-button-background-hover); }
+  .kz-button[data-konzilo-variant="outline"], .kz-actions .kz-action:not([data-konzilo-main-action]) { background: transparent; color: var(--kz-text); box-shadow: inset 0 0 0 max(1px, var(--kz-frame-width)) var(--kz-border-strong); }
+  .kz-button[data-konzilo-variant="outline"]:is(:hover, :active), .kz-actions .kz-action:not([data-konzilo-main-action]):is(:hover, :active) { box-shadow: inset 0 0 0 max(1px, var(--kz-frame-width)) var(--kz-text); }
+  /* The arrow is drawn without a box, so its word stands at the edge of its column. Room at each end, given back by
+     the margin, keeps the focus ring off the word and the arrow, and moves nothing. */
+  .kz-button[data-konzilo-variant="arrow"] { padding: 0 0.375rem; margin-inline: -0.375rem; min-block-size: 1.5rem; min-inline-size: 1.5rem; background: transparent; color: var(--kz-link); box-shadow: none; text-underline-offset: 0.18em; }
+  .kz-button:dir(rtl) { --kz-button-direction: -1; }
+  .kz-button:dir(rtl) .kz-button-arrow { transform: scaleX(-1); }
+  /* The arrow stands still, under the pointer and on a press, as the mark of a card that leads on does: a word and an
+     arrow are one idea, and a word does not move (the owner, 2026-11-12, issue #1). The word is underlined instead, as a
+     card's heading and the lone action after a series are (the assistant's choice, which the owner may veto). */
+  .kz-button[data-konzilo-variant="arrow"]:is(:hover, :active) { text-decoration: underline; }
+  .kz-button:disabled { cursor: default; }
+  @media (forced-colors: active) {
+    .kz-button:not([data-konzilo-variant="arrow"]), .kz-actions .kz-action { border: 1px solid currentColor; }
+  }
+  /* On paper a filled button is no fill: its label in the text colour, whether or not backgrounds print, and a hairline,
+     as an unfilled button's, for its shape; a ring drawn as a shadow may not print, a border does. The arrow keeps its
+     word alone. */
+  @media print {
+    /* A button works only on screen, so none prints but one round a picture, which shows the picture: Button's, at a
+       weight above .kz-button's display, and any other a component draws. A site keeps one of its own by an unlayered
+       rule that gives it a display (components.md, Print). */
+    button:not(:has(img, picture, video)), button.kz-button:not(:has(img, picture, video)) { display: none; }
+    .kz-button, .kz-actions .kz-action { --kz-button-background: transparent; --kz-button-background-hover: transparent; --kz-button-text: var(--kz-text); }
+    .kz-button:not([data-konzilo-variant="arrow"]), .kz-actions .kz-action { border: max(1px, var(--kz-frame-width)) solid var(--kz-border-strong); box-shadow: none; }
+  }
+}

@@ -1,0 +1,115 @@
+@layer kz-components {
+  /* Reading Area (docs/spec/page.md, The Reading Area), in CSS alone: one column, in document order, until the window has
+     room for two (below). Nothing is measured, so the first paint is the layout. */
+  .kz-reading-area {
+    --kz-reading-content-size: min(calc(100vw - 2 * var(--kz-layout-side-margin)), var(--kz-layout-wide));
+    --kz-reading-inset: calc((100vw - var(--kz-reading-content-size)) / 2);
+    --kz-reading-flow-offset: 0rem;
+    --kz-reading-sticky-inset: calc(var(--kz-header-visible-height, 0rem) + var(--kz-space-component-gap));
+    position: relative;
+    min-inline-size: 0;
+  }
+  .kz-reading-area-flow { inline-size: min(100%, var(--kz-layout-narrow)); min-inline-size: 0; display: flow-root; }
+  .kz-reading-area[data-konzilo-side="none"] { --kz-reading-flow-offset: max(0rem, calc((var(--kz-reading-content-size) - var(--kz-layout-narrow)) / 2)); }
+  .kz-reading-area[data-konzilo-side="none"] > .kz-reading-area-flow { margin-inline: auto; }
+  .kz-reading-area-aside { display: flex; flex-direction: column; gap: var(--kz-space-component-gap); margin-block-end: var(--kz-space-column-gap); min-inline-size: 0; }
+  .kz-reading-area[data-konzilo-stack="after"] > .kz-reading-area-aside { margin-block: var(--kz-space-column-gap) 0; }
+  /* A stop the following menu leads to lands at the reading line, under the header, where the menu marks it. */
+  .kz-reading-area-flow [id] { scroll-margin-block-start: var(--kz-space-component-gap); }
+
+  /* Breakouts in one column: wide is Narrow, while full and the one-sided widths still reach the window's edges. */
+  .kz-reading-area-flow [data-konzilo-width] { margin-inline-end: 0; }
+  .kz-reading-area-flow :is([data-konzilo-width="narrow"], [data-konzilo-width="wide"]) { inline-size: min(100%, var(--kz-layout-narrow)); margin-inline-start: 0; }
+  .kz-reading-area-flow [data-konzilo-width="full"] { inline-size: 100vw; margin-inline-start: calc(-1 * (var(--kz-reading-inset) + var(--kz-reading-flow-offset))); }
+  .kz-reading-area-flow [data-konzilo-width="bleed-start"], .kz-reading-area-flow [data-konzilo-width="bleed-end"] { inline-size: calc(var(--kz-reading-content-size) + var(--kz-reading-inset)); }
+  .kz-reading-area-flow [data-konzilo-width="bleed-start"] { margin-inline-start: calc(-1 * (var(--kz-reading-inset) + var(--kz-reading-flow-offset))); }
+  .kz-reading-area-flow [data-konzilo-width="bleed-end"] { margin-inline-start: calc(-1 * var(--kz-reading-flow-offset)); }
+  .kz-reading-area .kz-figure[data-konzilo-width="wide"] { --kz-figure-caption-offset: 0rem; }
+
+  /* Two columns where the window has room for them: the core sets --kz-reading-columns to 2 by a media query in rem that
+     the CSS emitter works out from the design (src/generator/layout.js), and these rules read it. A browser without
+     style queries keeps one column (the assistant's choice, 2026-11-10). */
+  @container style(--kz-reading-columns: 2) {
+    /* Two columns, laid out one of two ways, by what the flow holds (the assistant's choices, 2026-11-10).
+
+       With nothing in the flow that reaches into the Aside, the Aside is a grid column of its own, as tall as the flow,
+       so an Aside Block may stay in view. */
+    .kz-reading-area:not([data-konzilo-side="none"]):not(:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"])))) {
+      display: grid;
+      grid-template-columns: minmax(0, var(--kz-layout-narrow)) minmax(0, 1fr);
+      column-gap: var(--kz-space-column-gap);
+      align-items: start;
+    }
+    .kz-reading-area:not([data-konzilo-side="none"]):not(:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"])))) > .kz-reading-area-flow { grid-column: 1; grid-row: 1; }
+    .kz-reading-area:not([data-konzilo-side="none"]):not(:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"])))) > .kz-reading-area-aside { grid-column: 2; grid-row: 1; align-self: stretch; margin-block: 0; }
+    .kz-reading-area[data-konzilo-side="start"]:not(:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"])))) { grid-template-columns: minmax(0, 1fr) minmax(0, var(--kz-layout-narrow)); }
+    .kz-reading-area[data-konzilo-side="start"]:not(:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"])))) > .kz-reading-area-flow { grid-column: 2; }
+    .kz-reading-area[data-konzilo-side="start"]:not(:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"])))) > .kz-reading-area-aside { grid-column: 1; }
+    /* A sticky block stays under the header. Taller than the window below it, it scrolls inside itself, so its end is
+       never out of reach. */
+    .kz-reading-area:not([data-konzilo-side="none"]):not(:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"])))) > .kz-reading-area-aside > .kz-aside-block[data-konzilo-sticky="true"] {
+      position: sticky;
+      inset-block-start: var(--kz-reading-sticky-inset);
+      max-block-size: calc(100dvh - var(--kz-reading-sticky-inset) - var(--kz-space-component-gap));
+      overflow-y: auto;
+      overscroll-behavior-block: contain;
+    }
+
+    /* With Sidenotes or Breakouts the area is one block formatting context. The Aside, when it comes first, floats to its
+       side at the top, each Sidenote floats there after its anchor and clears what floats before it, so notes stand
+       below the blocks and below one another, and the area holds the last. A Breakout is its own formatting context
+       with no width of its own: where a float stands beside it, it keeps Narrow, and elsewhere it takes the content
+       area. Everything else keeps Narrow at the reading line. */
+    .kz-reading-area:not([data-konzilo-side="none"]):has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) { display: flow-root; }
+    .kz-reading-area:not([data-konzilo-side="none"]):has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) > .kz-reading-area-flow { display: block; inline-size: auto; }
+    .kz-reading-area:not([data-konzilo-side="none"]):has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) :is(.kz-reading-area-flow, .kz-reading-area-flow :has(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) > :not(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]), :has(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) { max-inline-size: var(--kz-layout-narrow); }
+    .kz-reading-area[data-konzilo-side="start"]:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) :is(.kz-reading-area-flow, .kz-reading-area-flow :has(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) > :not(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]), :has(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) { margin-inline-start: max(0rem, calc(100% - var(--kz-layout-narrow))); }
+    .kz-reading-area[data-konzilo-stack="before"]:not([data-konzilo-side="none"]):has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) > .kz-reading-area-aside {
+      float: inline-end;
+      inline-size: calc(100% - var(--kz-layout-narrow) - var(--kz-space-column-gap));
+      margin-block: 0 var(--kz-space-component-gap);
+      margin-inline: var(--kz-space-column-gap) 0;
+    }
+    .kz-reading-area[data-konzilo-stack="before"][data-konzilo-side="start"]:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) > .kz-reading-area-aside { float: inline-start; margin-inline: 0 var(--kz-space-column-gap); }
+    /* Blocks written after the flow cannot float to the top of the Aside, so there they stay after it, at the reading
+       line, as in one column. */
+    .kz-reading-area[data-konzilo-stack="after"]:not([data-konzilo-side="none"]):has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) > .kz-reading-area-aside { clear: both; inline-size: min(100%, var(--kz-layout-narrow)); }
+    .kz-reading-area[data-konzilo-stack="after"][data-konzilo-side="start"]:has(> .kz-reading-area-flow :is(.kz-sidenote, [data-konzilo-width]:not([data-konzilo-width="narrow"]))) > .kz-reading-area-aside { margin-inline-start: auto; }
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow .kz-sidenote {
+      float: inline-end;
+      clear: inline-end;
+      inline-size: calc(100% - var(--kz-layout-narrow) - var(--kz-space-column-gap));
+      margin-block: 0 var(--kz-space-component-gap);
+      margin-inline: var(--kz-space-column-gap) 0;
+    }
+    .kz-reading-area[data-konzilo-side="start"] .kz-reading-area-flow .kz-sidenote { float: inline-start; clear: inline-start; margin-inline: 0 var(--kz-space-column-gap); }
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow [data-konzilo-width]:not([data-konzilo-width="narrow"]) {
+      /* 1 where the Breakout has its full width, 0 where a float beside it keeps it at Narrow: its own width, through
+         the container it is, against Narrow and a rem more. */
+      --kz-reading-reach: clamp(calc(-1 * var(--kz-reading-inset)), calc((var(--kz-layout-narrow) + 1rem - 100cqi) * 999), 0rem);
+      --kz-reading-edge-radius: clamp(0rem, calc((var(--kz-layout-narrow) + 1rem - 100cqi) * 999), var(--kz-radius-card));
+      inline-size: auto;
+      margin-inline: 0;
+    }
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow [data-konzilo-width]:not([data-konzilo-width="narrow"]):not(table) { display: flow-root; }
+    /* A Figure reaches the window's edges with its picture alone, and only where nothing stands beside it. */
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow .kz-figure:not([data-konzilo-width="narrow"]) { container-type: inline-size; --kz-figure-caption-offset: 0rem; }
+    .kz-reading-area[data-konzilo-side="start"] .kz-reading-area-flow .kz-figure:not([data-konzilo-width="narrow"]) { --kz-figure-caption-offset: max(0rem, calc(100cqi - var(--kz-layout-narrow))); }
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow .kz-figure[data-konzilo-width="full"] > .kz-figure-media { margin-inline: var(--kz-reading-reach); border-radius: var(--kz-reading-edge-radius); }
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow .kz-figure[data-konzilo-width="bleed-start"] > .kz-figure-media { margin-inline-start: var(--kz-reading-reach); border-start-start-radius: var(--kz-reading-edge-radius); border-end-start-radius: var(--kz-reading-edge-radius); }
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow .kz-figure[data-konzilo-width="bleed-end"] > .kz-figure-media { margin-inline-end: var(--kz-reading-reach); border-start-end-radius: var(--kz-reading-edge-radius); border-end-end-radius: var(--kz-reading-edge-radius); }
+    /* Any other Breakout, such as a table, reaches the edges itself. Beside a float Firefox and Chromium keep it at
+       Narrow, while WebKit moves it below the float. */
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow [data-konzilo-width="full"]:not(.kz-figure) { margin-inline: calc(-1 * var(--kz-reading-inset)); }
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow [data-konzilo-width="bleed-start"]:not(.kz-figure) { margin-inline-start: calc(-1 * var(--kz-reading-inset)); }
+    .kz-reading-area:not([data-konzilo-side="none"]) .kz-reading-area-flow [data-konzilo-width="bleed-end"]:not(.kz-figure) { margin-inline-end: calc(-1 * var(--kz-reading-inset)); }
+  }
+
+  @media print {
+    :root { --kz-reading-columns: 1; }
+    .kz-reading-area { --kz-reading-flow-offset: 0rem; }
+    .kz-reading-area > .kz-reading-area-flow { inline-size: 100%; margin-inline: 0; }
+    .kz-reading-area-flow [data-konzilo-width] { inline-size: 100%; margin-inline: 0; }
+    .kz-reading-area .kz-figure { --kz-figure-caption-offset: 0rem; }
+  }
+}

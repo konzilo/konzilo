@@ -1,0 +1,131 @@
+@layer kz-components {
+  /* Tabs (docs/spec/directives.md, `tabs`): an exclusive group of <details name>, the first open, drawn as tabs. Each
+     summary is a tab and the rest of its <details> the panel. No script: the browser opens one and closes the others.
+     Where a browser cannot lay ::details-content out on its own, it reads as an accordion. */
+  .kz-tabs { margin-block: 1.5em; min-inline-size: 0; }
+  .kz-tabs-label { margin-block-end: 0.5em; color: var(--kz-text-muted); }
+  .kz-tabs-label > * { margin: 0; }
+  /* What stands under the label, drawn as written (issue #78): running text keeps the reading measure, as in a
+     section's body, and the row of tabs stands as far under it as tabs stand under a paragraph before them. Cards
+     that lead on and Logos have a like part, each in its own stylesheet, since each is taken by itself too
+     (`components/*`), and each sets its part in its own layout. */
+  .kz-tabs-intro { min-inline-size: 0; margin-block-end: 1.5em; }
+  .kz-tabs-intro > :where(p, ul, ol, dl, blockquote):where(:not([class])) { max-inline-size: var(--kz-layout-narrow); }
+  .kz-tabs-item { min-inline-size: 0; }
+  .kz-tabs-tab {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0.55em 0.85em;
+    border-block-end: 0.1875rem solid transparent;
+    border-start-start-radius: var(--kz-radius-control);
+    border-start-end-radius: var(--kz-radius-control);
+    color: var(--kz-text-muted);
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-6-size);
+    line-height: var(--kz-type-heading-6-line-height);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-heading-6-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-6-features);
+    font-stretch: var(--kz-type-heading-6-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-6-variation, normal);
+    text-align: start;
+    overflow-wrap: anywhere;
+    list-style: none;
+    cursor: pointer;
+    transition: color var(--kz-duration-feedback) var(--kz-easing-standard), background-color var(--kz-duration-feedback) var(--kz-easing-standard), border-color var(--kz-duration-feedback) var(--kz-easing-standard);
+  }
+  .kz-tabs-tab::-webkit-details-marker { display: none; }
+  .kz-tabs-tab:hover { color: var(--kz-text); background: var(--kz-background-alt); }
+  /* The open tab takes the text colour and an accent bar, so its state is a shape, not a colour alone. A click on it
+     keeps it open, as a tab does; Enter or Space may still close it, as a disclosure does. */
+  .kz-tabs-item[open] > .kz-tabs-tab { color: var(--kz-text); border-block-end-color: var(--kz-accent); background: none; cursor: default; pointer-events: none; }
+  .kz-tabs-panel { padding-block-start: var(--kz-space-component-gap); border-block-start: 1px solid var(--kz-border); min-inline-size: 0; }
+  :is(.kz-tabs-intro, .kz-tabs-panel, .kz-tabs-text, .kz-tabs-parts) > :first-child { margin-block-start: 0; }
+  :is(.kz-tabs-intro, .kz-tabs-panel, .kz-tabs-text, .kz-tabs-parts) > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
+  /* A tab's text and then its components stand in two columns where both fit, and above one another where not. */
+  .kz-tabs-panel:where(:has(> .kz-tabs-text + .kz-tabs-parts:last-child)) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: var(--kz-space-component-gap) var(--kz-space-column-gap);
+    align-items: start;
+  }
+  .kz-tabs-text, .kz-tabs-parts { min-inline-size: 0; }
+
+  /* As tabs: the summaries stand in a row that wraps, and the open panel takes the whole line under it. Each <details>
+     gives way to its summary and its ::details-content, which then stand in the row as the component's own. The lines
+     of a row that wraps stand apart by the room under the label, so that the open tab's bar, at the edge of its tab
+     where the rule is, lies nearer its own label than the label of the tab beside it on the next line (a fault of 0.5.0
+     with the rule above, below); the label and the panel give that room back, so a row of one line is as before. */
+  @supports selector(::details-content) {
+    .kz-tabs { --kz-tabs-line-gap: 0.5em; display: flex; flex-wrap: wrap; align-items: end; gap: var(--kz-tabs-line-gap) 0.25em; }
+    .kz-tabs-label { flex-basis: 100%; margin-block-end: 0; }
+    .kz-tabs-intro { flex-basis: 100%; margin-block-end: calc(1.5em - var(--kz-tabs-line-gap)); }
+    .kz-tabs-item { display: contents; }
+    .kz-tabs-tab { flex: 0 1 auto; }
+    .kz-tabs-item::details-content { order: 1; flex-basis: 100%; min-inline-size: 0; margin-block-start: calc(-1 * var(--kz-tabs-line-gap)); }
+    .kz-tabs-item:not([open])::details-content { display: none; }
+  }
+  /* The rule above the tabs, where the design puts it there (`tabs.rule-place`, the owner, 2026-11-12): the rule across
+     the whole width stands over the row of tabs, the open tab's bar lies on it, and the panel follows the tabs with no
+     rule of its own. A tab is then drawn as a value under it is, a rule, a label and the content, and the rule still says
+     that all under it belongs to the tabs. Each tab hangs from the rule, its corners round at its foot and its fill under
+     the pointer starting at the rule's foot, --kz-tabs-mark-over down, half its bar and half the hairline, so the rule
+     stays whole. The hairline runs through the bar's middle: its half is 0.03125rem, half a pixel at the default text
+     size, and at a larger one the two middles stay within half a pixel, which is not seen.
+     A row of tabs that wraps hangs each of its lines from a rule of its own, the lines apart by the room between them,
+     so that an open tab on a later line has its bar on its own line: where the rule ran over the first line alone, the
+     bar lay at the foot of the tab above it and read as that tab's underline (a fault of 0.5.0). So each tab draws the
+     rule at its head, across the whole width and under every tab, and the tabs of a line draw it alike. The rule is
+     placed absolutely in the tabs, from the tab's content box's top, where it starts, back over its padding and bar. */
+  @container style(--kz-tabs-rule-place: above) {
+    @supports selector(::details-content) {
+      .kz-tabs { --kz-tabs-mark-over: calc(0.1875rem / 2 + 0.03125rem); position: relative; isolation: isolate; align-items: start; }
+      .kz-tabs-tab::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-inline: 0;
+        align-self: start;
+        margin-block-start: calc(0.1875rem / 2 - 0.03125rem - 0.55em - 0.1875rem);
+        border-block-start: 1px solid var(--kz-border);
+      }
+      .kz-tabs-tab {
+        border-block-start: 0.1875rem solid transparent;
+        border-block-end: 0;
+        border-start-start-radius: 0;
+        border-start-end-radius: 0;
+        border-end-start-radius: var(--kz-radius-control);
+        border-end-end-radius: var(--kz-radius-control);
+      }
+      .kz-tabs-tab:hover { background: linear-gradient(var(--kz-background-alt), var(--kz-background-alt)) 0 var(--kz-tabs-mark-over) / 100% 100% no-repeat border-box; }
+      .kz-tabs-item[open] > .kz-tabs-tab { border-block-start-color: var(--kz-accent); background: none; }
+      .kz-tabs-panel { padding-block-start: calc(var(--kz-space-component-gap) / 2); border-block-start: 0; }
+    }
+  }
+  /* As an accordion, where tabs cannot be laid out: each summary over its own panel. */
+  @supports not selector(::details-content) {
+    .kz-tabs-tab { list-style: revert; display: list-item; }
+    .kz-tabs-item + .kz-tabs-item { margin-block-start: 0.25em; }
+  }
+  @media (forced-colors: active) {
+    .kz-tabs-item[open] > .kz-tabs-tab { border-block-end-color: currentColor; }
+    @container style(--kz-tabs-rule-place: above) {
+      .kz-tabs-item[open] > .kz-tabs-tab { border-block-start-color: currentColor; }
+    }
+  }
+  /* On paper every panel shows, each under its tab's name. */
+  @media print {
+    .kz-tabs { display: block; }
+    .kz-tabs-tab::before { content: none; }
+    .kz-tabs-item { display: block; }
+    .kz-tabs-label { margin-block-end: 0.5em; }
+    .kz-tabs-intro { margin-block-end: 1.5em; }
+    .kz-tabs-item::details-content, .kz-tabs-item:not([open])::details-content { display: block; content-visibility: visible; margin-block-start: 0; }
+    .kz-tabs-tab { padding: 0; min-block-size: 0; border: 0; color: var(--kz-text); }
+    .kz-tabs-item + .kz-tabs-item { margin-block-start: var(--kz-space-component-gap); }
+    .kz-tabs-panel { padding-block-start: 0.5em; border: 0; }
+  }
+}

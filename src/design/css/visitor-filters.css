@@ -1,0 +1,133 @@
+@layer kz-components {
+  .kz-visitor-filters { display: grid; gap: var(--kz-space-component-gap); margin-block-end: var(--kz-space-column-gap); }
+  /* Each filter has a row of its own: choices on one row widen the result, and each further row narrows it. */
+  .kz-visitor-filter-panel { display: grid; gap: 1.25em; padding: 1.25em; border: 1px solid var(--kz-border); border-radius: var(--kz-radius-card); }
+  .kz-visitor-filter-submit { justify-self: start; }
+  /* Search is a row of its own, the last: its field, up to 30rem wide, and the button that sends the form stand side by
+     side, and the button goes under the field where the panel is too narrow for both (the assistant's choice, 2026-11-12,
+     as the search box does). Pills and a select above it span the panel. */
+  .kz-visitor-filter-panel:has(> .kz-visitor-filter-search ~ .kz-visitor-filter-submit) { grid-template-columns: minmax(0, 30rem) auto minmax(0, 1fr); column-gap: 0.625rem; container-type: inline-size; }
+  .kz-visitor-filter-panel > * { grid-column: 1 / -1; }
+  .kz-visitor-filter-panel > .kz-visitor-filter-search:has(~ .kz-visitor-filter-submit) { grid-column: 1; }
+  .kz-visitor-filter-panel > .kz-visitor-filter-search ~ .kz-visitor-filter-submit { grid-column: 2; align-self: end; block-size: 2.75rem; }
+  .kz-visitor-filter-panel > .kz-visitor-filter-search:has(~ .kz-visitor-filter-submit) .kz-field-control { block-size: 2.75rem; padding-block: 0; }
+  @container (width <= 15rem) {
+    .kz-visitor-filter-panel > :is(.kz-visitor-filter-search:has(~ .kz-visitor-filter-submit), .kz-visitor-filter-search ~ .kz-visitor-filter-submit) { grid-column: 1 / -1; }
+  }
+  .kz-visitor-filter-input { position: relative; }
+  .kz-visitor-filter-input > .kz-icon { position: absolute; inset-inline-start: 0.75em; inset-block-start: 50%; translate: 0 -50%; pointer-events: none; color: var(--kz-text-muted); }
+  .kz-visitor-filter-input > input { padding-inline-start: 2.25em; }
+  .kz-visitor-filter-group { min-inline-size: 0; padding: 0; margin: 0; border: 0; }
+  .kz-visitor-filter-group legend { margin-block-end: 0.5em; }
+  .kz-visitor-filter-toggles { display: flex; flex-wrap: wrap; gap: 0.5em; }
+  /* A pill is a checkbox in its label (the assistant's choice, 2026-11-10): the box itself covers the pill, unseen, so a
+     click anywhere on it, Space and a screen reader all reach a native checkbox, named by the pill's text and grouped
+     by the legend. A checked pill is filled; its focus ring is the design's. */
+  .kz-visitor-filter-toggles > .kz-pill { position: relative; min-block-size: 1.75rem; padding-inline: 0.8em; background: transparent; color: var(--kz-text); border-color: var(--kz-border-strong); cursor: pointer; }
+  .kz-visitor-filter-toggles > .kz-pill > input { position: absolute; inset: 0; margin: 0; border-radius: inherit; appearance: none; opacity: 0; cursor: inherit; }
+  .kz-visitor-filter-toggles > .kz-pill:has(> input:checked) { background: var(--kz-button-background); color: var(--kz-button-text); border-color: var(--kz-button-background); }
+  .kz-visitor-filter-toggles > .kz-pill:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+  .kz-visitor-filter-toggles > .kz-pill:has(> input:focus-visible) { outline: 2px solid var(--kz-focus); outline-offset: 2px; }
+  .kz-visitor-filter-toggles > .kz-pill:has(> input:disabled) { opacity: 0.5; cursor: not-allowed; }
+  /* Forced colours drop the fill, so the native box shows its own state there, as Switch does. */
+  @media (forced-colors: active) {
+    .kz-visitor-filter-toggles > .kz-pill > input { position: static; margin-inline-end: 0.4em; appearance: auto; opacity: 1; }
+  }
+  .kz-visitor-filter-count { color: var(--kz-text-muted); margin: 0; }
+
+  /* Filtering by CSS, with no script (docs/spec/principles.md; the assistant's choice, 2026-11-10). The form filters the
+     items, `[data-konzilo-item]`, that stand beside it under its parent. A stylesheet cannot compare a value with a value, so
+     each control carries a key, `data-konzilo-match="g-v"`, its group's place in the form and its value's place in the group,
+     and each item the keys of its values, `data-konzilo-matches`; visitor-filters.js gives both. A group with a checked pill,
+     or a chosen option, hides every item that has none of its checked keys: values on one row widen the result, and
+     each further row narrows it. One rule a group and one alternative a value, up to FILTER_GROUPS and FILTER_VALUES
+     in visitor-filters.js, which test/visitor-filters.test.js holds this list to. */
+  :has(> .kz-visitor-filters [data-konzilo-match^="1-"]:checked) [data-konzilo-item]:not(
+    :has(> .kz-visitor-filters [data-konzilo-match="1-1"]:checked) [data-konzilo-matches~="1-1"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-2"]:checked) [data-konzilo-matches~="1-2"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-3"]:checked) [data-konzilo-matches~="1-3"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-4"]:checked) [data-konzilo-matches~="1-4"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-5"]:checked) [data-konzilo-matches~="1-5"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-6"]:checked) [data-konzilo-matches~="1-6"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-7"]:checked) [data-konzilo-matches~="1-7"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-8"]:checked) [data-konzilo-matches~="1-8"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-9"]:checked) [data-konzilo-matches~="1-9"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-10"]:checked) [data-konzilo-matches~="1-10"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-11"]:checked) [data-konzilo-matches~="1-11"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-12"]:checked) [data-konzilo-matches~="1-12"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-13"]:checked) [data-konzilo-matches~="1-13"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-14"]:checked) [data-konzilo-matches~="1-14"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-15"]:checked) [data-konzilo-matches~="1-15"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-16"]:checked) [data-konzilo-matches~="1-16"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-17"]:checked) [data-konzilo-matches~="1-17"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-18"]:checked) [data-konzilo-matches~="1-18"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-19"]:checked) [data-konzilo-matches~="1-19"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-20"]:checked) [data-konzilo-matches~="1-20"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-21"]:checked) [data-konzilo-matches~="1-21"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-22"]:checked) [data-konzilo-matches~="1-22"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-23"]:checked) [data-konzilo-matches~="1-23"],
+    :has(> .kz-visitor-filters [data-konzilo-match="1-24"]:checked) [data-konzilo-matches~="1-24"]
+  ) { display: none; }
+  :has(> .kz-visitor-filters [data-konzilo-match^="2-"]:checked) [data-konzilo-item]:not(
+    :has(> .kz-visitor-filters [data-konzilo-match="2-1"]:checked) [data-konzilo-matches~="2-1"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-2"]:checked) [data-konzilo-matches~="2-2"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-3"]:checked) [data-konzilo-matches~="2-3"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-4"]:checked) [data-konzilo-matches~="2-4"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-5"]:checked) [data-konzilo-matches~="2-5"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-6"]:checked) [data-konzilo-matches~="2-6"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-7"]:checked) [data-konzilo-matches~="2-7"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-8"]:checked) [data-konzilo-matches~="2-8"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-9"]:checked) [data-konzilo-matches~="2-9"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-10"]:checked) [data-konzilo-matches~="2-10"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-11"]:checked) [data-konzilo-matches~="2-11"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-12"]:checked) [data-konzilo-matches~="2-12"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-13"]:checked) [data-konzilo-matches~="2-13"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-14"]:checked) [data-konzilo-matches~="2-14"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-15"]:checked) [data-konzilo-matches~="2-15"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-16"]:checked) [data-konzilo-matches~="2-16"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-17"]:checked) [data-konzilo-matches~="2-17"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-18"]:checked) [data-konzilo-matches~="2-18"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-19"]:checked) [data-konzilo-matches~="2-19"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-20"]:checked) [data-konzilo-matches~="2-20"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-21"]:checked) [data-konzilo-matches~="2-21"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-22"]:checked) [data-konzilo-matches~="2-22"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-23"]:checked) [data-konzilo-matches~="2-23"],
+    :has(> .kz-visitor-filters [data-konzilo-match="2-24"]:checked) [data-konzilo-matches~="2-24"]
+  ) { display: none; }
+  :has(> .kz-visitor-filters [data-konzilo-match^="3-"]:checked) [data-konzilo-item]:not(
+    :has(> .kz-visitor-filters [data-konzilo-match="3-1"]:checked) [data-konzilo-matches~="3-1"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-2"]:checked) [data-konzilo-matches~="3-2"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-3"]:checked) [data-konzilo-matches~="3-3"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-4"]:checked) [data-konzilo-matches~="3-4"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-5"]:checked) [data-konzilo-matches~="3-5"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-6"]:checked) [data-konzilo-matches~="3-6"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-7"]:checked) [data-konzilo-matches~="3-7"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-8"]:checked) [data-konzilo-matches~="3-8"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-9"]:checked) [data-konzilo-matches~="3-9"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-10"]:checked) [data-konzilo-matches~="3-10"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-11"]:checked) [data-konzilo-matches~="3-11"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-12"]:checked) [data-konzilo-matches~="3-12"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-13"]:checked) [data-konzilo-matches~="3-13"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-14"]:checked) [data-konzilo-matches~="3-14"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-15"]:checked) [data-konzilo-matches~="3-15"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-16"]:checked) [data-konzilo-matches~="3-16"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-17"]:checked) [data-konzilo-matches~="3-17"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-18"]:checked) [data-konzilo-matches~="3-18"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-19"]:checked) [data-konzilo-matches~="3-19"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-20"]:checked) [data-konzilo-matches~="3-20"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-21"]:checked) [data-konzilo-matches~="3-21"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-22"]:checked) [data-konzilo-matches~="3-22"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-23"]:checked) [data-konzilo-matches~="3-23"],
+    :has(> .kz-visitor-filters [data-konzilo-match="3-24"]:checked) [data-konzilo-matches~="3-24"]
+  ) { display: none; }
+
+  /* The count is the server's, true of the page as it was sent. Once the visitor's choice differs from the controls'
+     defaults it no longer is, and no script can count again, so it steps aside rather than say what is not so. */
+  .kz-visitor-filters:has([data-konzilo-match]:checked:not(:default), [data-konzilo-match]:default:not(:checked)) .kz-visitor-filter-count { display: none; }
+  /* Pills and a select that filter at once need no button; a search field still sends the form. */
+  .kz-visitor-filters:has([data-konzilo-match]):not(:has(input[type="search"])) .kz-visitor-filter-submit { display: none; }
+  /* On paper the list prints as the filters leave it, without them. */
+  @media print {
+    .kz-visitor-filters { display: none; }
+  }
+}

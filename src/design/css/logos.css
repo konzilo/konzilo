@@ -1,0 +1,47 @@
+/* Logos (docs/spec/directives.md, `list` with type="logos"): a band of logos under their label, each the same height and
+   shown whole, in rows from the middle. A logo that is a link keeps its picture as it is and takes the focus ring. */
+@layer kz-components {
+  :where(.kz-logos) { margin-block: 0 1em; }
+  .kz-logos { display: grid; justify-items: center; gap: var(--kz-space-component-gap); text-align: center; }
+  .kz-logos-label { margin: 0; color: var(--kz-text-muted); }
+  /* What stands under the label, drawn as written (issue #78), in the middle over the logos. Only short lines of
+     display text are centred, as the label is: a heading, a heading group and an eyebrow on a line of its own. Every
+     other block reads from its start edge: a paragraph, which is running text and may run to many lines, a quotation,
+     a table or code. Running text keeps the reading measure, as in a section's body. */
+  .kz-logos-intro { inline-size: 100%; min-inline-size: 0; text-align: start; }
+  .kz-logos-intro > :where(h1, h2, h3, h4, h5, h6, .kz-heading-group, p[data-konzilo-type="label"]) { text-align: center; }
+  .kz-logos-intro > :where(p, blockquote, h2, h3, h4, h5, h6):where(:not([class])), .kz-logos-intro > .kz-heading-group { max-inline-size: var(--kz-layout-narrow); margin-inline: auto; }
+  .kz-logos .kz-logos-intro > blockquote { margin-inline: auto; }
+  .kz-logos-intro > :first-child { margin-block-start: 0; }
+  .kz-logos-intro > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
+  .kz-logos .kz-logos-list { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--kz-space-component-gap) var(--kz-space-column-gap); margin: 0; padding: 0; list-style: none; }
+  .kz-logos .kz-logos-list > li { display: flex; margin: 0; max-inline-size: 100%; }
+  /* Almost twice the height they had, 2.5rem, on a wide screen, by the owner's wish (2026-11-12), so a logo reads as the
+     customer's mark and not as a footnote: 4.5rem. The height follows the window from 2.5rem in the narrowest, as space
+     does, so on a phone the logos still stand two to a row, and a long wordmark may be four times as wide as high. */
+  .kz-logos { --kz-logo-height: clamp(2.5rem, 1.9286rem + 2.8571vw, 4.5rem); }
+  .kz-logos-list :is(img, svg) { display: block; inline-size: auto; block-size: var(--kz-logo-height); max-inline-size: min(4 * var(--kz-logo-height), 100%); object-fit: contain; }
+  .kz-logos-list a { display: block; max-inline-size: 100%; border-radius: var(--kz-radius-control); }
+
+  /* A logo the page shows in its content, each of a list's and a hero's, is its <img> in `.kz-logo`, a one-colour picture
+     (one-color.css): by the design's `logos.colors`, which the core writes as --kz-logos-colors, it is drawn in the text's
+     colour of the Surface it stands on by its own shape, `one`, the default, or as its file, `own`, where the fill and the
+     masks are put away and the page is drawn as it was before (issue #9). A photo is drawn as it is either way. The box
+     round the picture is the picture's own, so that the fill lies on it. */
+  .kz-logo { color: var(--kz-text); }
+  /* A hero's logo or a list of logos may have colours of its own, its `logoColors` or `colors`, which the renderer writes
+     as `data-konzilo-colors` on the logo or the list (issue #52): it takes the design's custom property's place there, so the
+     one style query below decides for it as for every other logo, a photo is drawn as it is, and forced colours and
+     print are as they are. */
+  :is(.kz-logo, .kz-logos)[data-konzilo-colors="one"] { --kz-logos-colors: one; }
+  :is(.kz-logo, .kz-logos)[data-konzilo-colors="own"] { --kz-logos-colors: own; }
+  .kz-logos-list .kz-logo { display: block; max-inline-size: min(4 * var(--kz-logo-height), 100%); }
+  @container style(--kz-logos-colors: own) {
+    .kz-logo.kz-one-color > img { mask-image: none; }
+    .kz-logo.kz-one-color::before { content: none; }
+  }
+
+  /* A band of logos alone stands apart from the bands on either side, the same space above its logos as below them,
+     however its neighbours' colours fall (the owner, 2026-11-12). Its own rules for that went on 2026-11-25, when two
+     bands on one background came to share one band's space (band.css), which gives it exactly that. */
+}

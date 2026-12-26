@@ -1,0 +1,12 @@
+---
+// The presentation `filtered` of a post list (docs/spec/directives.md, ::post-list): Teaser cards under rows of pills and a search row. The Konzilo core
+// hands it { posts, options, empty, pager } and, in a version that gives it, list; a term's page also settled. A site
+// registers it by DESIGN_PRESENTATIONS of @kntnt/konzilo-design/konzilo, and declares it in its site description.
+import { getEntry } from 'astro:content';
+import { getImage } from 'astro:assets';
+import { contextOf } from '../../design/render/context.js';
+import { presentationHtml } from '../../design/render/teasers.js';
+
+const html = await presentationHtml('filtered', Astro.props, contextOf(Astro), { getEntry, getImage });
+---
+<Fragment set:html={html} />

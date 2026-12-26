@@ -1,0 +1,6 @@
+@layer kz-components {
+  .kz-cta-band-content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kz-space-column-gap); }
+  .kz-cta-band-text { flex: 1 1 28rem; min-inline-size: 0; overflow-wrap: anywhere; }
+  .kz-cta-band-text > p { margin-block: var(--kz-space-component-gap) 0; color: var(--kz-text-muted); max-inline-size: var(--kz-layout-narrow); }
+  .kz-cta-band-actions { flex: 0 1 auto; min-inline-size: 0; }
+}

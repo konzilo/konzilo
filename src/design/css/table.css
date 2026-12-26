@@ -1,0 +1,198 @@
+/* The inline padding of a part that frames what it holds, its start's and its end's, as each part states it once: a
+   table's box that scrolls in the part reaches across it (below). Registered, so that an em resolves against the part
+   and not against the table's smaller type, and so that a part that states none has none. */
+@property --kz-part-inline-start { syntax: '<length>'; inherits: true; initial-value: 0; }
+@property --kz-part-inline-end { syntax: '<length>'; inherits: true; initial-value: 0; }
+/* The width of the shade at a table's start and end side, where a scroll timeline sets it (below). */
+@property --kz-table-cue-start { syntax: '<length>'; inherits: false; initial-value: 0; }
+@property --kz-table-cue-end { syntax: '<length>'; inherits: false; initial-value: 0; }
+@layer kz-components {
+  /* The box that scrolls a table, the Table component's and the Konzilo core's, `.kz-table`, no wider than its
+     column, unless it reaches across its part's padding (below). */
+  :is(.kz-table-scroll, .kz-table) { min-inline-size: 0; max-inline-size: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+  .kz-table-scroll { margin-block: 1.5em; }
+  /* Breakout geometry may exceed the reading column, while scrolling stays local. */
+  .kz-table-scroll[data-konzilo-width]:not([data-konzilo-width="narrow"]) { max-inline-size: none; }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) { inline-size: 100%; border-collapse: collapse; color: var(--kz-text); font-family: var(--kz-typeface-main); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); font-weight: var(--kz-type-small-weight); letter-spacing: var(--kz-type-small-letter-spacing); }
+  /* A table's caption, its title, above it, small and muted. A caption in body text is named as `.kz-body-text table
+     caption`, outside `:is()`, the form in which the Konzilo core's body field finds a rule for a caption and rewrites it
+     for the caption it holds as a line of its own above its table (konzilo.md, Body text in the editor). That line
+     inherits nothing from the table, so the rule gives it the table's small type too, which the page's caption has
+     from its table already (issue #67, the assistant's choice). */
+  :is(.kz-library-table, .kz-table-scroll > table) caption, .kz-body-text table caption { caption-side: top; text-align: start; color: var(--kz-text-muted); font-family: var(--kz-typeface-main); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); font-weight: var(--kz-type-small-weight); letter-spacing: var(--kz-type-small-letter-spacing); padding-block-end: 0.75em; }
+  /* A table's note, such as the source of its figures, under it: the figcaption of the figure the Konzilo core writes
+     round a table with a note, `.kz-table-figure` (konzilo.md, A table), and of the Table component's, which draws
+     the same. The note stands after the scrolling box, so a wide table scrolls without it, in a Figure caption's look,
+     small and muted, as far under the box as a Figure's caption under its media (issue #61, the assistant's choices).
+     The figure takes the place and the space its box would take, and the box none of its own inside it; no rule for an
+     image's figure or caption reaches it (konzilo.css). In print the note stays whole, and with the table's end. */
+  .kz-table-figure { margin: 0; min-inline-size: 0; }
+  .kz-table-figure { margin: 1.5em 0; min-inline-size: 0; }
+  :is(.kz-table-figure, .kz-table-figure) > :is(.kz-table-scroll, .kz-table) { margin-block: 0; }
+  :is(.kz-table-figure, .kz-table-figure) > figcaption { padding-block-start: var(--kz-space-component-gap); color: var(--kz-text-muted); font-family: var(--kz-typeface-main); font-size: var(--kz-type-small-size); line-height: var(--kz-type-small-line-height); font-weight: var(--kz-type-small-weight); letter-spacing: var(--kz-type-small-letter-spacing); font-feature-settings: var(--kz-type-small-features); font-stretch: var(--kz-type-small-stretch, normal); font-variation-settings: var(--kz-type-small-variation, normal); text-align: start; overflow-wrap: anywhere; break-before: avoid; }
+  /* A cell's inline padding is the design's space step 2, so the space between columns follows the window as the
+     design's other spaces do, and the first and last columns have none on their outer side, so that a table's text
+     lines up with the text round it, at the edge of its column or its part (the owner, 2026-12-11, issue #74). A row with
+     a fill of its own, a striped table's or a Table's on a Surface, keeps it on both sides, since text flush against a
+     fill looks cut; a hovered row's fill passes and does not count. A table with a cell that spans rows in its first or
+     last column keeps it on that side too, since the rows under that cell start or end in another column (the
+     assistant's choices). */
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) :is(th, td) { padding-block: 0.75em; padding-inline: var(--kz-space-2); border-block-end: 1px solid var(--kz-border); text-align: start; vertical-align: top; }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table):not([data-konzilo-striped], .kz-table-scroll:is([data-konzilo-striped], [data-konzilo-surface]) > table, :has(> * > tr > [rowspan]:first-child)) > * > tr > :first-child { padding-inline-start: 0; }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table):not([data-konzilo-striped], .kz-table-scroll:is([data-konzilo-striped], [data-konzilo-surface]) > table, :has(> * > tr > [rowspan]:last-child)) > * > tr > :last-child { padding-inline-end: 0; }
+  /* A column is at least 6rem wide, so that a table in a narrow column or on a phone scrolls rather than squeezing its
+     words a few letters to a line (the assistant's choice after 0.6.1). */
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) :is(th, td) { overflow-wrap: normal; min-inline-size: 6rem; }
+  /* A table in a box that scrolls, the Table component's or the Konzilo core's, `.kz-table`, is as wide as its box,
+     and as wide as its columns' least widths where those are more. Where they are more, as on a phone, its columns
+     would stand at 6rem each, a phrase broken into four or five lines, so the table takes 9rem a column, its columns
+     counted from its first rows' cells, up to twelve: auto layout shares that width by content, a code or a figure on
+     one line, a phrase in two. It takes no more than its cells need on one line each (`max-content`), and nothing more
+     where its columns' least widths fit its box, so a table that fits keeps filling it at any width (issue #70, the
+     assistant's choices, 9rem measured). The least widths overflow exactly where the box is narrower than 6rem a column,
+     since a cell is border-box and its 6rem holds its padding: there `max-inline-size` is 9rem a column, and elsewhere
+     nothing, so that `min-inline-size` makes the table as wide as its box, as before. On paper a table keeps its old
+     width. A bare table in body text, its own scrolling box, holds its rows in a table of their own that no stylesheet
+     reaches, so it keeps its own width.
+     The `clamp()` is a step on the box's width, `100%`: `6rem` a column less the box is negative or nought where the
+     columns fit, which the lower bound makes 0, and positive where they overflow; `* 1000` makes an overflow of more than
+     9rem a column over a thousand, under 2px for twelve columns, reach the upper bound, so the result is 0 or 9rem a
+     column but for that sliver, where the table still stands as wide as its box, `min-inline-size` winning. The factor
+     only has to make the sliver less than a pixel or two; a larger one changes nothing. The count of columns stops at
+     twelve on purpose, as names.md records `--kz-table-columns` from 1 to 12: a table of more counts twelve, and its
+     columns' own least widths, under which no table goes, carry it past that. */
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table) { inline-size: 100%; }
+  @media not print {
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table) { --kz-table-columns: 1; inline-size: max-content; min-inline-size: 100%; max-inline-size: clamp(0rem, (var(--kz-table-columns) * 6rem - 100%) * 1000, var(--kz-table-columns) * 9rem); }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(2)) { --kz-table-columns: 2; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(3)) { --kz-table-columns: 3; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(4)) { --kz-table-columns: 4; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(5)) { --kz-table-columns: 5; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(6)) { --kz-table-columns: 6; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(7)) { --kz-table-columns: 7; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(8)) { --kz-table-columns: 8; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(9)) { --kz-table-columns: 9; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(10)) { --kz-table-columns: 10; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(11)) { --kz-table-columns: 11; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-table > table):has(> :is(thead, tbody) > tr:first-child > :nth-child(12)) { --kz-table-columns: 12; }
+  }
+  /* A run of tables, one after another in the same part with the same head row, lines up its columns (issue #71): the
+     run's script (table-runs.js) gives each head cell of the run's tables a box of no height, hidden, whose least and
+     greatest widths are its column's across the run, of pieces that wrap, so that auto layout gives every table of
+     the run the same columns at every width. The element in the cell has no box of its own; the box and its pieces
+     stand in its shadow root, styled there by the script, so that a copied head row keeps a tab between its cells,
+     where a block in the cell would copy as a line break in Chromium and WebKit. While it measures a table, the table stands at its least or its greatest
+     width, with no least width of a column, no caption and no such box, which it undoes before the page paints. On
+     paper the boxes go, and each table prints as it would alone. */
+  [data-konzilo-table-ghost] { display: contents; visibility: hidden; }
+  :is(.kz-table-scroll, .kz-table) > table[data-konzilo-table-measure] { inline-size: min-content; min-inline-size: 0; max-inline-size: none; }
+  :is(.kz-table-scroll, .kz-table) > table[data-konzilo-table-measure="most"] { inline-size: max-content; }
+  :is(.kz-table-scroll, .kz-table) > table[data-konzilo-table-measure] :is(th, td) { min-inline-size: 0; }
+  :is(.kz-table-scroll, .kz-table) > table[data-konzilo-table-measure] :is(caption, [data-konzilo-table-ghost]) { display: none; }
+  @media print { [data-konzilo-table-ghost] { display: none; } }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) th { font-weight: var(--kz-type-heading-6-weight); }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) thead th { border-block-end-color: var(--kz-border-strong); }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) tfoot { border-block-start: 1px solid var(--kz-border-strong); }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) [data-konzilo-align="center"] { text-align: center; }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) :is([data-konzilo-align="end"], [data-konzilo-numeric]) { text-align: end; }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) [data-konzilo-numeric] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* A cell of a table the Konzilo core writes says its column's alignment in the core's `data-align`, `start`, `center`
+     or `end`, and has no style (konzilo.md, A table), so a column aligned to the right stands on the left of a page read
+     from right to left. A column aligned to the end takes tabular figures, as a numeric cell does, so its figures stand
+     under each other; it keeps wrapping, since it may hold words (issue #4, the assistant's choice). */
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) [data-align="center"] { text-align: center; }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) [data-align="end"] { text-align: end; font-variant-numeric: tabular-nums; }
+  .kz-table-scroll[data-konzilo-striped] > table > tbody > tr:nth-child(even) { background: var(--kz-background-alt); }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) > tbody > tr { transition: background-color var(--kz-duration-feedback) var(--kz-easing-standard); }
+  :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) > tbody > tr:hover { background: var(--kz-background-alt); }
+  :is(table[data-konzilo-striped], .kz-table-scroll[data-konzilo-striped] > table) > tbody > tr:hover { background: var(--kz-background-hover); }
+  .kz-table-scroll[data-konzilo-surface] { padding: var(--kz-space-component-gap); border: 0; border-radius: var(--kz-radius-card); }
+  .kz-table-scroll[data-konzilo-surface] > table > :is(tbody, tfoot):last-child > tr:last-child > :is(th, td) { border-block-end: 0; }
+  /* A bare table in body text, at any depth, in a card, a fact box, a tab or an answer too, has no wrapper: its own box
+     is the scrollport. Its rows then stand in a table of their own width, which no stylesheet can stretch in every
+     engine, so a table narrower than its column keeps its own width; one the Konzilo core writes in its wrapper,
+     `.kz-table` (konzilo.css), takes the whole column. */
+  .kz-body-text table:not(.kz-library-table, .kz-table-scroll > table, .kz-table > table) {
+    display: block; max-inline-size: 100%; overflow-x: auto; overscroll-behavior-inline: contain;
+    @media print { overflow: visible; }
+  }
+  /* Straight in body text, a table stands off the text round it by one and a half times its own size. The core's wrapper
+     round it stands where the table would stand without it, in the same places, by the table's size and as strongly, and
+     so does the figure that holds the wrapper and a note. */
+  .kz-body-text > :is(table:not(.kz-library-table), .kz-table, .kz-table-figure) { margin-block: calc(1.5 * var(--kz-type-small-size)); }
+  /* So it does in every part whose words flow as body text's do, wherever the part stands, in another part too: a fact
+     box, a tab, a choice's panel and a table of contents' flow (an answer is body text itself). The same space, for these
+     parts have no rhythm of their own (issue #19, the assistant's choice, 2026-11-25). A step weaker than each part's own
+     rules, so that a table first or last in a fact box, a tab or a choice's panel stands at its edge, as a paragraph
+     does. A card, a step and a reason set all they hold apart by their gap, a table too, and are not named here. */
+  :where(.kz-fact-box, .kz-tabs-panel, .kz-tabs-text, .kz-choice-panel, .kz-reading-area-flow) > :is(table:not(.kz-library-table), .kz-table, .kz-table-figure) { margin-block: calc(1.5 * var(--kz-type-small-size)); }
+  /* A table's box that stands straight in a part that frames what it holds, or in a table's figure there, reaches the
+     part's inner edges, and the part's inline padding becomes part of what scrolls: scrolled to the start, the start
+     side looks as the part does at rest, scrolled to the end, the end side does, and in between the table slides under
+     both edges, so that a table cut at the part's edge does not look as if it ended there. A table that fits stands
+     where it did. The parts state their padding in `--kz-part-inline-start` and `-end`: a fact box, a callout, a
+     choice's panel, an Aside Block and a card, each on a Surface, and an accordion's answer; unplated they state none.
+     A box in a column inside the part, such as a list item, does not reach, nor a Table on a Surface of its own, which
+     is a plate itself. Its focus ring is drawn inside it, so that the part does not cut it (issue #74). */
+  :where(.kz-fact-box, .kz-callout > .kz-callout-content, .kz-choice-panel, .kz-aside-block, .kz-card, .kz-accordion-content) > :is(.kz-table-scroll:not([data-konzilo-surface]), .kz-table),
+  :where(.kz-fact-box, .kz-callout > .kz-callout-content, .kz-choice-panel, .kz-aside-block, .kz-card, .kz-accordion-content) > :is(.kz-table-figure, .kz-table-figure) > :is(.kz-table-scroll:not([data-konzilo-surface]), .kz-table),
+  :is(.kz-body-text :where(.kz-fact-box, .kz-callout > .kz-callout-content, .kz-choice-panel, .kz-aside-block, .kz-card, .kz-accordion-content), .kz-body-text:where(.kz-accordion-content, .kz-callout-content)) > table:not(.kz-library-table, .kz-table-scroll > table, .kz-table > table) {
+    inline-size: calc(100% + var(--kz-part-inline-start) + var(--kz-part-inline-end));
+    max-inline-size: calc(100% + var(--kz-part-inline-start) + var(--kz-part-inline-end));
+    margin-inline: calc(-1 * var(--kz-part-inline-start)) calc(-1 * var(--kz-part-inline-end));
+    padding-inline: var(--kz-part-inline-start) var(--kz-part-inline-end);
+    outline-offset: -2px;
+  }
+  /* A shade at an edge of a table's box while there is more to scroll that way, and only then, on every table that
+     scrolls, in a part or not, with no script (issue #74). The shade is the design's text at a fifth of its
+     strength, fading out over 0.75rem, so it shows on every Surface, in light and dark mode, in a flat design too: a
+     cue that there is more, not elevation. A row's fill, striped or hovered, lies over it. Two shades stay at the
+     box's edges, and two covers on the ground of what the box stands on travel with the table at its two ends, so
+     that a cover hides its shade until the table's end has moved past that edge, over the first 2rem of scrolling;
+     each cover is opaque across its whole shade. WebKit places a background that travels with what scrolls wrongly
+     in a box read from right to left, so where the engine has scroll timelines, as Chromium and WebKit have, the
+     box's own timeline sets each shade's width instead, over the first and the last 2rem of scrolling, or over the
+     whole scroll where a table overflows by less, so that a shade stands whole at rest whenever there is more to
+     scroll, with no covers; Gecko, which has none, draws the covers right, which bare a shade only as far as the
+     table's end has moved past the edge, so little or none on a table that overflows by less than 0.875rem. The
+     animation is written in longhands with a duration of `auto`: Lightning CSS, which minifies a site's styles,
+     writes the shorthand out with `0s`, and a scroll timeline then shows each shade's end state at once. */
+  @media not print {
+    :is(.kz-table-scroll, .kz-table, .kz-body-text table:not(.kz-library-table, .kz-table-scroll > table, .kz-table > table)) {
+      --kz-table-shade: color-mix(in srgb, var(--kz-text) 20%, transparent);
+      background-image:
+        linear-gradient(to right, var(--kz-background) 0.875rem, transparent 2rem),
+        linear-gradient(to left, var(--kz-background) 0.875rem, transparent 2rem),
+        radial-gradient(farthest-side at 0 50%, var(--kz-table-shade), transparent),
+        radial-gradient(farthest-side at 100% 50%, var(--kz-table-shade), transparent);
+      background-position: 0 0, 100% 0, 0 0, 100% 0;
+      background-size: 2rem 100%, 2rem 100%, 0.75rem 100%, 0.75rem 100%;
+      background-repeat: no-repeat;
+      background-attachment: local, local, scroll, scroll;
+      @supports (animation-timeline: scroll()) {
+        background-image: radial-gradient(farthest-side at 0 50%, var(--kz-table-shade), transparent), radial-gradient(farthest-side at 100% 50%, var(--kz-table-shade), transparent);
+        background-position: 0 0, 100% 0;
+        background-size: var(--kz-table-cue-start) 100%, var(--kz-table-cue-end) 100%;
+        background-attachment: scroll;
+        animation-name: kz-table-cue-start, kz-table-cue-end;
+        animation-duration: auto;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: scroll(self inline);
+        animation-range: 0 min(2rem, 100%), max(100% - 2rem, 0%) 100%;
+        &:dir(rtl) { background-size: var(--kz-table-cue-end) 100%, var(--kz-table-cue-start) 100%; }
+      }
+    }
+  }
+  @keyframes kz-table-cue-start { from { --kz-table-cue-start: 0rem; } to { --kz-table-cue-start: 0.75rem; } }
+  @keyframes kz-table-cue-end { from { --kz-table-cue-end: 0.75rem; } to { --kz-table-cue-end: 0rem; } }
+  @media print {
+    .kz-table-scroll { overflow: visible; }
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) thead { display: table-header-group; }
+  }
+  @media print {
+    :is(.kz-library-table, .kz-table-scroll > table, .kz-body-text table) tr { break-inside: avoid; }
+    /* A note of more than one line prints whole, under its table, as a row does. */
+    :is(.kz-table-figure, .kz-table-figure) > figcaption { break-inside: avoid; }
+  }
+}

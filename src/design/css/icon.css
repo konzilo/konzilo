@@ -1,0 +1,3 @@
+@layer kz-components {
+  .kz-icon { display: inline-block; inline-size: 1em; block-size: 1em; flex: none; vertical-align: -0.125em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+}

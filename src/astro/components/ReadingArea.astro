@@ -1,0 +1,14 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+// Slots are emitted in reading order; the stylesheet alone places them (docs/spec/page.md, The Reading Area).
+interface Props extends HTMLAttributes<'div'> {
+  side?: 'end' | 'start' | 'none';
+  stack?: 'before' | 'after';
+}
+const { side = 'end', stack = 'before', class: className, ...attributes } = Astro.props;
+---
+<div {...attributes} class:list={['kz-reading-area', className]} data-konzilo-side={side} data-konzilo-stack={stack}>
+  {stack === 'before' && Astro.slots.has('aside') && <div class="kz-reading-area-aside"><slot name="aside" /></div>}
+  <div class="kz-reading-area-flow"><slot /></div>
+  {stack === 'after' && Astro.slots.has('aside') && <div class="kz-reading-area-aside"><slot name="aside" /></div>}
+</div>

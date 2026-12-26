@@ -1,0 +1,72 @@
+---
+import { nextId } from '../../design/frame/ids.js';
+import type { HTMLAttributes } from 'astro/types';
+import type { Identity, MenuItem, MenuButton, Language, Search, Cta, Level, HeaderWords } from './frame-types';
+import { arrangementGroups, givingWaySteps, HEADER_WORDS } from '../../design/frame/header.js';
+import scrollTimelinePolyfill from '../../design/frame/scroll-timeline-polyfill.js?url&no-inline';
+import scrollStatePolyfill from '../../design/frame/scroll-state-polyfill.js?url&no-inline';
+import headerFit from '../../design/frame/header-fit.js?raw';
+import HeaderIdentity from './HeaderIdentity.astro';
+import HeaderLinkMenu from './HeaderLinkMenu.astro';
+import HeaderMenuButton from './HeaderMenuButton.astro';
+import LanguageSwitcher from './LanguageSwitcher.astro';
+import Button from './Button.astro';
+import SearchPanel from './SearchPanel.astro';
+import Megamenu from './Megamenu.astro';
+import SkipLink from './SkipLink.astro';
+interface Props extends HTMLAttributes<'header'> {
+  identity: Identity; arrangement?: 'A' | 'B' | 'C'; attachment?: 'flow' | 'sticky';
+  start?: 'below' | 'under'; autohide?: boolean; surface?: 'page' | 'brand' | 'brand-secondary' | 'brand-tertiary'; translucent?: boolean;
+  menu?: MenuItem[]; linkMenu?: boolean; menuButton?: MenuButton | false;
+  languages?: Language[]; search?: Search; cta?: Cta; level?: Level; numbered?: boolean;
+  menuAbove?: boolean; menuBelow?: boolean; skipTo?: string; words?: HeaderWords;
+}
+const { identity, arrangement = 'A', attachment = 'flow', start = 'below', autohide = false, surface = 'page', translucent = false, menu = [], linkMenu = false, menuButton = false, languages = [], search, cta, level = 2, numbered = false, menuAbove = true, menuBelow = true, skipTo = '#content', words = {}, id = nextId('konzilo-header'), class: className, ...attributes } = Astro.props;
+// Page start and sliding away are a sticky header's only.
+const sticky = attachment === 'sticky';
+const slides = sticky && autohide;
+const inLinkMenu = linkMenu && menu.some((item) => item.linkMenu !== false);
+const hasMenu = !!menuButton || inLinkMenu || !!search || languages.length > 0 || !!cta;
+const groups = arrangementGroups(arrangement, { links: inLinkMenu, menu: hasMenu, language: languages.length > 0, search: !!search, cta: !!cta });
+const said = { ...HEADER_WORDS, ...Object.fromEntries(Object.entries(words).filter(([, word]) => typeof word === 'string' && word !== '')) };
+const given = menuButton || { word: linkMenu ? said.menu : '', icon: 'menu' as const };
+// The button's name is its visible word where it shows one, so that what is heard is what is seen.
+const button = { ...given, word: given.word ?? said.menu, label: given.label ?? (given.word || said.menu) };
+// The steps this header can take, in order, for header-fit.js to measure; the last resort, `scale`, follows them all.
+const steps = givingWaySteps({ slogan: !!identity.slogan, logo: !!identity.logo, name: !!identity.name, links: inLinkMenu, word: hasMenu && button.word !== '', language: languages.length > 0, cta: !!cta, search: !!search });
+// Written inline in every page, so without its comments.
+const headerFitScript = headerFit.replace(/^\s*\/\/.*\n/gm, '');
+// The rows above and below the large menu hold what the site gives in the menu-above and menu-below slots, where the
+// design has them on: headerProps passes the design's menu-above and menu-below as menuAbove and menuBelow.
+const rowAbove = menuAbove && Astro.slots.has('menu-above');
+const rowBelow = menuBelow && Astro.slots.has('menu-below');
+const opens = (target?: string) => (target ? { commandfor: target, command: 'show-modal', 'aria-haspopup': 'dialog', 'aria-controls': target } : {});
+---
+<header {...attributes} id={id} class:list={['kz-header', className]} data-konzilo-arrangement={arrangement} data-konzilo-attachment={attachment} data-konzilo-start={sticky ? start : 'below'} data-konzilo-autohide={String(slides)} data-konzilo-translucent={String(translucent)} data-konzilo-surface={surface} data-konzilo-header-steps={steps.join(' ')}>
+  <SkipLink href={skipTo} label={said.skip} />
+  <div class="kz-header-bar"><div class="kz-header-inner">
+    <div class="kz-header-row">
+      {groups.map((group, i) => <div class="kz-header-group" data-konzilo-group={i === 0 ? 'start' : 'end'}>{group.map((item) => <>
+        {item === 'identity' && <HeaderIdentity identity={identity} />}
+        {item === 'links' && <HeaderLinkMenu items={menu} label={said.linkMenu} />}
+        {item === 'search' && <Button class="kz-header-control kz-header-icon-button kz-header-search-trigger" variant="outline" icon="search" aria-label={said.openSearch} {...opens(`${id}-search`)} data-konzilo-trigger="search" />}
+        {item === 'language' && <LanguageSwitcher languages={languages} id={`${id}-languages`} words={said} />}
+        {item === 'menu' && <HeaderMenuButton controls={`${id}-menu`} button={button} automatic={!menuButton} />}
+        {item === 'cta' && <Button href={cta?.href} class="kz-header-cta" {...opens(cta?.href === undefined ? cta?.dialog : undefined)}>{cta?.label}</Button>}
+      </>)}</div>)}
+      {hasMenu && <Megamenu id={`${id}-menu`} items={menu} level={level} numbered={numbered} languages={languages} search={search} cta={cta} above={rowAbove} below={rowBelow} words={said}>
+        <Fragment slot="above"><slot name="menu-above" /></Fragment>
+        <Fragment slot="below"><slot name="menu-below" /></Fragment>
+      </Megamenu>}
+      {search && <SearchPanel search={search} id={`${id}-search`} level={level} words={said} />}
+    </div>
+  </div></div>
+  {/* The script that measures giving way, inline and last, so it fits this header before the page paints; then the
+      polyfills, each loaded only where the browser lacks its feature (header.md, How it is built): the scroll
+      timelines' also where the browser's style queries miss what they set, as Firefox's do, which it tests as the
+      polyfill does, word for word. */}
+  <script is:inline data-konzilo-header-fit set:html={headerFitScript}></script>
+  {sticky && <script is:inline data-konzilo-polyfill="scroll-timeline" define:vars={{ src: scrollTimelinePolyfill }}>const follows = () => { const host = document.createElement('span'), tree = host.attachShadow({ mode: 'open' }), sheet = new CSSStyleSheet(); sheet.replaceSync('@keyframes f { from, to { --f: 1; } } b { animation: f 1s paused both; } @container style(--f: 1) { i { --g: 1; } }'); tree.adoptedStyleSheets = [sheet]; const child = tree.appendChild(document.createElement('b')).appendChild(document.createElement('i')); document.documentElement.append(host); const seen = getComputedStyle(child).getPropertyValue('--g'); host.remove(); return seen.trim() === '1'; };
+if (!CSS.supports('animation-timeline: scroll()') || !follows()) import(src);</script>}
+  {slides && <script is:inline data-konzilo-polyfill="scroll-state" define:vars={{ src: scrollStatePolyfill }}>if (!CSS.supports('container-type: scroll-state')) import(src);</script>}
+</header>

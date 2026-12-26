@@ -1,0 +1,69 @@
+@layer kz-components {
+  /* Steps (docs/spec/directives.md, `cards`, `markers` with a numbering, and `markers="heading"`): the number of steps
+     sets the columns as for cards (cards.css). Each step opens with its mark, on the plate of a filled button, so it
+     holds on every Surface, and a line from it to the step's end, which leads the eye on to the next. The mark is the
+     step's number as written, or, marked by the headings, the step's heading itself, which stays the heading it is. */
+  .kz-timeline { counter-reset: kz-timeline; }
+  .kz-timeline > .kz-timeline-item {
+    counter-increment: kz-timeline;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    column-gap: 0.75em;
+    row-gap: var(--kz-space-component-gap);
+    margin: 0;
+  }
+  .kz-timeline > .kz-timeline-item > * { grid-column: 1 / -1; margin-block: 0; }
+  .kz-timeline-heading { text-wrap: balance; }
+  .kz-timeline-item > :not(.kz-timeline-heading) { color: var(--kz-text-muted); }
+  .kz-timeline-item::before {
+    content: var(--kz-list-before) counter(kz-timeline, var(--kz-list-style)) var(--kz-list-after);
+  }
+  .kz-timeline-item::before,
+  .kz-timeline[data-konzilo-marker="heading"] > .kz-timeline-item > .kz-timeline-heading {
+    grid-area: 1 / 1;
+    display: grid;
+    place-items: center;
+    justify-self: start;
+    min-inline-size: 2.4em;
+    min-block-size: 2.4em;
+    padding-inline: 0.6em;
+    border: 1px solid transparent;
+    border-radius: var(--kz-radius-control);
+    background: var(--kz-button-background);
+    color: var(--kz-button-text);
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-6-size);
+    font-weight: var(--kz-type-heading-6-weight);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  /* Marked by the headings: the heading takes the number's place and look, and may wrap where it is long, such as
+     "Spring 2024"; there is no number. */
+  .kz-timeline[data-konzilo-marker="heading"] > .kz-timeline-item::before { content: none; }
+  .kz-timeline[data-konzilo-marker="heading"] > .kz-timeline-item > .kz-timeline-heading {
+    max-inline-size: 100%;
+    padding-block: 0.4em;
+    line-height: 1.15;
+    white-space: normal;
+    text-align: center;
+  }
+  .kz-timeline-item::after {
+    content: "";
+    grid-area: 1 / 2;
+    align-self: center;
+    border-block-start: 1px solid var(--kz-border-strong);
+  }
+  /* The numbering, as markerAttributes names it: the counter style and the punctuation round it are the ones markers.css
+     gives every [data-konzilo-numbering], bare, so a timeline reads them rather than naming them again. A timeline without
+     its own numbering counts 1, 2, 3, whatever list it stands in. */
+  :where(.kz-timeline) { --kz-list-style: kz-decimal; --kz-list-before: ""; --kz-list-after: ""; }
+  /* On paper a step's number is no fill: the text colour in a hairline, and a step stays on one sheet. */
+  @media print {
+    .kz-timeline { --kz-button-background: transparent; --kz-button-text: var(--kz-text); }
+    .kz-timeline-item::before,
+    .kz-timeline[data-konzilo-marker="heading"] > .kz-timeline-item > .kz-timeline-heading { border-color: var(--kz-border-strong); }
+    .kz-timeline-item { break-inside: avoid; }
+  }
+}

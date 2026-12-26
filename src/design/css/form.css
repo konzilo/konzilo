@@ -1,0 +1,32 @@
+@layer kz-components {
+  .kz-form, .kz-form-fields { display: grid; gap: var(--kz-space-component-gap); }
+  .kz-form[data-konzilo-columns="2"] > .kz-form-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(16rem, calc((100% - var(--kz-space-component-gap)) / 2))), 1fr)); }
+  .kz-field { --kz-field-max: 100%; display: grid; align-content: start; gap: 0.4em; min-inline-size: 0; inline-size: 100%; max-inline-size: var(--kz-field-max); border: 0; margin: 0; padding: 0; }
+  .kz-field-label { color: var(--kz-text); }
+  .kz-field-required, .kz-field-help { color: var(--kz-text-muted); }
+  .kz-field-control { display: block; inline-size: 100%; min-inline-size: 0; min-block-size: 2.75rem; padding: 0.6em 0.75em; border: 1px solid var(--kz-border-strong); border-radius: var(--kz-radius-control); background: var(--kz-background); color: var(--kz-text); font: inherit; }
+  textarea.kz-field-control { resize: block; }
+  /* A browser's own arrow stands too close to the edge, and cannot be moved, so a select draws its own. */
+  .kz-field-select { position: relative; display: block; }
+  .kz-field-select > select { appearance: none; padding-inline-end: 2.75em; cursor: pointer; }
+  .kz-field-select > .kz-icon { position: absolute; inset-inline-end: 1em; inset-block-start: 50%; translate: 0 -50%; pointer-events: none; }
+  .kz-field-select > select:disabled + .kz-icon { color: var(--kz-text-muted); }
+  .kz-field-options { display: grid; gap: 0.25em; }
+  .kz-field-option { display: flex; align-items: center; gap: 0.6em; min-block-size: 2.75rem; cursor: pointer; }
+  /* The browser draws these parts itself. They stay light on every Surface, as the owner decided. Only the parts: colour-scheme
+     on a whole field would turn its background, text and border, which are light-dark() roles, to the light ones. */
+  .kz-field-option input, .kz-field-control[type="number"]::-webkit-inner-spin-button { color-scheme: light; }
+  /* In rem: em followed the input's own font, which each browser sets apart (WebKit 11px). This is the size Firefox and
+     Chromium gave it, in which the forms were approved. */
+  .kz-field-option input { accent-color: var(--kz-accent); inline-size: 0.9167rem; block-size: 0.9167rem; flex: none; }
+  /* The browser's own dimming gives way to the colours above, so a disabled field says it in checked roles of the Surface. */
+  .kz-field-control:disabled { background: var(--kz-background-alt); border-color: var(--kz-border); color: var(--kz-text-muted); cursor: default; }
+  .kz-field-option:has(input:disabled) { color: var(--kz-text-muted); cursor: default; }
+  .kz-field-help, .kz-field-error { margin: 0; }
+  .kz-field-error { display: flex; gap: 0.5em; align-items: baseline; color: var(--kz-error); }
+  .kz-field-error[hidden] { display: none; }
+  /* The browser checks a field's constraints on submit and gives its own message; a field the visitor has left wrong is
+     drawn in the error colour once they have, and one the site found wrong carries aria-invalid. */
+  .kz-field :is([aria-invalid="true"], .kz-field-control:user-invalid) { border-color: var(--kz-error); }
+  .kz-field[data-konzilo-honeypot] { position: absolute; clip-path: inset(50%); inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; }
+}

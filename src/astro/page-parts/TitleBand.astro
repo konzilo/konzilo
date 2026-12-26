@@ -1,0 +1,12 @@
+---
+// The title and trail of a page without a hero, as a section's head of its own: the page's H1, from the page's context
+// (docs/spec/directives.md, The body of a page). PageBody puts one first in a body that opens with no hero; a template
+// places one itself where it writes no body, and what its slot holds is the section's body, as the search page holds
+// the core's search there.
+import { contextOf } from '../../design/render/context.js';
+import { titleBand } from '../../design/render/parts.js';
+
+const { title, eyebrow, deck, surface, trail = true } = Astro.props;
+const body = Astro.slots.has('default') ? await Astro.slots.render('default') : '';
+---
+<Fragment set:html={titleBand(contextOf(Astro), { title, eyebrow, deck, surface, trail, body })} />

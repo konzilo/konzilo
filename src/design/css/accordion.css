@@ -1,0 +1,51 @@
+@layer kz-components {
+  .kz-accordion { margin-block: 1.5em; }
+  .kz-accordion > .kz-accordion-item { border-block-end: 1px solid var(--kz-border); }
+  .kz-accordion > .kz-accordion-item:first-child { border-block-start: 1px solid var(--kz-border); }
+  .kz-accordion-summary { display: flex; align-items: center; justify-content: space-between; gap: 1em; min-block-size: 2.75rem; padding-block: 1em; padding-inline: 0.75em; transition: background-color var(--kz-duration-feedback) var(--kz-easing-standard); list-style: none; cursor: pointer; color: var(--kz-text); }
+  .kz-accordion-summary::marker { content: ""; }
+  .kz-accordion-summary::-webkit-details-marker { display: none; }
+  .kz-accordion-summary > .kz-accordion-label { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+  .kz-accordion-summary:hover { background: var(--kz-background-alt); }
+  .kz-accordion-chevron { transition: rotate var(--kz-duration-feedback) var(--kz-easing-standard); }
+  .kz-accordion-item[open] > .kz-accordion-summary > .kz-accordion-chevron { rotate: 180deg; }
+  /* An answer's inline padding is stated once, in `--kz-part-inline-start` and `-end`, which a table that scrolls in it
+     reaches across (table.css). */
+  .kz-accordion-content { --kz-part-inline-start: 0.75em; --kz-part-inline-end: 0.75em; padding-block-end: 1em; padding-inline: var(--kz-part-inline-start) var(--kz-part-inline-end); }
+  .kz-accordion[data-konzilo-variant="boxes"] { display: grid; gap: 0.5em; }
+  .kz-accordion[data-konzilo-variant="boxes"] > .kz-accordion-item { border: 1px solid var(--kz-border-strong); border-radius: var(--kz-radius-control); overflow: clip; }
+  .kz-accordion[data-konzilo-variant="boxes"] .kz-accordion-summary { background: var(--kz-background-alt); }
+  .kz-accordion[data-konzilo-variant="boxes"] .kz-accordion-summary:hover { background: var(--kz-background-hover); }
+  .kz-accordion[data-konzilo-variant="boxes"] .kz-accordion-content { padding-block: 1em; }
+  /* An accordion of questions is drawn as questions and answers (directives.md, `accordion`): the question a
+     step larger, as what the reader scans for, and the answer set off under it by the accent's rule. */
+  .kz-accordion[data-konzilo-all-questions] > .kz-accordion-item > .kz-accordion-summary > .kz-accordion-label {
+    font-family: var(--kz-typeface-heading);
+    font-size: var(--kz-type-heading-5-size);
+    line-height: var(--kz-type-heading-5-line-height);
+    font-weight: var(--kz-type-heading-5-weight);
+    letter-spacing: var(--kz-type-heading-5-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-5-features);
+    font-stretch: var(--kz-type-heading-5-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-5-variation, normal);
+  }
+  /* The rule stands in the answer's start padding, `--kz-accordion-rule-place` in and `--kz-accordion-rule-width` wide,
+     each stated once, so a table that scrolls in the answer reaches across the padding after the rule, to the rule,
+     and slides under it no further. */
+  .kz-accordion[data-konzilo-all-questions] > .kz-accordion-item > .kz-accordion-content {
+    --kz-accordion-rule-place: 0.75em;
+    --kz-accordion-rule-width: 0.1875rem;
+    --kz-part-inline-start: calc(1.75em - var(--kz-accordion-rule-place) - var(--kz-accordion-rule-width));
+    position: relative;
+    padding-inline: 1.75em var(--kz-part-inline-end);
+  }
+  .kz-accordion[data-konzilo-all-questions] > .kz-accordion-item > .kz-accordion-content::before { content: ""; position: absolute; inset-block: 0 1em; inset-inline-start: var(--kz-accordion-rule-place); inline-size: var(--kz-accordion-rule-width); background: var(--kz-accent); }
+  .kz-accordion[data-konzilo-all-questions][data-konzilo-variant="boxes"] > .kz-accordion-item > .kz-accordion-content::before { inset-block-start: 1em; }
+  .kz-accordion[data-konzilo-all-questions] > .kz-accordion-item > .kz-accordion-content > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
+  /* Opens and closes at once in every engine: the animation that only Chromium could give, by interpolate-size, is
+     gone (the owner, 2026-11-11, under his rule that a site behaves the same in Gecko, WebKit and Chromium). */
+  @media print {
+    .kz-accordion-item::details-content { content-visibility: visible; block-size: auto; }
+    .kz-accordion-item > .kz-accordion-content { display: block; }
+  }
+}

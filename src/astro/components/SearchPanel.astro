@@ -1,0 +1,35 @@
+---
+import type { Search, Level, HeaderWords } from './frame-types';
+import { HEADER_WORDS } from '../../design/frame/header.js';
+import Button from './Button.astro';
+import Icon from './Icon.astro';
+interface Props { search: Search; id?: string; inline?: boolean; level?: Level; words?: HeaderWords }
+const { search, id, inline = false, level = 2, words = {} } = Astro.props;
+const said = { ...HEADER_WORDS, ...words };
+const Heading = `h${level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+const label = search.label ?? 'Search the site';
+// What the empty field shows: the site's word, its label unless it gives one; nothing; or a magnifier, which goes as the
+// visitor types, as a placeholder does. The magnifier's field has a placeholder of one space, so that the CSS can tell
+// an empty field from a filled one (:placeholder-shown).
+const shows = search.placeholder ?? 'word';
+const placeholder = shows === 'word' ? search.word ?? label : shows === 'icon' ? ' ' : undefined;
+const field = { 'data-konzilo-surface': 'page', type: 'search', name: 'q', placeholder, 'aria-label': label };
+// The search box is a modal dialog the magnifier opens with no script. A click beside the box lands on a button
+// behind it that closes it, as a click on the bar does by the dialog's own light dismiss, so the box closes without its
+// close button too, as it does by Esc.
+//
+// The field comes first of all that takes a focus, the close button and the button behind the box after it, for a
+// dialog gives the focus to the first such thing as it opens, and the field is to have it. `autofocus` would say the
+// same, and a browser complains of it in a frame from another origin, as Konzilo's preview is (header.md, Panels).
+---
+{inline ? <form class="kz-header-moved-search kz-header-search-row kz-search-row" role="search" action={search.action} method="get" data-konzilo-moved="search">
+  <span class="kz-search-field" data-konzilo-surface="page" data-konzilo-placeholder={shows}><input {...field} />{shows === 'icon' && <Icon name="search" />}</span><Button type="submit">{said.search}</Button>
+</form> : <dialog id={id} class="kz-header-panel kz-header-search-overlay" data-konzilo-panel="search" data-konzilo-surface="page" data-konzilo-blur={search.blur === false ? 'false' : undefined} aria-labelledby={`${id}-heading`} closedby="any">
+  <div class="kz-header-search-box kz-search-panel" data-konzilo-surface={search.surface ?? 'inverse'}>
+    <Heading id={`${id}-heading`} data-konzilo-type="heading-5" hidden={search.heading === false}>{said.searchHeading}</Heading>
+    <form class="kz-header-search-row kz-search-row" role="search" action={search.action} method="get"><span class="kz-search-field" data-konzilo-surface="page" data-konzilo-placeholder={shows}><input {...field} />{shows === 'icon' && <Icon name="search" />}</span><Button type="submit">{said.search}</Button></form>
+    {(search.links?.length ?? 0) > 0 && <ul class="kz-header-search-links kz-search-links">{search.links.map((link) => <li><a href={link.href}>{link.label}</a></li>)}</ul>}
+    {search.close !== false && <Button class="kz-header-control kz-header-icon-button kz-header-search-close" variant="outline" icon="x" aria-label={said.closeSearch} data-konzilo-close commandfor={id} command="close" />}
+  </div>
+  <button class="kz-header-search-dismiss" type="button" tabindex="-1" aria-hidden="true" commandfor={id} command="close"></button>
+</dialog>}

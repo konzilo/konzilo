@@ -1,0 +1,6 @@
+/* What a post's body needs of the library: one of the stylesheets fromDesign names to a Konzilo site's bodyStyles. A site
+   that uses the library's other components also imports components.css, which holds these again, to no harm. */
+@layer kz-core, kz-base, kz-components;
+@import "./base.css";
+@import "./body-text.css";
+@import "./table.css";

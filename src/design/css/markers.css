@@ -1,0 +1,126 @@
+/* A list's markers (docs/spec/directives.md, List): the numberings, the signs and the room they need, on the attributes
+   markerAttributes gives each level. A level without them keeps the design's bullets and numbers, in body-text.css. */
+
+/* The numberings, so a numbered list stays a real <ol>. kn-<numbering> is the bare number, and its punctuation's forms
+   stand beside it. A latin or greek numbering doubles after its last letter, y, z, aa, bb, as a symbolic counter does;
+   double-latin begins doubled and counts aa to zz, aaa to zzz and aaaa to zzzz before it falls back to single letters. */
+@counter-style kz-decimal { system: extends decimal; suffix: " "; }
+@counter-style kz-lower-latin { system: symbolic; symbols: a b c d e f g h i j k l m n o p q r s t u v w x y z; suffix: " "; }
+@counter-style kz-upper-latin { system: symbolic; symbols: A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; suffix: " "; }
+@counter-style kz-lower-roman { system: extends lower-roman; suffix: " "; }
+@counter-style kz-upper-roman { system: extends upper-roman; suffix: " "; }
+@counter-style kz-lower-greek { system: symbolic; symbols: α β γ δ ε ζ η θ ι κ λ μ ν ξ ο π ρ σ τ υ φ χ ψ ω; suffix: " "; }
+@counter-style kz-double-latin { system: fixed; symbols: aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz aaa bbb ccc ddd eee fff ggg hhh iii jjj kkk lll mmm nnn ooo ppp qqq rrr sss ttt uuu vvv www xxx yyy zzz aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp qqqq rrrr ssss tttt uuuu vvvv wwww xxxx yyyy zzzz; fallback: kz-lower-latin; suffix: " "; }
+@counter-style kz-decimal-period { system: extends kz-decimal; suffix: ". "; }
+@counter-style kz-decimal-parenthesis { system: extends kz-decimal; suffix: ") "; }
+@counter-style kz-decimal-brackets { system: extends kz-decimal; prefix: "("; suffix: ") "; }
+@counter-style kz-lower-latin-period { system: extends kz-lower-latin; suffix: ". "; }
+@counter-style kz-lower-latin-parenthesis { system: extends kz-lower-latin; suffix: ") "; }
+@counter-style kz-lower-latin-brackets { system: extends kz-lower-latin; prefix: "("; suffix: ") "; }
+@counter-style kz-upper-latin-period { system: extends kz-upper-latin; suffix: ". "; }
+@counter-style kz-upper-latin-parenthesis { system: extends kz-upper-latin; suffix: ") "; }
+@counter-style kz-upper-latin-brackets { system: extends kz-upper-latin; prefix: "("; suffix: ") "; }
+@counter-style kz-lower-roman-period { system: extends kz-lower-roman; suffix: ". "; }
+@counter-style kz-lower-roman-parenthesis { system: extends kz-lower-roman; suffix: ") "; }
+@counter-style kz-lower-roman-brackets { system: extends kz-lower-roman; prefix: "("; suffix: ") "; }
+@counter-style kz-upper-roman-period { system: extends kz-upper-roman; suffix: ". "; }
+@counter-style kz-upper-roman-parenthesis { system: extends kz-upper-roman; suffix: ") "; }
+@counter-style kz-upper-roman-brackets { system: extends kz-upper-roman; prefix: "("; suffix: ") "; }
+@counter-style kz-lower-greek-period { system: extends kz-lower-greek; suffix: ". "; }
+@counter-style kz-lower-greek-parenthesis { system: extends kz-lower-greek; suffix: ") "; }
+@counter-style kz-lower-greek-brackets { system: extends kz-lower-greek; prefix: "("; suffix: ") "; }
+@counter-style kz-double-latin-period { system: extends kz-double-latin; suffix: ". "; }
+@counter-style kz-double-latin-parenthesis { system: extends kz-double-latin; suffix: ") "; }
+@counter-style kz-double-latin-brackets { system: extends kz-double-latin; prefix: "("; suffix: ") "; }
+
+@layer kz-components {
+  /* Each numbering's counter style, and the room its widest markers need before the text. */
+  [data-konzilo-numbering="decimal"] { --kz-list-style: kz-decimal; --kz-list-marker: kz-decimal; --kz-list-room: 1.5em; }
+  [data-konzilo-numbering="lower-latin"] { --kz-list-style: kz-lower-latin; --kz-list-marker: kz-lower-latin; --kz-list-room: 1.5em; }
+  [data-konzilo-numbering="upper-latin"] { --kz-list-style: kz-upper-latin; --kz-list-marker: kz-upper-latin; --kz-list-room: 1.75em; }
+  [data-konzilo-numbering="lower-roman"] { --kz-list-style: kz-lower-roman; --kz-list-marker: kz-lower-roman; --kz-list-room: 2.25em; }
+  [data-konzilo-numbering="upper-roman"] { --kz-list-style: kz-upper-roman; --kz-list-marker: kz-upper-roman; --kz-list-room: 2.75em; }
+  [data-konzilo-numbering="lower-greek"] { --kz-list-style: kz-lower-greek; --kz-list-marker: kz-lower-greek; --kz-list-room: 1.5em; }
+  [data-konzilo-numbering="double-latin"] { --kz-list-style: kz-double-latin; --kz-list-marker: kz-double-latin; --kz-list-room: 2em; }
+  [data-konzilo-numbering="decimal"][data-konzilo-punctuation="period"] { --kz-list-marker: kz-decimal-period; } [data-konzilo-numbering="decimal"][data-konzilo-punctuation="parenthesis"] { --kz-list-marker: kz-decimal-parenthesis; } [data-konzilo-numbering="decimal"][data-konzilo-punctuation="brackets"] { --kz-list-marker: kz-decimal-brackets; }
+  [data-konzilo-numbering="lower-latin"][data-konzilo-punctuation="period"] { --kz-list-marker: kz-lower-latin-period; } [data-konzilo-numbering="lower-latin"][data-konzilo-punctuation="parenthesis"] { --kz-list-marker: kz-lower-latin-parenthesis; } [data-konzilo-numbering="lower-latin"][data-konzilo-punctuation="brackets"] { --kz-list-marker: kz-lower-latin-brackets; }
+  [data-konzilo-numbering="upper-latin"][data-konzilo-punctuation="period"] { --kz-list-marker: kz-upper-latin-period; } [data-konzilo-numbering="upper-latin"][data-konzilo-punctuation="parenthesis"] { --kz-list-marker: kz-upper-latin-parenthesis; } [data-konzilo-numbering="upper-latin"][data-konzilo-punctuation="brackets"] { --kz-list-marker: kz-upper-latin-brackets; }
+  [data-konzilo-numbering="lower-roman"][data-konzilo-punctuation="period"] { --kz-list-marker: kz-lower-roman-period; } [data-konzilo-numbering="lower-roman"][data-konzilo-punctuation="parenthesis"] { --kz-list-marker: kz-lower-roman-parenthesis; } [data-konzilo-numbering="lower-roman"][data-konzilo-punctuation="brackets"] { --kz-list-marker: kz-lower-roman-brackets; }
+  [data-konzilo-numbering="upper-roman"][data-konzilo-punctuation="period"] { --kz-list-marker: kz-upper-roman-period; } [data-konzilo-numbering="upper-roman"][data-konzilo-punctuation="parenthesis"] { --kz-list-marker: kz-upper-roman-parenthesis; } [data-konzilo-numbering="upper-roman"][data-konzilo-punctuation="brackets"] { --kz-list-marker: kz-upper-roman-brackets; }
+  [data-konzilo-numbering="lower-greek"][data-konzilo-punctuation="period"] { --kz-list-marker: kz-lower-greek-period; } [data-konzilo-numbering="lower-greek"][data-konzilo-punctuation="parenthesis"] { --kz-list-marker: kz-lower-greek-parenthesis; } [data-konzilo-numbering="lower-greek"][data-konzilo-punctuation="brackets"] { --kz-list-marker: kz-lower-greek-brackets; }
+  [data-konzilo-numbering="double-latin"][data-konzilo-punctuation="period"] { --kz-list-marker: kz-double-latin-period; } [data-konzilo-numbering="double-latin"][data-konzilo-punctuation="parenthesis"] { --kz-list-marker: kz-double-latin-parenthesis; } [data-konzilo-numbering="double-latin"][data-konzilo-punctuation="brackets"] { --kz-list-marker: kz-double-latin-brackets; }
+  [data-konzilo-numbering] { --kz-list-before: ""; --kz-list-after: ""; --kz-list-extra: 0em; }
+  [data-konzilo-numbering][data-konzilo-punctuation="period"] { --kz-list-after: "."; }
+  [data-konzilo-numbering][data-konzilo-punctuation="parenthesis"] { --kz-list-after: ")"; }
+  [data-konzilo-numbering][data-konzilo-punctuation="brackets"] { --kz-list-before: "("; --kz-list-after: ")"; --kz-list-extra: 0.4em; }
+  /* Ten items or more need room for two digits, and a hundred for three. */
+  [data-konzilo-numbering="decimal"]:has(> li:nth-child(10)) { --kz-list-room: 2em; }
+  [data-konzilo-numbering="decimal"]:has(> li:nth-child(100)) { --kz-list-room: 2.5em; }
+  /* A latin or greek letter doubles after its last, so a long list needs room for two. */
+  :is([data-konzilo-numbering="lower-latin"], [data-konzilo-numbering="upper-latin"]):has(> li:nth-child(27)), [data-konzilo-numbering="lower-greek"]:has(> li:nth-child(25)) { --kz-list-room: 2.25em; }
+
+  ol[data-konzilo-numbering]:not(.kz-timeline) { padding-inline-start: calc(var(--kz-list-room) + var(--kz-list-extra)); list-style-type: var(--kz-list-marker); }
+  :is(ol[data-konzilo-numbering]:not(.kz-timeline) > li::marker, ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] > li::before) { color: var(--kz-text-muted); font-variant-numeric: tabular-nums; }
+
+  /* A dotted level: the number of the item above, a full stop and its own, which a counter style cannot hold, so it is
+     drawn before the item from a counter for each depth, hanging where a marker would. Each depth keeps the numbers of the
+     depths above as their own levels wrote them. Setting these counters takes the place of the browser's own reset of
+     the list's numbers, so they are reset here too, from start: by its value up to 30 in every engine, and by attr() beyond
+     that in an engine that reads it. */
+  ol[data-konzilo-numbering]:not(.kz-timeline) { --kz-list-start: 0; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[start="0"] { --kz-list-start: -1; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="1"] { --kz-list-start: 0; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="2"] { --kz-list-start: 1; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="3"] { --kz-list-start: 2; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="4"] { --kz-list-start: 3; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="5"] { --kz-list-start: 4; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[start="6"] { --kz-list-start: 5; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="7"] { --kz-list-start: 6; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="8"] { --kz-list-start: 7; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="9"] { --kz-list-start: 8; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="10"] { --kz-list-start: 9; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="11"] { --kz-list-start: 10; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[start="12"] { --kz-list-start: 11; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="13"] { --kz-list-start: 12; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="14"] { --kz-list-start: 13; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="15"] { --kz-list-start: 14; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="16"] { --kz-list-start: 15; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="17"] { --kz-list-start: 16; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[start="18"] { --kz-list-start: 17; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="19"] { --kz-list-start: 18; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="20"] { --kz-list-start: 19; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="21"] { --kz-list-start: 20; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="22"] { --kz-list-start: 21; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="23"] { --kz-list-start: 22; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[start="24"] { --kz-list-start: 23; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="25"] { --kz-list-start: 24; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="26"] { --kz-list-start: 25; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="27"] { --kz-list-start: 26; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="28"] { --kz-list-start: 27; } ol[data-konzilo-numbering]:not(.kz-timeline)[start="29"] { --kz-list-start: 28; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[start="30"] { --kz-list-start: 29; }
+  ol[data-konzilo-numbering]:not(.kz-timeline) { counter-reset: list-item var(--kz-list-start) kz-list-1 var(--kz-list-start); counter-reset: list-item calc(attr(start type(<integer>), 1) - 1) kz-list-1 calc(attr(start type(<integer>), 1) - 1); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) > li { counter-increment: kz-list-1; --kz-list-1: counter(kz-list-1, var(--kz-list-style)); --kz-list-number: var(--kz-list-1); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) { counter-reset: list-item var(--kz-list-start) kz-list-2 var(--kz-list-start); counter-reset: list-item calc(attr(start type(<integer>), 1) - 1) kz-list-2 calc(attr(start type(<integer>), 1) - 1); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) > li { counter-increment: kz-list-2; --kz-list-1: inherit; --kz-list-2: counter(kz-list-2, var(--kz-list-style)); --kz-list-number: var(--kz-list-2); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] > li { --kz-list-2: var(--kz-list-1) "." counter(kz-list-2, var(--kz-list-style)); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) { counter-reset: list-item var(--kz-list-start) kz-list-3 var(--kz-list-start); counter-reset: list-item calc(attr(start type(<integer>), 1) - 1) kz-list-3 calc(attr(start type(<integer>), 1) - 1); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) > li { counter-increment: kz-list-3; --kz-list-1: inherit; --kz-list-2: inherit; --kz-list-3: counter(kz-list-3, var(--kz-list-style)); --kz-list-number: var(--kz-list-3); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] > li { --kz-list-3: var(--kz-list-2) "." counter(kz-list-3, var(--kz-list-style)); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) { counter-reset: list-item var(--kz-list-start) kz-list-4 var(--kz-list-start); counter-reset: list-item calc(attr(start type(<integer>), 1) - 1) kz-list-4 calc(attr(start type(<integer>), 1) - 1); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) > li { counter-increment: kz-list-4; --kz-list-1: inherit; --kz-list-2: inherit; --kz-list-3: inherit; --kz-list-4: counter(kz-list-4, var(--kz-list-style)); --kz-list-number: var(--kz-list-4); }
+  ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline) ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] > li { --kz-list-4: var(--kz-list-3) "." counter(kz-list-4, var(--kz-list-style)); }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] { --kz-list-room: 2.25em; list-style-type: none; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] { --kz-list-room: 3em; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] > li { position: relative; }
+  ol[data-konzilo-numbering]:not(.kz-timeline)[data-konzilo-dotted] > li::before { content: var(--kz-list-before) var(--kz-list-number) var(--kz-list-after); position: absolute; inset-inline-end: 100%; padding-inline-end: 0.3em; white-space: nowrap; }
+
+  /* A sign: a check or a cross before each item, drawn with borders, which forced colours keep, so no image is needed.
+     The check takes the accent, the colour of small marks; the cross the muted text, so it reads as what is left out. */
+  ul[data-konzilo-sign]:not(.kz-reasons, .kz-card-grid) { --kz-sign-size: 0.8em; --kz-sign-line: 0.13em; list-style: none; padding-inline-start: 1.6em; }
+  ul[data-konzilo-sign]:not(.kz-reasons, .kz-card-grid) > li { position: relative; }
+  ul[data-konzilo-sign]:not(.kz-reasons, .kz-card-grid) > li::before,
+  ul[data-konzilo-sign="cross"]:not(.kz-reasons, .kz-card-grid) > li::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: -1.4em;
+    inset-block-start: 0.35em;
+    inset-block-start: calc(0.5lh - var(--kz-sign-size) / 2);
+    inline-size: var(--kz-sign-size);
+    block-size: var(--kz-sign-size);
+  }
+  /* The check's two strokes are the corner of a box turned a quarter, the same in either direction of writing. */
+  ul[data-konzilo-sign="check"]:not(.kz-reasons, .kz-card-grid) > li::before {
+    inline-size: calc(var(--kz-sign-size) * 0.45);
+    margin-inline-start: calc(var(--kz-sign-size) * 0.25);
+    translate: 0 calc(var(--kz-sign-size) * -0.08);
+    border-style: solid;
+    border-color: var(--kz-accent);
+    border-width: 0 var(--kz-sign-line) var(--kz-sign-line) 0;
+    rotate: 45deg;
+  }
+  /* The cross is two strokes, each a box's side turned an eighth either way. */
+  ul[data-konzilo-sign="cross"]:not(.kz-reasons, .kz-card-grid) > li::before,
+  ul[data-konzilo-sign="cross"]:not(.kz-reasons, .kz-card-grid) > li::after {
+    inline-size: 0;
+    margin-inline-start: calc((var(--kz-sign-size) - var(--kz-sign-line)) / 2);
+    border-inline-start: var(--kz-sign-line) solid var(--kz-text-muted);
+    rotate: 45deg;
+  }
+  ul[data-konzilo-sign="cross"]:not(.kz-reasons, .kz-card-grid) > li::after { rotate: -45deg; }
+}

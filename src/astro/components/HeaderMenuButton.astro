@@ -1,0 +1,15 @@
+---
+import Button from './Button.astro';
+import Icon from './Icon.astro';
+import type { MenuButton } from './frame-types';
+// Opens the megamenu, a modal dialog, with no script: the browser's invoker command.
+interface Props { controls: string; button?: MenuButton; automatic?: boolean }
+const { controls, button = {}, automatic = false } = Astro.props;
+const { word = 'Menu', icon = 'chevron-down', label = 'Menu' } = button;
+const opens = { commandfor: controls, command: 'show-modal', 'aria-haspopup': 'dialog', 'aria-controls': controls, 'data-konzilo-trigger': 'menu' };
+---
+<Button class="kz-header-menu-button kz-header-control" variant="outline" aria-label={label} {...opens} data-konzilo-automatic={automatic ? 'true' : undefined} data-konzilo-icon={word ? icon || 'none' : 'menu'}>
+  {word && <span class="kz-header-menu-word">{word}</span>}
+  {word && icon === 'chevron-down' && <Icon name="chevron-down" class="kz-header-chevron" />}
+  <Icon name="menu" class="kz-header-hamburger" />
+</Button>
