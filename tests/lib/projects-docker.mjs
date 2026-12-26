@@ -1,8 +1,8 @@
 // A stand-in for Docker on a machine that holds several Compose projects, run as `docker` by Konzilo's
 // own code: it keeps them in the folder STAND_IN names, so that commands run one after another meet
 // what the one before left. It holds in `volumes` each volume as a folder, by its name in Docker, and
-// in `docker.json` { containers, networks }: each container { project, service, folder, running },
-// `folder` the project's folder it was made from, and each network's name. As Compose does, it finds a
+// in `docker.json` { containers, networks }: each container { project, service, folder, running,
+// oneoff }, `folder` the project's folder it was made from, `oneoff` whether `compose run` made it, and each network's name. As Compose does, it finds a
 // command's project by the folder it is run in: the settings of the environment, before those of the
 // files COMPOSE_ENV_FILES names there, a later one before an earlier. `backups.json` is a backup
 // destination, { snapshots: [{ id, time, site, file }], purges: { <site>: [purge] } }, which
@@ -24,10 +24,12 @@ const HOSTS = { KONZILO_SITE_ORIGIN: 'https://example.org', KONZILO_ADMIN_ORIGIN
 let args = process.argv.slice(2);
 const isCompose = args[0] === 'compose';
 let directory = process.cwd();
+let named;
 if (isCompose) {
   args = args.slice(1);
-  while (['--project-directory', '--progress'].includes(args[0])) {
+  while (['--project-directory', '--project-name', '--progress'].includes(args[0])) {
     if (args[0] === '--project-directory') directory = args[1];
+    if (args[0] === '--project-name') named = args[1];
     args = args.slice(2);
   }
 }
@@ -39,7 +41,7 @@ for (const file of (process.env.COMPOSE_ENV_FILES ?? '.env').split(',')) {
 }
 const set = (name) => process.env[name] || settings[name];
 const site = set('KONZILO_SITE');
-const project = set('COMPOSE_PROJECT_NAME') || site;
+const project = named ?? (set('COMPOSE_PROJECT_NAME') || site);
 
 const held = JSON.parse(readFileSync(join(at, 'docker.json'), 'utf8'));
 const keep = () => writeFileSync(join(at, 'docker.json'), JSON.stringify(held));
@@ -169,8 +171,9 @@ const DOCKER = {
   },
   // The folders the containers of a project were made from.
   ps() {
-    const [of] = given('--filter').map((one) => one.split('=').at(-1));
-    for (const one of held.containers.filter((container) => container.project === of)) say(`${one.folder}\n`);
+    const asked = Object.fromEntries(given('--filter').map((one) => one.split('=').slice(-2)));
+    const oneoff = asked['com.docker.compose.oneoff'];
+    for (const one of held.containers.filter(({ project: of, oneoff: once = false }) => of === asked['com.docker.compose.project'] && (oneoff === undefined || once === (oneoff === 'True')))) say(`${one.folder}\n`);
   },
   run: throwaway,
 };

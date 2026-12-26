@@ -556,8 +556,8 @@ export const asOwner = (folder, owner, args) => `sudo -u ${shellWord(owner.name 
 
 // What `konzilo` with `args` does to a server's site: `changes` it, is the update timer's, `timer`,
 // lists the site's backups, `lists`, or neither changes it nor needs its account, `reads`, as every
-// other command does, and any that says how it is run: each of the last three by an option, before
-// `--`.
+// other command does, and any that says how it is run, by an option before `--`, as a list is asked
+// for.
 export function doesToSite(args) {
   const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
   if (![...CHANGING, TIMER].includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return 'reads';
@@ -1151,6 +1151,18 @@ export function recordedFolders(store) {
   });
 }
 
+// Whether the folder `at` is there no longer: not one that this account cannot look into, as behind a
+// folder closed to it, since an import asks its record whose a site that is down is
+// (src/archive/project-filled.js).
+function isGone(at) {
+  try {
+    statSync(at);
+    return false;
+  } catch (error) {
+    return error.code === 'ENOENT';
+  }
+}
+
 // The releases that stay, { staying, inUse }: `staying`, a set of each one a site's folder runs or ran
 // before, or an update of it that has not finished took, and of those that launchers and updates
 // still running hold, without the process `but`'s, where it is given; `inUse` those a folder runs. The
@@ -1168,7 +1180,7 @@ export function standingReleases(store, { but, outside = true } = {}) {
       continue;
     }
     if (!outside && record?.folder === null) continue;
-    if (typeof record?.folder === 'string' && !existsSync(record.folder)) {
+    if (typeof record?.folder === 'string' && isGone(record.folder)) {
       rmSync(join(sites, name), { force: true });
       continue;
     }

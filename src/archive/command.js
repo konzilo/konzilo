@@ -48,12 +48,14 @@ const USAGES = {
          archive opens with the secret key in the file --identity names, or with its passphrase,
          typed when asked. On a server, a folder that holds nothing but what konzilo new-site
          made takes the archive's files, and the site's name with them, so that it fills the
-         project of that name. --replace never replaces another folder's site, nor data under
-         that name that nothing tells whose it is. There it runs at the release in use, and
-         hands itself to another, saying which and why, only where the archive or the site's files
-         need one, or the one in use did not come up on the site. It marks the import beside the
-         site's folder while it has begun to replace what the site holds and not finished, while
-         which neither start nor update starts the site.`,
+         project of that name. --replace never replaces another folder's site, one that is down
+         being known by the folders this account has run Konzilo in, nor data under that name
+         that nothing tells whose it is. Clones and worktrees of one site on a computer share its
+         local copy. On a server it runs at the release in use, and hands itself to another,
+         saying which and why, only where the archive or the site's files need one, or the one in
+         use did not come up on the site. It marks the import beside the site's folder while it
+         has begun to replace what the site holds and not finished, while which neither start nor
+         update starts the site.`,
   },
   restore: {
     lines: [
@@ -66,14 +68,15 @@ const USAGES = {
          refusing a project that holds data unless given --replace, which stops it and removes its
          data first. On a server, a folder that holds nothing but what konzilo new-site made
          takes the backup's files, and the site's name with them, as import does. Where the
-         project holds data and the destination has no backup of its site, it takes another's by
-         its ID alone. --list lists the
+         project holds data and the destination has no backup of its site, or the newest is of a
+         site that answered on none of its hosts, it takes one by its ID alone. --list lists the
          snapshots a destination holds, oldest first, each with its site where that is not this
          folder's. On a server, it first checks the signatures of the images of the release in use
          against the core's maintainers' public key, /etc/konzilo/image-signing-key.pub, unless
          --key names another file, as start does, before it runs any of them, and marks the restore
          beside the site's folder until it has finished, while which neither start nor update
-         starts the site; and it runs at the release in use, or another where it needs one, as import does.`,
+         starts the site; and it runs at the release in use, or another where it needs one, as
+         import does.`,
   },
   start: {
     lines: ['konzilo start [--key <file>] [--replace]'],
