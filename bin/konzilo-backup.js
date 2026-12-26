@@ -7,21 +7,30 @@
 // `docker compose exec`, as `konzilo update` takes a backup first, and each of the rest in a
 // container of its own, by `docker compose run`, in the site's folder:
 //
-//   now [--keep] [<n>…]    backs up now to the destinations numbered, every one where none is,
+//   now [--keep] [--twice] [<n>…]
+//                          backs up now to the destinations numbered, every one where none is,
 //                          whatever their times, and says how each stands, as JSON on its
 //                          standard output; with --keep it lets go of no snapshot, nor does any
 //                          backup after it until `let-go`, so that the one `konzilo update` takes
 //                          first never costs a snapshot somebody means to bring back, and stays
-//                          itself until the update has ended
+//                          itself until the update has ended; with --twice it keeps the archive once
+//                          it has said how each stands, and, once it reads a line on its standard
+//                          input, the number of a destination, backs up there again, by an archive
+//                          made after that one of what has changed since (src/backup/beyond.js), and
+//                          says so in turn; where its input ends instead, as it does with whoever
+//                          asked, it lets the archive go and ends
 //   let-go                 says that the update `now --keep` was taken for has ended, so that the next
 //                          backup lets go of what its level no longer keeps; run by the release the
 //                          update began at, in the container of the one in use
-//   parts [--site] [--release] [--whole] [--go]
+//   parts [--site] [--release] [--whole] [--go] [--beyond]
 //                          collects the site's parts, the site, the release in use or both, with
 //                          Forgejo's keys and `state` where whole, and writes them as a tar on its
 //                          standard output, for `konzilo export`; with --go it says `held` once it
 //                          holds the saves, and copies once it has read a line on its standard
-//                          input, so that whoever asked may make a save meanwhile; where it
+//                          input, so that whoever asked may make a save meanwhile; with --beyond it
+//                          first reads there, as a line of JSON, what an archive made before holds, or
+//                          null, collects what has changed since alone, and adds a file to the tar that
+//                          says which parts it left out (src/backup/beyond.js); where it
 //                          leaves out the release in use, built before the last purge or none
 //                          yet, it says `without the release in use:` and why. It runs in a
 //                          container of the `collect` service's, which has neither the backup's
@@ -43,17 +52,18 @@
 // with 128 and the signal's number, as a shell has it.
 
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, utimes } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { constants } from 'node:os';
 
 import { folderTar } from '../src/archive/files.js';
-import { writeArchive } from '../src/archive/index.js';
 import { instructionOf } from '../src/archive/instruction.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { coreVersion } from '../src/archive/version.js';
+import { noteCollection, writeArchiveBeyond } from '../src/backup/beyond.js';
 import { archivesInHandSince, collectParts, FOLDERS, holdArchive, letArchiveGo, partsMissing, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupDestinations } from '../src/backup/destinations.js';
 import { ARCHIVE_WITHOUT_RELEASE, diagnostic, Unreadable, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
@@ -75,6 +85,7 @@ const STATE = join(FOLDERS.backupControl, 'state.json');
 const say = (line) => process.stderr.write(diagnostic(line));
 const refused = (message) => {
   say(`refused: ${message}`);
+  rmSync(own, { recursive: true, force: true });
   process.exit(3);
 };
 
@@ -93,6 +104,14 @@ async function ownWork() {
   renewingOwn ??= setInterval(() => utimes(own, new Date(), new Date()).catch(() => {}), RENEW);
   renewingOwn.unref();
   return own;
+}
+
+// The next line of this run's standard input, or null once that has ended.
+let lines = null;
+async function nextLine() {
+  lines ??= createInterface({ input: process.stdin })[Symbol.asyncIterator]();
+  const { value, done } = await lines.next();
+  return done ? null : value;
 }
 
 // Lets go of what this run holds, as it is stopped: the saves at once, so that no save waits for
@@ -143,7 +162,11 @@ const hosts = [...new Set(['KONZILO_SITE_ORIGIN', 'KONZILO_ADMIN_ORIGIN', 'KONZI
 
 // Collects the parts and writes the whole archive, unlocked, for restic to take, made when its
 // parts were; marked in this run's folder from before it begins to collect until it is let go,
-// so that no run lets go of a purge it may need at a destination it has yet to reach.
+// so that no run lets go of a purge it may need at a destination it has yet to reach. Of a run that
+// is to make two, `twice`, the first is kept in that folder once it is sent, and the second is made
+// after it.
+const twice = command === 'now' && rest.includes('--twice');
+let earlier = null;
 async function archive() {
   const folder = await ownWork();
   const parts = join(folder, 'parts');
@@ -151,17 +174,20 @@ async function archive() {
   const file = join(folder, `${site}.konzilo`);
   holdArchive(folder, new Date());
   try {
-    const collected = await collectParts({ into: parts, work: pass, collection, log: say });
+    const collected = await collectParts({ into: parts, work: pass, collection, earlier, log: say });
     if (collected.withoutRelease) say(`${ARCHIVE_WITHOUT_RELEASE}${collected.withoutRelease}`);
-    const missing = partsMissing(collected.parts, { holds: collected.holds, whole: true });
+    const missing = partsMissing([...collected.parts, ...collected.kept], { holds: collected.holds, whole: true });
     if (missing.length > 0) throw new Error(`the site's parts were collected without ${missing.join(', ')}`);
     await rm(file, { force: true });
-    await writeArchive(file, { kind: 'whole', holds: collected.holds, visitorsLeftOnServer: false, site, made: collected.at, core: coreVersion(), forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, parts: collected.parts, lock: null, mtime: 0 });
+    const { left } = await writeArchiveBeyond(file, { collected, earlier, kind: 'whole', holds: collected.holds, visitorsLeftOnServer: false, site, made: collected.at, core: coreVersion(), forgejo: environment.KONZILO_FORGEJO_VERSION, hosts, instruction: instructionOf, mtime: 0 });
     return {
       file,
       at: collected.at,
       async done() {
-        await rm(file, { force: true });
+        if (twice && earlier === null) {
+          earlier = { ...left, file: join(folder, 'earlier.konzilo') };
+          await rename(file, earlier.file);
+        } else await rm(file, { force: true });
         letArchiveGo(folder);
       },
     };
@@ -225,35 +251,51 @@ try {
     atTimes = program();
     await atTimes.run();
   } else if (command === 'now') {
-    const numbers = rest.filter((one) => one !== '--keep');
-    const chosen = numbers.length > 0 ? numbers.map(numbered) : destinations;
+    const numbers = rest.filter((one) => !['--keep', '--twice'].includes(one));
+    let chosen = numbers.length > 0 ? numbers.map(numbered) : destinations;
     if (chosen.length === 0) refused('the site names no backup destination to back up to');
     const keep = rest.includes('--keep');
     if (keep) backupMarks(FOLDERS.backupControl).keepEach();
-    const state = await program().now(chosen, { keep });
-    await rm(own, { recursive: true, force: true });
-    process.stdout.write(`${JSON.stringify(state)}\n`);
+    // Backs up to `chosen` and says how each stands, once what this run kept is gone where it makes no
+    // other.
+    const backUp = async ({ last }) => {
+      const state = await program().now(chosen, { keep });
+      if (last) await rm(own, { recursive: true, force: true });
+      process.stdout.write(`${JSON.stringify(state)}\n`);
+      return state;
+    };
+    let state = await backUp({ last: !twice });
+    if (twice) {
+      const again = await nextLine();
+      if (again === null) await rm(own, { recursive: true, force: true });
+      else {
+        chosen = [numbered(again)];
+        state = await backUp({ last: true });
+      }
+      process.stdin.destroy();
+    }
     if (state.destinations.some(({ number, failing }) => failing && chosen.some((one) => one.number === number))) process.exit(1);
   } else if (command === 'let-go') {
     backupMarks(FOLDERS.backupControl).keepNoLonger();
   } else if (command === 'parts') {
     const holds = ['site', 'release'].filter((part) => rest.includes(`--${part}`));
+    const beyond = rest.includes('--beyond');
     const into = join(await ownWork(), 'parts');
     const pass = join(own, 'pass');
     try {
+      const before = beyond ? JSON.parse(await nextLine()) : null;
       const onHeld = async () => {
         if (!rest.includes('--go')) return;
         say('held');
-        await new Promise((go) => {
-          process.stdin.once('data', go);
-          process.stdin.once('end', go);
-        });
+        await nextLine();
       };
-      const collected = await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), onHeld, log: say });
+      const collected = await collectParts({ into, work: pass, collection, holds: holds.length > 0 ? holds : ['site', 'release'], whole: rest.includes('--whole'), earlier: before, onHeld, log: say });
+      if (beyond) await noteCollection(into, collected);
       if (collected.withoutRelease) say(`${WITHOUT_RELEASE}${collected.withoutRelease}`);
       await pipeline(Readable.from(folderTar(into)), process.stdout);
     } finally {
       await rm(own, { recursive: true, force: true });
+      process.stdin.destroy();
     }
   } else if (command === 'snapshots') {
     const destination = numbered(rest[0]);

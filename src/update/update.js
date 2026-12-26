@@ -79,7 +79,8 @@ import { askedFirst, bringBack, hasMoved, letGoOf, lostOf, noteDown, noteFailed,
 import { isFull } from '../trial/room.js';
 import { stepTimes, trialOn } from './trial.js';
 import { containersIn, hasFailed, stateSaid, untilUp } from './up.js';
-import { ownArchive, removeLeftArchive, strikeOwnArchive } from './update-archive.js';
+import { twoBackups } from './two-backups.js';
+import { ownArchive, removeLeftArchives, strikeOwnArchive } from './update-archive.js';
 import { forgetUnfinishedUpdate, markUpdate, unfinishedUpdate } from './update-mark.js';
 import { endOf } from './whole-again.js';
 import { cosignImage, onLoopback, pinsFrom, verifyImages } from '../core-signatures.js';
@@ -203,6 +204,14 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     } catch {
       return null;
     }
+  };
+  // What an update's first backup keeps for its second, which is made after it: what the archive on
+  // the server's own disk left, `left`, or the backup's program, `asked`, which holds its own; null
+  // where no second is to come, or it is taken.
+  let kept = null;
+  const letGoOfKept = () => {
+    kept?.asked?.end();
+    kept = null;
   };
   const checks = () => hostChecks(JSON.parse(current.compose('config', '--format', 'json')));
   const keyText = () => {
@@ -341,17 +350,41 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // archive of the site, unlocked, in `updates` beside the site's folder, which only the account
     // reads, as a file only the account reads, noted as the update's own (update-archive.js):
     // { file, withoutRelease }, the last, where the export left out the release in use, why, else
-    // null.
-    async backup(log, { to = null } = {}) {
+    // null. `more`: whether another is to follow while this one is there, by a later call, which is
+    // then made after this one, of what has changed since (ADR 0099).
+    async backup(log, { to = null, more = false } = {}) {
+      const before = kept;
+      kept = null;
       if (archives) {
         const made = new Date();
         const own = ownArchive(folder, { site: current.project().site, made });
         log(`the site names no backup destination, so the backup is a whole archive of it, unlocked, in ${dirname(own)}, which only the account reads, and which goes once the update has passed`);
-        const { file, withoutRelease = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, docker: current, log });
+        const { file, withoutRelease = null, left = null } = await exportArchive({ folder, file: own, made, holds: ['site', 'release'], kind: 'whole', lock: null, beyond: more || before ? { earlier: before?.left ?? null } : null, docker: current, log });
         chmodSync(file, 0o600);
+        if (more) kept = { left };
         return { file, withoutRelease };
       }
-      return backupTaken(await current.done('compose', 'exec', '-T', 'backup', 'node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep', ...(to === null ? [] : [String(to)])));
+      const now = ['node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep'];
+      if (more) {
+        kept = { asked: twoBackups(current.startIn('backup', [...now, '--twice', ...(to === null ? [] : [String(to)])])) };
+        try {
+          return backupTaken(await kept.asked.answer());
+        } catch (error) {
+          letGoOfKept();
+          throw error;
+        }
+      }
+      // One whose program has ended meanwhile, as where the backup's container was started anew, is
+      // made whole, as any other.
+      if (before && !before.asked.hasEnded()) {
+        before.asked.ask(to);
+        try {
+          return backupTaken(await before.asked.answer());
+        } finally {
+          before.asked.end();
+        }
+      }
+      return backupTaken(await current.done('compose', 'exec', '-T', 'backup', ...now, ...(to === null ? [] : [String(to)])));
     },
     // Takes `backup` in again, over the data the project holds, by the release in use, marked until
     // it has finished (restore-mark.js), which takes the mark of any that broke before it away.
@@ -369,7 +402,7 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     markUpdate: (state) => {
       markUpdate(folder, state);
       // From here on the mark names the archive.
-      strikeOwnArchive(folder);
+      if (state.backup?.file) strikeOwnArchive(folder, state.backup.file);
     },
     unmarkUpdate() {
       forgetUnfinishedUpdate(folder);
@@ -401,17 +434,17 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
         return false;
       }
     },
-    // Lets go of `backup` where the update kept it: an archive goes, and a snapshot stays at its
-    // destination, which its level lets go of in time.
+    // Lets go of `backup` where the update kept it, and of what it keeps for one after it: an archive
+    // goes, and a snapshot stays at its destination, which its level lets go of in time.
     forget: (backup) => {
+      letGoOfKept();
       if (!backup.file) return;
       rmSync(backup.file, { force: true });
-      strikeOwnArchive(folder);
+      strikeOwnArchive(folder, backup.file);
     },
     // Lets go of the archive an update left that was stopped before its mark named it, and says so.
     removeLeftArchive(log) {
-      const file = removeLeftArchive(folder, { named: unfinishedUpdate(folder)?.backup?.file });
-      if (file) log(`removed ${file}, the archive of the site an update that was stopped had left, which held every secret of it`);
+      for (const file of removeLeftArchives(folder, { named: unfinishedUpdate(folder)?.backup?.file })) log(`removed ${file}, the archive of the site an update that was stopped had left, which held every secret of it`);
     },
   };
 }
@@ -734,7 +767,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
           to: moved ? to : null,
           log,
           onCopied: () => {
-            taking = takeBackup('backup');
+            taking = takeBackup('backup', { more: moving.length > 0 });
             // Waited for below, wherever the trial ends.
             taking.catch(() => {});
             return taking;
@@ -745,7 +778,7 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
       }
       await taking;
       // No version starts without one, whatever the trial's program said.
-      if (backup === null) await takeBackup('backup');
+      if (backup === null) await takeBackup('backup', { more: moving.length > 0 });
       for (const [name, ms] of Object.entries(built.times ?? {})) times.add(`trial: ${name}`, ms);
       log(built.skipped ? 'the live site holds no whole build, so there is none to hold the new version\'s against, and it goes on untried' : `${tried}, passed its trial: the site is none the worse for it`);
       if (built.made) {
@@ -768,7 +801,8 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
 
   // From here people's saves wait where the new version moves the site's data, until it has been
   // found to run or the previous version is back, since bringing that back then takes a backup in: one
-  // more, taken now, of the little that has changed since the first, at the destination that took it.
+  // more, taken now, made after the first of the little that has changed since, at the destination that
+  // took that one, which is let go once this one is whole.
   let hold = null;
   let heldFrom = null;
   // Whether what people saved since the last backup is known to be nothing: held all the while.
@@ -787,12 +821,8 @@ async function update(server, { log = () => {}, releaseOnly = false, major = nul
         heldFrom = performance.now();
         hold = await trial.holdSaves();
         const first = backup;
-        if (first.file) {
-          // Another of its size may find no room beside it.
-          backup = null;
-          server.forget(first);
-        }
         await takeBackup('second backup', { to: first.destination ?? null });
+        server.forget(first);
         if (!(await heldAll())) throw new UpdateRefusal('what people save was not held all the while the site\'s data was to move, so nothing is updated', { what: 'trial' });
       }
     } catch (error) {

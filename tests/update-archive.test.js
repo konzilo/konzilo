@@ -1,6 +1,7 @@
 // The archive an update writes of a site with no backup destination (ADR 0013), unlocked, which holds
 // every secret of the site: that one which an update left behind as it was stopped before its mark
-// goes at the next start or update, and no other archive does. In folders of the test's own, with
+// goes at the next start or update, and no other archive does, both where it was stopped as it made
+// the second of two, for which the first is kept until the second is whole. In folders of the test's own, with
 // stand-ins for Compose and the export. That a start and an update ask for it is tests/update.test.js's.
 
 import assert from 'node:assert/strict';
@@ -47,6 +48,48 @@ test('lets go of the archive an update left as it was killed, half written or wh
     assert.deepEqual(said, [`removed ${join(folder, 'updates', left[0])}, the archive of the site an update that was stopped had left, which held every secret of it`]);
     siteIn(folder).removeLeftArchive((line) => said.push(line));
     assert.equal(said.length, 1, 'once');
+  }
+}));
+
+// The names are of a second each, and the second archive is of a later one.
+const nextSecond = () => new Promise((go) => setTimeout(go, 1000 - (Date.now() % 1000) + 5));
+
+test('makes the second archive of an update after the first, which goes once the second is whole, and leaves neither where the update is let go', () => inFolder(async (folder, archives) => {
+  const asked = [];
+  const there = [];
+  const server = siteIn(folder, () => there.push(archives().length), asked);
+  const first = await server.backup(() => {}, { more: true });
+  await nextSecond();
+  const second = await server.backup(() => {});
+  assert.deepEqual(asked.map((beyond) => beyond?.earlier?.file ?? beyond), [{ earlier: null }, first.file]);
+  assert.deepEqual(there, [2, 3], 'the first there as the second is made');
+  server.forget(first);
+  assert.deepEqual(archives(), [OWN, second.file.split('/').at(-1)]);
+  siteIn(folder).removeLeftArchive(() => {});
+  assert.deepEqual(archives(), [OWN], 'the second still the update\'s own, until its mark names it');
+  // One alone is made after none, and leaves nothing for another.
+  await nextSecond();
+  server.forget(await server.backup(() => {}));
+  assert.deepEqual([asked.at(-1), archives()], [null, [OWN]]);
+}));
+
+test('lets go of both archives of an update that was killed as it made the second, or once it had', () => inFolder(async (folder, archives) => {
+  for (const when of ['half written', 'whole']) {
+    const program = `
+      import { siteIn } from ${JSON.stringify(new URL('./lib/archiving-site.mjs', import.meta.url).href)};
+      const server = siteIn(${JSON.stringify(folder)}, (count) => count === 2 && ${when === 'half written'} && process.kill(process.pid, "SIGKILL"));
+      await server.backup(() => {}, { more: true });
+      await new Promise((go) => setTimeout(go, 1000 - (Date.now() % 1000) + 5));
+      await server.backup(() => {});
+      process.kill(process.pid, "SIGKILL");
+    `;
+    const { signal, stderr } = spawnSync(process.execPath, ['--input-type=module', '--eval', program], { encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } });
+    assert.equal(signal, 'SIGKILL', stderr);
+    assert.equal(archives().length, 3, when);
+    const said = [];
+    siteIn(folder).removeLeftArchive((line) => said.push(line));
+    assert.deepEqual(archives(), [OWN], when);
+    assert.equal(said.length, 2, said.join('\n'));
   }
 }));
 

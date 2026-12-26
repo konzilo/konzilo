@@ -6,7 +6,7 @@
 // against stand-ins for Git, Docker and the site, each way it can go.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -287,7 +287,8 @@ function standIn(script = {}) {
   const snapshots = { kept: true };
   // What is known of each release recorded as failed.
   const failures = [];
-  // The destination each backup was asked for, null where it may be any.
+  // The destination each backup was asked for, null where it may be any, and whether another was to
+  // be made after it.
   const backups = [];
   let versions = 0;
   // How the web server stood, by the mark, each time the site was asked whether it has run since.
@@ -430,8 +431,8 @@ function standIn(script = {}) {
           return { broken: async () => steps.includes(script.broken), end: async () => steps.push('let go') };
         },
       },
-      backup: async (log, { to = null } = {}) => {
-        backups.push(to);
+      backup: async (log, { to = null, more = false } = {}) => {
+        backups.push({ to, more });
         const taken = step('backup', script.backup ?? { destination: 1, snapshot: 'f'.repeat(64), said: [] });
         if (backups.length > 1 && script.backupAgain) throw script.backupAgain;
         return taken;
@@ -1029,8 +1030,11 @@ test('holds the saves until the new version has been found to run where it moves
   const moving = standIn({ moves: ['forgejo', 'service'] });
   const { said, done } = await updated(moving.server);
   assert.equal(done.release, '0.43.1');
-  assert.deepEqual(moving.steps.slice(moving.steps.indexOf('moves')), ['moves', 'try 0.43.1 with bbbbbbbb', 'backup', 'hand-over', 'clear', 'hold', 'backup', 'mark', 'forward', 'up', 'untilAnswering', 'lost', 'record 0.43.1', 'unmark', 'forget', 'let go']);
-  assert.deepEqual(moving.backups, [null, 1], 'the second at the destination that took the first');
+  assert.deepEqual(moving.steps.slice(moving.steps.indexOf('moves')), ['moves', 'try 0.43.1 with bbbbbbbb', 'backup', 'hand-over', 'clear', 'hold', 'backup', 'forget', 'mark', 'forward', 'up', 'untilAnswering', 'lost', 'record 0.43.1', 'unmark', 'forget', 'let go']);
+  assert.deepEqual(moving.backups, [{ to: null, more: true }, { to: 1, more: false }], 'the second made after the first, at the destination that took it');
+  const still = standIn();
+  await updated(still.server);
+  assert.deepEqual(still.backups, [{ to: null, more: false }], 'none kept for another where nothing moves');
   assert.match(said.at(-1), /saves held \d+\.\d/);
   assert.ok(said.includes('the new version moves Forgejo\'s and the service\'s data forward, so what people save waits until the update is done'), said.join('\n'));
   // Let go once the new version is stopped, when nobody can save any more, and before the backup is
@@ -1045,10 +1049,11 @@ test('holds the saves until the new version has been found to run where it moves
   const again = standIn({ moves: ['service'], backupAgain: new UpdateRefusal('no backup', { what: 'backup' }) });
   assert.equal((await updated(again.server)).error.message, 'no backup');
   assert.deepEqual(again.steps.slice(-4), ['hold', 'backup', 'forget', 'let go']);
-  // An archive, which lies on the server's own disk, goes before the next is written.
+  // An archive, which lies on the server's own disk, goes once the next is written, which is made
+  // after it.
   const archived = standIn({ moves: ['service'], backup: { file: '/srv/konzilo/updates/site.konzilo' } });
   assert.equal((await updated(archived.server)).done.release, '0.43.1');
-  assert.deepEqual(archived.steps.slice(archived.steps.indexOf('hold'), archived.steps.indexOf('mark')), ['hold', 'forget', 'backup']);
+  assert.deepEqual(archived.steps.slice(archived.steps.indexOf('hold'), archived.steps.indexOf('mark')), ['hold', 'backup', 'forget']);
   // A step that fails on the copy changes nothing.
   const broken = standIn({ moves: new TrialFailure('the step that brings the service\'s data forward failed on a copy of it: no such table: submission') });
   assert.match((await updated(broken.server)).error.message, /failed its trial .*: the step that brings the service's data forward failed on a copy of it: no such table: submission$/);
@@ -1065,7 +1070,7 @@ test('takes no backup in over what may have been saved since where the hold did 
   const { error: refusal } = await updated(early.server);
   refused(refusal, /^what people save was not held all the while the site's data was to move, so nothing is updated$/);
   assert.equal(refusal.what, 'trial');
-  assert.deepEqual(early.steps.slice(-4), ['hold', 'backup', 'forget', 'let go']);
+  assert.deepEqual(early.steps.slice(-5), ['hold', 'backup', 'forget', 'forget', 'let go'], 'both backups let go');
   assert.deepEqual(early.failures, []);
   // After it, the site stays on what runs of the new version, and the ways on are said.
   const late = standIn({ ...breaking, broken: 'up' });
@@ -1402,11 +1407,11 @@ test('says which hosts it does not check after the update, since they did not an
 
 // A server's site in a folder of the test's own, by serverOf(), with stand-ins for Compose and the
 // export.
-function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', done = () => '', exec = assert.fail, env = process.env } = {}) {
+function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', done = () => '', exec = assert.fail, startIn = assert.fail, env = process.env } = {}) {
   const site = join(folder, 'site');
   mkdirSync(site);
   writeFileSync(join(site, 'server.env'), 'KONZILO_PUBLIC_HOST=example.org\n');
-  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), done: async (...args) => done(args), project: () => ({ site: 'site' }) };
+  const docker = { compose: (...args) => (args[0] === 'config' && args[1] === '--environment' ? environment : args[0] === 'exec' ? exec(args.join(' ')) : assert.fail(args.join(' '))), done: async (...args) => done(args), startIn, project: () => ({ site: 'site' }) };
   const exportArchive = async ({ file }) => {
     writeFileSync(file, 'the whole site', { mode: 0o644 });
     return { file, manifest: { holds: ['site'] }, withoutRelease: 'the site has none yet; its first build makes one' };
@@ -1665,6 +1670,79 @@ test('takes the backup by the backup\'s own program through Compose, and reads w
     });
     assert.deepEqual(await server.backup(() => {}), { destination: 2, snapshot: 'e'.repeat(64), said: ['destination 1, sftp:backup@example.net:/site, cannot reach the server'], withoutRelease: null });
     assert.deepEqual(asked, ['compose exec -T backup node /konzilo/bin/konzilo-backup.js now --keep']);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The backup's program as `now --keep --twice` runs it: it answers the first backup, keeps its
+// archive until it is asked for the second, by its destination, or its input ends, and says on
+// `notes`, a file, what it did.
+const PROGRAM = (notes) => `
+  const { appendFileSync } = require('node:fs');
+  const note = (line) => appendFileSync(${JSON.stringify(notes)}, line + '\\n');
+  const answer = (snapshot) => console.log(JSON.stringify({ destinations: [{ number: 1, destination: 's3:one', failing: { message: 'cannot reach the server' }, last: null }, { number: 2, destination: 's3:two', failing: null, last: { snapshot } }] }));
+  const [says] = process.argv.slice(1);
+  if (says === 'refuses') { console.error('konzilo-backup: refused: a purge waits to run'); process.exit(3); }
+  answer('1'.repeat(64));
+  if (says === 'dies') process.exit(137);
+  require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+    note('asked for ' + line);
+    if (says === 'fails') { console.error('konzilo-backup: refused: another collection holds the builds'); process.exit(3); }
+    answer('2'.repeat(64));
+  }).on('close', () => note('let go'));
+`;
+test('asks the backup\'s own program for two backups in one run where another is to follow, the second at the destination that took the first, and lets go of what it keeps however the update goes on', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-twice-'));
+  try {
+    const notes = join(folder, 'notes');
+    const noted = () => (existsSync(notes) ? readFileSync(notes, 'utf8').split('\n').filter(Boolean) : []);
+    const ended = [];
+    const asked = [];
+    const site = (says) => {
+      rmSync(notes, { force: true });
+      const at = mkdtempSync(join(folder, 'server-'));
+      return siteIn(at, {
+        environment: 'KONZILO_BACKUP_1=s3:one\nKONZILO_BACKUP_2=s3:two\n',
+        startIn: (service, command) => {
+          asked.push([service, ...command].join(' '));
+          const child = spawn(process.execPath, ['--eval', PROGRAM(notes), says], { stdio: ['pipe', 'pipe', 'pipe'] });
+          ended.push(new Promise((go) => child.on('close', go)));
+          return child;
+        },
+        done: (args) => {
+          asked.push(args.join(' '));
+          return { status: 0, signal: null, stdout: JSON.stringify({ destinations: [{ number: 2, failing: null, last: { snapshot: '3'.repeat(64) } }] }), stderr: '' };
+        },
+      });
+    };
+    const said = ['destination 1, s3:one, cannot reach the server'];
+    const server = site('answers');
+    const first = await server.backup(() => {}, { more: true });
+    assert.deepEqual(first, { destination: 2, snapshot: '1'.repeat(64), said, withoutRelease: null });
+    assert.deepEqual(asked, ['backup node /konzilo/bin/konzilo-backup.js now --keep --twice']);
+    assert.deepEqual(noted(), [], 'the archive kept meanwhile');
+    assert.deepEqual(await server.backup(() => {}, { to: 2 }), { destination: 2, snapshot: '2'.repeat(64), said, withoutRelease: null });
+    await ended[0];
+    assert.deepEqual(noted(), ['asked for 2', 'let go']);
+
+    // An update that ends before the second.
+    const stopped = site('answers');
+    stopped.forget(await stopped.backup(() => {}, { more: true }));
+    await ended[1];
+    assert.deepEqual(noted(), ['let go']);
+    // A program that refuses the first, or the second.
+    await assert.rejects(site('refuses').backup(() => {}, { more: true }), { message: 'the backup was refused, so nothing is updated: a purge waits to run' });
+    const later = site('fails');
+    await later.backup(() => {}, { more: true });
+    await assert.rejects(later.backup(() => {}, { to: 2 }), { message: 'the backup was refused, so nothing is updated: another collection holds the builds' });
+    // One that has ended meanwhile, as where the backup's container was started anew: a second whole.
+    const dies = site('dies');
+    await dies.backup(() => {}, { more: true });
+    await ended.at(-1);
+    asked.length = 0;
+    assert.equal((await dies.backup(() => {}, { to: 2 })).snapshot, '3'.repeat(64));
+    assert.deepEqual(asked, ['compose exec -T backup node /konzilo/bin/konzilo-backup.js now --keep 2']);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

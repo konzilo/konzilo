@@ -192,6 +192,9 @@ export function dockerOf({ folder, env: given = process.env, person }) {
     // the Compose files read beside the project's own. `environment`: what the container's own is
     // beside the service's.
     startService: (service, command, { volumes, site, settings = {}, environment } = {}) => spawn('docker', full(serviceRun(service, command, { volumes, environment })), { cwd: folder, env: { ...env, ...settings, ...(site === undefined ? {} : { KONZILO_SITE_DIR: site }) }, stdio: stdio() }),
+    // Starts `command` in the container of `service` that runs, and gives the child process, as
+    // startService() does.
+    startIn: (service, command) => spawn('docker', full(['compose', 'exec', '-T', service, ...command]), { cwd: folder, env, stdio: stdio() }),
     // Runs Docker's command `args`, one of the project's where it is Compose's, to its end, whatever its
     // status, while this process goes on: { status, signal, stdout, stderr, error }, as spawnSync()
     // gives it, for a program whose status and output say more than that it failed.
