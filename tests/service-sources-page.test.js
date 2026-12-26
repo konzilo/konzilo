@@ -216,10 +216,10 @@ describe('the Sources page and the data sources on the Publishing page', () => {
     assert.deepEqual(ran, [], 'none run');
   });
 
-  test('a run held back shows the titles of the posts it would withdraw and each dataset\'s rows by count, and never its answer', async () => {
-    records.hold('exchange', { at: new Date('2026-12-01T10:15:00Z'), held: { answer: { posts: [{ key: 'r1', withdrawn: true }], state: 'secret-state' }, posts: { count: 2, total: 3, titles: ['Release one', 'Release two'] }, datasets: [{ name: 'share-price', label: 'Share price', count: 9, total: 10 }] } });
+  test('a run held back shows the titles of the posts it would take off, the date of each dated ahead, and each dataset\'s rows by count, and never its answer', async () => {
+    records.hold('exchange', { at: new Date('2026-12-01T10:15:00Z'), held: { answer: { posts: [{ key: 'r1', withdrawn: true }], state: 'secret-state' }, posts: { count: 3, total: 4, titles: ['Release one', 'Release two'], dated: [{ title: 'Release three', date: '2099-01-01T07:00:00Z' }] }, datasets: [{ name: 'share-price', label: 'Share price', count: 9, total: 10 }] } });
     const { held } = await shown('exchange');
-    assert.deepEqual(held, { at: '2026-12-01T10:15:00.000Z', posts: { count: 2, total: 3, titles: ['Release one', 'Release two'] }, datasets: [{ name: 'share-price', label: 'Share price', count: 9, total: 10 }] });
+    assert.deepEqual(held, { at: '2026-12-01T10:15:00.000Z', posts: { count: 3, total: 4, titles: ['Release one', 'Release two'], dated: [{ title: 'Release three', date: '2099-01-01T07:00:00Z' }] }, datasets: [{ name: 'share-price', label: 'Share price', count: 9, total: 10 }] });
   });
 
   test('the Publishing page shows each source that fails or is stale to everyone who may write, until it succeeds, but none turned off', async () => {
