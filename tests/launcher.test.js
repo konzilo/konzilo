@@ -207,7 +207,7 @@ describe('in a site\'s folder', () => {
       const ran = await launch(['dev'], { cwd: beacon, env: { KONZILO_RELEASE_ADDRESS: served.address, KONZILO_STORE: join(folder, 'store-foreign') } });
       assert.equal(ran.status, 1);
       assert.equal(ran.said, null);
-      assert.match(ran.stderr, /^konzilo: kntnt-konzilo-0\.43\.1\.tgz is not signed by the key it is checked against/m);
+      assert.match(ran.stderr, /^konzilo: konzilo-core-0\.43\.1\.tgz is not signed by the key it is checked against/m);
     } finally {
       await served.close();
     }
@@ -380,7 +380,7 @@ describe('a checkout of the core, where KONZILO_CHECKOUT names one', () => {
   test('runs in place of any release, the address not asked and no signature checked, its folder handed on as the core', async () => {
     const checkout = join(folder, 'checkout');
     mkdirSync(join(checkout, 'bin'), { recursive: true });
-    writeFileSync(join(checkout, 'package.json'), '{"name":"@kntnt/konzilo","version":"0.0.0-checkout","type":"module"}');
+    writeFileSync(join(checkout, 'package.json'), '{"name":"@konzilo/core","version":"0.0.0-checkout","type":"module"}');
     writeFileSync(join(checkout, 'bin', 'konzilo.js'), 'process.stdout.write(JSON.stringify({ version: "checkout", args: process.argv.slice(2), env: { KONZILO_RELEASE: process.env.KONZILO_RELEASE ?? null, KONZILO_CORE: process.env.KONZILO_CORE, KONZILO_SITE_DIR: process.env.KONZILO_SITE_DIR } }));\n');
     const silent = await silentAddress();
     const beacon = site('checkout-site', { konzilo: '0.43' });

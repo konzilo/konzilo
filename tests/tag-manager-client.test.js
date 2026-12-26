@@ -33,7 +33,7 @@ const CONTAINER = 'https://matomo.example.com/js/container_aBcD1234.js';
 
 const layout = [
   '---',
-  "import ConsentBanner from '@kntnt/konzilo/astro/ConsentBanner.astro';",
+  "import ConsentBanner from '@konzilo/core/astro/ConsentBanner.astro';",
   '---',
   '<html lang="en">',
   '  <head><title>A page</title></head>',
@@ -69,11 +69,11 @@ function build({ tagManager = MATOMO, consent, launched = '1', base = '/' } = {}
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-tag-manager-'));
   let log;
   try {
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {
       if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     const config = astroConfig(integration);
     const files = {
       ...sources,

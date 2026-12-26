@@ -69,11 +69,11 @@ function siteRepository() {
     if (path.endsWith('.astro') || path.endsWith('.mjs')) writeFileSync(path, readFileSync(path, 'utf8').replaceAll('@NAME@', 'lantern'));
   }
   const modules = join(repository, 'node_modules');
-  mkdirSync(join(modules, '@kntnt'), { recursive: true });
+  mkdirSync(join(modules, '@konzilo'), { recursive: true });
   for (const name of readdirSync(join(core, 'node_modules'))) {
     if (!name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
   }
-  symlinkSync(core, join(modules, '@kntnt/konzilo'));
+  symlinkSync(core, join(modules, '@konzilo/core'));
   mkdirSync(join(repository, 'content'));
   return repository;
 }
@@ -115,7 +115,7 @@ function menuPage(repository, path) {
   mkdirSync(join(file, '..'), { recursive: true });
   writeFileSync(file, [
     '---',
-    "import { siteMenu } from '@kntnt/konzilo/astro/site-settings';",
+    "import { siteMenu } from '@konzilo/core/astro/site-settings';",
     "const menu = await siteMenu('main', Astro.url);",
     '---',
     '<pre id="menu" set:html={JSON.stringify(menu)}></pre>',
@@ -684,8 +684,8 @@ describe('the site template, built by Astro', () => {
     const probe = join(repository, 'src/pages/insert.astro');
     writeFileSync(probe, [
       '---',
-      "import Body from '@kntnt/konzilo/astro/Body.astro';",
-      "import { siteInsert, siteSettings } from '@kntnt/konzilo/astro/site-settings';",
+      "import Body from '@konzilo/core/astro/Body.astro';",
+      "import { siteInsert, siteSettings } from '@konzilo/core/astro/site-settings';",
       "import { render } from 'astro:content';",
       'const settings = (await siteSettings(Astro.url)) ?? {};',
       "const entry = await siteInsert('callout', Astro.url);",

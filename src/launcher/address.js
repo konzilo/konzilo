@@ -20,7 +20,7 @@ export const RELEASE_ADDRESS = 'https://api.github.com/repos/konzilo/konzilo/rel
 
 // The files a release attaches that the launcher takes, each with the bundle of its signature beside
 // it, by the release's version.
-export const releaseFiles = (version) => [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`];
+export const releaseFiles = (version) => [`konzilo-core-${version}.tgz`, `konzilo-compose-${version}.tgz`];
 
 // How many pages it reads at most, a hundred releases each at GitHub's.
 const PAGES = 10;

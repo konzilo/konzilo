@@ -120,7 +120,7 @@ test('a post\'s first page has its alternate, but neither its later page of a li
 // part of its main content as the main content with the integration's mark.
 const LAYOUT = [
   '---',
-  "import Head from '@kntnt/konzilo/astro/Head.astro';",
+  "import Head from '@konzilo/core/astro/Head.astro';",
   'const { entry, title } = Astro.props;',
   '---',
   '<html lang="en-GB">',
@@ -216,11 +216,11 @@ function contentFiles(ai = AI) {
 // installs it.
 function siteRepository(design = DESIGN) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-markdown-'));
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   const files = {
     'astro.config.mjs': astroConfig(integration),
     'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,

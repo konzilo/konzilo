@@ -24,7 +24,7 @@ export { SEARCH_ROUTE } from '../search.js';
 
 // What a visitor reads of search, in the catalogues (ADR 0066) under `site.search.`: the
 // search page's title and heading, `title`, which a site's search page shows (pageTexts() of
-// `@kntnt/konzilo/astro/languages`), and the rest. A site gives texts of its own to the
+// `@konzilo/core/astro/languages`), and the rest. A site gives texts of its own to the
 // components (Search.astro, SearchBox.astro) as `texts`, by these names. In `results`,
 // `result` and `page`, {count}, {query}, {page} and {pages} are what they say. A search
 // narrowed by terms says them in `resultWithin` and `resultsWithin`, with words, and in
@@ -48,7 +48,7 @@ const described = new Map();
 
 // The site's search page in the language of the page at `url`, Astro.url,
 // as its components and a site's templates need it, which import it from
-// `@kntnt/konzilo/astro/search`: { address, locale, languageTag, language }, its
+// `@konzilo/core/astro/search`: { address, locale, languageTag, language }, its
 // public address and its language as its locale and its language
 // tag, and, on a site in several languages, `language`, the locale whose
 // documents it searches alone, at its address after that

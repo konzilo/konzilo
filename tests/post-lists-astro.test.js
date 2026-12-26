@@ -23,7 +23,7 @@ import { unprinted } from './lib/html.js';
 const core = fileURLToPath(new URL('../', import.meta.url));
 const astro = join(core, 'node_modules/astro/bin/astro.mjs');
 const integration = join(core, 'src/astro/index.js');
-const { default: konzilo } = await import('@kntnt/konzilo/astro');
+const { default: konzilo } = await import('@konzilo/core/astro');
 
 const repositories = [];
 after(() => {
@@ -81,7 +81,7 @@ const presentations = { list: './src/components/List.astro', cards: './src/compo
 const template = (collection, related = collection === 'articles' ? "await listedPosts({ type: 'post', order: 'related', number: 2 }, { post: entry })" : '[]') => [
   '---',
   "import { getCollection, render } from 'astro:content';",
-  // As `@kntnt/konzilo/astro/post-lists`, which this site has not installed.
+  // As `@konzilo/core/astro/post-lists`, which this site has not installed.
   `import { listedPosts, postPages, relatedPosts } from ${JSON.stringify(join(core, 'src/astro/post-lists.js'))};`,
   `import Body from ${JSON.stringify(join(core, 'src/astro/Body.astro'))};`,
   `import Head from ${JSON.stringify(join(core, 'src/astro/Head.astro'))};`,
@@ -488,7 +488,7 @@ describe('a list with pages', () => {
     const old = build({ 'content/sections/paged.json': term('Paged'), 'content/pages/news.md': news, ...articles, 'src/pages/pages/[...slug].astro': before }, { presentations });
     assert.equal(old.status, 0, old.output);
     assert.equal(old.has('pages/news/page/2/index.html'), false);
-    assert.match(old.output, /the list with pages in the post at \/pages\/news\/ has no page 2, since the site's route for its type builds no later page: build them with postPages\(\) from @kntnt\/konzilo\/astro\/post-lists/);
+    assert.match(old.output, /the list with pages in the post at \/pages\/news\/ has no page 2, since the site's route for its type builds no later page: build them with postPages\(\) from @konzilo\/core\/astro\/post-lists/);
     assert.doesNotMatch(built.output, /has no page 2/);
   });
 

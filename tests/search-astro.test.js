@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { scopedSearchKey, searchParameters } from '@kntnt/konzilo/search';
+import { scopedSearchKey, searchParameters } from '@konzilo/core/search';
 import { searchClient } from '../src/astro/search-client.js';
 import { astroConfig, astroEnvironment, nodeSync, ORIGIN } from './lib/astro.js';
 
@@ -38,8 +38,8 @@ const searching = { language: 'en_GB', search: { address: '/search/' }, types: {
 // the search box in its header, imported from the package.
 const layout = [
   '---',
-  "import Head from '@kntnt/konzilo/astro/Head.astro';",
-  "import SearchBox from '@kntnt/konzilo/astro/SearchBox.astro';",
+  "import Head from '@konzilo/core/astro/Head.astro';",
+  "import SearchBox from '@konzilo/core/astro/SearchBox.astro';",
   '---',
   '<html lang="en">',
   '  <head><title>A page</title><Head /></head>',
@@ -53,7 +53,7 @@ const sources = {
   'src/layouts/Layout.astro': layout,
   'src/components/SearchPage.astro': [
     '---',
-    "import Search from '@kntnt/konzilo/astro/Search.astro';",
+    "import Search from '@konzilo/core/astro/Search.astro';",
     "import Layout from '../layouts/Layout.astro';",
     '---',
     '<Layout><main><h1>Search</h1><Search /></main></Layout>',
@@ -80,11 +80,11 @@ const sources = {
 // installs them, the design above and `files` over it.
 function siteRepository(files) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-search-astro-'));
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   for (const [path, contents] of Object.entries({ ...sources, ...files })) {
     mkdirSync(dirname(join(repository, path)), { recursive: true });
     writeFileSync(join(repository, path), contents);
@@ -219,7 +219,7 @@ test('a template reaches the search page in its page\'s language through searchP
     'src/pages/[slug].astro': '---\nexport function getStaticPaths() {\n  return [];\n}\n---\n',
     'src/components/SearchPage.astro': [
       '---',
-      "import { searchPage } from '@kntnt/konzilo/astro/search';",
+      "import { searchPage } from '@konzilo/core/astro/search';",
       'const page = searchPage(Astro.url);',
       '---',
       '<p><a href={page.address} hreflang={page.languageTag}>Search</a></p>',

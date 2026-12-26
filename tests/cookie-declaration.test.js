@@ -39,8 +39,8 @@ const types = {
 // places the declaration after each post's body, imported from the package.
 const layout = [
   '---',
-  "import ConsentBanner from '@kntnt/konzilo/astro/ConsentBanner.astro';",
-  "import ConsentControls from '@kntnt/konzilo/astro/ConsentControls.astro';",
+  "import ConsentBanner from '@konzilo/core/astro/ConsentBanner.astro';",
+  "import ConsentControls from '@konzilo/core/astro/ConsentControls.astro';",
   `import { publicSite } from ${JSON.stringify(integration)};`,
   'const { languageTag } = publicSite();',
   '---',
@@ -60,7 +60,7 @@ const sources = {
   'src/layouts/Site.astro': layout,
   'src/pages/[slug].astro': [
     '---',
-    "import CookieDeclaration from '@kntnt/konzilo/astro/CookieDeclaration.astro';",
+    "import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';",
     "import { getCollection, render } from 'astro:content';",
     "import Site from '../layouts/Site.astro';",
     'export async function getStaticPaths() {',
@@ -122,11 +122,11 @@ const departures = [{ departure: 'necessaryService', service: 'vimeo', reason: '
 function build({ language = 'en_GB', posts = [videos, privacy, cookies], settings = siteSettings, consent = { departures }, base = '/' } = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-cookie-declaration-'));
   try {
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {
       if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     const files = {
       ...sources,
       'astro.config.mjs': astroConfig(integration).replace('export default {', `export default { base: ${JSON.stringify(base)},`),

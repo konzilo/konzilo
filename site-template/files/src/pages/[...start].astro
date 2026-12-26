@@ -25,11 +25,11 @@
 // The main menu and the footer come from the site settings. Each link starts
 // at the site's base, so that it stays in a preview, which is served below a
 // base of its own.
-import { teaserHeadlineOf, teaserTextOf } from '@kntnt/konzilo/article-parts';
-import Body from '@kntnt/konzilo/astro/Body.astro';
-import CookieDeclaration from '@kntnt/konzilo/astro/CookieDeclaration.astro';
-import { builtInType } from '@kntnt/konzilo/astro/helpers';
-import { entriesIn, entryUrl, startPages } from '@kntnt/konzilo/astro/languages';
+import { teaserHeadlineOf, teaserTextOf } from '@konzilo/core/article-parts';
+import Body from '@konzilo/core/astro/Body.astro';
+import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';
+import { builtInType } from '@konzilo/core/astro/helpers';
+import { entriesIn, entryUrl, startPages } from '@konzilo/core/astro/languages';
 import { render } from 'astro:content';
 import Site from '../layouts/Site.astro';
 

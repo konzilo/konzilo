@@ -54,7 +54,7 @@ const forms = {
 // editor gives where it is placed, `button`, if any.
 const pageWith = (name, button) => [
   '---',
-  "import Form from '@kntnt/konzilo/astro/Form.astro';",
+  "import Form from '@konzilo/core/astro/Form.astro';",
   `import { publicSite } from ${JSON.stringify(integration)};`,
   'const { languageTag } = publicSite();',
   '---',
@@ -93,11 +93,11 @@ const withContact = {
 function build({ language = 'en_GB', languages, declared = forms, siteSettings = withContact, options, base, pages = {}, fails = false } = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-form-component-'));
   try {
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {
       if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     const config = astroConfig(integration, options).replace('export default {', `export default {${base ? ` base: ${JSON.stringify(base)},` : ''}`);
     const files = {
       ...sources,

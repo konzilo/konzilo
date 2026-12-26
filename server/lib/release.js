@@ -44,7 +44,7 @@ export function pack(core, version, into) {
   try {
     execFileSync('npm', ['pack', '--pack-destination', work], { cwd: core, stdio: 'ignore' });
     const [packed] = readdirSync(work);
-    const file = join(into, `kntnt-konzilo-${version}.tgz`);
+    const file = join(into, `konzilo-core-${version}.tgz`);
     const own = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
     if (version === own) {
       copyFileSync(join(work, packed), file);

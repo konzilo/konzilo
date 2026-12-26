@@ -272,9 +272,9 @@ describe('the site in two languages the suites share', () => {
       const termPage = join(repository, 'src/components/TermPage.astro');
       writeFileSync(termPage, readFileSync(termPage, 'utf8').replace('<h1>{term.data.name}</h1>', '<h1>{term.data.name}</h1>\n    <a class="list-search" href={Astro.props.list.search}>Search</a>'));
       const modules = join(repository, 'node_modules');
-      mkdirSync(join(modules, '@kntnt'), { recursive: true });
+      mkdirSync(join(modules, '@konzilo'), { recursive: true });
       for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
-      symlinkSync(core, join(modules, '@kntnt/konzilo'));
+      symlinkSync(core, join(modules, '@konzilo/core'));
       // A YouTube video in the Swedish article, for which the banner asks consent.
       const swedish = sourceOf(POSTS.article.sv_SE.title);
       const result = await throughIntake(source.map((file) => (file === swedish ? { ...file, contents: `${file.contents}\nhttps://www.youtube.com/watch?v=Kz3pQ8vXw1A\n` } : file)));

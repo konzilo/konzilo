@@ -139,11 +139,11 @@ describe('the content format document\'s files, as a site built from the site te
     cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
     writeFileSync(join(repository, 'site-description.json'), JSON.stringify(marked.site));
     const modules = join(repository, 'node_modules');
-    mkdirSync(join(modules, '@kntnt'), { recursive: true });
+    mkdirSync(join(modules, '@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
-      if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+      if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
     }
-    symlinkSync(core, join(modules, '@kntnt/konzilo'));
+    symlinkSync(core, join(modules, '@konzilo/core'));
 
     const content = join(repository, 'content');
     const files = marked.checked.filter((example) => example.attributes.file && !example.attributes.site).map(exampleFile);

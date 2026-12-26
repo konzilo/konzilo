@@ -1,5 +1,5 @@
 // A template's post's body as a tree (ADR 0068): Astro's static build of a small site whose
-// article's template asks bodyTree() of `@kntnt/konzilo/astro` for its post's body, and whose
+// article's template asks bodyTree() of `@konzilo/core/astro` for its post's body, and whose
 // component of its own, around the body it rendered through Body, asks it for the tree of that
 // HTML. From the entry, the tree is the one a component's `content` is: each crosshead with its
 // ID, a component as its plain rendering, and in the live preview the marks of its blocks. From

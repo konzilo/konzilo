@@ -96,11 +96,11 @@ async function siteRepository() {
   for (const file of ['astro.config.mjs', 'site-description.json', 'package.json']) cpSync(join(template, file), join(repository, file));
   cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
   const modules = join(repository, 'node_modules');
-  mkdirSync(join(modules, '@kntnt'), { recursive: true });
+  mkdirSync(join(modules, '@konzilo'), { recursive: true });
   for (const name of readdirSync(join(core, 'node_modules'))) {
-    if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+    if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
   }
-  symlinkSync(core, join(modules, '@kntnt/konzilo'));
+  symlinkSync(core, join(modules, '@konzilo/core'));
   // Demo content is for a local copy alone.
   const copied = nodeSync([join(core, 'bin/konzilo-demo-content.js')], { cwd: repository, encoding: 'utf8', env: { ...astroEnvironment, KONZILO_ORIGIN: 'http://localhost:4321' } });
   assert.equal(copied.status, 0, copied.stderr + copied.stdout);

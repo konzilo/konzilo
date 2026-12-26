@@ -71,7 +71,7 @@ export const DATASET_FILES = Object.freeze({
   }),
   'src/pages/results.astro': () => [
     '---',
-    'import { dataset } from \'@kntnt/konzilo/astro\';',
+    'import { dataset } from \'@konzilo/core/astro\';',
     '',
     'const { rows } = await dataset(\'results\', Astro.url);',
     '---',

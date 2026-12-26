@@ -198,7 +198,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
   test('konzilo run runs a script of the site\'s own that imports the core, and gives back what it wrote', () => {
     const manifest = JSON.parse(readFileSync(file('package.json'), 'utf8'));
     writeFileSync(file('package.json'), `${JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, parts: 'node parts.mjs' } }, null, 2)}\n`);
-    writeFileSync(file('parts.mjs'), "import { writeFileSync } from 'node:fs';\nimport * as parts from '@kntnt/konzilo/article-parts';\nwriteFileSync('parts.json', JSON.stringify(Object.keys(parts)));\nconsole.log('the parts are read');\n");
+    writeFileSync(file('parts.mjs'), "import { writeFileSync } from 'node:fs';\nimport * as parts from '@konzilo/core/article-parts';\nwriteFileSync('parts.json', JSON.stringify(Object.keys(parts)));\nconsole.log('the parts are read');\n");
     const ran = konzilo('run', 'parts');
     assert.equal(ran.status, 0, ran.stderr);
     assert.match(ran.stdout, /the parts are read/);

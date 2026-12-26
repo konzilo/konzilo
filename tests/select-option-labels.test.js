@@ -10,7 +10,7 @@ import { listSentence, listSettings } from '../src/cms/body/post-list.js';
 import { cmsConfig } from '../src/cms/config.js';
 import { demoSource } from '../src/demo-source.js';
 import { intake } from '../src/intake/index.js';
-import { optionLabel } from '@kntnt/konzilo/astro/helpers';
+import { optionLabel } from '@konzilo/core/astro/helpers';
 import { siteDescription } from '../src/site-description.js';
 import { namedImages, NOW } from './lib/intake.js';
 import { declared, inEnglishAlone, POSTS, TWO_LANGUAGES_DEMO, twoLanguages } from './lib/two-languages.js';

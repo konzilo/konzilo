@@ -111,11 +111,11 @@ const pixel = {
 // built by Astro: { repository, built }, Astro's run.
 function build({ pages = {}, posts = [article], services = [] } = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-policy-'));
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   const files = {
     'astro.config.mjs': astroConfig(integration),
     'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,

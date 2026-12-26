@@ -36,8 +36,8 @@ const types = {
 // package.
 const layout = [
   '---',
-  "import ConsentBanner from '@kntnt/konzilo/astro/ConsentBanner.astro';",
-  "import ConsentControls from '@kntnt/konzilo/astro/ConsentControls.astro';",
+  "import ConsentBanner from '@konzilo/core/astro/ConsentBanner.astro';",
+  "import ConsentControls from '@konzilo/core/astro/ConsentControls.astro';",
   `import { publicSite } from ${JSON.stringify(integration)};`,
   'const { languageTag } = publicSite();',
   '---',
@@ -70,7 +70,7 @@ const sources = {
   ].join('\n'),
   'src/pages/split-footer.astro': [
     '---',
-    "import ConsentControls from '@kntnt/konzilo/astro/ConsentControls.astro';",
+    "import ConsentControls from '@konzilo/core/astro/ConsentControls.astro';",
     '---',
     '<html lang="en-GB"><head><title>A footer</title></head><body><main><p>Words</p></main><footer>',
     '<div id="links"><ConsentControls buttons={false} /></div>',
@@ -104,11 +104,11 @@ function build({ language = 'en_GB', posts = [videos, privacy, cookies, text], s
   let log;
   try {
     // The core's dependencies, and the core itself as a site installs it.
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {
       if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     const files = {
       ...sources,
       'astro.config.mjs': astroConfig(integration, options),

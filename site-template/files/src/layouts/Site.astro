@@ -51,14 +51,14 @@
 // them from the template's own tokens, those of src/styles/body.css, as
 // src/styles/site.css does this frame, the templates' post heads and the
 // lists of posts.
-import { publicSite } from '@kntnt/konzilo/astro';
-import Head from '@kntnt/konzilo/astro/Head.astro';
-import ConsentBanner from '@kntnt/konzilo/astro/ConsentBanner.astro';
-import ConsentControls from '@kntnt/konzilo/astro/ConsentControls.astro';
-import SearchBox from '@kntnt/konzilo/astro/SearchBox.astro';
-import { pageLanguage, pageTexts, startPage } from '@kntnt/konzilo/astro/languages';
-import { siteMenu, siteSettings } from '@kntnt/konzilo/astro/site-settings';
-import { builtInType, legalPages as chosenLegalPages, oneLine, postalAddress as postalAddressOf } from '@kntnt/konzilo/astro/helpers';
+import { publicSite } from '@konzilo/core/astro';
+import Head from '@konzilo/core/astro/Head.astro';
+import ConsentBanner from '@konzilo/core/astro/ConsentBanner.astro';
+import ConsentControls from '@konzilo/core/astro/ConsentControls.astro';
+import SearchBox from '@konzilo/core/astro/SearchBox.astro';
+import { pageLanguage, pageTexts, startPage } from '@konzilo/core/astro/languages';
+import { siteMenu, siteSettings } from '@konzilo/core/astro/site-settings';
+import { builtInType, legalPages as chosenLegalPages, oneLine, postalAddress as postalAddressOf } from '@konzilo/core/astro/helpers';
 import { Image } from 'astro:assets';
 import LanguageSwitcher from '../components/LanguageSwitcher.astro';
 import MenuEntries from '../components/MenuEntries.astro';

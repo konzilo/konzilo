@@ -152,9 +152,9 @@ describe('the start page an Admin chooses on the site in two languages the suite
       if (path.endsWith('.astro') || path.endsWith('.mjs')) writeFileSync(path, readFileSync(path, 'utf8').replaceAll('@NAME@', 'lantern'));
     }
     const modules = join(repository, 'node_modules');
-    mkdirSync(join(modules, '@kntnt'), { recursive: true });
+    mkdirSync(join(modules, '@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
-    symlinkSync(core, join(modules, '@kntnt/konzilo'));
+    symlinkSync(core, join(modules, '@konzilo/core'));
     const result = intake({ files: source, site: shared, now: NOW, images: await imagesFrom(source.filter(({ path }) => path.startsWith('media/'))) });
     for (const { path, contents } of result.files) {
       const file = join(repository, 'content', path);

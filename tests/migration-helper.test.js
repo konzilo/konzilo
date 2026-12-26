@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { runSteps } from '@kntnt/konzilo/migrations';
+import { runSteps } from '@konzilo/core/migrations';
 
 const template = fileURLToPath(new URL('../site-template/files/', import.meta.url));
 // The example step of site-template/README.md, *A site's migration steps*, as the guide gives it.

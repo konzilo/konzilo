@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 import { packagesRefusal } from '../../src/site-packages.js';
 
-const CORE = '@kntnt/konzilo';
+const CORE = '@konzilo/core';
 const ASTRO = 'astro';
 
 // The core's folder in the image, which holds this file in compose/builder/.

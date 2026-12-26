@@ -9,10 +9,10 @@
 // page's language's decimal mark, from Konzilo's documentsOf(). Then its body,
 // through Konzilo's Body, wrapped in the class the body styles name
 // (astro.config.mjs).
-import Body from '@kntnt/konzilo/astro/Body.astro';
-import { documentsOf } from '@kntnt/konzilo/astro/documents';
-import { longDate } from '@kntnt/konzilo/astro/helpers';
-import { entryPages } from '@kntnt/konzilo/astro/languages';
+import Body from '@konzilo/core/astro/Body.astro';
+import { documentsOf } from '@konzilo/core/astro/documents';
+import { longDate } from '@konzilo/core/astro/helpers';
+import { entryPages } from '@konzilo/core/astro/languages';
 import { render } from 'astro:content';
 import Site from '../layouts/Site.astro';
 

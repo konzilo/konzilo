@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { readContentFile } from '@kntnt/konzilo/astro';
+import { readContentFile } from '@konzilo/core/astro';
 import { parse } from './lib/html.js';
 
 const file = (body) => `---\ntitle: "Hello world"\ndate: 2026-10-01T08:00:00Z\n---\n\n${body}\n`;
