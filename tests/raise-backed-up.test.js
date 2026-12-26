@@ -15,6 +15,7 @@ const fresh = () => ({
 // The backup's container, which says `site` of its state and gives the snapshots its key opens.
 const containerOf = (site) => async (command) => {
   const asked = /^exec -T backup node \/konzilo\/bin\/konzilo-backup\.js (now|snapshots (\d+))$/.exec(command);
+  if (command === 'exec -T backup ls /purges-made') return `${(site.purges?.shift() ?? []).join('\n')}\n`;
   if (command === 'exec -T backup cat /backup-control/state.json' || asked?.[1] === 'now') return JSON.stringify(site.state);
   if (!asked) throw new Error(`the stand-in was asked for ${command}`);
   if (!site.snapshots[asked[2]]) throw new Error('wrong password or no key found');
@@ -48,6 +49,14 @@ describe('what a raise reads of a backup', () => {
   test('is an error where the backup\'s key opens nothing, or the site has no destination', async () => {
     await assert.rejects(after((site) => { site.snapshots = {}; }), /wrong password or no key found/);
     assert.throws(() => backupLost([], []), /held no backup destination before the raise/);
+  });
+
+  test('takes a backup only once each purge made is noted', async () => {
+    const site = { ...fresh(), purges: [['purge-1.json'], ['purge-1.json']] };
+    let waits = 0;
+    const wait = async () => { waits += 1; };
+    await backedUp(containerOf(site), { wait });
+    assert.deepEqual([waits, site.purges], [2, []]);
   });
 
   test('takes a backup now, and is an error where it failed', async () => {

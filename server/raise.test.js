@@ -188,7 +188,6 @@ describe('sites on servers of their own, raised from the release before', { skip
     const mailbox = `http://127.0.0.1:${port}`;
     await timer.time('setup', 'filling', async () => {
       const admin = await comeIn(one.site, { login: ADMIN.login, password: PASSWORD }, await linkTo(mailbox, ADMIN.email));
-      await backedUp(composeIn(one));
       one.known = await fill(one.site, { admin, mailbox, dataset: design === 'own' });
       await backedUp(composeIn(one));
     });

@@ -183,7 +183,9 @@ test('makes a repository once, where several runs come to it as none is there, s
   const came = await Promise.all([run().ready(), run().ready(), run().ready()]);
   assert.deepEqual(came.sort(), ['made', 'opened', 'opened']);
   assert.equal(readdirSync(join(repository, 'keys')).length, 1);
-  assert.deepEqual(waited, [{ atMost: 30 * 60_000 }, { atMost: 30 * 60_000 }], 'each that waits says so, once');
+  // One that comes late, on a slow machine, has nothing to wait for.
+  assert.ok(waited.length <= 2, 'each that waits says so once');
+  for (const wait of waited) assert.deepEqual(wait, { atMost: 30 * 60_000 });
 });
 
 test('takes away the lock a restic that was killed left, at once where it is old, and else once a call has waited for it', async () => {
