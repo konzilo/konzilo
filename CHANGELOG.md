@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A folder that a script of `konzilo run` left closed, as by `chmod 000`, in the copy of the site's code that Konzilo works in no longer stops the next `konzilo dev`, `konzilo build` or `konzilo run`. (ADR 0011)
 - A site with npm workspaces is installed again where a workspace's source or its `package.json` has changed, so that what the workspace's scripts make, such as its `dist/`, is new, on a computer and on a server. It was installed only where the site's own `package.json` or lock had changed, and the site was built from what the scripts made before. What is built in a workspace's folder starts no install: its `dist/`, and what the site's `.gitignore` files name. Such a site is installed once more at its first start on this version. (ADR 0031)
 - No `node_modules` in the site's folder reaches the copy that Konzilo builds from, at any depth. One in a workspace's folder did, with programs installed for the person's own computer. Nor does `konzilo run` give one back. (ADR 0031)
+- A data source's run that would take most of its posts off the site by giving them dates to come is held back on the *Sources* page until an Admin says yes, as one that withdraws them is, and the two count together. Nobody was asked, and the next build stopped, and everything else saved with it, until somebody with access to the server confirmed the deletion. The page says of each post whether it has been withdrawn, or to when it has been dated. Once the source gives the right dates, the hold ends by itself. (ADR 0028)
+
+### Security
+
+- Forgejo is 17.0.5, with its makers' fixes for four vulnerabilities in Forgejo itself, among them a second way for a user who may create repositories to write files where they should not, and so run code on the server, and a pull request that could run a workflow of its sender's with the repository's secrets. A site runs no such workflows.
 
 ## [0.44.0] – 2026-12-24
 
