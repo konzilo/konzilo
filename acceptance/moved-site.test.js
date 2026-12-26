@@ -2,11 +2,12 @@
 // a site has it: a local copy that goes by its own name, and the server's folder, which `konzilo
 // new-site` made under another, as the line that installs a site makes one with no repository. The
 // copy is exported scrubbed; on the server, where a site runs under the folder's name already, the
-// archive is refused without `--replace` and taken with it, and the site a start then opens is the
-// one brought in, by its own name, with its people and its posts, nothing left of the one that ran
-// there; it is backed up under that name, and a restore onto another new server, whose folder goes by
-// the other name again, brings it back, its backups going on in the same series. A project of
-// someone else's stands beside throughout, and is not touched.
+// archive is refused without `--replace`, and with it too while another folder's site goes by the
+// archive's name. Taken then, the site a start opens is the one brought in, by its own name, with
+// its people and its posts, nothing left of the one that ran there; it is backed up under that name,
+// and a restore onto another new server, whose folder goes by the other name again, brings it back,
+// its backups going on in the same series. A project of someone else's stands beside throughout, and
+// is not touched.
 //
 // Both servers are this machine, as in own-server.test.js: names under `.localhost` with
 // certificates of the web server's own CA, its ports on free ones of the loopback, and a stand-in
@@ -21,12 +22,11 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { removeByName } from '../scripts/teardown.js';
 import { dockerOf } from '../src/archive/compose-project.js';
 import { restoreSite, snapshotsOf } from '../src/archive/restore.js';
 import { ask as askAt, standInMail } from './lib/own-server.js';
 import { readReachAround } from './lib/reach.js';
-import { freePort, makeSite, newSiteIn, siteIn } from './lib/site.js';
+import { buildImages, freePort, makeSite, newSiteIn, siteIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -162,20 +162,9 @@ describe('a site taken from a computer to a server under another name', () => {
     work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-moved-')));
     copy = await makeSite({ name, templates: 'built-in' });
     copy.up();
-    [{ path: post }] = (await localApi(`/repos/${name}/source/contents/articles`)).filter((file) => file.name.endsWith('.md'));
-    const { content, sha } = await localApi(`/repos/${name}/source/contents/${post}`);
-    const text = `${Buffer.from(content, 'base64').toString().trimEnd()}\n\n${WORDS}\n`;
-    await localApi(`/repos/${name}/source/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: 'A line of its own', files: [{ operation: 'update', path: post, sha, content: Buffer.from(text).toString('base64') }] }) });
-    people = await peopleOf(localApi);
-    assert.ok(people.admins.length > 0);
-    const made = spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), 'export', '--scrubbed', '--unlocked', work], { cwd: copy.directory, env: copy.env, encoding: 'utf8' });
-    assert.equal(made.status, 0, made.stderr);
-    archive = join(work, readdirSync(work).find((file) => file.endsWith('.konzilo')));
-    // The computer, which is none of the server's: this machine has room for one project of a name.
-    copy.remove();
-
     ports = { http: await freePort(), https: await freePort() };
     writeFileSync(join(work, 'backup-key'), 'the backup\'s own key, kept apart\n');
+    docker('volume', 'create', destination);
     // Another site's project, or whatever else runs on the server.
     const other = join(work, 'beside');
     mkdirSync(other);
@@ -191,17 +180,28 @@ describe('a site taken from a computer to a server under another name', () => {
       landing.remove();
     }
     copy?.remove();
-    removeByName({ project: { name: beside, directory: join(work, 'beside'), env: process.env }, folders: [] });
-    docker('compose', '--project-name', beside, 'down', '--volumes');
+    spawnSync('docker', ['compose', '--project-name', beside, 'down', '--volumes', '--timeout', '2'], { stdio: 'ignore' });
     spawnSync('docker', ['volume', 'rm', destination]);
     rmSync(work, { recursive: true, force: true });
   });
 
+  test('leaves the computer in a scrubbed archive', async () => {
+    [{ path: post }] = (await localApi(`/repos/${name}/source/contents/articles`)).filter((file) => file.name.endsWith('.md'));
+    const { content, sha } = await localApi(`/repos/${name}/source/contents/${post}`);
+    const text = `${Buffer.from(content, 'base64').toString().trimEnd()}\n\n${WORDS}\n`;
+    await localApi(`/repos/${name}/source/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: 'A line of its own', files: [{ operation: 'update', path: post, sha, content: Buffer.from(text).toString('base64') }] }) });
+    people = await peopleOf(localApi);
+    assert.ok(people.admins.length > 0);
+    const made = spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), 'export', '--scrubbed', '--unlocked', work], { cwd: copy.directory, env: copy.env, encoding: 'utf8' });
+    assert.equal(made.status, 0, made.stderr);
+    archive = join(work, readdirSync(work).find((file) => file.endsWith('.konzilo')));
+  }, { timeout: 600_000 });
+
   test('is the site a start opens there, in place of the one that ran under the folder\'s name', async () => {
     const server = await newServer();
-    docker('volume', 'create', destination);
     // What runs there meanwhile: Forgejo, with what it waits for, holds data and a network as a site does.
-    server.landing.compose('up', '--build', '--detach', '--wait', 'forgejo');
+    buildImages(server.landing);
+    server.landing.compose('up', '--detach', '--wait', 'forgejo');
     docker('run', '--rm', '--user', '0', '--entrypoint', 'chown', '--volume', `${destination}:/d`, `konzilo-builder:${landed}`, '1000:1000', '/d');
     assert.ok(volumesOf(landed).includes(`${landed}_forgejo-data`));
 
@@ -209,7 +209,16 @@ describe('a site taken from a computer to a server under another name', () => {
     assert.equal(refused.status, 1, refused.stderr);
     assert.match(refused.stderr, new RegExp(`this site's Compose project, ${landed}, holds data already, in ${landed}_forgejo-data`));
     assert.equal(server.landing.compose('ps', '--services', '--status', 'running').includes('forgejo'), true, 'it runs on');
-    assert.deepEqual(volumesOf(name), []);
+    // A site of that name in another folder of the machine, as the copy is here, is not the server's to
+    // replace, and stands as it did; then the computer is gone, which was never the server.
+    const copys = volumesOf(name);
+    const another = konzilo(server, 'import', '--replace', archive);
+    assert.equal(another.status, 1, another.stderr);
+    assert.ok(another.stderr.includes(`the archive's site goes by the name ${name}, and so does the site in ${copy.directory}, which --replace does not replace from here, so nothing is changed.`), another.stderr);
+    assert.deepEqual(volumesOf(name), copys);
+    assert.ok(copy.compose('ps', '--services', '--status', 'running').split('\n').includes('forgejo'), 'the copy runs on');
+    assert.equal(server.landing.compose('ps', '--services', '--status', 'running').includes('forgejo'), true, 'and so does what the folder names');
+    copy.remove();
 
     const imported = readReachAround(server.landing.env, () => konzilo(server, 'import', '--replace', archive));
     assert.equal(imported.status, 0, imported.stderr);

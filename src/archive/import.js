@@ -268,8 +268,9 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
         doing(`taking the site's files from the ${source}, at ${archived.commit.slice(0, 8)}, in place of this folder's, which follows no repository`);
         await takeArchiveFiles(folder, archived.commit);
         docker.filesTaken();
-        const { name } = docker.project();
-        if (name !== project.name) throw new Error(`the site's folder names the Compose project ${name} with them, where a copy of it named ${project.name}`);
+        const named = docker.project();
+        if (named.name !== project.name) throw new Error(`the site's folder names the Compose project ${named.name} with them, where a copy of it named ${project.name}`);
+        project = named;
       }
       if (docker.existing(Object.values(project.volumes)).length > 0) {
         const left = new Set(keep.map((name) => project.volumes[name]).filter(Boolean));
