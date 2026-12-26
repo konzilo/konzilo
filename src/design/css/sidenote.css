@@ -14,7 +14,8 @@
   .kz-sidenote :is(h1, h2, h3, h4, h5, h6) { margin-block: 0 0.35em; color: var(--kz-text); }
   .kz-sidenote > :first-child { margin-block-start: 0; }
   .kz-sidenote > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
-  .kz-sidenote[data-konzilo-surface] {
+  /* No heavier than a fact box's rule, so that what holds the note decides the space around it, as around one. */
+  .kz-sidenote:where([data-konzilo-surface]) {
     display: flow-root;
     margin-block: calc(1.5 * var(--kz-type-body-size));
     padding: var(--kz-space-plate);
@@ -71,6 +72,6 @@
   }
   @media print {
     .kz-sidenote { break-inside: avoid; }
-    .kz-sidenote[data-konzilo-surface] { border: 1px solid var(--kz-border); }
+    .kz-sidenote:where([data-konzilo-surface]) { border: 1px solid var(--kz-border); }
   }
 }
