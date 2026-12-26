@@ -1034,9 +1034,10 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
   // Another account than the one that owns the site (ADR 0013), while a newer release than the one
   // the site runs is out: the launcher refuses it each command that changes the site before it takes
   // any release, and the command it gives, typed as it stands, lists the backups as that account
-  // does. root lists them itself, out of the store of the account that owns the site; one that may
-  // neither read that nor use Docker is told so.
-  test('refuses root each command that changes the site, writing nothing in its home, and lists it the site\'s backups by the release the site runs', at('another account'), async () => {
+  // does. root lists them itself, out of the store of the account that owns the site, and runs each
+  // command that does not change the site by the release the site runs, an export of its own among
+  // them, which nobody else reads; one that may neither read that nor use Docker is told so.
+  test('refuses root each command that changes the site, writing nothing in its home, and runs it the others by the release the site runs', at('another account'), async () => {
     const as = async (command, account = 'root') => {
       const said = await live.run(`set +e; cd ${site}; ${account === 'root' ? '' : `sudo -u ${account} -H `}${command} 2>&1; echo "status=$?"`);
       return { status: Number(/status=(\d+)\n?$/.exec(said)[1]), said: said.replace(/status=\d+\n?$/, '') };
@@ -1051,6 +1052,8 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     // the release it runs.
     const changed = async () => live.run(`sudo -u konzilo git -C ${site} status --porcelain`, { quiet: true });
     const runs = [await headOn(), await changed(), await inUse()];
+    const ofRoot = () => live.run(`find ${site} -user root | sort`, { quiet: true });
+    const wasRoots = await ofRoot();
     const store = await stored();
     for (const command of ['konzilo start', 'konzilo update', 'konzilo import --replace site.konzilo', 'konzilo restore --replace', 'konzilo eject']) {
       const { status, said } = await as(command);
@@ -1060,7 +1063,20 @@ describe('a site on a server of its own', { skip: outside(focus, 'site', 'instal
     const { status, said } = await as(list);
     assert.equal(status, 0, said);
     assert.ok(listed(said).some((line) => line.startsWith(snapshot.slice(0, 8))), said);
+    // The release the site runs, and no newer one, and its Compose files.
+    assert.deepEqual(await as('konzilo --version'), { status: 0, said: `${await inUse()}\n` });
+    const services = await as('konzilo compose ps --services');
+    assert.equal(services.status, 0, services.said);
+    assert.ok(services.said.split('\n').includes('forgejo'), services.said);
+    // Of a repository another account owns, which Git refuses by itself.
+    const made = await as('konzilo export --whole --unlocked /root/of-root.konzilo');
+    assert.equal(made.status, 0, made.said);
+    assert.equal((await live.run('stat -c "%U %a" /root/of-root.konzilo; rm /root/of-root.konzilo', { quiet: true })).trim(), 'root 600');
+    assert.equal(await ofRoot(), wasRoots, 'nothing of root\'s in the site\'s folder');
     assert.equal(await inRootsHome(), '');
+    const unread = await as('konzilo compose ps', 'site-backup');
+    assert.equal(unread.status, 1, unread.said);
+    assert.match(unread.said, /^konzilo: konzilo compose cannot run as this account: \S+ cannot be (read|run), permission denied\. Nothing is changed\. Run it as the account that owns the site's folder, konzilo:\n {2}sudo -u konzilo -i sh -c 'cd \S+ && konzilo compose ps'\n/);
     const other = await as(list, 'site-backup');
     assert.equal(other.status, 1, other.said);
     assert.match(other.said, /^konzilo: konzilo restore --list cannot list the site's backups as this account: \S+ cannot be (read|run), permission denied\. Nothing is changed\. Run it as the account that owns the site's folder, konzilo:\n/);

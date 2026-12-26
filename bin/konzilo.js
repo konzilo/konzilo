@@ -41,7 +41,7 @@ import { doesToSite } from '../src/launcher/owner.js';
 import { shellWord } from '../src/launcher/shell-word.js';
 import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedWhile } from '../src/update/restore-mark.js';
-import { mustOwn, mustRead } from '../src/update/site-account.js';
+import { mustOwn, mustRead, mustRunSites } from '../src/update/site-account.js';
 import { holdSite } from '../src/update/site-hold.js';
 import { TrialFailure, UpdateFailure } from '../src/update/refusals.js';
 import { checkImages } from '../src/update/release-images.js';
@@ -100,6 +100,9 @@ if (command === undefined) {
 try {
   // A command is taken by the table alone (src/konzilo-commands.js), so that none is taken unlisted.
   if (!KONZILO_COMMANDS.includes(command)) throw new UsageError(command.startsWith('-') ? `unknown option '${command}'` : `unknown command '${command}'`);
+  // On a server, every command that does not change the site runs by the release the site runs,
+  // whichever account types it (src/launcher/owners-release.js), but in a checkout, which is none.
+  if (existsSync(join(site, 'server.env')) && process.env.KONZILO_RELEASE && doesToSite(args) === 'reads') mustRunSites(site, args);
   if (command === 'export') {
     const request = exportRequest(rest);
     const warning = lockWarning(request);

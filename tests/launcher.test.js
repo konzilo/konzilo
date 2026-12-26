@@ -15,7 +15,9 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { listedReleases } from '../src/launcher/address.js';
-import { keyFileOf } from '../src/launcher/main.js';
+import { KONZILO_COMMANDS } from '../src/konzilo-commands.js';
+import { keyFileOf, launch as launched } from '../src/launcher/main.js';
+import { CHANGING } from '../src/launcher/owner.js';
 import { fetchRelease, recordFile, recordUse } from '../src/launcher/store.js';
 import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
 
@@ -543,12 +545,13 @@ describe('in a server\'s site, by another account than the one that owns its fol
     assert.deepEqual(filesIn(home), []);
   });
 
-  // Lists the site's backups as that account, from a home of its own, `home`, on a server whose list of
+  // Runs the launcher as that account, from a home of its own, `home`, on a server whose list of
   // accounts has the owner's home, and where the owner may use Docker, by its socket.
-  const list = (args, { env = {}, home = join(folder, 'home-lister') } = {}) => {
+  const asAnother = (args, { env = {}, home = join(folder, 'home-lister') } = {}) => {
     mkdirSync(home, { recursive: true });
-    return launch(['restore', '--list', ...args], { cwd: live, env: { ...ANOTHER, PATH: `${join(folder, 'accounts')}:${process.env.PATH}`, HOME: home, KONZILO_RELEASE_ADDRESS: address.address, DOCKER_HOST: `unix://${join(folder, 'docker.sock')}`, ...env } });
+    return launch(args, { cwd: live, env: { ...ANOTHER, PATH: `${join(folder, 'accounts')}:${process.env.PATH}`, HOME: home, KONZILO_RELEASE_ADDRESS: address.address, DOCKER_HOST: `unix://${join(folder, 'docker.sock')}`, ...env } });
   };
+  const list = (args, options) => asAnother(['restore', '--list', ...args], options);
   // Each file below `at`, with what it holds and when it was written.
   const held = (at) => filesIn(at).map((name) => join(at, name)).filter((file) => statSync(file).isFile()).map((file) => [file, statSync(file).mtimeMs, readFileSync(file, 'utf8')]);
 
@@ -576,6 +579,52 @@ describe('in a server\'s site, by another account than the one that owns its fol
     assert.equal(address.asked.length, asked);
   });
 
+  // The store of the test before. Every command but those that change the site, from the one table of
+  // the commands, so that none is added that another account runs by a release of its own.
+  test('runs every command that does not change the site so too, and what says how it is run, whatever newer release is out', async () => {
+    const store = join(folder, 'home-owner', '.local/share/konzilo');
+    const others = KONZILO_COMMANDS.filter((command) => ![...CHANGING, 'auto-update'].includes(command));
+    for (const one of ['compose', 'code', 'export', 'first-password']) assert.ok(others.includes(one), one);
+    const [before, asked] = [held(store), address.asked.length];
+    const home = join(folder, 'home-reader');
+    for (const args of [['compose', 'logs', '--follow', 'web'], ['export', '--whole', '--unlocked', '/root/acme.konzilo'], ...others.map((command) => [command]), ['--help'], ['update', '--help'], ['auto-update', '-h'], []]) {
+      const ran = await asAnother(args, { home });
+      assert.equal(ran.status, 0, `${args.join(' ')}: ${ran.stderr}`);
+      assert.deepEqual([ran.said.version, ran.said.args, ran.stderr], ['0.43.0', args, ''], args.join(' '));
+      assert.deepEqual(ran.said.env, { KONZILO_STORE: store, KONZILO_RELEASE: '0.43.0', KONZILO_CORE: join(store, 'releases/0.43.0/core'), KONZILO_SITE_DIR: live, KONZILO_SITE: null, KONZILO_RELEASE_ADDRESS: address.address });
+      assert.deepEqual(filesIn(home), [], `${args.join(' ')} left a file in the account's home`);
+    }
+    const version = await asAnother(['--version'], { home });
+    assert.deepEqual([version.stdout, version.stderr, filesIn(home)], ['0.43.0\n', '', []]);
+    assert.deepEqual(held(store), before);
+    assert.equal(address.asked.length, asked);
+  });
+
+  // Git refuses a repository in a folder another account owns, which an export asks for its changes, and
+  // writes the index as it is asked. Git's own tests have it take every folder for another's so.
+  test('has Git read the site\'s repository all the same, and write nothing there', async (t) => {
+    const git = (env, ...args) => spawnSync('git', args, { cwd: live, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: join(folder, 'home-reader'), GIT_CONFIG_NOSYSTEM: '1', LC_ALL: 'C', ...env } });
+    git({}, 'init', '--quiet');
+    git({}, 'add', '.');
+    assert.equal(git({}, '-c', 'user.name=anna', '-c', 'user.email=anna@example.org', 'commit', '--quiet', '--message=The site').status, 0);
+    const anothers = { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' };
+    assert.match(git(anothers, 'status').stderr, /dubious ownership/);
+    t.mock.method(process, 'getuid', () => 4242);
+    const env = { PATH: process.env.PATH, HOME: join(folder, 'home-reader'), KONZILO_STORE: join(folder, 'home-owner', '.local/share/konzilo'), KONZILO_RELEASE_ADDRESS: address.address, DOCKER_HOST: `unix://${join(folder, 'docker.sock')}` };
+    const { env: handed } = await launched({ args: ['export'], cwd: live, env, say: assert.fail });
+    // A file as Git knows it, but for when it was written, for which `git status` writes the index anew.
+    writeFileSync(join(live, 'package.json'), readFileSync(join(live, 'package.json')));
+    const index = readFileSync(join(live, '.git/index'));
+    const read = git({ ...handed, ...anothers }, 'status', '--porcelain=v1');
+    assert.deepEqual([read.status, read.stdout, read.stderr], [0, '', '']);
+    assert.deepEqual(readFileSync(join(live, '.git/index')), index);
+    // What the account's environment has Git read stays.
+    const { env: beside } = await launched({ args: ['export'], cwd: live, env: { ...env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'user.name', GIT_CONFIG_VALUE_0: 'Anna' }, say: assert.fail });
+    assert.equal(git({ ...beside, ...anothers }, 'config', 'user.name').stdout, 'Anna\n');
+    assert.equal(git({ ...beside, ...anothers }, 'status', '--porcelain=v1').status, 0);
+    rmSync(join(live, '.git'), { recursive: true });
+  });
+
   // The store of the test before.
   test('says what it cannot read, and gives the whole command to run, where it cannot list them so', async () => {
     const store = join(folder, 'home-owner', '.local/share/konzilo');
@@ -597,6 +646,17 @@ describe('in a server\'s site, by another account than the one that owns its fol
       }
     };
     const record = recordFile(store, live);
+    // Each other command likewise, by its own name, with the words it was given.
+    const said = async (args, name) => {
+      const done = await asAnother(args, { env: { PATH: `${join(folder, 'no-accounts')}:${process.env.PATH}` }, home: join(folder, 'home-refused') });
+      assert.equal(done.status, 1, name);
+      assert.equal(done.stderr, `konzilo: ${name} cannot run as this account: the release the site runs is in the release store of ${username}, which has no home on this server. Nothing is changed. Run it as the account that owns the site's folder, ${username}:\n  sudo -u ${username} -i sh -c 'cd ${live} && ${['konzilo', ...args].join(' ')}'\n`);
+      assert.deepEqual(filesIn(join(folder, 'home-refused')), [], name);
+    };
+    await said(['compose', 'logs', 'web'], 'konzilo compose');
+    await said(['export', '--whole', '--unlocked'], 'konzilo export');
+    await said(['--version'], 'konzilo --version');
+    await said([], 'konzilo');
     await closed(record, 0, `${record} cannot be read, permission denied`);
     await closed(join(store, 'releases/0.43.0'), 0, `${join(store, 'releases/0.43.0/ready')} cannot be read, permission denied`);
     await closed(join(store, 'node/26.15.0-444444444444/node'), 0o644, `${join(store, 'node/26.15.0-444444444444/node')} cannot be run, permission denied`);

@@ -14,6 +14,8 @@ import { shownArgument } from './shown-address.js';
 // The commands that change a server's site, but for `restore --list`, which reads its backups alone:
 // the one table of them, by which the launcher (main.js) and the release's own command
 // (bin/konzilo.js) refuse another account, and the latter holds the site against any other of them.
+// Every other command, such as `konzilo compose` or `konzilo export`, runs as any account that can
+// read what it needs, by the release the site runs (owners-release.js).
 export const CHANGING = Object.freeze(['start', 'update', 'import', 'restore', 'eject']);
 
 // The command of the update timer, which the site's account alone runs too: its tick takes the hold
@@ -35,12 +37,13 @@ export const shownAccount = ({ uid, name }) => name ?? `the user ${uid}`;
 // types it: by sudo, which takes one with no name by `#<uid>`.
 export const asOwner = (folder, owner, args) => `sudo -u ${shellWord(owner.name ?? `#${owner.uid}`)} -i sh -c ${shellWord(`cd ${shellWord(folder)} && ${['konzilo', ...args].map(shellWord).join(' ')}`)}`;
 
-// Whether `konzilo` with `args` changes a server's site, `changes`, is the update timer's, `timer`,
-// lists the site's backups, `lists`, or does none of them, null, as where it says how it is run: each
-// of the last two by an option, before `--`.
+// What `konzilo` with `args` does to a server's site: `changes` it, is the update timer's, `timer`,
+// lists the site's backups, `lists`, or neither changes it nor needs its account, `reads`, as every
+// other command does, and any that says how it is run: each of the last three by an option, before
+// `--`.
 export function doesToSite(args) {
   const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
-  if (![...CHANGING, TIMER].includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return null;
+  if (![...CHANGING, TIMER].includes(args[0]) || ['-h', '--help', '--version'].some((option) => options.includes(option))) return 'reads';
   if (args[0] === TIMER) return 'timer';
   return args[0] === 'restore' && options.includes('--list') ? 'lists' : 'changes';
 }

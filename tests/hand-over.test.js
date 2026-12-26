@@ -650,6 +650,22 @@ async function type(commands, { site, runIn }, env = {}) {
   return last;
 }
 
+// A launcher of an earlier release, which the install line alone renews, takes the newest release out
+// into the store of whoever runs it.
+test('runs no command for another account by a release out of that account\'s own store, and gives the whole command to run', { skip: process.getuid() === 0 && 'the root folder stands for a store that is another\'s' }, async () => {
+  const { site, bin, runIn } = await serverSite({ listed: [] });
+  const another = { NODE_OPTIONS: '--import=data:text/javascript,process.getuid=()=>4242', KONZILO_STORE: '/' };
+  for (const args of [['compose', 'ps'], ['code', 'anna'], ['export', '--whole', '--unlocked'], ['first-password', 'anna'], ['down']]) {
+    const refused = await runIn(another, ...args);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.equal(refused.stderr, `konzilo: konzilo ${args[0]} cannot run as this account: it runs a release out of /, which does not know the release the site runs. Nothing is changed. Run it as the account that owns the site's folder, ${userInfo().username}:\n  sudo -u ${userInfo().username} -i sh -c 'cd ${site} && konzilo ${args.join(' ')}'\n`);
+  }
+  assert.equal(existsSync(join(bin, 'log')), false, 'Docker was asked nothing');
+  // How a command is run it says to anyone, and it runs for the site's own account whatever the store.
+  assert.equal((await runIn(another, 'compose', '--help')).status, 0);
+  assert.doesNotMatch((await runIn({ KONZILO_STORE: '/' }, 'compose', 'ps')).stderr, /cannot run as this account/);
+});
+
 // An update takes a backup of the site it finds, here one of nothing, which the next restore would
 // take for the site's newest, so no command starts one: the release of the backup's major takes the
 // restore once the site's files name it.
