@@ -119,7 +119,7 @@ describe('the address, as the service for editors answers it', () => {
   const withService = (work) => async () => {
     const folder = mkdtempSync(join(tmpdir(), 'konzilo-status-address-'));
     mkdirSync(join(folder, 'public/current'), { recursive: true });
-    const site = { folder, now: Date.now(), read: 0, programs: programs(), backup: NO_DESTINATION, control: buildControl(join(folder, 'control')) };
+    const site = { folder, now: NOW, read: 0, programs: programs(), backup: NO_DESTINATION, control: buildControl(join(folder, 'control')) };
     const service = editorsService({
       forgejo: 'http://forgejo',
       repository: 'org/source',
@@ -152,7 +152,7 @@ describe('the address, as the service for editors answers it', () => {
       rmSync(folder, { recursive: true, force: true });
     }
   };
-  const record = (given) => ({ source: 'commit-1', at: new Date().toISOString(), outcome: 'live', reason: null, next: null, posts: {}, refusals: [], warnings: [], unconfirmed: [], ...given });
+  const record = (given) => ({ source: 'commit-1', at: iso(NOW), outcome: 'live', reason: null, next: null, posts: {}, refusals: [], warnings: [], unconfirmed: [], ...given });
 
   test('is at the reserved path a monitor polls', () => {
     assert.equal(STATUS_ADDRESS, '/_konzilo/health');
