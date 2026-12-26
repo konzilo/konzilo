@@ -30,6 +30,11 @@ const SETTINGS_PATH = 'settings.json';
 const DEFAULT_FOLDER = new URL('./default/', import.meta.url);
 // How many of a file's commits are asked for at a time.
 const COMMITS = 20;
+// How often a save looks whether it is held still, and for how long at most, in ms: a backup holds the
+// saves for a few seconds, and an update for as long as it moves the site's data.
+const LOOKS = 500;
+const HELD_AT_MOST = 120_000;
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // The setting each of a design's images is, in the order the settings have them.
 const SETTINGS = Object.freeze({ logo: 'logo', 'logo-dark': 'logoDark', icon: 'icon' });
@@ -130,12 +135,14 @@ function withImages(settings, images, before = {}) {
  *   widths the site's description asks of an image.
  * @param {() => boolean} [options.paused] Whether nothing may be saved just now, since an Admin's
  *   purge waits or runs, which a save would start again (ADR 0078).
+ * @param {() => boolean} [options.held] Whether a backup or an update holds the saves just now, which
+ *   a save waits for, two minutes at most (ADR 0099).
  * @param {string} [options.runs] The release that runs, as a design names it.
  * @param {object[]} [options.steps] The steps that bring a design forward, as steps.js has them.
  * @param {typeof fetch} [options.get] What reaches Forgejo.
  * @param {(ms: number) => Promise<void>} [options.pause] A wait before a save is made again.
  */
-export function designStore({ forgejo, repository, token, images: widths = null, paused = () => false, runs = runningRelease(), steps = DESIGN_STEPS, get = fetch, pause }) {
+export function designStore({ forgejo, repository, token, images: widths = null, paused = () => false, held = () => false, runs = runningRelease(), steps = DESIGN_STEPS, get = fetch, pause = wait }) {
   const asked = (path, init = {}) => get(`${forgejo}/api/v1/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: `token ${token}` } });
   const reading = { runs, steps, images: widths };
 
@@ -230,6 +237,10 @@ export function designStore({ forgejo, repository, token, images: widths = null,
   // images it changed in the settings.
   const saved = async (plan) => {
     for (let tried = 1; ; tried += 1) {
+      for (let waited = 0; held(); waited += LOOKS) {
+        if (waited >= HELD_AT_MOST) refuse('refusal.design-held');
+        await pause(LOOKS);
+      }
       if (paused()) refuse('refusal.design-purge');
       const source = await latest();
       const { files, images, originals = new Map(), about, before } = await plan(source);

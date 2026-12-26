@@ -257,6 +257,16 @@ test('saves nothing while an Admin purges the history', async () => {
   assert.equal(forgejo.log().length, 1);
 });
 
+test('waits while a backup holds the saves, and says so where it goes on', async () => {
+  const forgejo = siteWith();
+  let looks = 0;
+  const { saved } = await storeOf(forgejo, { held: () => (looks += 1) < 4 }).importDesign(design('teal'));
+  assert.ok(saved.commit);
+  assert.equal(looks, 4);
+  assert.deepEqual(words(await storeOf(forgejo, { held: () => true }).importDesign(design('gold'))), ['a backup or an update of the site holds every save just now, and no design was saved; try again in a few minutes']);
+  assert.equal(colorOf(forgejo), 'teal');
+});
+
 test('gives up, saying why, where Forgejo will not take the save', async () => {
   const forgejo = siteWith();
   const get = (address, init) => (init?.method === 'POST' ? new Response('{}', { status: 403 }) : forgejo.get(address, init));
