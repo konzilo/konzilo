@@ -92,7 +92,7 @@ function given(t, { moves = false } = {}) {
   const stand = {
     notes: join(folder, 'update-timer.json'), spare: null, settings: () => ({}), releases: async () => site.releases,
     inUse: () => site.inUse, named: () => '1', failures: () => failures, files: () => FILES, runs: server.runs, answers: server.answering,
-    builtIn: () => true, units: () => true, backup: () => null, node: () => null, unfinishedUpdate: () => mark, restoreUnfinished: () => restoreLeft(server, mark),
+    builtIn: () => true, units: () => true, backup: () => null, node: () => null, leavesArchive: () => false, unfinishedUpdate: () => mark, restoreUnfinished: () => restoreLeft(server, mark),
     hold: async () => {}, tidy() {}, about: () => ({ language: 'en', site: 'example.org' }), command: (args) => ['konzilo', ...args].join(' '), mailServer: () => ({}),
     update: (options) => updateSite(server, { tidy: false, ...options }), whole: () => looksWhole(server), settle: (options) => settleWhole(server, options),
     tell: async ({ mail }) => {

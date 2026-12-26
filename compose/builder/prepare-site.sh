@@ -42,12 +42,12 @@ site_copy() {
 	node "$script_folder/site-copy.js" "$command" . "$work" "$installed_from" "$@"
 }
 
-# The site's code into the folder named first.
+# The site's code into the folder named first, without what site-copy.js has written that no copy is
+# given (src/site-left-out.js).
 code_into() {
 	into=$1
 	shift
-	tar --exclude=node_modules --exclude=./dist --exclude=./.astro --exclude=./.git \
-		--exclude=./local-secrets --exclude=./.env --exclude=./server.env "$@" -cf - . | tar -xf - -C "$into"
+	tar -X "$work/left-out" "$@" -cf - . | tar -xf - -C "$into"
 }
 
 # Takes the install's folder away, the folders in it opened first where a script has closed one.
@@ -89,5 +89,5 @@ if [ "$standing" != installed ]; then
 	echo "prepare-site: the site's packages could not be installed anew (status $status), so the program goes on with them as they were, and tries again at its next start. Until then it may still use a page or a file that was taken out of the site's code." >&2
 fi
 site_copy clear "$@"
-code_into "$work/site" -X "$work/left-out" "$@"
+code_into "$work/site" "$@"
 node "$script_folder/image-packages.js" link "$work/site"

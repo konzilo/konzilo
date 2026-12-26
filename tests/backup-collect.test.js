@@ -8,67 +8,22 @@
 // backup among them.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { after, before, test } from 'node:test';
+import { after, test } from 'node:test';
 
-import { archivesInHandSince, collectParts, CollectRefusal, FOLDERS, holdArchive, letArchiveGo, runFolder, sweepLeft } from '../src/backup/collect.js';
+import { archivesInHandSince, collectParts, CollectRefusal, holdArchive, letArchiveGo, runFolder, sweepLeft } from '../src/backup/collect.js';
 import { backupMarks, collectionFor, HOLDER, holderOf, markOfCollection, STALE } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
+import { git, ORIGINAL, sha256, siteVolumes } from './lib/site-volumes.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-collect-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com' } }).trim();
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-const ORIGINAL = 'the original image';
-const HALF = 'half an upload';
-
-// Each volume's folder, as the container mounts it, below `folder`.
-const folders = Object.fromEntries(Object.entries(FOLDERS).map(([name, path]) => [name, join(folder, 'volumes', path)]));
-const lfsPath = (oid) => join(folders.forgejo, 'git/lfs', oid.slice(0, 2), oid.slice(2, 4), oid.slice(4));
-
-before(() => {
-  for (const path of Object.values(folders)) mkdirSync(path, { recursive: true });
-  git(folders.site, 'init', '-q', '-b', 'main');
-  writeFileSync(join(folders.site, 'site-description.json'), '{}\n');
-  git(folders.site, 'add', '.');
-  git(folders.site, 'commit', '-q', '-m', 'The site');
-
-  mkdirSync(join(folders.forgejo, 'data'), { recursive: true });
-  const database = new DatabaseSync(join(folders.forgejo, 'data/gitea.db'));
-  database.exec("CREATE TABLE repository (id INTEGER PRIMARY KEY, owner_name TEXT, lower_name TEXT, default_branch TEXT); INSERT INTO repository (owner_name, lower_name, default_branch) VALUES ('acme', 'source', 'main')");
-  database.close();
-  const work = join(folder, 'source-work');
-  mkdirSync(work);
-  git(work, 'init', '-q', '-b', 'main');
-  writeFileSync(join(work, 'post.md'), '# A post\n');
-  git(work, 'add', '.');
-  git(work, 'commit', '-q', '-m', 'A post');
-  const source = join(folders.forgejo, 'git/repositories/acme/source.git');
-  mkdirSync(source, { recursive: true });
-  git(source, 'init', '-q', '--bare', '-b', 'main');
-  git(work, 'push', '-q', source, 'main');
-  for (const [oid, text] of [[sha256(ORIGINAL), ORIGINAL], [sha256('whole upload'), HALF]]) {
-    mkdirSync(join(lfsPath(oid), '..'), { recursive: true });
-    writeFileSync(lfsPath(oid), text);
-  }
-  mkdirSync(join(folders.forgejo, 'custom/conf'), { recursive: true });
-  writeFileSync(join(folders.forgejo, 'custom/conf/app.ini'), '[security]\nINTERNAL_TOKEN = internal-token-value\n');
-
-  const service = new DatabaseSync(join(folders.service, 'service.sqlite'));
-  service.exec("PRAGMA journal_mode = WAL; CREATE TABLE submission (id INTEGER PRIMARY KEY, text TEXT); INSERT INTO submission (text) VALUES ('Hello')");
-  service.close();
-  writeFileSync(join(folders.state, 'instance-token'), 'token\n');
-  mkdirSync(join(folders.public, 'releases/20261217T030000.000Z-a1b2c3d4e5f6/pages'), { recursive: true });
-  writeFileSync(join(folders.public, 'releases/20261217T030000.000Z-a1b2c3d4e5f6/pages/index.html'), '<!doctype html>');
-  symlinkSync('releases/20261217T030000.000Z-a1b2c3d4e5f6', join(folders.public, 'current'));
-});
+const { folders, lfsPath } = siteVolumes(folder);
 
 let made = 0;
 const fresh = () => join(folder, `collected-${(made += 1)}`);

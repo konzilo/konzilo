@@ -36,7 +36,7 @@ import { timerNotes } from './timer-notes.js';
 import { timerSettings } from './timer-settings.js';
 import { downAgain, refusedAgain, tellAnew } from './timer-standing.js';
 import { behind, nodeBehind, UNITS, unitsBehind } from './timer-units.js';
-import { serverOf, serverSettings, updateSite, waitsForOwner } from './update.js';
+import { letGoOfLeft, serverOf, serverSettings, updateSite, waitsForOwner } from './update.js';
 import { looksWhole, settleWhole } from './whole-again.js';
 
 const HOUR = 60 * 60_000;
@@ -194,7 +194,10 @@ export async function tick(at, { now: moment = new Date(), log }) {
   const learnt = () => ({ said: notes.said, silent: notes.silent, quiet: notes.quiet, restoring: notes.restoring, node: notes.node });
   // Looked at with the site not held, since a person may be at work on it.
   const whole = Boolean(due.mark) && !due.mark.unreadable && !due.update && await at.whole();
-  if (nothing(due) && !mails() && !whole) {
+  // An update that was killed left its archive of the site, with every secret of it, unless one runs
+  // now, which holds the site.
+  const archived = at.leavesArchive();
+  if (nothing(due) && !mails() && !whole && !archived) {
     say(due);
     const own = learnt();
     notes = { ...kept.read(now), ...own };
@@ -208,6 +211,7 @@ export async function tick(at, { now: moment = new Date(), log }) {
     log(error.message);
     return 0;
   }
+  if (archived) at.removeLeftArchive();
   // As the notes and the site stand, now that no other command changes either.
   const own = learnt();
   notes = { ...kept.read(now), ...own };
@@ -491,6 +495,15 @@ export function timerOn({ folder, env = process.env, log }) {
     // The Node the launcher runs on, where it is older than this release's own, or null.
     node: () => behind(env).node,
     unfinishedUpdate: () => server.unfinishedUpdate(),
+    // Not where it cannot be read, which holds no update up.
+    leavesArchive: () => {
+      try {
+        return server.leavesArchive();
+      } catch {
+        return false;
+      }
+    },
+    removeLeftArchive: () => letGoOfLeft(server, log),
     restoreUnfinished: () => {
       let begun = null;
       try {
