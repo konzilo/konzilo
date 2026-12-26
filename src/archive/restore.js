@@ -22,9 +22,10 @@
 
 import { createWriteStream } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { pipeline } from 'node:stream/promises';
 
-import { BACKUP_REFUSED } from '../backup/diagnostics.js';
+import { BACKUP_REFUSED, waitsToldTo } from '../backup/diagnostics.js';
 import { purgesRecord, recordWith } from '../backup/purges.js';
 import { momentOf } from '../format/moment.js';
 import { dockerOf, startOf } from './compose-project.js';
@@ -38,8 +39,8 @@ export class RestoreRefusal extends Refusal {}
 
 // Waits for `child`, the backup's program, as compose-project.js starts it, `input` its standard
 // input, and its standard output into `output`, a stream, or gathered; gives what it wrote, or
-// throws a RestoreRefusal with what it refused.
-async function backupSays(child, { output = null, input = '' } = {}) {
+// throws a RestoreRefusal with what it refused. `log`: told what the program waits for meanwhile.
+async function backupSays(child, { output = null, input = '', log = () => {} } = {}) {
   // A program that ended before it read its input has closed it: what it said and its status
   // answer for it below, as for any other of its failures.
   child.stdin.on('error', () => {});
@@ -47,6 +48,7 @@ async function backupSays(child, { output = null, input = '' } = {}) {
   const said = [];
   const out = [];
   child.stderr.on('data', (chunk) => said.push(chunk));
+  createInterface({ input: child.stderr }).on('line', waitsToldTo(log));
   const written = output ? pipeline(child.stdout, output) : (async () => {
     for await (const chunk of child.stdout) out.push(chunk);
   })();
@@ -64,8 +66,8 @@ async function backupSays(child, { output = null, input = '' } = {}) {
 
 // The snapshots of destination `destination` of the site in `folder`'s project, oldest first:
 // { destination, snapshots: [{ id, short, time }] }, `destination` as the settings name it.
-export async function snapshotsOf({ folder, destination = 1, docker = dockerOf({ folder }) }) {
-  return JSON.parse(await backupSays(docker.backup(['snapshots', String(destination)])));
+export async function snapshotsOf({ folder, destination = 1, docker = dockerOf({ folder }), log = () => {} }) {
+  return JSON.parse(await backupSays(docker.backup(['snapshots', String(destination)]), { log }));
 }
 
 // The second of the moment `time`, as restic gives one to the nanosecond.
@@ -107,7 +109,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
   // A project that holds nothing is changed by the backup's program's first run, which makes every
   // volume it mounts, empty, which a later start would take for a site.
   if (held.length === 0) changing();
-  const listed = await snapshotsOf({ folder, destination, docker });
+  const listed = await snapshotsOf({ folder, destination, docker, log });
   const { snapshot: chosen, refused } = snapshotChosen(listed.snapshots, snapshot);
   if (refused) throw new RestoreRefusal(`destination ${destination}, ${listed.destination}, ${refused}`);
   const own = await ownFolder('konzilo-restore-', { signals, exit });
@@ -149,12 +151,12 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
       log('stopping the purge\'s program, so that no purge is made the restore would not make again');
       docker.compose('stop', 'purge');
       // Kept through the import, in the volume they are in, for the backup to send.
-      unsent = purgesRecord(await backupSays(docker.collect(['unsent'])));
+      unsent = purgesRecord(await backupSays(docker.collect(['unsent']), { log }));
     }
-    const record = unsent.purges.reduce((joined, purge) => recordWith(joined, purge), purgesRecord(await backupSays(docker.backup(['purges', String(destination)]))));
+    const record = unsent.purges.reduce((joined, purge) => recordWith(joined, purge), purgesRecord(await backupSays(docker.backup(['purges', String(destination)]), { log })));
     log(`reading the snapshot ${shortOf(chosen)} of destination ${destination}, ${listed.destination}, taken ${momentOf(chosen.time)}`);
     const file = join(own.folder, `${project.site}.konzilo`);
-    await backupSays(docker.backup(['dump', String(destination), chosen.id]), { output: createWriteStream(file, { mode: 0o600 }) });
+    await backupSays(docker.backup(['dump', String(destination), chosen.id]), { output: createWriteStream(file, { mode: 0o600 }), log });
     let manifest;
     let begun = false;
     try {
