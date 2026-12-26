@@ -70,6 +70,8 @@ const newSite = () => {
   // to: a save made while `naming.late` is one of those.
   const pushers = new Map();
   const naming = { late: false, over: false };
+  // Who is an Admin, by login.
+  const admins = [];
   const commit = (message, by = EXCHANGE) => {
     git(writing, 'add', '--all');
     git(writing, '-c', 'user.name=source-exchange', '-c', 'user.email=source-exchange@localhost', 'commit', '--quiet', '--allow-empty', `--message=${message}`);
@@ -133,7 +135,7 @@ const newSite = () => {
       mkdirSync(folder, { recursive: true });
       const named = [...pushers].filter(([, push]) => push.named);
       const waited = naming.over ? [] : [...pushers].filter(([, push]) => !push.named).map(([sha]) => sha);
-      writeFileSync(join(folder, 'admins.json'), '[]');
+      writeFileSync(join(folder, 'admins.json'), JSON.stringify(admins));
       writeFileSync(join(folder, 'reviewers.json'), '[]');
       writeFileSync(join(folder, 'pushers.json'), JSON.stringify(Object.fromEntries(named.map(([sha, { by }]) => [sha, by]))));
       writeFileSync(join(folder, 'unconfirmed.json'), JSON.stringify(waited));
@@ -184,6 +186,7 @@ const newSite = () => {
   };
   const published = () => git(content, 'ls-tree', '-r', '--name-only', 'main').toString().trim().split('\n').filter((path) => path.startsWith('releases/'));
   return {
+    admins,
     answers,
     build,
     control,
@@ -797,6 +800,21 @@ describe('a removal made while an earlier one has not reached the site', () => {
     await confirmed(site, { rows: 6, posts: 8 });
   }));
 
+  // No source may change a legal page, which stays until an Admin chooses another.
+  test('of a legal page by dating it ahead waits until another page is chosen, and the yes with it, which then takes it off', () => settled(async (site) => {
+    site.admins.push('anna');
+    const id = site.records.items('exchange').get('r1').path.split('/').at(-1).replace('.md', '');
+    site.save({ 'settings.json': JSON.stringify({ legalPages: { privacyPolicy: id } }) }, 'anna');
+    await site.build();
+    assert.equal((await site.run(dating(FAR, 'r1', 'r2', 'r3', 'r4'))).wrote, false);
+    await confirmedOnly(site);
+    const waits = await site.build();
+    assert.deepEqual([waits.stopped, Object.values(waits.posts).flatMap(({ refusals }) => refusals.map(({ name }) => name)), site.published().length, site.control.grants().map(({ posts }) => posts)], [null, ['refusal.admin-legal'], 3, [[id]]]);
+    site.save({ 'settings.json': '{}' }, 'anna');
+    const { stopped } = await site.build();
+    assert.deepEqual([stopped, site.published().length, site.control.grants()], [null, 2, []]);
+  }));
+
   // The content repository holds what a build that fails at the site's pages has published there, and
   // the deletion guard counts by it, though visitors never saw it.
   for (const { when, longer } of [{ when: 'while a build that then fails is under way for longer than it waits', longer: true }, { when: 'after a build that failed', longer: false }]) {
@@ -811,6 +829,35 @@ describe('a removal made while an earlier one has not reached the site', () => {
     }));
   }
 });
+
+// A source writes its posts in the site's main language, and an Editor their translations, which are
+// posts of their own that stay as they are.
+for (const { how, answer, kind } of [
+  { how: 'withdraws', answer: (key) => ({ key, withdrawn: true }), kind: ({ titles }) => titles.length },
+  { how: 'dates ahead', answer: (key) => ({ ...release(key), date: '2099-01-01T07:00:00Z' }), kind: ({ dated }) => dated?.length },
+]) {
+  test(`on a site in several languages, a run that ${how} most of the source's posts is held by those the source wrote, and leaves their translations`, async () => {
+    const site = newSite();
+    try {
+      site.describe({ ...declared, language: undefined, languages: ['en_GB', 'sv_SE'] });
+      const keys = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'];
+      await site.run({ posts: keys.map(release) });
+      const items = site.records.items('exchange');
+      site.save(Object.fromEntries(keys.map((key) => [items.get(key).path.replace('/en-GB/', '/sv-SE/'), `---\ntitle: Pressmeddelande ${key}\nslug: pressmeddelande-${key}\nstatus: published\ndate: 2026-12-01T07:00:00Z\n---\nText.\n`])), 'edith');
+      assert.equal((await site.build()).outcome, 'live');
+      const among = (tag) => site.published().filter((path) => path.startsWith(`releases/${tag}/`)).length;
+      assert.deepEqual([among('en-GB'), among('sv-SE')], [6, 6]);
+      const { held, wrote } = await site.run({ posts: keys.slice(0, 4).map(answer) });
+      assert.deepEqual([wrote, held?.posts.count, held?.posts.total, held && kind(held.posts)], [false, 4, 6, 4]);
+      assert.deepEqual(await site.confirm(), { written: true });
+      assert.deepEqual(site.control.grants()[0].posts.sort(), keys.slice(0, 4).map((key) => items.get(key).path.replace(/^releases\/|\.md$/g, '')).sort());
+      const { stopped } = await site.build();
+      assert.deepEqual([stopped, among('en-GB'), among('sv-SE'), site.control.grants()], [null, 2, 6, []]);
+    } finally {
+      site.store.close();
+    }
+  });
+}
 
 test('a removal of posts the site\'s first build is bringing looks no smaller for posts beside them whose moment has not come', async () => {
   const site = newSite();

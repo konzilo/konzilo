@@ -521,6 +521,37 @@ describe('the data sources\' duty', () => {
     assert.equal(commits.length, 4);
   });
 
+  test('posts dated ahead are counted as those withdrawn are, what an earlier run dated ahead read from the post\'s own file only where the last build\'s record does not tell it', async () => {
+    const FAR = '2099-01-01T07:00:00Z';
+    const dating = (...keys) => keys.map((key) => release(key, { date: FAR }));
+    answers.push({ answer: { posts: ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((key) => release(key)) } });
+    await duty.run();
+    const published = posts();
+    control.writeRecord({ source: 'commit-1', posts: Object.fromEntries(published.map((path, at) => [path, { source: 'exchange', state: 'live', title: `Release r${at + 1}`, version: files[path].sha }])), release: { name: 'r', source: 'commit-1', held: Object.fromEntries(published.map((path) => [path, files[path].sha])) } });
+    const postsRead = () => asked.filter((url) => /\/releases\/[^/]+\.md/.test(url)).map((url) => decodeURIComponent(new URL(url).pathname).split('/contents/')[1]);
+    asked.length = 0;
+    answers.push({ answer: { posts: dating('r1', 'r2', 'r3', 'r4') } });
+    await later();
+    assert.deepEqual(records.of('exchange').held.posts, { count: 4, total: 6, titles: [], dated: ['r1', 'r2', 'r3', 'r4'].map((key) => ({ title: `Release ${key}`, date: FAR })) });
+    assert.deepEqual(postsRead(), [], 'none read, however many the source has');
+
+    answers.push({ answer: { posts: dating('r1', 'r2') } });
+    await later();
+    assert.equal(commits.length, 2, 'two of six is written');
+    asked.length = 0;
+    answers.push({ answer: { posts: [{ key: 'r3', withdrawn: true }, { key: 'r4', withdrawn: true }] } });
+    await later();
+    assert.deepEqual(records.of('exchange').held.posts, { count: 4, total: 6, titles: ['Release r3', 'Release r4'], dated: ['r1', 'r2'].map((key) => ({ title: `Release ${key}`, date: FAR })), earlier: 2 });
+    assert.deepEqual(postsRead().sort(), ['r1', 'r2'].map(pathOf).sort(), 'the two changed since the build, each once');
+
+    asked.length = 0;
+    answers.push({ answer: { posts: ['r5', 'r6'].map((key) => release(key, { body: 'Corrected.' })) } });
+    const before = commits.length;
+    await later();
+    assert.equal(commits.length, before + 1);
+    assert.deepEqual(postsRead().sort(), ['r5', 'r6'].map(pathOf).sort(), 'and a run that takes nothing off reads none but those it writes');
+  });
+
   test('a run a purge comes in the middle of is no failure, and the source runs again as soon as it is over', async () => {
     answers.push((given) => {
       purging = true;
