@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
 import { check, localRegistry, release as makeImages, STEPS } from '../../scripts/images.js';
+import { ownFolder } from '../../scripts/own-folder.js';
 import { takeTurn } from '../../scripts/turn.js';
 import { ROLES } from './candidate.js';
 import { changedFiles, CHANGES, mountChanged } from './changed-core.js';
@@ -118,7 +119,7 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
   const publicKey = process.env.KONZILO_SIGNING_PUBLIC_KEY || join(core, 'compose/image-signing-key.pub');
   const turn = await takeTurn();
   // Made in the turn, so that a run that stops while it waits for it leaves nothing.
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-release-'));
+  const folder = ownFolder('server-release');
   const stageName = `${name}-stage`;
   // Each registry by its name, which goes whether or not this run made it.
   const remove = () => {
@@ -131,6 +132,9 @@ export async function makeReleases({ core, name, versions, say = () => {}, timer
     const releases = join(folder, 'releases');
     const made = {};
     for (const { version, role = 'candidate', scan } of versions) {
+      // A signal that came while the release before was made, by commands waited for one by one, is
+      // answered here.
+      await new Promise((go) => setImmediate(go));
       const tag = `v${version}`;
       const tell = (text) => say(`${version}, ${AS[role] ?? role}: ${text === 'scanning the lists' && !scan ? `leaving the lists unscanned, as ${role === 'candidate' ? 'a focused check certifies no release' : 'a stand-in is no release'}` : text}`);
       mkdirSync(join(releases, tag), { recursive: true });

@@ -36,8 +36,8 @@
 // one is owed (scripts/live-run.js).
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { constants, tmpdir } from 'node:os';
+import { appendFileSync, readFileSync, rmSync } from 'node:fs';
+import { constants } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -57,6 +57,7 @@ import { focusFrom, outside, SCENARIOS, wantedReleases } from '../server/lib/sce
 import { recordAt, recordPath } from './gate-record.js';
 import { openRun } from './gate-report.js';
 import { liveCopyRefusal, ranOnServer } from './live-run.js';
+import { ownFolder, sweepFolders } from './own-folder.js';
 import { onPinnedNode } from './pinned-node.js';
 
 await onPinnedNode();
@@ -95,11 +96,13 @@ say(`${focus ? `a focused check of ${focus}, which certifies no release` : 'ever
 const timer = timerOf({ file: 'images', run: record });
 let releases = null;
 const name = `konzilo-server-test-${process.pid}`;
-// Where the release before is fetched to, for the raise.
-const before = mkdtempSync(join(tmpdir(), 'konzilo-server-before-'));
+// What an earlier run that was killed outright left goes first. Then where the release before is
+// fetched to, for the raise.
+sweepFolders();
+const before = ownFolder('server-before');
 // A signal stops the files, each of which removes what it made as it stops, and the releases go
 // once they have. Before the files, it ends the invocation, the releases' registries going by
-// their names; a place in the queue for the turn, or the turn, goes at the exit
+// their names, and its folders as it exits (own-folder.js); a place in the queue for the turn, or the turn, goes at the exit
 // (scripts/turn.js), which leaves this answer alone as long as it is there.
 const stop = new AbortController();
 let begun = false;
@@ -113,7 +116,6 @@ for (const signal of STOPS) {
     }
     say(`${signal}: stopped before the files`);
     for (const made of [`${name}-registry`, `${name}-stage`]) spawnSync('docker', ['rm', '--force', '--volumes', made], { stdio: 'ignore' });
-    rmSync(before, { recursive: true, force: true });
     process.exit(128 + constants.signals[signal]);
   });
 }
