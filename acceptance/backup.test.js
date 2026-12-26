@@ -4,10 +4,13 @@
 // made while it holds the saves waiting at the web server and then going through; the snapshot
 // reads back whole, its databases opening, its repositories passing `git fsck` and its LFS objects
 // matching their digests; a time that passed while its container was stopped is to be made up for
-// minutes after it starts, once; a second backup with nothing changed stores almost nothing new; `konzilo
-// export` makes its archive by the same way; no container mounts Docker's socket; a hold of the
+// minutes after it starts, once; a second backup with nothing changed stores almost nothing new; the
+// two an update takes, the second made after the first, which the backup's program keeps no longer
+// than whoever asked for it lives; `konzilo export` makes its archive by the same way, one after
+// another too; no container that sends an archive has a log, and none mounts Docker's socket; a hold of the
 // saves whose holder is stopped lets them go at once, and one whose holder is killed within
-// seconds; and a restore of a snapshot taken before a purge of a passage, made after it, makes the
+// seconds; and a restore of the second of an update's two, taken before a purge of a passage, made
+// after it, gives what was saved between the two, makes the
 // purge again before the site opens, says so, and leaves the passage nowhere in either repository's
 // history nor on the site.
 
@@ -21,11 +24,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { dockerOf } from '../src/archive/compose-project.js';
+import { exportSite } from '../src/archive/export.js';
 import { readArchive } from '../src/archive/index.js';
 import { HELD_AHEAD } from '../src/backup/marks.js';
 import { NO_DESTINATION } from '../src/backup/program.js';
 import { partsOf, UTC } from '../src/format/time-zone.js';
 import { siteCompose } from '../src/site-compose.js';
+import { twoBackups } from '../src/update/two-backups.js';
+import { backupTaken } from '../src/update/update.js';
 import { clonedAnew } from './lib/cloned.js';
 import { readReachAround } from './lib/reach.js';
 import { makeSite } from './lib/site.js';
@@ -34,6 +41,9 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const CORE_VERSION = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
 // What is purged, a person's name and number, in a post's text.
 const PASSAGE = 'Ebba Svensson, 070-123 45 67';
+// What is saved, and uploaded, between the two backups of an update.
+const BETWEEN = 'A line saved between the two backups.';
+const UPLOADED = randomBytes(1 << 20);
 
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 async function until(what, check, within = 300_000) {
@@ -220,6 +230,62 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.ok(second.added < size / 10, `the second added ${second.added} bytes of an archive of ${size}, the first ${first.added}`);
   }, { timeout: 600_000 });
 
+  // As `konzilo update` asks for its two (src/update/two-backups.js).
+  test('takes the two backups of an update in one run, the second made after the first, of what has changed since, and lets the first go with it, or as soon as whoever asked has gone', async () => {
+    const docker = dockerOf({ folder: site.directory, env: site.env });
+    const asking = () => docker.startIn('backup', ['node', '/konzilo/bin/konzilo-backup.js', 'now', '--keep', '--twice']);
+    const kept = () => inBackup('find', '/backup-work/runs', '-type', 'f').trim().split('\n').filter(Boolean).map((path) => path.split('/').at(-1));
+    const said = [];
+    const child = asking();
+    const ended = new Promise((go) => child.on('close', go));
+    const program = twoBackups(child, { heard: (line) => said.push(line) });
+    const first = backupTaken(await program.answer());
+    assert.deepEqual(kept(), ['earlier.konzilo'], 'the first archive alone');
+    const { text } = await fileOf(post);
+    await save(post, `${text.trimEnd()}\n\n${BETWEEN}\n`, 'Saved between the two backups');
+    await api(`${repository()}/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: 'An original uploaded between the two backups', files: [{ operation: 'create', path: 'media/between.bin', content: UPLOADED.toString('base64') }] }) });
+    said.length = 0;
+    program.ask(first.destination);
+    const second = backupTaken(await program.answer());
+    assert.equal(await ended, 0);
+    assert.notEqual(second.snapshot, first.snapshot);
+    assert.deepEqual(kept(), []);
+    assert.ok(!said.some((line) => /bundling the site repository/.test(line)), 'the site\'s code from within the first');
+    // The one the restore below takes in.
+    snapshot = second.snapshot;
+
+    // Docker's command killed, as with the update's own process: nobody is left to say that it is over.
+    const killed = asking();
+    backupTaken(await twoBackups(killed).answer());
+    assert.deepEqual(kept(), ['earlier.konzilo']);
+    killed.kill('SIGKILL');
+    await until('the first archive gone', () => kept().length === 0, 20_000);
+    inBackup('node', '/konzilo/bin/konzilo-backup.js', 'let-go');
+  }, { timeout: 600_000 });
+
+  test('makes an archive after another where the site names no destination, whole by itself, in containers with no log', async () => {
+    const drivers = [];
+    const onHeld = async () => {
+      const ids = execFileSync('docker', ['ps', '--quiet', '--filter', `label=com.docker.compose.project=${site.name}`, '--filter', 'label=com.docker.compose.service=collect'], { encoding: 'utf8' }).trim().split('\n');
+      drivers.push(...ids.map((id) => execFileSync('docker', ['inspect', '--format', '{{.HostConfig.LogConfig.Type}}', id], { encoding: 'utf8' }).trim()));
+    };
+    const options = { folder: site.directory, holds: ['site', 'release'], kind: 'whole', docker: dockerOf({ folder: site.directory, env: site.env }), onHeld };
+    const first = await exportSite({ ...options, file: join(work, 'first.konzilo'), beyond: { earlier: null } });
+    const line = 'A line saved between the two archives.';
+    const { text } = await fileOf(post);
+    await save(post, `${text.trimEnd()}\n\n${line}\n`, 'Saved between the two archives');
+    const second = await exportSite({ ...options, file: join(work, 'second.konzilo'), beyond: { earlier: first.left } });
+    assert.deepEqual(drivers, ['none', 'none']);
+    rmSync(first.file);
+    const into = join(work, 'second');
+    await readArchive(second.file, { into, core: CORE_VERSION, forgejo: manifestForgejo() });
+    const clone = join(work, 'second-source');
+    git(work, 'clone', '--quiet', join(into, 'forgejo/repositories', site.name, 'source.bundle'), clone);
+    assert.match(readFileSync(join(clone, post), 'utf8'), new RegExp(`${BETWEEN}\\n\\n${line}`));
+    assert.deepEqual(second.manifest.parts.filter(({ path }) => path.startsWith('forgejo/lfs/')), first.manifest.parts.filter(({ path }) => path.startsWith('forgejo/lfs/')));
+    assert.ok(second.manifest.parts.some(({ path }) => path.startsWith('release/')));
+  }, { timeout: 600_000 });
+
   test('has konzilo export make its archive by the same way, and no container mount Docker\'s socket', async () => {
     const made = konzilo('export', '--whole', '--unlocked', work);
     assert.equal(made.status, 0, made.stderr);
@@ -279,7 +345,7 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.ok(await saveTakes('Saved after a killed collection.') < 5000);
   }, { timeout: 600_000 });
 
-  test('restores a snapshot taken before a purge of a passage, making the purge again before the site opens, and says so', async () => {
+  test('restores the second of an update\'s two backups, taken before a purge of a passage, making the purge again before the site opens, and says so', async () => {
     // The Admin takes the passage out of the post by hand, and then purges it from every revision.
     const { text } = await fileOf(post);
     await save(post, text.replace(`Ask ${PASSAGE} about it.`, 'Ask the office about it.'), 'Leave the contact out');
@@ -312,6 +378,9 @@ describe('a backup taken from within the project, and a restore that makes every
     }
     assert.equal(site.compose('exec', '-T', 'builder', 'sh', '-c', `grep -rl "${PASSAGE}" /public/ || true`).trim(), '', 'nowhere on the site');
     assert.match((await fileOf(post)).text, /Ask\s+about it\./, 'the post stands, the passage taken out of it, nothing in its place');
+    assert.ok((await fileOf(post)).text.includes(BETWEEN), 'what was saved between the two backups of the update');
+    const uploaded = await get(`${site.origin.git}/api/v1${repository()}/media/media/between.bin`, { headers: { authorization: `token ${token}` } });
+    assert.equal(createHash('sha256').update(Buffer.from(await uploaded.arrayBuffer())).digest('hex'), createHash('sha256').update(UPLOADED).digest('hex'), 'and an original uploaded between them');
   }, { timeout: 1_800_000 });
 
   // The Forgejo version the core pins, as an archive's manifest names it.
