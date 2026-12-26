@@ -178,7 +178,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     if (refused) throw new RestoreRefusal(refused);
   };
   mustBeFree(own);
-  const through = await ownFolder('konzilo-restore-', { signals, exit });
+  const temporary = await ownFolder('konzilo-restore-', { signals, exit });
   const reader = readerOf(docker, own, held, { log, signals, exit });
   // Docker, whose Compose has the project that is filled, whatever the folder's files say yet.
   let there = docker;
@@ -239,7 +239,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     }
     record = unsent.purges.reduce((joined, purge) => recordWith(joined, purge), record);
     log(`reading the snapshot ${shortOf(chosen)} of destination ${destination}, ${listed.destination}, taken ${momentOf(chosen.time)}${site === own.site ? '' : `, of the site ${site}`}`);
-    const file = join(through.folder, 'snapshot.konzilo');
+    const file = join(temporary.folder, 'snapshot.konzilo');
     await backupSays(reader.backup(['dump', String(destination), chosen.id], { site }), { output: createWriteStream(file, { mode: 0o600 }) });
     reader.done();
     let manifest;
@@ -255,7 +255,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
       throw new RestoreRefusal(`the import of the snapshot broke while ${error.step}: ${error.message.replace(/\.$/, '')}. The site is left stopped, half replaced: do not start it, and restore again once that is put right`);
     }
     purgesLetGo();
-    await through.remove();
+    await temporary.remove();
     let again = { made: [], found: [] };
     if (record.purges.length === 0) return { destination: listed.destination, snapshot: chosen, manifest, ...again };
 
@@ -289,7 +289,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
   } finally {
     // The unlocked archive first, and what the destination was read by; then the purge's program, held until it is started, so that a
     // signal meanwhile starts it again too.
-    await through.remove();
+    await temporary.remove();
     reader.done();
     if (purgesHeld) {
       startPurgesAgain();

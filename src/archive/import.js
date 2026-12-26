@@ -192,8 +192,8 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
   // The folder's project, as its own files name it.
   const own = docker.project();
   // The archive unlocked, every secret in it, which only its owner reads and nothing leaves behind.
-  const through = await ownFolder('konzilo-import-');
-  const work = through.folder;
+  const temporary = await ownFolder('konzilo-import-');
+  const work = temporary.folder;
   try {
     const unpacked = join(work, 'archive');
     log(`reading ${file}`);
@@ -307,6 +307,6 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     }
     return manifest;
   } finally {
-    await through.remove();
+    await temporary.remove();
   }
 }
