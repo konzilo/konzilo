@@ -604,9 +604,22 @@ function pictureDrawing(design, picture, { layout, side, ratio, height, count, b
 // the display width the editor gave it, in pixels, which each size is no wider than where the CSS
 // draws the picture no wider than its own width.
 export function pictureSizes(design, picture, { display = null, ...options } = {}) {
-  const { drawn, capped = false } = pictureDrawing(design, picture, options);
-  const sizes = sizesOf(drawn);
+  const { sizes, capped } = keptOf(design, [picture, options], () => {
+    const { drawn, capped = false } = pictureDrawing(design, picture, options);
+    return { sizes: sizesOf(drawn), capped };
+  });
   return capped && display ? sizesNoWider(sizes, display) : sizes;
+}
+
+// What `work` gives for a design by `key`, worked out once: a site draws the same few pictures, a
+// card's in a series of three, on page after page, and the widest of every place a series stands in
+// takes milliseconds. Like its measures, a design is not changed once it is made.
+const KEPT = new WeakMap();
+function keptOf(design, key, work) {
+  if (!KEPT.has(design)) KEPT.set(design, new Map());
+  const [kept, name] = [KEPT.get(design), JSON.stringify(key)];
+  if (!kept.has(name)) kept.set(name, work());
+  return kept.get(name);
 }
 
 // The display width the editor gave a picture, which the core writes into each of its `sizes` as
