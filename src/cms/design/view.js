@@ -50,6 +50,10 @@ function Told({ id, told }) {
     list ? h(Reasons, { refusals: list }) : null);
 }
 
+// A button that does nothing while the page is at work, `busy`, and yet keeps the focus it was pressed
+// with, which a disabled one loses.
+const Button = ({ words, busy, onClick, go = false, at, hint }) => react().createElement('button', { ref: at, type: 'button', className: `kz-design-button${go ? ' kz-design-go' : ''}`, 'aria-disabled': busy ? 'true' : undefined, 'aria-describedby': hint, onClick: busy ? undefined : onClick }, words);
+
 // How far the site's design is on its way to visitors, read out as it changes.
 function Way({ build }) {
   const { createElement: h } = react();
@@ -74,8 +78,9 @@ function Named({ design }) {
 }
 
 // The way to a file: a button that opens the browser's own choice of one, and the ground around it,
-// where one is dropped. `onFile(file)`, or `onFile(null)` for a folder or several files at once.
-function Choice({ busy, again, onFile }) {
+// where one is dropped. `onFile(file)`, or `onFile(null)` for a folder or several files at once. `at`:
+// where the button is kept, for the focus.
+function Choice({ busy, again, onFile, at }) {
   const { createElement: h, useRef, useState } = react();
   const input = useRef(null);
   const [over, setOver] = useState(false);
@@ -112,7 +117,7 @@ function Choice({ busy, again, onFile }) {
       if (file) onFile(file);
     },
   }),
-  h('button', { type: 'button', className: 'kz-design-button', disabled: busy, 'aria-describedby': 'konzilo-design-import-hint', onClick: () => input.current?.click() }, say(again ? 'design.chooseOther' : 'design.choose')),
+  h(Button, { at, busy, hint: 'konzilo-design-import-hint', onClick: () => input.current?.click(), words: say(again ? 'design.chooseOther' : 'design.choose') }),
   h('span', { style: TEXT }, say('design.drop')));
 }
 
@@ -127,8 +132,8 @@ function Ready({ file, now, busy, onImport, onCancel }) {
       h('p', { style: PLAIN }, say('design.replaces', { now: designNamed(now) })),
       h('p', { style: PLAIN }, say('design.replacesImages'))),
     h('div', { className: 'kz-design-ways' },
-      h('button', { type: 'button', className: 'kz-design-button kz-design-go', disabled: busy, onClick: onImport }, say('design.importNow')),
-      h('button', { type: 'button', className: 'kz-design-button', disabled: busy, onClick: onCancel }, say('design.cancel'))));
+      h(Button, { busy, go: true, onClick: onImport, words: say('design.importNow') }),
+      h(Button, { busy, onClick: onCancel, words: say('design.cancel') })));
 }
 
 // `timeZone`: the site's, which the page names beside the browser's where they differ, every moment
@@ -142,6 +147,7 @@ export function designPage({ credential = signedInCredential, timeZone = null, q
     // What each part of the page has just done, { import, before, export }.
     const [told, setTold] = useState({});
     const tell = (part, said) => setTold({ [part]: said });
+    const choice = useRef(null);
 
     // Which design the site has, asked again soon while it is on its way to visitors, and once more
     // after each save; an answer that comes after a later one's is left.
@@ -183,6 +189,11 @@ export function designPage({ credential = signedInCredential, timeZone = null, q
       const problem = given === null ? say('design.oneFile') : given.size > most ? tooLarge(given) : null;
       setFile(problem === null ? given : null);
       tell('import', problem === null ? null : { words: problem, alert: true });
+    };
+    // The button pressed goes with the file, so the focus goes back to where the file was chosen.
+    const cancel = () => {
+      setFile(null);
+      choice.current?.focus();
     };
     const importIt = async () => {
       const result = await saving('import', {
@@ -229,17 +240,17 @@ export function designPage({ credential = signedInCredential, timeZone = null, q
       section('now', 'design.now',
         h(Named, { design: now }),
         h(Way, { build }),
-        h('div', { className: 'kz-design-ways' }, h('button', { type: 'button', className: 'kz-design-button', disabled: busy, 'aria-describedby': 'konzilo-design-export-hint', onClick: exportIt }, say('design.export'))),
+        h('div', { className: 'kz-design-ways' }, h(Button, { busy, hint: 'konzilo-design-export-hint', onClick: exportIt, words: say('design.export') })),
         h('p', { id: 'konzilo-design-export-hint', style: HINT }, say('design.exportHint')),
         h(Told, { id: 'konzilo-design-export-told', told: told.export ?? null })),
       section('import', 'design.import',
         h('p', { id: 'konzilo-design-import-hint', style: HINT }, say('design.importHint', { most: sizeShown(most) })),
-        h(Choice, { busy, again: file !== null, onFile: chosen }),
-        file === null ? null : h(Ready, { file, now, busy, onImport: importIt, onCancel: () => setFile(null) }),
+        h(Choice, { at: choice, busy, again: file !== null, onFile: chosen }),
+        file === null ? null : h(Ready, { file, now, busy, onImport: importIt, onCancel: cancel }),
         h(Told, { id: 'konzilo-design-import-told', told: told.import ?? null })),
       section('before', 'design.before',
         before === null ? h('p', { style: PLAIN }, say('design.beforeNone')) : h(Named, { design: before }),
-        before === null ? null : h('div', { className: 'kz-design-ways' }, h('button', { type: 'button', className: 'kz-design-button', disabled: busy, onClick: bringBack }, say('design.usePrevious'))),
+        before === null ? null : h('div', { className: 'kz-design-ways' }, h(Button, { busy, onClick: bringBack, words: say('design.usePrevious') })),
         h(Told, { id: 'konzilo-design-before-told', told: told.before ?? null })),
       times ? h('p', { style: HINT }, zoneNote(timeZone, browserTimeZone(), { alike: 'design.zone', other: 'design.zoneNotSite' })) : null)]);
   };

@@ -85,8 +85,10 @@ describe('the Design page', { skip: machineNeeded('it changes the site\'s code, 
     await importing(page).getByRole('group', { name: `Import ${name}?` }).waitFor();
   };
   const replace = (page) => importing(page).getByRole('button', { name: 'Import and replace' }).press('Enter');
-  // Whether what has the focus holds `words`, as what has just been said takes it.
-  const focused = (page, words) => page.waitForFunction((held) => document.activeElement?.textContent.includes(held), words, { timeout: 30_000 });
+  // Until the focus is on an element that `where` finds, a button, the file chosen or what has just been
+  // said, and it holds `words`. Lost, the focus is the whole page's, which holds every word there is.
+  const focused = (page, where, words) => page.waitForFunction(([selector, held]) => document.activeElement?.matches(selector) && document.activeElement.textContent.includes(held), [where, words], { timeout: 30_000 });
+  const [BUTTON, CHOSEN, SAID] = ['button', '.kz-design-ready', '.kz-design-told'];
   const shows = (page, words, within = 240_000) => now(page).getByText(words, { exact: true }).waitFor({ timeout: within });
   // The logo of the site's start page, as a visitor has it.
   const logoShown = async () => {
@@ -163,13 +165,16 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
         assert.ok(await lines.count() >= 4);
         for (const line of await lines.all()) assert.notEqual(await line.evaluate((one) => getComputedStyle(one).display), 'none');
         await choose(page, 'broken.zip', BROKEN);
+        await importing(page).getByRole('button', { name: 'Cancel' }).press('Enter');
+        await focused(page, BUTTON, 'Choose a file…');
+        await choose(page, 'broken.zip', BROKEN);
         await replace(page);
         const refused = importing(page).getByRole('group', { name: 'broken.zip was not imported, and nothing was changed:' });
         await refused.waitFor({ timeout: 60_000 });
         const faults = await refused.getByRole('listitem').allTextContents();
         assert.equal(faults.length, 2, faults.join(' | '));
         assert.ok(faults.some((one) => one.includes('‘--kz-no-such-value’')) && faults.some((one) => one.includes('‘--kz-page-text-light’')), faults.join(' | '));
-        await focused(page, '--kz-no-such-value');
+        await focused(page, SAID, '--kz-no-such-value');
         assert.equal((await latest()).sha, sha, 'nothing is saved');
         await now(page).getByText(STANDARD).waitFor();
         // The refusal's own answer, which the browser logs.
@@ -183,10 +188,10 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
         const ready = importing(page).getByRole('group', { name: `Import ${file}?` });
         await ready.getByText(`It replaces ${STANDARD} whole`).waitFor();
         await ready.getByText('it replaces the site’s own in the site settings too').waitFor();
-        await focused(page, `Import ${file}?`);
+        await focused(page, CHOSEN, `Import ${file}?`);
         assert.equal((await latest()).sha, sha, 'nothing is sent before the Admin says so');
         await replace(page);
-        await focused(page, `${file} is now the site’s design. It changed the site’s logo and icon too.`);
+        await focused(page, SAID, `${file} is now the site’s design. It changed the site’s logo and icon too.`);
         await now(page).getByText(file, { exact: true }).waitFor();
         await now(page).getByText(/^The site is being built with this design\./).waitFor({ timeout: 60_000 });
         await shows(page, LIVE);
@@ -199,7 +204,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
 
       test('the export downloads the design as a zip', async () => {
         const { page } = anna;
-        const [download] = await Promise.all([page.waitForEvent('download'), now(page).getByRole('button', { name: 'Export the design' }).click()]);
+        const [download] = await Promise.all([page.waitForEvent('download'), now(page).getByRole('button', { name: 'Export the design' }).press('Enter')]);
         assert.equal(download.suggestedFilename(), `${site.name}-design.zip`);
         const files = unzip(await bytesOf(download));
         const [name] = [...files.keys()].filter((one) => one.endsWith('design.json'));
@@ -207,6 +212,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
         assert.deepEqual(values, { '--kz-page-background-light': color });
         assert.equal(files.get(name.replace('design.json', assets.logo)).toString(), drawing(color, 24));
         await now(page).getByText(`The design was exported as ${site.name}-design.zip.`).waitFor();
+        await focused(page, BUTTON, 'Export the design');
       }, { timeout: 60_000 });
 
       test('the previous design comes back once the Admin has said yes to the one named', async () => {
@@ -217,13 +223,13 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
         await back.press('Enter');
         await question.getByText(`This brings back ${STANDARD}.`).waitFor();
         await question.getByText(`It replaces ${file} whole`).waitFor();
-        await focused(page, 'Cancel');
+        await focused(page, BUTTON, 'Cancel');
         await page.keyboard.press('Enter');
         await question.waitFor({ state: 'hidden' });
         assert.equal((await latest()).sha, sha, 'nothing is changed at a no');
         await back.press('Enter');
         await question.getByRole('button', { name: 'Use the previous design' }).click();
-        await focused(page, `${STANDARD} is the site’s design again. It changed the site’s logo and icon too.`);
+        await focused(page, SAID, `${STANDARD} is the site’s design again. It changed the site’s logo and icon too.`);
         await shows(page, LIVE);
         await now(page).getByText(STANDARD, { exact: true }).waitFor();
         await previous(page).getByText(file, { exact: true }).waitFor();
@@ -265,7 +271,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
       assert.ok((await logoShown())?.includes('navy'), 'visitors see the site as it was');
       await previous(page).getByRole('button', { name: 'Use the previous design' }).click();
       await page.getByRole('alertdialog', { name: 'Use the previous design?' }).getByRole('button', { name: 'Use the previous design' }).click();
-      await focused(page, 'navy.zip is the site’s design again.');
+      await focused(page, SAID, 'navy.zip is the site’s design again.');
       await shows(page, LIVE);
       assert.deepEqual(reported(anna.seen), NOTHING);
     }, { timeout: 600_000 });

@@ -78,7 +78,7 @@
   font-weight: 600;
 }
 
-.kz-design-button:disabled {
+.kz-design-button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
 }
