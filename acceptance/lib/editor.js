@@ -9,6 +9,7 @@ import { noteBrowser } from './failure-watch.js';
 import { goingCalls, sendFromHere } from './going.js';
 import { liveCopy, opensOn } from './live-copy.js';
 import { BINDING, inEachFrame, lockAnswer, trailOf } from './trail.js';
+import { noteSave, passOver } from './turned-away.js';
 import { waits } from './waits.js';
 
 // Each engine as Playwright has it, but that a browser it launches waits for the machine's one
@@ -44,9 +45,10 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HE
   // `details`: each of `errors` as a failure report keeps it, with its time, its stack, the frame
   // it came from and the trail before it, and each promise a frame left rejected with the frame
   // it was in, which a test that clears `errors` leaves. `trail`: the last of what the browser
-  // met, in every frame (trail.js).
+  // met, in every frame (trail.js). `saves`: each save Forgejo turned away, until it goes through
+  // (turned-away.js).
   const trail = trailOf({ engine, origins: site.origin });
-  const seen = { outside: [], refused: [], errors: [], details: [], trail: trail.entries };
+  const seen = { outside: [], refused: [], errors: [], details: [], trail: trail.entries, saves: [] };
 
   // Nothing may leave this copy of the site: what is asked for outside its own hosts, a local
   // copy's local names or a live copy's names over HTTPS (live-copy.js), is noted and stopped, as a
@@ -127,6 +129,7 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HE
       // Each answer to a lock request, by its method, operation and status, with its time.
       const lock = lockAnswer({ method: response.request().method(), url: response.url(), status: response.status() });
       if (lock) trail.keep(lock);
+      noteSave(into, { method: response.request().method(), url: response.url(), body: () => response.request().postData(), status: response.status(), answer: () => response.text() });
       if (response.status() >= 400 && new URL(response.url()).pathname !== '/manifest.json') {
         into.errors.push(`${response.status()} ${response.url()}`);
         let frame = page.url();
@@ -176,14 +179,22 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HE
 }
 
 // What a session's `seen` holds to nothing where all went well: what was asked of outside, what
-// was refused and the errors. `details` and `trail` are a failure report's, and hold what any
-// session meets.
-export const reported = ({ outside, refused, errors }) => ({ outside, refused, errors });
+// was refused and the errors, but a save Forgejo turned away since another came first, which then
+// went through (turned-away.js). `details`, `trail` and `saves` hold what any session meets.
+export function reported(seen) {
+  passOver(seen);
+  const { outside, refused, errors } = seen;
+  return { outside, refused, errors };
+}
 
-// The errors of `seen` so far, taken out of it, for a test to hold to exactly what it provoked:
-// each without what no two of the same share, the stack below a logged error's words and the tab a
-// form's lock is asked for.
-export const errorsMet = (seen) => seen.errors.splice(0).map((one) => one.replace(/\n {4}at [^]*$/, '').replace(/\?tab=[0-9a-f-]+$/, ''));
+// The errors of `seen` so far, taken out of it, for a test to hold to exactly what it provoked,
+// the same save passed over: each without what no two of the same share, the stack below a logged
+// error's words and the tab a form's lock is asked for.
+export function errorsMet(seen) {
+  passOver(seen);
+  seen.saves?.splice(0);
+  return seen.errors.splice(0).map((one) => one.replace(/\n {4}at [^]*$/, '').replace(/\?tab=[0-9a-f-]+$/, ''));
+}
 
 // How an icon of the core's own beside its words, in `control`, is drawn: its font, its size, its
 // box, a glyph's and not its name's in words, whether it stands before the words, and whether its

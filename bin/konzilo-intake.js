@@ -19,10 +19,9 @@
 // --content   the content folder; $KONZILO_CONTENT or `content` by default
 // --confirm   the code of a deletion the guard stopped, which holds for this build alone
 // --granted   a JSON file of what a person has said yes to removing in another way, an Admin's
-//             yes to a data source's run held back, { posts, rows }, the posts by the ledger's
-//             key for each and the rows by their dataset's name and key, which the guard neither
-//             counts nor puts in the code (src/intake/guard.js); a deletion of such a post stands,
-//             whoever pushed it (src/intake/index.js)
+//             yes to a data source's run held back, { posts, dated, rows } (src/granted.js), which
+//             the guard neither counts nor puts in the code (src/intake/guard.js); a deletion of
+//             one of its `posts` stands, whoever pushed it (src/intake/index.js)
 // --now       the moment it runs at, an ISO 8601 date and time with its offset or Z, as
 //             2026-11-03T12:00:00Z; the clock's by default. What it writes follows the
 //             moment, which posts are published and the service registry's `revised`
@@ -117,7 +116,7 @@ const grantedGiven = () => {
     // Read as no yes, below.
   }
   if (read === null) {
-    console.error(`konzilo-intake: ${parsed.values.granted} holds no yes of the shape { posts, rows }`);
+    console.error(`konzilo-intake: ${parsed.values.granted} holds no yes of the shape { posts, dated, rows }`);
     process.exit(2);
   }
   return read;

@@ -59,7 +59,7 @@ const standIn = (path, { version = VERSION, log = '/dev/null', exit = 0 } = {}) 
 // A checkout with the core's own command for the tests, the pin at the version the tests run on,
 // and `tests`, each file's text by its name.
 const checkoutIn = (folder, tests) => {
-  for (const path of ['scripts/test.js', 'scripts/pinned-node.js', 'scripts/alive.js', 'scripts/pins.js', 'scripts/versions', 'src/node-exit.js']) {
+  for (const path of ['scripts/test.js', 'scripts/pinned-node.js', 'scripts/alive.js', 'scripts/run-folders.js', 'scripts/pins.js', 'scripts/versions', 'src/node-exit.js']) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     copyFileSync(join(core, path), join(folder, path));
   }

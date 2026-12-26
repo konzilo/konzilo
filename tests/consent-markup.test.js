@@ -392,11 +392,13 @@ describe('a page made of the markup functions alone, with the client', () => {
   test('the visitor\'s choice shows in the declaration\'s locale, en-GB for English, on a page whose own language says otherwise', () => {
     const html = `<!doctype html><html lang="en-US"><body>${consentMarkup({ ...input, language: 'en' })}<main>${cookieDeclarationMarkup({ ...input, language: 'en' })}</main></body></html>`;
     const { window } = new JSDOM(html, { url: 'https://www.example.com/cookies/', runScripts: 'outside-only' });
-    window.localStorage.setItem('konzilo-consent', JSON.stringify({ time: '2026-11-10T09:14:00.000Z', revision: registry.revision, categories: { necessary: true, statistics: false, marketing: false }, services: { consent: true, counter: false, video: false } }));
+    // A moment ago, since a choice is kept for twelve months.
+    const time = new Date(Date.now() - 60_000).toISOString();
+    window.localStorage.setItem('konzilo-consent', JSON.stringify({ time, revision: registry.revision, categories: { necessary: true, statistics: false, marketing: false }, services: { consent: true, counter: false, video: false } }));
     window.eval(`(${consentClient})({});\n(${cookieDeclaration})();`);
     const shown = text(window.document.querySelector('.konzilo-declaration-choice time'));
-    assert.equal(shown, new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short' }).format(new Date('2026-11-10T09:14:00.000Z')));
-    assert.notEqual(shown, new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeStyle: 'short' }).format(new Date('2026-11-10T09:14:00.000Z')));
+    assert.equal(shown, new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(time)));
+    assert.notEqual(shown, new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(time)));
     assert.equal(window.document.querySelector('.konzilo-declaration').dataset.konziloDeclarationLocale, 'en-GB');
   });
 

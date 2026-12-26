@@ -14,11 +14,11 @@
 // why, is said at the end (acceptance/lib/live-reporter.js).
 
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { constants, tmpdir } from 'node:os';
+import { constants } from 'node:os';
 import { join } from 'node:path';
 
 import { onPinnedNode } from './pinned-node.js';
+import { runFolder } from './run-folders.js';
 import { runInTurn } from './turn.js';
 
 await onPinnedNode();
@@ -31,8 +31,7 @@ if (live) {
   const [waits, reporter] = ['waits', 'live-reporter'].map((name) => new URL(`../acceptance/lib/${name}.js`, import.meta.url).href);
   const reporters = ['spec', reporter].flatMap((one) => [`--test-reporter=${one}`, '--test-reporter-destination=stdout']);
   // What tests the files have, which the reporter reads once they have run.
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-live-'));
-  process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
+  const folder = runFolder('live');
   const env = { ...process.env, KONZILO_LIVE_NAMES: join(folder, 'names.jsonl') };
   const run = spawn(process.execPath, [`--import=${waits}`, '--test', '--test-concurrency=1', '--test-timeout=3600000', ...reporters, ...files], { stdio: 'inherit', env });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => run.kill(signal));

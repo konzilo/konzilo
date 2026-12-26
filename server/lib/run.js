@@ -85,11 +85,12 @@ export const writesOn = () => {
 };
 
 // `remove`, which removes what a run made, run once however often it is asked for, at the run's end
-// or on a signal of STOPS, after which the run ends. A signal that comes again meanwhile, as a closed
+// or on a signal of STOPS, after which the run ends; before it `first`, which takes from what is to go
+// what the record is to have, and whose failure stops no removal. A signal that comes again meanwhile, as a closed
 // terminal's does, or one sent to the run's group and to the run itself, waits for the same removal.
-export function removedOnce(remove) {
+export function removedOnce(remove, { first = async () => {} } = {}) {
   let removed = null;
-  const once = () => (removed ??= remove());
+  const once = () => (removed ??= (async () => first())().catch(() => {}).then(remove));
   for (const signal of STOPS) {
     process.on(signal, () => {
       writesOn();

@@ -7,11 +7,11 @@
 // from.
 
 import { execFileSync } from 'node:child_process';
-import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join, normalize } from 'node:path';
 
+import { runFolder } from '../../scripts/run-folders.js';
 import { majorOf } from '../../src/launcher/pick.js';
 
 const AUTHOR = { GIT_AUTHOR_NAME: 'Server Test', GIT_AUTHOR_EMAIL: 'server-test@example.org', GIT_COMMITTER_NAME: 'Server Test', GIT_COMMITTER_EMAIL: 'server-test@example.org' };
@@ -21,7 +21,7 @@ const AUTHOR = { GIT_AUTHOR_NAME: 'Server Test', GIT_AUTHOR_EMAIL: 'server-test@
 // port, address, work, head(), read(path), commit(message, change), nameMajor(major), revert(),
 // remove() }, `address` what a server clones, and `work` the clone here.
 export async function siteRepository({ core, name, version, files = {}, message = 'Add the server test\'s own files' }) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-site-'));
+  const folder = runFolder('server-site');
   const work = join(folder, name);
   const bare = join(folder, 'served', `${name}.git`);
   const git = (...args) => execFileSync('git', args, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...AUTHOR } });

@@ -86,7 +86,8 @@ const STATUSES = new Set(POST_STATUSES);
 // facts for the same source file stand otherwise (videos.js).
 // `pushes`: what is known of the pushes themselves, { by(commit), waits(commit) }
 // (source-accounts.js); nothing where left out.
-// `granted`: what a person has said yes to removing in another way, { posts, rows } (src/granted.js).
+// `granted`: what a person has said yes to removing in another way, { posts, dated, rows }
+// (src/granted.js), of which its `posts` alone let a deletion stand, whoever pushed it.
 // `assume`: in a live preview, the moment it stands at now: a trigger that waits for a post the
 // timeline knows nothing of is taken to happen by the latest of its post's own moments, where that
 // is after it (ADR 0076).

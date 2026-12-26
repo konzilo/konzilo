@@ -23,14 +23,16 @@ const folderOf = () => {
 
 // A Docker that holds the containers, volumes and networks of each project in `projects`, by name,
 // each project's images, `konzilo-web:<name>` and `konzilo-builder:<name>`, and the containers of
-// no project in `containers`; it removes what it is asked to by name, but what `refuses` names,
-// and answers nothing else, a prune least of all. `asked` lists what it was asked.
-const dockerOf = ({ projects = [], containers = [], refuses = [] } = {}) => {
+// no project in `containers`, and `untagged`, each { id, project }, an image a build by the project
+// made that no name holds any more; it removes what it is asked to by name, but what `refuses`
+// names, and answers nothing else, a prune least of all. `asked` lists what it was asked.
+const dockerOf = ({ projects = [], containers = [], refuses = [], untagged = [] } = {}) => {
   const held = {
     containers: [...projects.flatMap((project) => [`${project}-web-1`, `${project}-builder-1`].map((name) => ({ id: `id-${name}`, name, project }))), ...containers.map((name) => ({ id: `id-${name}`, name, project: null }))],
     volumes: projects.flatMap((project) => [`${project}_site-data`].map((name) => ({ name, project }))),
     networks: projects.map((project) => ({ id: `id-${project}_default`, name: `${project}_default`, project })),
     images: projects.flatMap((project) => [`konzilo-web:${project}`, `konzilo-builder:${project}`]),
+    ...(untagged.length > 0 ? { untagged } : {}),
   };
   const asked = [];
   const answer = (stdout = '', status = 0) => ({ status, stdout, stderr: status === 0 ? '' : 'refused\n' });
@@ -51,7 +53,10 @@ const dockerOf = ({ projects = [], containers = [], refuses = [] } = {}) => {
     }
     if (args[0] === 'rm' && args[1] === '--force') return removing('containers', args.slice(3), (item) => item.name);
     if (args[0] === 'container' && args[1] === 'rm') return removing('containers', args.slice(4), (item) => item.id);
-    if (args[0] === 'image' && args[1] === 'rm') return removing('images', args.slice(2), (item) => item);
+    if (args[0] === 'image' && args[1] === 'rm') {
+      if (held.untagged) removing('untagged', args.slice(2), (item) => item.id);
+      return removing('images', args.slice(2), (item) => item);
+    }
     if (args[0] === 'volume' && args[1] === 'rm') return removing('volumes', args.slice(3), (item) => item.name);
     if (args[0] === 'network' && args[1] === 'rm') return removing('networks', args.slice(2), (item) => item.id);
     if (args[0] === 'ps') {
@@ -61,6 +66,7 @@ const dockerOf = ({ projects = [], containers = [], refuses = [] } = {}) => {
     }
     if (args[0] === 'volume' && args[1] === 'ls') return answer(held.volumes.filter((item) => item.project === labelled(args)).map((item) => `${item.name}\n`).join(''));
     if (args[0] === 'network' && args[1] === 'ls') return answer(held.networks.filter((item) => item.project === labelled(args)).map((item) => `${item.id} ${item.name}\n`).join(''));
+    if (args[0] === 'image' && args[1] === 'ls' && args.includes('dangling=true')) return answer(held.untagged.filter((item) => item.project === labelled(args)).map((item) => `${item.id}\n`).join(''));
     if (args[0] === 'image' && args[1] === 'ls') {
       const asked = args.flatMap((arg, at) => (args[at - 1] === '--filter' ? [arg.replace(/^reference=/, '')] : []));
       return answer(held.images.filter((image) => asked.includes(image)).map((image) => `${image}\n`).join(''));
@@ -106,6 +112,19 @@ test('what the first removal left is removed again by name, and what still remai
   assert.deepEqual(left, ['volume accept-1_site-data', 'image konzilo-builder:accept-1']);
   assert.deepEqual(said, ['accept-1 left behind what could not be removed: volume accept-1_site-data, image konzilo-builder:accept-1']);
   assert.deepEqual(held.containers, []);
+});
+
+test('takes the images its projects\' builds left without a name, by the project each was built by, and no other', () => {
+  const folder = folderOf();
+  const directory = join(folder, 'accept-1');
+  mkdirSync(directory);
+  const untagged = [['a', 'accept-1'], ['b', 'accept-1-b'], ['c', 'accept-12'], ['d', 'demo'], ['e', 'accept-1-b']].map(([id, project]) => ({ id, project }));
+  const { docker, held } = dockerOf({ projects: ['accept-1'], untagged, refuses: ['e'] });
+  const said = [];
+  const left = removeByName({ project: { name: 'accept-1', directory }, untagged: ['accept-1', 'accept-1-b'], folders: [folder] }, { docker, say: (line) => said.push(line) });
+  assert.deepEqual(held.untagged.map(({ id }) => id), ['c', 'd', 'e']);
+  assert.deepEqual(left, ['image e, which a build by accept-1-b left without a name']);
+  assert.deepEqual(said, ['accept-1 left behind what could not be removed: image e, which a build by accept-1-b left without a name']);
 });
 
 test('the gate\'s removal takes its container and its folder by name, and names a container it could not remove', () => {
