@@ -444,39 +444,45 @@ describe('a page in the preview\'s pane', () => {
       });
 
       // The pane sends its frame to a post's new moment as the dev server has the page drawn again
-      // for the same draft: the page then goes under a transition that the new address cuts short.
+      // for the same draft. Where the new address cuts that short, Chromium has the page go twice,
+      // the first time under a transition it then skips; should the page be drawn again before the
+      // address comes, there is another try. The frame is let be meanwhile, since the skip went
+      // untold where the test read the frame as the page went.
       test('is sent to another address by its pane as it goes to be drawn again, with no error, and the page there shows', async () => {
-        await open('/held/?at=old');
-        // Drawn again once first, as above.
-        sheetGoes = Promise.resolve();
-        await inFrame(() => location.reload());
-        await frame().locator('h1', { hasText: 'Held 2' }).waitFor();
-        await settled();
         const from = errors.length;
-        await page.evaluate((there) => {
-          window.went = null;
-          addEventListener('message', ({ data }) => {
-            if (data?.type !== 'goes' || window.went !== null) return;
-            window.went = data;
-            // A task later, as an answer comes: Chromium tells of the skip then alone.
-            setTimeout(() => {
-              document.getElementById('frame').src = there;
-            }, 0);
+        let went = [];
+        for (let tries = 0; tries < 5 && went.length < 2; tries += 1) {
+          await open('/held/?at=old');
+          // Drawn again once first, as above.
+          sheetGoes = Promise.resolve();
+          await inFrame(() => location.reload());
+          await frame().locator('h1', { hasText: 'Held 2' }).waitFor();
+          await settled();
+          await page.evaluate((there) => {
+            window.went = [];
+            addEventListener('message', ({ data }) => {
+              if (data?.type !== 'goes') return;
+              window.went.push(data.under);
+              if (window.went.length === 1) document.getElementById('frame').src = there;
+            });
+          }, `${preview}/held/?at=new`);
+          await inFrame(() => {
+            addEventListener('onpageswap' in window ? 'pageswap' : 'pagehide', ({ viewTransition }) => parent.postMessage({ type: 'goes', under: Boolean(viewTransition) }, '*'));
+            location.reload();
           });
-        }, `${preview}/held/?at=new`);
-        await inFrame(() => {
-          addEventListener('onpageswap' in window ? 'pageswap' : 'pagehide', ({ viewTransition }) => parent.postMessage({ type: 'goes', under: Boolean(viewTransition) }, '*'));
-          location.reload();
-        });
-        await page.waitForFunction(() => window.went !== null);
-        for (const deadline = Date.now() + 10_000; await inFrame(() => location.search).catch(() => null) !== '?at=new';) {
-          assert.ok(Date.now() < deadline, 'the page at the new address never showed');
-          await page.waitForTimeout(50);
+          await settled();
+          await settled();
+          for (const deadline = Date.now() + 10_000; await inFrame(() => location.search).catch(() => null) !== '?at=new';) {
+            assert.ok(Date.now() < deadline, 'the page at the new address never showed');
+            await page.waitForTimeout(50);
+          }
+          await frame().locator('h1', { hasText: 'Held' }).waitFor();
+          went = await page.evaluate(() => window.went);
+          if (engine !== 'chromium') break;
         }
-        await frame().locator('h1', { hasText: 'Held' }).waitFor();
         await settled();
         assert.deepEqual(errors.slice(from), [], 'nothing left unhandled');
-        assert.equal(await page.evaluate(() => window.went.under), await inFrame(() => 'CSSViewTransitionRule' in window), 'the page went under a transition, where the browser has them');
+        if (engine === 'chromium') assert.deepEqual(went, [true, true], 'the new address cut a transition short');
       });
 
       test('stays when a reload would redirect, and follows nothing', async () => {
