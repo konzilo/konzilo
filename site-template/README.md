@@ -31,7 +31,9 @@ Every command runs in Konzilo's images with the site's folder mounted, at the ne
 
 ## The built-in templates
 
-The built-in templates' `site-description.json` is the demo model, in British English (`"language": "en_GB"`), with one form, `contact`, which a page of the demo content places, and one type of the site's own as a sample, the report, whose field `documents` names documents of the document library, and whose page, `src/pages/[...report].astro`, lists them as links, each with its type and size after it, through Konzilo's `documentsOf()`. The demo content holds no report. `demo-content/` holds what that model's content files look like, as `content-format.md` describes them.
+The built-in templates' `site-description.json` is the demo model, in British English (`"language": "en_GB"`), with one form, `contact`, which a page of the demo content places, and one type of the site's own as a sample, the report, whose field `documents` names documents of the document library, and whose page, `src/pages/[...report].astro`, lists them as links, each with its type and size after it, through Konzilo's `documentsOf()`. The demo content holds no report. Its pages and canvases take every component of Konzilo's, and its articles and reports the fact box, the eyebrow and a list drawn in another form.
+
+Their settings beside the core's own are what the header and the footer show, each only where an Admin has filled it in: a slogan beside the site's title, the words of the button in the header and the page it leads to, the footer's text and its note, and the menu of social links, a row of icons. Until an Admin has set a logo under *Site settings*, the header and the footer show a placeholder beside the site's title. The demo content has none, so a new local copy shows it. `demo-content/` holds what that model's content files look like, as `content-format.md` describes them.
 
 ## A field that chooses posts
 
@@ -53,20 +55,22 @@ const pages = await chosenPosts(report, 'about');
 
 A choice that has no page now is left out with a warning on *Publishing*, and the report is published. A post list filters by such a field, `where="about=this"` in a page's body listing the reports about it.
 
+## How a site looks
+
+Konzilo draws every site with its own components in the site's design, Konzilo's default design until the site has another ([ADR 0100](../docs/adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)). The built-in templates hold no style and no component of a look of their own. Each says what page it draws, `await designPage(Astro, { entry })`, and places Konzilo's parts around the post's body, so a new design, and a mended component, reaches a site that has ejected them as it reaches any other. [`docs/site-design.md`](../docs/site-design.md) is the contract for all a site's own code may count on.
+
+A site that has ejected its templates changes how it looks in one of these ways, the first that is enough:
+
+1. **Another design** changes colours, typefaces, sizes, spaces, and how the header, the footer and the components are laid out, with no code.
+2. **Styles of its own** go in a stylesheet named under `bodyStyles` in `astro.config.mjs`, for what stands in a body, or imported by the layout, for the rest. They win over Konzilo's without a stronger selector, and take the design's values, `var(--kz-link)`, `var(--kz-space-band)`, so that they follow the design ([*How a page is drawn*](../docs/site-design.md#how-a-page-is-drawn)). The editor's body field shows a body's text in `bodyStyles` too.
+3. **Templates of its own** in place of a built-in one, with Konzilo's parts where they fit: another opening for an article, a page for a type of the site's own.
+4. **A component or a presentation of its own**, declared in `site-description.json` and drawn by a component named under `directives` or `presentations` ([`content-format.md`](../content-format.md#a-sites-own-components)). A presentation by the name of one of Konzilo's is drawn in its place.
+
+An image is drawn in the widths and the ratio of the design, by where it stands. A template of the site's own that draws one takes them from `imageVersions()`, with the image, for its focal point, and `images` in `astro.config.mjs` gives a context others ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)).
+
 ## The start page
 
-An Admin may choose a page as the start page in the editor's *Site settings*, under *Start page*, and edit it as any page. `src/pages/[...start].astro` draws it at the root, through Konzilo's `Body`, from the `entry` that Konzilo's `startPages()` gives it, a canvas without header and footer, and its post list's later pages at `/page/2/` and on; where none is chosen, as on a site in several languages, it draws the template's own start page, the newest articles ([ADR 0033](../docs/adr/0033-keep-menus-settings-and-the-sites-identity-in-files-an-admin-edits.md)). A site whose start route draws only a page of its own shows that, and the chosen page nowhere, so a design's start route draws `entry` where it has one.
-
-## A site that takes a design package
-
-A site may take its look from a design package, which holds a design's components, presentations and styles, installed in the site repository and named by its package specifiers ([ADR 0054](../docs/adr/0054-take-a-sites-design-from-the-konzilo-design-system.md), [ADR 0060](../docs/adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md)):
-
-- **Its components** are the site's by `componentsFrom` in `site-description.json`, the package's JSON file of them, with the site's labels under `componentLabels`, and what they hold is checked by `componentChecks`, the package's module ([`content-format.md`](../content-format.md#a-sites-own-components)). The package's file gives the texts an editor reads where that check refuses a component, in each language the package has them in, and the site gives texts of its own over them under `componentLabels` too ([`content-format.md`](../content-format.md#what-a-components-check-gives)). A type's `elements` names those its posts may hold.
-- **Its Astro components draw them,** registered in `astro.config.mjs`: each component's by its directive's name under `konzilo({ directives })`, and each presentation a post list names under `presentations`, as the template registers its own form, list and cards.
-- **Its styles stand in place of the template's own:** its body styles and tokens go to `bodyStyles` and `tokens`, the class its body styles are written for to `bodyClass`, and its stylesheets to the layout, in place of those in `src/styles/`. The editor's body field shows a body's text in the same body styles, under that class.
-- **The widths it draws images at go to `images`:** for each context, a body's image, a gallery's, the lightbox's, a hero's and a card's, the widths of its versions and its `sizes`, so that a browser loads a version no wider than the design draws the image, and the aspect ratio it draws a body's, a gallery's, a hero's or a card's image in, `ratio`, if any, to which each image is cropped around its focal point. A context it leaves out keeps the core's, which fit the template's own measures and crop nothing. The template's templates take a card's and the main image's from `imageVersions()`, with the image, for its focal point ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)).
-
-Konzilo Design is one such package, and a site's choice, not the core's: nothing here requires it. A site that `new-site` has just made is wired to it by its own command, `konzilo-design wire <site>`, run from a checkout of [`konzilo/konzilo-design`](https://github.com/konzilo/konzilo-design) on the site's folder; its first release with the command is 0.23.0. It writes the configuration, the site description's declarations, a thin layout and the templates, and removes the template's own styles. What it writes, and how a later release reaches the site, is in its guide, [*How a site takes its design*](https://github.com/konzilo/konzilo-design/blob/main/docs/spec/konzilo.md#how-a-site-takes-its-design).
+An Admin may choose a page as the start page in the editor's *Site settings*, under *Start page*, and edit it as any page. `src/pages/[...start].astro` draws it at the root, through Konzilo's `Body`, from the `entry` that Konzilo's `startPages()` gives it, a canvas without header and footer, and its post list's later pages at `/page/2/` and on; where none is chosen, as on a site in several languages, it draws a start page of its own, with the site's title, its description and the newest articles ([ADR 0033](../docs/adr/0033-keep-menus-settings-and-the-sites-identity-in-files-an-admin-edits.md)). A site whose start route draws only a page of its own shows that, and the chosen page nowhere, so a start route draws `entry` where it has one.
 
 ## A site's data sources
 
