@@ -91,7 +91,7 @@ async function logoAddress(image) {
 // of the site's logo, its structured data and its icons, reads the settings.
 async function logosOf(settings) {
   const [light, dark] = await Promise.all([logoAddress(settings.logo), logoAddress(settings.logoDark)]);
-  if (light || dark) return { light: light ?? dark, dark: dark ?? light };
+  if (light || dark) return { light: light ?? dark, dark: dark ?? light, alt: settings.logo?.alt?.trim() || undefined };
   const served = (path) => (path === undefined ? undefined : `${BASE}${folder}${path}`);
   return { light: served(design.assets.logo), dark: served(design.assets['logo-dark']), placeholder: true };
 }

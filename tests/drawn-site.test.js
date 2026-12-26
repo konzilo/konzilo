@@ -127,9 +127,13 @@ describe('a site whose own configuration adds to its design', () => {
       const found = sheets.findIndex((href) => cssAt(dist, href, '/preview/').includes(text));
       return [found, found === -1 ? -1 : cssAt(dist, sheets[found], '/preview/').indexOf(text)];
     };
-    const places = [at('--kz-theme-primary: #0F5C4D;'), at('kz-core.surfaces{'), at('.kz-footer-social'), at('--own:')];
-    for (const [sheet] of places) assert.notEqual(sheet, -1, JSON.stringify({ sheets, places }));
-    assert.deepEqual([...places].sort(([a, b], [c, d]) => a - c || b - d), places);
+    // What Konzilo makes of the values and the components' styles stand in cascade layers, so which of
+    // the two a stylesheet holds first says nothing.
+    for (const drawing of ['kz-core.surfaces{', '.kz-footer-social']) {
+      const places = [at('--kz-theme-primary: #0F5C4D;'), at(drawing), at('--own:')];
+      for (const [sheet] of places) assert.notEqual(sheet, -1, JSON.stringify({ drawing, sheets, places }));
+      assert.deepEqual([...places].sort(([a, b], [c, d]) => a - c || b - d), places, drawing);
+    }
   });
 
   test('takes the theme colour its tokens name from its own property, and the one they leave out from the design', () => {

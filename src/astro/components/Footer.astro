@@ -10,7 +10,8 @@ import { footerHtml } from '../../design/frame/footer-html.js';
 import fit from '../../design/frame/footer-fit.js?url&no-inline';
 import scrollTimeline from '../../design/frame/scroll-timeline-polyfill.js?url&no-inline';
 
-const { consent = 'lower-b2', ...props } = Astro.props;
+// Astro hands a component placed in a slot the slot's name too, which is no attribute of the footer's.
+const { consent = 'lower-b2', slot: placed, ...props } = Astro.props;
 const slots = {};
 for (const name of ['upper', 'lower'].flatMap((band) => FOOTER_CELLS.map((cell) => `${band}-${cell}`))) {
   if (Astro.slots.has(name)) slots[name] = String((await Astro.slots.render(name)) ?? '');
