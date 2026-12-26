@@ -25,6 +25,8 @@ const write = (folder, path, text) => {
 };
 const read = (folder, path) => (existsSync(join(folder, path)) ? readFileSync(join(folder, path), 'utf8') : null);
 const files = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1)).sort();
+// What giveBack() gives where there is nothing to say.
+const NOTHING = { given: [], left: [], kept: [], links: [], failed: [], fictions: [] };
 const back = (more = {}) => giveBack({ copy, site, before, stood, laid: ['src'], id: ID, ...more });
 
 // A site's folder, and the copy made of it, which holds the built-in templates besides, as the script
@@ -118,11 +120,11 @@ test('says nothing of a link of the site\'s own, and names it where the script r
   for (const folder of [site, copy]) for (const name of ['one', 'two', 'three']) symlinkSync('notes.txt', join(folder, name));
   stood = standingOf(site);
   before = entriesOf(copy);
-  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back(), NOTHING);
   rmSync(join(copy, 'one'));
   rmSync(join(copy, 'two'));
   write(copy, 'two', 'a file\n');
-  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: ['one', 'two'], failed: [] });
+  assert.deepEqual(await back(), { ...NOTHING, links: ['one', 'two'] });
   assert.ok(lstatSync(join(site, 'two')).isSymbolicLink());
 });
 
@@ -145,7 +147,7 @@ test('leaves the files of a folder that cannot be read, and names the folder', {
 
 test('names what a script removed too, where another worked in the copy and none makes it now', async () => {
   rmSync(join(copy, 'notes.txt'));
-  assert.deepEqual(await back({ sole: () => false }), { given: [], left: ['notes.txt'], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back({ sole: () => false }), { ...NOTHING, left: ['notes.txt'] });
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
@@ -171,7 +173,7 @@ test('says nothing of a save that konzilo dev has not yet brought to the copy, a
   write(copy, 'content/posts/a.md', 'a save\n');
   write(site, 'content/posts/a.md', 'the save after it\n');
   setTimeout(() => write(copy, 'content/posts/a.md', 'the save after it\n'), 300);
-  assert.deepEqual(await back(), { given: [], left: [], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back(), NOTHING);
   assert.equal(read(site, 'content/posts/a.md'), 'the save after it\n');
 });
 
@@ -180,7 +182,7 @@ test('removes no file a person moved away and back, whose copy is gone', async (
   rmSync(join(copy, 'notes.txt'));
   await new Promise((go) => setTimeout(go, 20));
   renameSync(join(site, 'aside.txt'), join(site, 'notes.txt'));
-  assert.deepEqual(await back(), { given: [], left: ['notes.txt'], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back(), { ...NOTHING, left: ['notes.txt'] });
   assert.equal(read(site, 'notes.txt'), 'kept\n');
 });
 
@@ -191,7 +193,7 @@ test('overwrites no file a person put another in the place of for a while', asyn
   write(copy, 'content/posts/a.md', 'a trial\n');
   await new Promise((go) => setTimeout(go, 20));
   renameSync(join(site, 'aside.md'), join(site, 'content/posts/a.md'));
-  assert.deepEqual(await back(), { given: [], left: ['content/posts/a.md'], kept: [], links: [], failed: [] });
+  assert.deepEqual(await back(), { ...NOTHING, left: ['content/posts/a.md'] });
   assert.equal(read(site, 'content/posts/a.md'), 'first\n');
 });
 

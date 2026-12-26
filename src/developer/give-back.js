@@ -41,7 +41,7 @@ async function standsAt(path) {
 }
 
 // Whether two files hold the same.
-function alike(one, other) {
+export function alike(one, other) {
   const files = [];
   try {
     for (const path of [one, other]) files.push(openSync(path, 'r'));
@@ -76,24 +76,28 @@ const isAsItStood = (there, was) => ['stamp', 'moment', 'node'].every((what) => 
 
 // Gives back to `site` what a script did in `copy` since `before`, the copy's entries as entriesOf() gave
 // them, the site's then standing as `stood`, by standingOf(). `laid`: the entries the copy holds that
-// are not the site's, such as the built-in templates; `id`: the run's own; `sole()`: whether nothing
-// but this run's script has written in the copy; `still`: whether no command makes the copy now, so
+// are not the site's, such as the built-in templates; `demo`: the files of the demo content laid in there
+// (demo-in-copy.js), which are not either, though what is written beside them is; `id`: the run's own;
+// `sole()`: whether nothing but this run's script has written in the copy; `still`: whether no command makes the copy now, so
 // that what is gone from it was removed; `followed`: whether a `konzilo dev` has kept the copy following
 // the site's folder since, which takes files out of it too, so that none is taken out of the site's
 // folder; `lasts(count)`: called with how many files it is about, where that takes more than
-// `saidAfter`, in ms. Gives { given, left, kept, links, failed }: the paths given back; those the script
-// did something to that is not, the site's folder left as it is; those it removed that are kept there
+// `saidAfter`, in ms. Gives { given, left, kept, links, failed, fictions }: the paths given back; those the
+// script did something to that is not, the site's folder left as it is; those it removed that are kept there
 // for `followed` alone; the links it made, changed or removed, or put something in the place of, which
-// are not given back either; and { path, why } for each that could not be, a folder that cannot be read
-// among them.
-export async function giveBack({ copy, site, before, stood, laid = [], id, sole = () => true, still = true, followed = false, lasts = () => {}, saidAfter = SAID_AFTER }) {
+// are not given back either; { path, why } for each that could not be, a folder that cannot be read
+// among them; and those of `demo` that it changed.
+export async function giveBack({ copy, site, before, stood, laid = [], demo = [], id, sole = () => true, still = true, followed = false, lasts = () => {}, saidAfter = SAID_AFTER }) {
   const trusted = sole();
   const now = entriesOf(copy);
   const whole = trusted && sole();
   const within = (entries) => (path) => entries.some((entry) => path === entry || path.startsWith(`${entry}/`));
-  const isLaid = within(laid);
+  const isDemo = new Set(demo);
+  const isTheirs = within(laid);
+  const isLaid = (path) => isDemo.has(path) || isTheirs(path);
   const changed = [...now].filter(([path, stamp]) => !isLaid(path) && before.get(path) !== stamp);
   const missing = [...before].filter(([path]) => !isLaid(path) && !now.has(path));
+  const fictions = whole ? [...now].filter(([path, stamp]) => isDemo.has(path) && before.get(path) !== stamp).map(([path]) => path).sort() : [];
   const links = [
     ...changed.filter(([path, stamp]) => isLink(stamp) || isLink(before.get(path))),
     // Of a link missing it may be known no more than of a file: see take().
@@ -191,7 +195,7 @@ export async function giveBack({ copy, site, before, stood, laid = [], id, sole 
   process.off('exit', clears);
   if (left.length + kept.length > 0) await pause(FOLLOWS);
   const unlike = (paths) => paths.filter((path) => !alike(join(copy, path), join(site, path))).sort();
-  return { given: given.sort(), left: unlike(left), kept: unlike(kept), links, failed };
+  return { given: given.sort(), left: unlike(left), kept: unlike(kept), links, failed, fictions };
 }
 
 // Removes from `site` the files that the runs `ids`, killed as they gave back, had not moved into place,

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { holdsOwnTemplates, templateEntries } from '../built-in-templates.js';
 import { prepareSiteCode } from '../site-code.js';
+import { demoIn, isContent, layDemoContent } from './demo-in-copy.js';
 import { runRequest } from './develop.js';
 import { askedToEnd, statusBy } from './ending.js';
 import { clearParts, entriesOf, giveBack, standingOf } from './give-back.js';
@@ -24,17 +25,20 @@ export class CopyNotReady extends Error {}
 
 // Makes the copy in `work` from the site's folder `site` as it now is, for the command whose part in it
 // is `shared` (shared-copy.js), a file gone from the site gone from the copy, with nothing of an earlier
-// build's in it. Gives { stood, laid, before }: how the site's files stood, as standingOf() gives them;
-// the entries the copy holds that are not the site's, Konzilo's built-in templates where the site has
-// none of its own; and the copy's entries, as entriesOf() gives them. The first and last where `gives` is
-// set alone, since only a run compares by them. A CopyNotReady where it could not be made.
-export function makeCopy(work, site, shared, { gives = false } = {}) {
+// build's in it. Gives { stood, laid, demo, before }: how the site's files stood, as standingOf() gives
+// them; the entries the copy holds that are not the site's, Konzilo's built-in templates where the site
+// has none of its own; what layDemoContent() gives of the demo content, laid in where the site has no
+// content of its own and `origin`, where given, is a local copy's (demo-in-copy.js); and the copy's
+// entries, as entriesOf() gives them. The first and last where `gives` is set alone, since only a run
+// compares by them. A CopyNotReady where it could not be made.
+export function makeCopy(work, site, shared, { gives = false, origin } = {}) {
   return shared.makes(async (killed) => {
     clearParts(site, killed);
     const stood = gives ? standingOf(site) : null;
     for (const built of ['dist', '.astro']) rmSync(join(copyIn(work), built), { recursive: true, force: true });
     await prepareSiteCode(work, site, { content: true });
-    return { stood, laid: holdsOwnTemplates(site) ? [] : templateEntries(), before: gives ? entriesOf(copyIn(work)) : null };
+    const demo = layDemoContent(work, site, { origin });
+    return { stood, laid: holdsOwnTemplates(site) ? [] : templateEntries(), demo, before: gives ? entriesOf(copyIn(work)) : null };
   }).catch((error) => {
     throw new CopyNotReady(`the site's code could not be made ready: ${error.message}`, { cause: error });
   });
@@ -44,7 +48,8 @@ export function makeCopy(work, site, shared, { gives = false } = {}) {
 // folder `site`, in the environment `env`, and gives them back to its `dist/`: the exit status.
 export async function buildInCopy(args, { work, site, env, log, builds = astroIn }) {
   const shared = sharedCopy(work, { what: 'konzilo build', log });
-  await makeCopy(work, site, shared);
+  const { demo } = await makeCopy(work, site, shared, { origin: env.KONZILO_ORIGIN });
+  demo.said.forEach(log);
   const status = await builds(copyIn(work), 'build', args, env);
   if (status !== 0) return status;
   await shared.ending();
@@ -71,7 +76,9 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   const { script, rest } = runRequest(args, site);
   const copy = copyIn(work);
   const shared = sharedCopy(work, { what: `konzilo run ${script}`, writes: true, log });
-  const { stood, laid, before } = await makeCopy(work, site, shared, { gives: true });
+  const { stood, laid, demo, before } = await makeCopy(work, site, shared, { gives: true, origin: env.KONZILO_ORIGIN });
+  if (demo.said.length > 0) log(`the site's folder has no content/, so ${script} finds the demo content there, which is not given back`);
+  if (demo.why !== null) log(`the site's folder has no content/, and ${script} finds no demo content there either: ${demo.why}`);
   const asked = askedToEnd({
     terminal,
     third() {
@@ -85,7 +92,8 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   const lasts = (count) => log(`giving back to the site's folder what ${script} did to ${count} files${asked.hurried ? '; press Ctrl-C again to leave out the rest' : ''}`);
   // Whose script may be in the middle of a file that is new there.
   const working = alone(shared.met()) ? [] : shared.working();
-  const { given, left, kept, links, failed } = await giveBack({ copy, site, before, stood, laid, id: shared.id, sole: () => alone(shared.met()), still, followed: shared.met().followed, lasts, saidAfter });
+  // Another command may have laid in more of the demo content since, as from a site's own that has changed.
+  const { given, left, kept, links, failed, fictions } = await giveBack({ copy, site, before, stood, laid, demo: [...demo.files, ...demoIn(work)], id: shared.id, sole: () => alone(shared.met()), still, followed: shared.met().followed, lasts, saidAfter });
   if (given.length > 0) {
     log(working.length === 0
       ? `gave back to the site's folder what ${script} wrote, changed or removed: ${given.join(', ')}`
@@ -98,8 +106,12 @@ export async function runInCopy(args, { work, site, env, log, terminal = process
   if (kept.length > 0) log(`${script}, or a konzilo dev that worked in the same copy of the site's code, took these out of it, and they are still in the site's folder; if ${script} was meant to remove them, remove them there yourself, or end konzilo dev and run ${script} again: ${kept.join(', ')}`);
   if (links.length > 0) log(`did not give back these links, which ${script} made, changed or removed, since konzilo run gives back files alone: ${links.join(', ')}`);
   for (const { path, why } of failed) log(`could not give back ${path}: ${why}`);
+  // Where the script has given the site content of its own, what it wrote in the place of a demo post was
+  // to be a part of that.
+  const lacks = fictions.length > 0 && given.some(isContent);
+  if (fictions.length > 0) log(`did not give back what ${script} changed of the demo content, which is none of the site's${lacks ? `; the site has content of its own now, so run ${script} again to have these too` : ''}: ${fictions.join(', ')}`);
   shared.leaves();
-  return status === 0 && (met.since !== null || left.length + kept.length + links.length + failed.length > 0) ? 1 : status;
+  return status === 0 && (met.since !== null || lacks || left.length + kept.length + links.length + failed.length > 0) ? 1 : status;
 }
 
 const alone = ({ beside, since }) => beside.length === 0 && since === null;

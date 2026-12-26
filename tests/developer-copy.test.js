@@ -7,11 +7,13 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
+import { layDemoContent } from '../src/developer/demo-in-copy.js';
 import { workFolderOf } from '../src/developer/person.js';
 import { sharedCopy } from '../src/developer/shared-copy.js';
 import { flockIn } from './lib/flock.js';
@@ -21,6 +23,8 @@ import { endGroup, PROCESSES } from './lib/processes.js';
 const POSTS = 1500;
 // Enough that to give them back takes longer than a second signal does to come.
 const MANY = 6000;
+// The program by which a site with no content of its own shows the demo content.
+const DEMO_CONTENT = fileURLToPath(new URL('../bin/konzilo-demo-content.js', import.meta.url));
 
 describe('several commands in the one copy of a site\'s code', () => {
   let root;
@@ -97,9 +101,9 @@ describe('several commands in the one copy of a site\'s code', () => {
   // `konzilo run <args>`, `time` how long its script has to end, and `saidAfter` how long the giving back
   // lasts before it is said, both in ms.
   const run = (args, { time = 1500, saidAfter = 60_000 } = {}) => command(`process.exit(await runInCopy(${JSON.stringify(args)}, { work, site, env: process.env, time: ${time}, saidAfter: ${saidAfter}, terminal: false, log, ...(process.platform === 'linux' ? {} : { processes: ${PROCESSES} }) }));`);
-  // `konzilo dev`, but for its dev server: its copy, which follows the site's folder, looked at every
-  // `every` ms.
-  const dev = ({ every = 50 } = {}) => command(`await makeCopy(work, site, sharedCopy(work, { what: 'konzilo dev', follows: true, log }));\nfollowSite({ site, copy: copyIn(work), every: ${every} });\nconsole.log('the dev server is ready');`);
+  // `konzilo dev`, but for its dev server: its copy, with what the command does there before Astro starts,
+  // which follows the site's folder, looked at every `every` ms.
+  const dev = ({ every = 50 } = {}) => command(`await makeCopy(work, site, sharedCopy(work, { what: 'konzilo dev', follows: true, log }));\nexecFileSync(process.execPath, [${JSON.stringify(DEMO_CONTENT)}], { cwd: copyIn(work), stdio: 'inherit' });\nfollowSite({ site, copy: copyIn(work), every: ${every} });\nconsole.log('the dev server is ready');`);
   // `konzilo build`, its pages made by a stand-in for Astro that waits until the file `go` is there.
   const build = (go) => command(`process.exit(await buildInCopy([], { work, site, env: process.env, log, builds: async (copy) => {
       const { existsSync } = await import('node:fs');
@@ -401,6 +405,128 @@ describe('several commands in the one copy of a site\'s code', () => {
       assert.equal(status, one.said().includes('may be lost') ? 1 : 0, one.said());
     }
     assert.deepEqual(changes(before), { gone: [], more: [] });
+  });
+
+  // As a new site has none.
+  describe('on a site with no content of its own', () => {
+    const DEMO = ['content/pages/about.md', 'content/posts/a.md', 'content/posts/b.md'];
+    const inCopy = (path) => join(work, 'site', path);
+
+    beforeEach(() => {
+      rmSync(join(site, 'content'), { recursive: true });
+      for (const path of DEMO) write(path.replace('content/', 'demo-content/'), `---\ntitle: ${path}\ndate: 2026-01-01\n---\nFiction.\n`);
+    });
+
+    test('a run beside which konzilo dev is started gives nothing of the demo content to the site\'s folder', async () => {
+      const before = files();
+      const go = join(root, 'go');
+      const one = run(['idle', go]);
+      await one.says('the script idles');
+      await dev().says('the dev server is ready');
+      assert.deepEqual(DEMO.filter((path) => !existsSync(inCopy(path))), [], 'the dev server shows it');
+      writeFileSync(go, '');
+      await one.ended;
+      assert.deepEqual(changes(before), { gone: [], more: [] }, one.said());
+      assert.doesNotMatch(one.said(), /gave back/);
+    });
+
+    // Whoever makes the copy for the run, or for another command, takes no post from the dev server, nor
+    // writes one anew that it has.
+    test('konzilo dev goes on showing the demo content while a run starts and ends beside it', async () => {
+      await dev().says('the dev server is ready');
+      const stand = () => DEMO.map((path) => (existsSync(inCopy(path)) ? statSync(inCopy(path)).mtimeMs : 'gone'));
+      const before = stand();
+      const met = new Set();
+      const looks = setInterval(() => met.add(JSON.stringify(stand())), 1);
+      const go = join(root, 'go');
+      const one = run(['idle', go]);
+      await one.says('the script idles');
+      writeFileSync(go, '');
+      assert.equal(await one.ended, 0, one.said());
+      clearInterval(looks);
+      assert.ok(met.size > 0);
+      assert.deepEqual([...met], [JSON.stringify(before)]);
+      assert.deepEqual(files().filter((path) => path.startsWith('content/')), []);
+    });
+
+    const held = () => readdirSync(inCopy('content'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => relative(join(work, 'site'), join(entry.parentPath, entry.name))).sort();
+    const script = (name, code) => {
+      write(`${name}.mjs`, code);
+      write('package.json', text('package.json').replace('"waits"', `"${name}": "node ${name}.mjs",\n    "waits"`));
+    };
+
+    test('a script finds the demo content, is told of it, and has the site\'s first content given back, and that alone', async () => {
+      script('starts', "import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';\nconsole.log(`posts: ${readdirSync('content/posts')}`);\nmkdirSync('content/notes');\nwriteFileSync('content/notes/first.md', 'mine');\nwriteFileSync('content/posts/c.md', 'mine too');\nrmSync('content/posts/b.md');\n");
+      const before = files();
+      const one = run(['starts']);
+      assert.equal(await one.ended, 0, one.said());
+      assert.match(one.said(), /the site's folder has no content\/, so starts finds the demo content there, which is not given back/);
+      assert.match(one.said(), /posts: a\.md,b\.md/);
+      assert.deepEqual(changes(before), { gone: [], more: ['content/notes/first.md', 'content/posts/c.md'] });
+      // The site has content of its own from here on.
+      const next = run(['quick']);
+      assert.equal(await next.ended, 0, next.said());
+      assert.doesNotMatch(next.said(), /demo content/);
+      assert.deepEqual(held(), ['content/notes/first.md', 'content/posts/c.md']);
+    });
+
+    test('what a script changes in a demo post is not given back, and is said', async () => {
+      const before = files();
+      script('edit', "import { writeFileSync } from 'node:fs';\nwriteFileSync('content/posts/a.md', 'changed');\nif (process.argv[2]) writeFileSync('content/posts/new.md', 'new');\n");
+      const alone = run(['edit']);
+      assert.equal(await alone.ended, 0, alone.said());
+      assert.match(alone.said(), /did not give back what edit changed of the demo content, which is none of the site's: content\/posts\/a\.md\n/);
+      const beside = run(['edit', 'more']);
+      assert.equal(await beside.ended, 1, 'as a part of the site\'s own content is not there');
+      assert.match(beside.said(), /did not give back what edit changed of the demo content, .* the site has content of its own now, so run edit again to have these too: content\/posts\/a\.md\n/);
+      assert.deepEqual(changes(before).more, ['content/posts/new.md', 'edit.mjs']);
+      const again = run(['edit', 'more']);
+      assert.equal(await again.ended, 0, again.said());
+      assert.equal(text('content/posts/a.md'), 'changed');
+    });
+
+    test('the next command finds the demo content whole, whatever a script made of it', async () => {
+      script('breaks', "import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';\nrmSync('content/posts/a.md');\nmkdirSync('content/posts/a.md');\nrmSync('content/posts/b.md');\nsymlinkSync('a.md', 'content/posts/b.md');\nrmSync('content/pages', { recursive: true });\nwriteFileSync('content/pages', 'a file');\n");
+      await run(['breaks']).ended;
+      rmSync(join(site, 'content'), { recursive: true, force: true });
+      const next = run(['quick']);
+      assert.equal(await next.ended, 0, next.said());
+      assert.deepEqual(held(), DEMO);
+    });
+
+    // The site's own demo content changes while a script runs, and another command takes it.
+    test('a demo post that another command has laid in since is not given back either', async () => {
+      const go = join(root, 'go');
+      const one = run(['idle', go]);
+      await one.says('the script idles');
+      write('demo-content/posts/later.md', '---\ntitle: Later\ndate: 2026-01-01\n---\nFiction.\n');
+      rmSync(join(site, 'demo-content/posts/b.md'));
+      await dev().says('the dev server is ready');
+      assert.deepEqual(held(), ['content/pages/about.md', 'content/posts/a.md', 'content/posts/later.md']);
+      writeFileSync(go, '');
+      await one.ended;
+      assert.equal(existsSync(join(site, 'content')), false);
+    });
+
+    test('a run goes on where the demo content cannot be laid in, and says why', async () => {
+      write('demo-content/posts/a.md', '---\n{ "title": "A", "date": 2026-01-01, "publishedWith": ["posts/b.md"] }\n---\nFiction.\n');
+      const one = run(['quick']);
+      assert.equal(await one.ended, 0, one.said());
+      assert.match(one.said(), /quick finds no demo content there either: posts\/a\.md: publishedWith is written where a copy cannot take it out/);
+      assert.equal(existsSync(inCopy('content')), false);
+    });
+
+    test('no demo content is laid in for a site\'s public host, nor where an install makes the content', () => {
+      mkdirSync(inCopy('node_modules'), { recursive: true });
+      assert.deepEqual(layDemoContent(work, site, { origin: 'https://example.org' }), { files: [], said: [], why: null });
+      writeFileSync(inCopy('node_modules/.konzilo-made-by-install'), JSON.stringify({ files: ['content/posts/fetched.md'] }));
+      assert.deepEqual(layDemoContent(work, site).files, []);
+      writeFileSync(inCopy('node_modules/.konzilo-made-by-install'), JSON.stringify({ files: ['public/x.js'] }));
+      assert.ok(layDemoContent(work, site, { origin: 'http://localhost' }).files.length > 0);
+      // A link to where a person keeps the content leads nowhere in the image.
+      symlinkSync('/nowhere/content', join(site, 'content'));
+      assert.deepEqual(layDemoContent(work, site).files, []);
+    });
   });
 });
 

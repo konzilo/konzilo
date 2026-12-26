@@ -12,11 +12,10 @@
 // posts, the site's own as little as the core's.
 
 import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { copyDemoContent } from '../src/demo-content.js';
+import { saidOfDemoContent } from '../src/demo-content-said.js';
 import { isLocalOrigin } from '../src/local-names.js';
-import { leadsToLeftOut } from '../src/demo-source.js';
-import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const content = resolve(process.env.KONZILO_CONTENT ?? 'content');
 
@@ -29,21 +28,6 @@ if (!existsSync(content)) {
     console.error(`konzilo: no content in ${content}, and demo content is not for a public host: ${origin}`);
     process.exit(1);
   }
-  const { from, scheduled, drafts, versions, unmarked } = copyDemoContent(process.cwd(), content);
-  console.log(`konzilo: copied the demo content in ${from} into ${content}`);
-  for (const path of scheduled) console.log(`konzilo: left out ${path}, a post dated ahead, which only Compose schedules`);
-  for (const path of drafts) console.log(`konzilo: left out ${path}, a draft, which only the live preview in Compose shows`);
-  for (const path of versions) console.log(`konzilo: left out ${path}, a coming version, which only the editor in Compose holds`);
-  for (const path of unmarked) console.log(`konzilo: left publishedWith out of ${path}, copied published, and so free of every publishing set`);
-  const left = [...scheduled, ...drafts];
-  // A site description that cannot be read is Astro's to report, at its start.
-  let description = null;
-  if (left.length > 0) {
-    try {
-      description = readSiteDescriptionWithoutTakenComponents(join(process.cwd(), SITE_DESCRIPTION_FILE));
-    } catch {
-      description = null;
-    }
-  }
-  for (const warning of description ? leadsToLeftOut(description, from, left) : []) console.log(`konzilo: ${warning}`);
+  const copied = copyDemoContent(process.cwd(), content);
+  for (const line of saidOfDemoContent(process.cwd(), content, copied)) console.log(`konzilo: ${line}`);
 }

@@ -6,6 +6,8 @@
 // - node_modules, dist and .astro, which npm, the image's links and Astro write, and the
 //   node_modules npm keeps in a workspace's folder;
 // - what the program that has the copy leaves out of it, its content, which it writes there itself;
+// - the demo content laid in a developer's copy of a site with no content of its own, whose files whoever
+//   lays it in notes in <work>/demo-laid, and brings up to date itself (src/developer/demo-in-copy.js);
 // - what an install made among the code, wherever it made it: the lock npm writes for a site that has
 //   none, and what the install scripts of the site, of its workspaces and of its packages wrote.
 //
@@ -183,15 +185,25 @@ function take() {
   put('node_modules');
 }
 
+// The files of the demo content that stand in the copy for the content the site's folder has none of.
+function demo() {
+  try {
+    return there(join(site, 'content')) ? [] : JSON.parse(readFileSync(join(work, 'demo-laid'), 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
 function clear() {
   const note = noted();
   if (note === null) return;
+  const laid = new Set(demo());
   const files = new Set(note.files);
   const written = new Set(note.written);
   walk(copy, (path, kind, given) => {
     if (given === kind) {
       if (files.delete(path)) written.add(path);
-    } else if (given === undefined && (files.has(path) || written.has(path))) {
+    } else if (given === undefined && (files.has(path) || written.has(path) || (kind === 'file' && laid.has(path)))) {
       return;
     } else if (kind !== 'folder' || given !== undefined) {
       rmSync(join(copy, path), { recursive: true, force: true });

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- On a site with no `content/` of its own, as a new site is, `konzilo run` no longer gives the demo content to the site's folder where `konzilo dev` is started beside it, which made fictional posts the site's own. Nor does it take the demo content from a dev server that shows it. A script finds the demo content there now, as `konzilo dev` and `konzilo build` do, and is told so. What it changes in a demo post is not given back, and is named; what it writes beside them is. Such a script exits with 1 where it gave the site its first content too, since a part of that is then missing: run it again. (ADR 0011)
+
 ## [0.44.0] – 2026-12-24
 
 ### Added
