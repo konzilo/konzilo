@@ -21,15 +21,21 @@ import { folderOf } from './source-writes.js';
 // it withdraws and those it dates ahead that were not, a Set; `dated` the date to come of each post
 // that has one once the run is written, by its path, a Map, of those the run gives one, and of those
 // looked at since; `read` the dates this run has read, or taken from those read before, for the next;
-// `look` looks at each of `paths` the run leaves as it is; and `passedOver` whether
-// no build of `commit`, null for the source repository as it stands, publishes the post, which the
-// site does not show, since it was dated ahead then too, `version` its file's version then.
+// `look` looks at each of `paths` the run leaves as it is; and `passedOver` whether no build of
+// `commit`, null for the source repository as it stands, publishes the post, which the site does not
+// show, since it was dated ahead then too, `version` its file's version then.
 export async function postsDated({ given, withdrawn, now, posted, writer, pathsIn, read: before = new Map() }) {
   const toCome = (moment) => (isAhead(moment, now) ? moment : null);
-  // The date to come a version of a file holds, its text as `textOf()` gives it.
+  // The date to come a version of a file holds, its text as `textOf()` gives it, or null where the
+  // file is gone, which tells nothing of the version.
   const read = new Map();
   const dateOf = async (version, textOf) => {
-    if (!read.has(version)) read.set(version, before.has(version) ? before.get(version) : momentOf(postParts(await textOf() ?? '').fields?.date));
+    if (before.has(version)) read.set(version, before.get(version));
+    if (!read.has(version)) {
+      const text = await textOf() ?? null;
+      if (text === null) return null;
+      read.set(version, momentOf(postParts(text).fields?.date));
+    }
     return toCome(read.get(version));
   };
   const versionOf = async (path) => (await pathsIn(folderOf(path))).get(path) ?? null;
