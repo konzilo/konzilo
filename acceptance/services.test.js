@@ -181,10 +181,10 @@ describe('a service an Admin declares, on a site in Compose', () => {
       const shown = await onTheSite('/', 'data-konzilo-consent-service="ad-pixel"');
       assert.match(shown, /data-konzilo-consent-service="ad-pixel"/);
       await page.goto(`${site.origin.site}/`);
-      const banner = page.locator('.konzilo-consent-banner');
+      const banner = page.locator('.kz-consent-banner');
       await banner.waitFor({ state: 'visible' });
       await banner.locator('[data-konzilo-consent-action="customise"]').click();
-      const dialog = page.locator('dialog.konzilo-consent-dialog');
+      const dialog = page.locator('dialog.kz-consent-dialog');
       await dialog.waitFor({ state: 'visible' });
       assert.equal(await dialog.locator('#konzilo-consent-service-ad-pixel').textContent(), 'Ad Pixel');
       assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });

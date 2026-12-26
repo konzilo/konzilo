@@ -61,7 +61,7 @@ function linkAround(doc, pos, type) {
 // The boxes under the tooltip's address field, and what they hold for the link the tooltip is on.
 function optionsPanel(onChange) {
   const element = document.createElement('div');
-  element.className = 'konzilo-link-options';
+  element.className = 'kz-link-options';
   const inputs = {};
   for (const [name, label] of BOXES) {
     const row = document.createElement('label');

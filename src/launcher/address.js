@@ -15,12 +15,9 @@ import { join } from 'node:path';
 
 import { writeWhole } from './files.js';
 import { versionOf } from './pick.js';
+import { filesTaken } from './release-package.js';
 
 export const RELEASE_ADDRESS = 'https://api.github.com/repos/konzilo/konzilo/releases?per_page=100';
-
-// The files a release attaches that the launcher takes, each with the bundle of its signature beside
-// it, by the release's version.
-export const releaseFiles = (version) => [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`];
 
 // How many pages it reads at most, a hundred releases each at GitHub's.
 const PAGES = 10;
@@ -54,7 +51,8 @@ function leftAloneUntil(headers, now) {
 
 // The releases `listed`, one page of the address's answer, that the launcher may take: each one
 // published, its tag a version, with every file it takes and the bundle of each signature, as
-// { version, files: { name: url } }. A release GitHub marks a pre-release stays out, whatever its tag.
+// { version, files: { name: url } }, `files` those alone (release-package.js). A release GitHub marks a
+// pre-release stays out, whatever its tag.
 export function releasesIn(listed) {
   if (!Array.isArray(listed)) throw new Error('its answer is no list of releases');
   const releases = [];
@@ -64,8 +62,8 @@ export function releasesIn(listed) {
     if (!version) continue;
     const plain = String(release.tag_name).replace(/^v/, '');
     const attached = Object.fromEntries((release.assets ?? []).map((asset) => [asset?.name, asset?.browser_download_url]));
-    const names = releaseFiles(plain).flatMap((name) => [name, `${name}.sigstore.json`]);
-    if (names.every((name) => typeof attached[name] === 'string')) releases.push({ version: plain, files: Object.fromEntries(names.map((name) => [name, attached[name]])) });
+    const taken = filesTaken(Object.keys(attached).filter((name) => typeof attached[name] === 'string'), plain);
+    if (taken) releases.push({ version: plain, files: Object.fromEntries([taken.pack, taken.compose].flatMap((name) => [name, `${name}.sigstore.json`]).map((name) => [name, attached[name]])) });
   }
   return releases;
 }

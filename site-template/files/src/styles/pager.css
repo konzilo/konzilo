@@ -6,7 +6,7 @@
    whatever it looks like, the current page stays told apart by more than
    its colour, and every link is a target of at least 44 px. */
 
-.konzilo-pager ul {
+.kz-pager ul {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -15,8 +15,8 @@
   list-style: none;
 }
 
-.konzilo-pager a,
-.konzilo-pager-gap {
+.kz-pager a,
+.kz-pager-gap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -25,19 +25,19 @@
   padding: 0 0.75rem;
 }
 
-.konzilo-pager a {
+.kz-pager a {
   border: 1px solid var(--body-rule);
   border-radius: 0.375rem;
   color: var(--body-link);
   text-decoration: none;
 }
 
-.konzilo-pager a:hover,
-.konzilo-pager a:focus-visible {
+.kz-pager a:hover,
+.kz-pager a:focus-visible {
   text-decoration: underline;
 }
 
-.konzilo-pager a[aria-current='page'] {
+.kz-pager a[aria-current='page'] {
   border-color: var(--body-text);
   color: var(--body-text);
   font-weight: 700;

@@ -72,7 +72,7 @@ const DESIGN = {
     'const { term, page, posts, pager } = Astro.props;',
     '---',
     '<Page entry={term} page={page}><h1>{term.data.name}</h1><ul>{posts.map(({ entry, url }) => <li><a href={url}>{entry.data.title}</a></li>)}</ul>',
-    '{pager && <div class="konzilo-pager"><ol>{pager.items.map((item) => item.gap ? <li>…</li> : <li><a href={item.url} aria-current={item.current ? "page" : undefined}>{item.number}</a></li>)}</ol></div>}',
+    '{pager && <div class="kz-pager"><ol>{pager.items.map((item) => item.gap ? <li>…</li> : <li><a href={item.url} aria-current={item.current ? "page" : undefined}>{item.number}</a></li>)}</ol></div>}',
     '</Page>',
     '',
   ].join('\n'),
@@ -141,11 +141,11 @@ after(() => {
 function siteRepository(options = OPTIONS) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-link-notes-'));
   repositories.push(repository);
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   const all = {
     'astro.config.mjs': astroConfig(integration, options),
     'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
@@ -165,9 +165,9 @@ const build = (repository, ...args) => {
   assert.equal(built.status, 0, `${built.stdout}\n${built.stderr}`);
 };
 
-const note = (n) => `<span class="konzilo-link-note" data-konzilo-print>[${n}]</span>`;
-const item = (n, address) => `<p class="konzilo-link-notes-item"><span class="konzilo-link-notes-number">[${n}]</span> ${address}</p>`;
-const line = (words) => `<p class="konzilo-printed-page" data-konzilo-print>${words}</p>`;
+const note = (n) => `<span class="kz-link-note" data-konzilo-print>[${n}]</span>`;
+const item = (n, address) => `<p class="kz-link-notes-item"><span class="kz-link-notes-number">[${n}]</span> ${address}</p>`;
+const line = (words) => `<p class="kz-printed-page" data-konzilo-print>${words}</p>`;
 
 // What a page of the harbour holds for paper: its notes, in order, its list,
 // and its line, all on the public origin.
@@ -178,12 +178,12 @@ function assertHarbourNotes(html, { first = true } = {}) {
   assert.ok(html.includes(`Fresnel lens</a>${note(2)}`), body);
   assert.ok(html.includes(`the keeper again</a>${note(1)}`), body);
   assert.ok(html.includes(`lens makers</a>${note(4)}`), body);
-  assert.equal(html.match(/konzilo-link-note"/g).length, 5, 'one number a link that takes one, the listed post among them');
+  assert.equal(html.match(/kz-link-note"/g).length, 5, 'one number a link that takes one, the listed post among them');
   // The list's post, by title one, three, two, before the footnote.
   const listed = `https://www.example.com/${first ? 'one' : 'three'}/`;
   assert.ok(html.includes(`<a href="${listed.slice('https://www.example.com'.length)}">Quiet ${first ? 'one' : 'three'}</a>${note(3)}`) || html.includes(`">Quiet ${first ? 'one' : 'three'}</a>${note(3)}`), body);
-  assert.ok(html.includes(`<div class="konzilo-link-notes" data-konzilo-print><p class="konzilo-link-notes-heading">Links</p>${item(1, 'https://www.example.com/about-the-keeper/')}${item(2, 'https://www.lighthouses.org/fresnel')}${item(3, listed)}${item(4, 'https://lens.example/')}</div></main>`), body);
-  assert.ok(!/<header>.*konzilo-link-note.*<\/header>/s.test(html) && !/<footer>.*konzilo-link-note/s.test(html), 'the header and the footer take none');
+  assert.ok(html.includes(`<div class="kz-link-notes" data-konzilo-print><p class="kz-link-notes-heading">Links</p>${item(1, 'https://www.example.com/about-the-keeper/')}${item(2, 'https://www.lighthouses.org/fresnel')}${item(3, listed)}${item(4, 'https://lens.example/')}</div></main>`), body);
+  assert.ok(!/<header>.*kz-link-note.*<\/header>/s.test(html) && !/<footer>.*kz-link-note/s.test(html), 'the header and the footer take none');
 }
 
 // Markdown made from a page of the harbour, which holds none of what is written for paper.
@@ -248,7 +248,7 @@ describe('a site that turns the notes off', () => {
     build(repository, '--base', '/share/abc/', '--outDir', './share-dist');
     for (const dist of ['dist', 'share-dist']) {
       const pages = readdirSync(join(repository, dist), { recursive: true }).filter((path) => path.endsWith('.html'));
-      for (const path of pages) assert.doesNotMatch(readFileSync(join(repository, dist, path), 'utf8'), /class="konzilo-link-note/, `${dist}/${path}`);
+      for (const path of pages) assert.doesNotMatch(readFileSync(join(repository, dist, path), 'utf8'), /class="kz-link-note/, `${dist}/${path}`);
       assert.ok(readFileSync(join(repository, dist, 'harbour/page/2/index.html'), 'utf8').includes(line('Page 2 of 3 of the list at https://www.example.com/harbour/')), dist);
     }
   });
@@ -309,7 +309,7 @@ for (const { preview, notes } of [{ preview: false, notes: true }, { preview: tr
     test(notes ? 'answers a page with its notes and its paged list\'s line, as a build writes them' : 'answers a page with no number or list, but its paged list\'s line', async () => {
       const html = await (await fetch(`${origin}/harbour/page/2/`)).text();
       if (notes) assertHarbourNotes(html, { first: false });
-      else assert.doesNotMatch(html, /class="konzilo-link-note/);
+      else assert.doesNotMatch(html, /class="kz-link-note/);
       assert.ok(html.includes(`</nav>${line('Page 2 of 3 of the list at https://www.example.com/harbour/')}`), html.slice(html.indexOf('<body')));
     });
 

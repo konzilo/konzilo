@@ -99,12 +99,9 @@ import { join } from 'node:path';
 
 import { writeWhole } from './files.js';
 import { versionOf } from './pick.js';
+import { filesTaken } from './release-package.js';
 
 export const RELEASE_ADDRESS = 'https://api.github.com/repos/konzilo/konzilo/releases?per_page=100';
-
-// The files a release attaches that the launcher takes, each with the bundle of its signature beside
-// it, by the release's version.
-export const releaseFiles = (version) => [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`];
 
 // How many pages it reads at most, a hundred releases each at GitHub's.
 const PAGES = 10;
@@ -138,7 +135,8 @@ function leftAloneUntil(headers, now) {
 
 // The releases `listed`, one page of the address's answer, that the launcher may take: each one
 // published, its tag a version, with every file it takes and the bundle of each signature, as
-// { version, files: { name: url } }. A release GitHub marks a pre-release stays out, whatever its tag.
+// { version, files: { name: url } }, `files` those alone (release-package.js). A release GitHub marks a
+// pre-release stays out, whatever its tag.
 export function releasesIn(listed) {
   if (!Array.isArray(listed)) throw new Error('its answer is no list of releases');
   const releases = [];
@@ -148,8 +146,8 @@ export function releasesIn(listed) {
     if (!version) continue;
     const plain = String(release.tag_name).replace(/^v/, '');
     const attached = Object.fromEntries((release.assets ?? []).map((asset) => [asset?.name, asset?.browser_download_url]));
-    const names = releaseFiles(plain).flatMap((name) => [name, `${name}.sigstore.json`]);
-    if (names.every((name) => typeof attached[name] === 'string')) releases.push({ version: plain, files: Object.fromEntries(names.map((name) => [name, attached[name]])) });
+    const taken = filesTaken(Object.keys(attached).filter((name) => typeof attached[name] === 'string'), plain);
+    if (taken) releases.push({ version: plain, files: Object.fromEntries([taken.pack, taken.compose].flatMap((name) => [name, `${name}.sigstore.json`]).map((name) => [name, attached[name]])) });
   }
   return releases;
 }
@@ -320,6 +318,7 @@ import { AddressSilence, listedReleases, RELEASE_ADDRESS } from './address.js';
 import { doesToSite, ownerOf, refusedToOther } from './owner.js';
 import { ownersRelease } from './owners-release.js';
 import { compareMajors, majorOf, releaseToTake } from './pick.js';
+import { PACKAGE_NAMES } from './release-package.js';
 import { SignatureRefusal } from './signatures.js';
 import { LauncherRefusal, MAJOR, siteOf } from './site.js';
 import { commandOf, coreOf, FetchFailure, fetchRelease, nodeFromImage, pinOf, recordUse, removeUnused, siteRecord, stored, storedReleases, storeOf } from './store.js';
@@ -501,7 +500,7 @@ export async function launch({ args, cwd, env, say }) {
     } catch {
       // No package at all.
     }
-    if (name !== '@kntnt/konzilo' || !existsSync(command)) throw new LauncherRefusal(`KONZILO_CHECKOUT names ${checkout}, which is no checkout of Konzilo's core`);
+    if (!PACKAGE_NAMES.includes(name) || !existsSync(command)) throw new LauncherRefusal(`KONZILO_CHECKOUT names ${checkout}, which is no checkout of Konzilo's core`);
     delete given.KONZILO_RELEASE;
     return { node: process.execPath, command, args, env: { ...given, KONZILO_CORE: checkout } };
   }
@@ -846,6 +845,33 @@ export function readableByAll(folder) {
   }
 }
 KONZILO_FILE
+	cat >"$1/release-package.js" <<'KONZILO_FILE'
+// The core's package as a release attaches it (ADR 0011): `@konzilo/core`, in a file of its name, and
+// below 1.0.0 a twin of it under the package's former name, `@kntnt/konzilo`, which differs from it in
+// the name in its manifest alone (scripts/package-twin.js). A launcher that knows only the former name
+// takes a release by its twin, and a server's launcher is renewed only when the line that installs a
+// site is run again; and a release that has the former name alone is taken by it.
+
+export const PACKAGE = '@konzilo/core';
+export const FORMER = '@kntnt/konzilo';
+
+// The package's names, in the order the launcher takes a release's package by.
+export const PACKAGE_NAMES = Object.freeze([PACKAGE, FORMER]);
+
+// The file of the package named `name` in the release `version`, as `npm pack` names it.
+export const packageFile = (name, version) => `${name.slice(1).replace('/', '-')}-${version}.tgz`;
+
+// Of the files `names`, which a release `version` attaches or was taken by, those the launcher takes,
+// each with the bundle of its signature, `<file>.sigstore.json`, beside it: { name, pack, compose },
+// `pack` its package, by the first of the package's names it has it by, `name` that name, and
+// `compose` its Compose files; or null where one is not among them.
+export function filesTaken(names, version) {
+  const signed = (file) => names.includes(file) && names.includes(`${file}.sigstore.json`);
+  const name = PACKAGE_NAMES.find((one) => signed(packageFile(one, version)));
+  const compose = `konzilo-compose-${version}.tgz`;
+  return name && signed(compose) ? { name, pack: packageFile(name, version), compose } : null;
+}
+KONZILO_FILE
 	cat >"$1/shell-word.js" <<'KONZILO_FILE'
 // `word` as a shell takes it in a command a refusal gives to be typed: as it is where it holds no
 // more than a name, a path or an address does, else quoted.
@@ -975,10 +1001,14 @@ KONZILO_FILE
 // same store, by the same functions.
 //
 //   <store>/releases/X.Y.Z/          one release, whole once `ready` is there
-//     kntnt-konzilo-X.Y.Z.tgz        its package, and konzilo-compose-X.Y.Z.tgz, its Compose files,
-//                                    each as fetched, beside the bundle of its signature, checked
+//     konzilo-core-X.Y.Z.tgz         its package, or its twin, kntnt-konzilo-X.Y.Z.tgz
+//                                    (release-package.js), and konzilo-compose-X.Y.Z.tgz, its
+//                                    Compose files, each as fetched, beside the bundle of its
+//                                    signature, checked
 //     core/                          the Compose files unpacked, which KONZILO_CORE names
-//     cli/node_modules/@kntnt/konzilo/   the package, its dependencies beside it by the release's lock
+//     cli/node_modules/@konzilo/core/   the package, its dependencies beside it by the release's lock,
+//                                    and @kntnt/konzilo a link to it, where an earlier launcher and
+//                                    an earlier release look for it, and put it themselves
 //   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed,
 //                                    untried, brought }, as siteRecord() gives it; the id the first
 //                                    16 hex of its path's SHA-256, `outside` outside one
@@ -993,14 +1023,15 @@ KONZILO_FILE
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
-import { releaseFiles, whyUnfetched } from './address.js';
+import { whyUnfetched } from './address.js';
 import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
 import { readableByAll } from './readable.js';
+import { filesTaken, FORMER, PACKAGE, PACKAGE_NAMES } from './release-package.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
 
@@ -1013,9 +1044,13 @@ export function storeOf(env = process.env) {
 
 export const releaseFolder = (store, version) => join(store, 'releases', version);
 
-// The folder of the release's Compose files, which KONZILO_CORE names, and its command.
+// The folder of the release's Compose files, which KONZILO_CORE names, and its command, by the first
+// of the package's names it is there by.
 export const coreOf = (store, version) => join(releaseFolder(store, version), 'core');
-export const commandOf = (store, version) => join(releaseFolder(store, version), 'cli', 'node_modules', '@kntnt', 'konzilo', 'bin', 'konzilo.js');
+export function commandOf(store, version) {
+  const commands = PACKAGE_NAMES.map((name) => join(releaseFolder(store, version), 'cli', 'node_modules', name, 'bin', 'konzilo.js'));
+  return commands.find((command) => existsSync(command)) ?? commands[0];
+}
 
 // Whether the store holds the release `version` whole.
 export const stored = (store, version) => existsSync(join(releaseFolder(store, version), 'ready'));
@@ -1333,7 +1368,8 @@ export async function fetchRelease({ store, release: { version, files }, key, se
       if (!answer.ok) throw new FetchFailure(`cannot fetch ${name} of Konzilo ${version}, ${url}: it answered ${answer.status}`);
       writeFileSync(join(work, name), Buffer.from(await answer.arrayBuffer()));
     }
-    const [pack, compose] = releaseFiles(version).map((name) => join(work, name));
+    const taken = filesTaken(Object.keys(files), version);
+    const [pack, compose] = [taken.pack, taken.compose].map((name) => join(work, name));
     for (const file of [pack, compose]) checkFile({ file, key });
     const core = join(work, 'core');
     mkdirSync(core);
@@ -1347,12 +1383,14 @@ export async function fetchRelease({ store, release: { version, files }, key, se
     mkdirSync(cli);
     ran('tar', ['-x', '-z', '-f', pack, '-C', cli, '--strip-components=1', 'package/package.json'], `cannot read ${pack}`);
     const manifest = JSON.parse(readFileSync(join(cli, 'package.json'), 'utf8'));
-    if (manifest.name !== '@kntnt/konzilo' || manifest.version !== version) throw new LauncherRefusal(`kntnt-konzilo-${version}.tgz, though signed, is not the package of @kntnt/konzilo ${version}`);
+    if (manifest.name !== taken.name || manifest.version !== version) throw new LauncherRefusal(`${taken.pack}, though signed, is not the package of ${taken.name} ${version}`);
     copyFileSync(join(core, 'package-lock.json'), join(cli, 'package-lock.json'));
     installDependencies({ cli, core, server });
-    const unpacked = join(cli, 'node_modules', '@kntnt', 'konzilo');
+    const [unpacked, former] = [PACKAGE, FORMER].map((name) => join(cli, 'node_modules', name));
     mkdirSync(unpacked, { recursive: true });
     ran('tar', ['-x', '-z', '-f', pack, '-C', unpacked, '--strip-components=1'], `cannot unpack ${pack}`);
+    mkdirSync(dirname(former), { recursive: true });
+    symlinkSync(relative(dirname(former), unpacked), former);
     writeFileSync(join(work, 'ready'), `${version}\n`);
     const folder = releaseFolder(store, version);
     if (!stored(store, version)) {

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
+import { FORMER, packageFile, PACKAGE } from '../../src/launcher/release-package.js';
 import { tar } from './tar.js';
 
 const VERSIONS = fileURLToPath(new URL('../../scripts/versions', import.meta.url));
@@ -36,15 +37,16 @@ export function signingKey() {
 }
 
 // The release `version` of a stand-in core, in `folder`/v<version>/, as a release attaches its files,
-// each signed by `key`: its package, `kntnt-konzilo-<version>.tgz`, whose command, bin/konzilo.js,
-// prints what it was given as JSON, { version, args, cwd, node, pid, env }, the launcher's settings of
+// each signed by `key`: its package, `konzilo-core-<version>.tgz`, and the twin of it under the
+// package's former name, or, where `packages` names one of the two, that alone, whose command,
+// bin/konzilo.js, prints what it was given as JSON, { version, args, cwd, node, pid, env }, the launcher's settings of
 // it among them, and `launcherNode`, the launcher's Node where it says one, or its version alone with
 // --version, then runs on until the file after `--wait`,
 // or the one STAND_IN_WAITS names, is there where one is given, and exits with the number after
 // `--exit` where one is given; and its Compose files,
 // `konzilo-compose-<version>.tgz`, with the Node they pin, `node` (NODE_RELEASE), and a lock of no
 // dependencies. `change` names a file whose bytes change after it is signed, as on its way.
-export function makeRelease({ folder, version, key, node = '26.15.0', change }) {
+export function makeRelease({ folder, version, key, node = '26.15.0', change, packages = [PACKAGE, FORMER] }) {
   const at = join(folder, `v${version}`);
   mkdirSync(at, { recursive: true });
   const command = [
@@ -60,13 +62,14 @@ export function makeRelease({ folder, version, key, node = '26.15.0', change }) 
     'const exit = process.argv.indexOf("--exit");',
     'process.exitCode = exit < 0 ? 0 : Number(process.argv[exit + 1]);',
   ].join('\n');
-  const manifest = { name: '@kntnt/konzilo', version, type: 'module', bin: { konzilo: './bin/konzilo.js' }, dependencies: {} };
-  const lock = { name: '@kntnt/konzilo', version, lockfileVersion: 3, requires: true, packages: { '': { name: '@kntnt/konzilo', version, dependencies: {} } } };
+  const manifest = { version, type: 'module', bin: { konzilo: './bin/konzilo.js' }, dependencies: {} };
+  const [name] = packages;
+  const lock = { name, version, lockfileVersion: 3, requires: true, packages: { '': { name, version, dependencies: {} } } };
   const files = {
-    [`kntnt-konzilo-${version}.tgz`]: gzipSync(tar([
-      { name: 'package/package.json', body: `${JSON.stringify(manifest, null, 2)}\n` },
+    ...Object.fromEntries(packages.map((one) => [packageFile(one, version), gzipSync(tar([
+      { name: 'package/package.json', body: `${JSON.stringify({ name: one, ...manifest }, null, 2)}\n` },
       { name: 'package/bin/konzilo.js', body: `${command}\n` },
-    ])),
+    ]))])),
     [`konzilo-compose-${version}.tgz`]: gzipSync(tar([
       { name: 'versions.env', body: `NODE_RELEASE=${node}\nNODE_DIGEST=${'4'.repeat(64)}\n` },
       { name: 'scripts/versions', body: readFileSync(VERSIONS, 'utf8') },

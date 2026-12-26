@@ -64,7 +64,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
     const headline = () => page.getByRole('textbox', { name: 'Main headline', exact: true });
     const newVersion = () => status().getByRole('button', { name: 'New coming version', exact: true });
     const unpublish = () => status().getByRole('button', { name: 'Unpublish', exact: true });
-    const question = () => page.locator('dialog.konzilo-question[open]');
+    const question = () => page.locator('dialog.kz-question[open]');
     const notice = () => page.getByText('Entry saved.');
     const hash = () => page.evaluate(() => window.location.hash);
     const idShown = async () => /\/entries\/([^/?#]+)/.exec(await hash())?.[1] ?? null;
@@ -256,7 +256,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       // keeps none, so none is offered.
       await newVersion().and(page.locator(':enabled')).waitFor();
       assert.equal(await page.evaluate(async () => {
-        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.kz-status')).current;
         return (await globalThis.konziloForms.backupOf(draft)) ?? null;
       }), null, 'the form keeps no draft backup');
       assert.equal(await page.getByRole('alertdialog', { name: 'Restore Draft' }).count(), 0);
@@ -330,7 +330,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       // What the draft backup of the form shown holds, as the post each language names and its
       // working name, or null where it has none.
       const backup = () => page.evaluate(async () => {
-        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.kz-status')).current;
         const kept = await globalThis.konziloForms.backupOf(draft);
         return kept ? Object.values(kept.currentValues).map((values) => [String(values.versionOf), values['group-name.title']]) : null;
       });
@@ -346,7 +346,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
         await name().fill(title);
         await begin();
         await page.waitForFunction(async (wanted) => {
-          const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status'))?.current;
+          const draft = globalThis.konziloForms.storeAt(document.querySelector('.kz-status'))?.current;
           const kept = draft ? await globalThis.konziloForms.backupOf(draft) : null;
           return JSON.stringify(kept ? Object.values(kept.currentValues).map((values) => [String(values.versionOf), values['group-name.title']]) : null) === wanted;
         }, JSON.stringify([[id, title]]));
@@ -541,12 +541,12 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       // The form holds no unsaved change for it: what it holds differs in nothing from what it
       // was opened with.
       const differing = await page.evaluate(() => {
-        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.kz-status')).current;
         const [was, is] = [draft.originalValues._default, draft.currentValues._default];
         return [...new Set([...Object.keys(was), ...Object.keys(is)])].filter((key) => JSON.stringify(was[key]) !== JSON.stringify(is[key])).map((key) => `${key}: ${JSON.stringify(was[key])} -> ${JSON.stringify(is[key])}`);
       });
       assert.deepEqual(differing, []);
-      assert.equal(await page.evaluate(() => globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current.currentValues._default['group-status.status']), 'published');
+      assert.equal(await page.evaluate(() => globalThis.konziloForms.storeAt(document.querySelector('.kz-status')).current.currentValues._default['group-status.status']), 'published');
       assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true, 'so its Save is not offered');
       // Its moment has passed, which the stand-in for the site cannot wait for: the date is set to
       // a moment that has, since a Save of a published post dated ahead is stopped.
@@ -574,7 +574,7 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       await save();
       const id = await idShown();
       const held = () => page.evaluate(() => {
-        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.kz-status')).current;
         const [was, is] = [draft.originalValues._default, draft.currentValues._default];
         return {
           status: is['group-status.status'],
@@ -610,8 +610,8 @@ for (const [engineName, engine] of Object.entries(ENGINES)) {
       const body = fieldAt('body');
       await body.scrollIntoViewIfNeeded();
       await body.getByRole('button', { name: 'Show Markdown' }).click();
-      await body.locator('.konzilo-body-source').fill(REFUSED);
-      await page.locator('.konzilo-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor();
+      await body.locator('.kz-body-source').fill(REFUSED);
+      await page.locator('.kz-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor();
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       const stopped = page.getByRole('alertdialog');
       await stopped.getByText(STOPPED).waitFor();
@@ -667,7 +667,7 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
     const pane = (locale) => page.locator(`.pane[data-locale="${locale}"]`);
     const status = (locale) => pane(locale).locator('[data-key-path="group-status.status"]');
     const name = (locale) => pane(locale).getByRole('textbox', { name: 'Working name', exact: true });
-    const question = () => page.locator('dialog.konzilo-question[open]');
+    const question = () => page.locator('dialog.kz-question[open]');
     const fileAt = (path) => page.evaluate(async (parts) => {
       let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('sveltia-cms-test');
       for (const one of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(one);
@@ -765,12 +765,12 @@ for (const [engineName, engine] of Object.entries(ENGINES).filter(([name]) => na
       await status('en-GB').getByRole('button', { name: 'New coming version', exact: true }).click();
       await question().getByRole('button', { name: 'Begin', exact: true }).click();
       await page.waitForFunction(() => /\/collections\/articles-coming\/new$/.test(window.location.hash));
-      await page.locator('.konzilo-version-of').first().waitFor();
+      await page.locator('.kz-version-of').first().waitFor();
       await page.waitForFunction(() => [...document.querySelectorAll('input')].some((one) => one.value === 'The offer, rewritten'));
       await page.getByRole('radio', { name: /Swedish/ }).last().click();
       await status('sv-SE').waitFor();
       const held = await page.evaluate(() => {
-        const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+        const draft = globalThis.konziloForms.storeAt(document.querySelector('.kz-status')).current;
         return { locales: draft.currentLocales, titles: Object.fromEntries(Object.entries(draft.currentValues).map(([locale, values]) => [locale, values['group-name.title']])), of: Object.fromEntries(Object.entries(draft.currentValues).map(([locale, values]) => [locale, values.versionOf])) };
       });
       assert.deepEqual(held, { locales: { 'en-GB': true, 'sv-SE': true }, titles: { 'en-GB': 'The offer, rewritten', 'sv-SE': 'Erbjudandet' }, of: { 'en-GB': ID, 'sv-SE': ID } });

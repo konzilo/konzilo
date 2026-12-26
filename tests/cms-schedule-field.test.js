@@ -37,7 +37,7 @@ test('stands in a group named by the field\'s label and described by the note on
   const field = { get: (key) => ({ types: [{ name: 'article', label: 'Article' }], taxonomies: [] })[key] };
   const triggers = [[{ moment: '2099-12-01T09:00:00Z' }, { published: [[{ words: 'launch' }]], since: '2026-11-20T10:00:00Z' }]];
   const tree = await draw(() => react.createElement(widgets[TRIGGERS_WIDGET], { value: triggers, onChange: () => {}, field, forID: 'triggers' }));
-  const [group] = find(tree, (element) => element.props.className === 'konzilo-schedule');
-  const [note] = find(tree, (element) => element.props.className === 'konzilo-schedule-note');
+  const [group] = find(tree, (element) => element.props.className === 'kz-schedule');
+  const [note] = find(tree, (element) => element.props.className === 'kz-schedule-note');
   assert.deepEqual([group.props.role, group.props['aria-labelledby'], group.props['aria-describedby']], ['group', 'triggers-label', note.props.id]);
 });

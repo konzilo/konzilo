@@ -152,7 +152,7 @@ describe('the update timer on a server of its own', { skip: outside(focus, 'time
   const listed = (version) => {
     const at = join(releases.releases, `v${version}`);
     mkdirSync(at, { recursive: true });
-    for (const name of [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`]) for (const suffix of ['', '.sigstore.json']) writeFileSync(join(at, `${name}${suffix}`), '');
+    for (const name of [`konzilo-core-${version}.tgz`, `konzilo-compose-${version}.tgz`]) for (const suffix of ['', '.sigstore.json']) writeFileSync(join(at, `${name}${suffix}`), '');
     address.publish(`v${version}`);
   };
 

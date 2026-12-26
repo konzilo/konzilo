@@ -173,7 +173,7 @@ const certificates = of('certificates').flatMap(({ found }) => found);
 // Held to what is counted for the run where it passed (server/lib/certificates.js).
 lines.push(`certificates: ${certificatesLine(certificates)}${ran?.success && !ran.held ? `; ${countedLine(certificates, certificatesOf(focus))}` : ''}`);
 const candidate = releases?.made?.[THIS];
-if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${Object.keys(candidate.images).length} images by digest`);
+if (candidate) lines.push(`the candidate, ${THIS}${candidate.scanned ? ', scanned' : ', not scanned'}: its package's SHA-256 ${candidate.package.sha256}, ${candidate.package.twin ? `its twin's ${candidate.package.twin}, ` : ''}${Object.keys(candidate.images).length} images by digest`);
 const unlike = releases ? unlikeMade({ made: releases.made }, of('reached')) : [];
 if (of('reached').length > 0) lines.push(unlike.length === 0 ? `each file's server took what was made: ${[...new Set(of('reached').map(({ file }) => file))].join(' and ')}` : `not what was made: ${unlike.join('; ')}`);
 if (of('live').length > 0) lines.push(`the live run: ${of('live').reduce((sum, part) => sum + part.passed, 0)} tests passed, ${of('live').reduce((sum, part) => sum + part.failed.length, 0)} failed; ${leftOutLine(of('live'))}`, ...outsideLines(of('live')));

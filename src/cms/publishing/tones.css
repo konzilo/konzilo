@@ -3,8 +3,8 @@
    text in its theme, light or dark, and a colour of its own where a page has none of Sveltia's. */
 
 :root {
-  --konzilo-tone-good: var(--sui-success-foreground-color, #1a7f37);
-  --konzilo-tone-busy: var(--sui-warning-foreground-color, #9a6700);
-  --konzilo-tone-bad: var(--sui-error-foreground-color, #cf222e);
-  --konzilo-tone-quiet: var(--sui-tertiary-foreground-color, #6e7781);
+  --kz-tone-good: var(--sui-success-foreground-color, #1a7f37);
+  --kz-tone-busy: var(--sui-warning-foreground-color, #9a6700);
+  --kz-tone-bad: var(--sui-error-foreground-color, #cf222e);
+  --kz-tone-quiet: var(--sui-tertiary-foreground-color, #6e7781);
 }

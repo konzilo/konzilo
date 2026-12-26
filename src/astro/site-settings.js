@@ -1,9 +1,9 @@
-// The site settings and the menus a page shows, in the page's language, reached as `@kntnt/konzilo/astro/site-settings`. A site's layout
+// The site settings and the menus a page shows, in the page's language, reached as `@konzilo/core/astro/site-settings`. A site's layout
 // reads them with the page's address, so that a page under a language's
 // prefix shows that language's settings and menus, and every other page the
 // main language's:
 //
-//   import { siteMenu, siteSettings } from '@kntnt/konzilo/astro/site-settings';
+//   import { siteMenu, siteSettings } from '@konzilo/core/astro/site-settings';
 //   const settings = (await siteSettings(Astro.url)) ?? {};
 //   const main = (await siteMenu('main', Astro.url)) ?? [];
 //

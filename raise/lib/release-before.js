@@ -4,13 +4,14 @@
 // anything of it is read; and the images a release's Compose files give each service.
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { parse } from 'yaml';
 
-import { AddressSilence, listedReleases, RELEASE_ADDRESS, releaseFiles, whyUnfetched } from '../../src/launcher/address.js';
+import { AddressSilence, listedReleases, RELEASE_ADDRESS, whyUnfetched } from '../../src/launcher/address.js';
+import { filesTaken } from '../../src/launcher/release-package.js';
 import { checkFile } from '../../src/launcher/signatures.js';
 
 const pause = (ms) => new Promise((go) => setTimeout(go, ms));
@@ -97,20 +98,21 @@ const signed = (name) => [name, `${name}.sigstore.json`];
 export async function takeRelease({ release: { version, files }, listed, say = () => {}, wait }) {
   const at = join(listed, `v${version}`);
   mkdirSync(at, { recursive: true });
-  const beside = files[releaseFiles(version)[0]];
+  const beside = files[filesTaken(Object.keys(files), version).pack];
   const every = { ...files, ...Object.fromEntries(signed(LINE).map((name) => [name, new URL(name, beside).href])) };
   for (const [name, url] of Object.entries(every)) writeFileSync(join(at, name), await again(() => fetched(url), { say, wait }));
 }
 
 // Checks the release `version` in the folder `listed` against `key`, in PEM, and unpacks it into the
-// folder `into`: { version, package, core, line, timer }, `package` its package, whose src/launcher/ is
-// the command a person's computer has from that release; `core` its Compose files; `line` a folder
+// folder `into`: { version, name, package, core, line, timer }, `name` the name of its package, which a
+// site's code imports; `package` its package, whose src/launcher/ is the command a person's computer
+// has from that release; `core` its Compose files; `line` a folder
 // with its line at compose/konzilo-install.sh, as a checkout has it; and `timer`, whether that line
 // sets up an update timer, by which a server takes a release by itself. A SignatureRefusal where a
 // file does not check, and nothing is unpacked.
 export function unpackRelease({ version, listed, into, key }) {
   const at = join(listed, `v${version}`);
-  const [pack, compose] = releaseFiles(version);
+  const { name: called, pack, compose } = filesTaken(readdirSync(at), version);
   for (const name of [pack, compose, LINE]) checkFile({ file: join(at, name), key });
   const unpacked = (name, folder, ...more) => {
     mkdirSync(folder, { recursive: true });
@@ -122,7 +124,7 @@ export function unpackRelease({ version, listed, into, key }) {
   mkdirSync(join(line, 'compose'), { recursive: true });
   copyFileSync(join(at, LINE), join(line, 'compose', LINE));
   const timer = readFileSync(join(at, LINE), 'utf8').includes('/konzilo-auto-update.timer"');
-  return { version, line, timer, package: unpacked(pack, join(into, 'package'), '--strip-components=1'), core: unpacked(compose, join(into, 'core')) };
+  return { version, name: called, line, timer, package: unpacked(pack, join(into, 'package'), '--strip-components=1'), core: unpacked(compose, join(into, 'core')) };
 }
 
 // The image of each service the release's Compose files in `core` have, by its name, each by its

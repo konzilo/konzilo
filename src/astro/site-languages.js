@@ -1,9 +1,9 @@
 // The languages of a site's pages, as a site's templates reach
-// them, `@kntnt/konzilo/astro/languages`: everything a template needs to
+// them, `@konzilo/core/astro/languages`: everything a template needs to
 // build each language's pages and link them, so that no template reads a
 // path or a translation key itself.
 //
-//   import { entryPages, languageSwitcher, pageLanguage, startPages } from '@kntnt/konzilo/astro/languages';
+//   import { entryPages, languageSwitcher, pageLanguage, startPages } from '@konzilo/core/astro/languages';
 //
 // On a site in several languages every page sits under its language's
 // prefix, the main language's too: a post at its prefix followed by its

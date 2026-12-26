@@ -48,41 +48,41 @@ export function focalPointPicker(parent, { address = null, focalPoint = null, fr
   let natural = null;
   pickers += 1;
 
-  const root = made('div', 'konzilo-focal', parent);
+  const root = made('div', 'kz-focal', parent);
   // The room the picture takes, which a dialog keeps at the most it can take (field.css).
-  const stage = made('div', 'konzilo-focal-stage', root);
-  const picture = made('div', 'konzilo-focal-picture', stage);
+  const stage = made('div', 'kz-focal-stage', root);
+  const picture = made('div', 'kz-focal-picture', stage);
   const image = made('img', '', picture);
   image.alt = '';
   image.draggable = false;
   const boxes = frames.map((frame) => {
-    const box = made('span', 'konzilo-focal-frame', picture);
+    const box = made('span', 'kz-focal-frame', picture);
     box.dataset.ratio = frame.text;
-    made('span', 'konzilo-focal-frame-label', box).textContent = frameLabel(frame);
+    made('span', 'kz-focal-frame-label', box).textContent = frameLabel(frame);
     box.hidden = true;
     return { frame, box };
   });
-  const dot = made('span', 'konzilo-focal-point', picture);
+  const dot = made('span', 'kz-focal-point', picture);
   dot.tabIndex = 0;
   dot.setAttribute('role', 'slider');
   dot.setAttribute('aria-label', say('image.focalPoint'));
   dot.setAttribute('aria-valuemin', '0');
   dot.setAttribute('aria-valuemax', '100');
-  const empty = made('p', 'konzilo-focal-empty', root);
+  const empty = made('p', 'kz-focal-empty', root);
   empty.textContent = say('image.cannotShow');
-  const hint = made('p', 'konzilo-focal-hint', root);
+  const hint = made('p', 'kz-focal-hint', root);
   hint.id = `konzilo-focal-hint-${pickers}`;
   hint.textContent = say('image.focalPointHint');
   dot.setAttribute('aria-describedby', hint.id);
-  const clear = button('konzilo-focal-clear', say('image.focalPointClear'), root);
-  const told = made('p', 'konzilo-focal-told', root);
+  const clear = button('kz-focal-clear', say('image.focalPointClear'), root);
+  const told = made('p', 'kz-focal-told', root);
   told.setAttribute('role', 'status');
 
   const draw = () => {
     const at = point ?? MIDDLE;
     dot.style.left = percent(at.x);
     dot.style.top = percent(at.y);
-    dot.classList.toggle('konzilo-focal-none', point === null);
+    dot.classList.toggle('kz-focal-none', point === null);
     dot.setAttribute('aria-valuenow', String(whole(at.x)));
     dot.setAttribute('aria-valuetext', pointWords(point));
     clear.disabled = point === null;
@@ -184,9 +184,9 @@ export function moveFocalPoint({ address, focalPoint = null, frames = [], root =
   return new Promise((resolve) => {
     const { element: dialog, body, finish } = answeringDialog(say('image.focalPointEdit'), resolve);
     const picker = focalPointPicker(body, { address, focalPoint, frames });
-    const actions = made('div', 'konzilo-dialog-actions', body);
+    const actions = made('div', 'kz-dialog-actions', body);
     button('', say('body.cancel'), actions).addEventListener('click', () => finish(null));
-    button('konzilo-dialog-accept', say('body.done'), actions).addEventListener('click', () => finish({ focalPoint: picker.read() }));
+    button('kz-dialog-accept', say('body.done'), actions).addEventListener('click', () => finish({ focalPoint: picker.read() }));
     root.append(dialog);
     dialog.showModal();
     picker.focus();

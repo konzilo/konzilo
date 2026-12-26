@@ -1,6 +1,6 @@
 // How a build tells the site's build when each data source last succeeded (ADR 0079): an
 // environment variable of the site's build, which holds { <name>: <moment> } as JSON, from what
-// the service wrote for the build, and which `lastSuccess()` of `@kntnt/konzilo/astro` reads.
+// the service wrote for the build, and which `lastSuccess()` of `@konzilo/core/astro` reads.
 // It imports nothing, so that the builder and a template read it alike.
 
 export const SOURCE_SUCCESSES = 'KONZILO_SOURCE_SUCCESSES';

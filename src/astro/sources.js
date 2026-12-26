@@ -1,10 +1,10 @@
 // What a site's templates are given of a data source (ADR 0079), reached as `lastSuccess()` from
-// `@kntnt/konzilo/astro`: the moment of the source's last successful run whose data the site
+// `@konzilo/core/astro`: the moment of the source's last successful run whose data the site
 // shows, as the build knew it, which the builder tells the site's build (src/source-successes.js),
 // so that a page can say how new the source's data is. A developer's own build and the live
 // preview are told none.
 //
-//   import { lastSuccess } from '@kntnt/konzilo/astro';
+//   import { lastSuccess } from '@konzilo/core/astro';
 //   const at = lastSuccess('exchange');
 //   {at && <p>Prices as of <time datetime={at.toISOString()}>{at.toLocaleTimeString('en-GB', { timeZone: 'Europe/Stockholm', timeStyle: 'short' })}</time></p>}
 

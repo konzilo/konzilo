@@ -128,16 +128,16 @@ describe('two languages\' forms side by side', () => {
   after(() => site?.close());
 
   describe('an article', () => {
-    const BLOCK = '.konzilo-body .ProseMirror > p';
+    const BLOCK = '.kz-body .ProseMirror > p';
 
     before(async () => {
       await writeInBoth({
         collection: 'articles',
-        ready: '.konzilo-body-visual .ProseMirror',
-        host: '.konzilo-body',
+        ready: '.kz-body-visual .ProseMirror',
+        host: '.kz-body',
         name: 'Working name',
-        toSource: (field) => field.locator('.konzilo-body-toggle').click(),
-        toVisual: (field) => field.locator('.konzilo-body-toggle').click(),
+        toSource: (field) => field.locator('.kz-body-toggle').click(),
+        toVisual: (field) => field.locator('.kz-body-toggle').click(),
         bodies: BODY,
       });
       await formOf('sv-SE').locator(BLOCK).nth(BODY['sv-SE'].length - 1).waitFor();
@@ -273,20 +273,20 @@ describe('two languages\' forms side by side', () => {
   });
 
   describe('a landing, in the structure field', () => {
-    const ROW = '.konzilo-tree-tree > li';
+    const ROW = '.kz-tree-tree > li';
 
     before(async () => {
       await writeInBoth({
         collection: 'landings',
-        ready: '.konzilo-tree-host',
-        host: '.konzilo-tree-host',
+        ready: '.kz-tree-host',
+        host: '.kz-tree-host',
         name: 'Title',
-        toSource: (field) => field.locator('.konzilo-tree-modes button').nth(1).click(),
+        toSource: (field) => field.locator('.kz-tree-modes button').nth(1).click(),
         // Back in the tree, the block the caret was in is selected: the last row, where the text
         // was written to. Nothing is selected, as in a form just opened.
         toVisual: async (field) => {
-          await field.locator('.konzilo-tree-modes button').nth(0).click();
-          await field.locator('.konzilo-tree-crumbs button').first().click();
+          await field.locator('.kz-tree-modes button').nth(0).click();
+          await field.locator('.kz-tree-crumbs button').first().click();
         },
         bodies: ROWS,
       });
@@ -308,7 +308,7 @@ describe('two languages\' forms side by side', () => {
       await wheel(-100_000, 'sv-SE');
       await setSyncScrolling(true);
       assert.equal(await inSight('sv-SE', ROW, 30), false);
-      await formOf('en-GB').locator(ROW).nth(30).locator('.konzilo-tree-name').click();
+      await formOf('en-GB').locator(ROW).nth(30).locator('.kz-tree-name').click();
       for (let waited = 0; waited < 5000 && !(await inSight('sv-SE', ROW, 30)); waited += 100) await page.waitForTimeout(100);
       assert.equal(await inSight('sv-SE', ROW, 30), true, 'the Swedish row 30 has come into sight');
       assert.equal(await formOf('sv-SE').locator(`${ROW}[data-selected="true"]`).count(), 0, 'and nothing is chosen there');

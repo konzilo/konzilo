@@ -17,7 +17,7 @@ const DEMO_CONTENT = join(CORE, 'bin/konzilo-demo-content.js');
 // Konzilo's image does and a site's own folder on a developer's computer never does.
 export function takesThisCore(folder) {
   try {
-    return realpathSync(join(folder, 'node_modules/@kntnt/konzilo')) === realpathSync(CORE);
+    return realpathSync(join(folder, 'node_modules/@konzilo/core')) === realpathSync(CORE);
   } catch {
     return false;
   }

@@ -253,7 +253,7 @@ describe('a coming version that has gone out', () => {
         assert.equal((await head()).id, saved.id, 'and nothing was saved over it');
 
         await refusal.getByRole('button', { name: 'Reload' }).click();
-        await anna.page.locator('.konzilo-lock-line').filter({ hasText: 'These are your unsaved changes from' }).waitFor({ timeout: 15_000 });
+        await anna.page.locator('.kz-lock-line').filter({ hasText: 'These are your unsaved changes from' }).waitFor({ timeout: 15_000 });
         await anna.page.evaluate(() => {
           window.location.hash = '#/collections/articles';
         });

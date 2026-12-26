@@ -1,12 +1,12 @@
 // What a site's templates are given of a post's field of the type `post` (ADR 0088), reached as
-// `@kntnt/konzilo/astro/chosen-posts`. The field itself, `entry.data.<field>`, holds each chosen
+// `@konzilo/core/astro/chosen-posts`. The field itself, `entry.data.<field>`, holds each chosen
 // post's title, its address, `url`, where its type has one, and its content file, `file`, one where
 // the field takes one at most, else a list, in the post's language, as the intake wrote them, so a
 // link needs nothing more. chosenPosts() gives the chosen posts' entries, so that a template shows
 // what it needs of each, such as a speaker's name, picture and role, without reading the site
 // description:
 //
-//   import { chosenPosts } from '@kntnt/konzilo/astro/chosen-posts';
+//   import { chosenPosts } from '@konzilo/core/astro/chosen-posts';
 //   const industry = entry.data.industry;
 //   {industry && <a href={industry.url}>{industry.title}</a>}
 //   const speakers = await chosenPosts(entry, 'speakers');

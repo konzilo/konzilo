@@ -37,7 +37,7 @@ export function registerSteps(CMS, config, {
   const askToReload = () => {
     if (asked) return;
     asked = true;
-    const dialog = made('dialog', 'konzilo-lock-dialog');
+    const dialog = made('dialog', 'kz-lock-dialog');
     const heading = made('h2', '', dialog, say('steps.reloadTitle'));
     const told = made('p', '', dialog, say('steps.reloadText'));
     heading.id = 'konzilo-steps-heading';
@@ -45,9 +45,9 @@ export function registerSteps(CMS, config, {
     told.tabIndex = -1;
     dialog.setAttribute('aria-labelledby', heading.id);
     dialog.setAttribute('aria-describedby', told.id);
-    const actions = made('div', 'konzilo-lock-actions', dialog);
-    madeButton('konzilo-lock-button', say('lock.reloadNow'), actions, () => globalThis.location.reload());
-    madeButton('konzilo-lock-button', say('steps.later'), actions, () => dialog.close());
+    const actions = made('div', 'kz-lock-actions', dialog);
+    madeButton('kz-lock-button', say('lock.reloadNow'), actions, () => globalThis.location.reload());
+    madeButton('kz-lock-button', say('steps.later'), actions, () => dialog.close());
     document.body.append(dialog);
     dialog.showModal();
     // On the words, so that Enter, held from the save, loads nothing again.

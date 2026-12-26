@@ -2,13 +2,13 @@
    the height of Sveltia's own, in the colours Sveltia tells an error in, its words beside an icon
    of the size of Sveltia's own. The place it stands in takes no room while it holds none. */
 
-.konzilo-refusals {
+.kz-refusals {
   display: inline-flex;
   flex: none;
   align-items: center;
 }
 
-.konzilo-refusals-button {
+.kz-refusals-button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -26,11 +26,11 @@
   cursor: pointer;
 }
 
-.konzilo-refusals-button[hidden] {
+.kz-refusals-button[hidden] {
   display: none;
 }
 
-.konzilo-refusals-button:focus-visible {
+.kz-refusals-button:focus-visible {
   outline: 2px solid var(--sui-primary-accent-color, currentcolor);
   outline-offset: 2px;
 }

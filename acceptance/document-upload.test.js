@@ -83,14 +83,14 @@ for (const [name, engine] of Object.entries(ENGINES)) {
       assert.deepEqual(covers, [], 'no cover, of which there was none');
       assert.match(await fileField().textContent(), /PNG/);
       assert.doesNotMatch(await fileField().textContent(), /page/);
-      assert.equal(await coverField().locator('.konzilo-document-cover').isHidden(), true, 'and no cover field');
+      assert.equal(await coverField().locator('.kz-document-cover').isHidden(), true, 'and no cover field');
       assert.deepEqual(seen.errors, []);
       assert.deepEqual(seen.refused, []);
     });
 
     test('takes a corrected image of its own type, and refuses one of another type', async () => {
       await call('open', { value: '/documents/price-chart-0123456789.webp' });
-      assert.equal(await coverField().locator('.konzilo-document-cover').isHidden(), true, 'an image document has no cover field');
+      assert.equal(await coverField().locator('.kz-document-cover').isHidden(), true, 'an image document has no cover field');
       const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#a02020' } }).png().toBuffer();
       await fileField().locator('input[type=file]').setInputFiles({ name: 'Price chart.png', mimeType: 'image/png', buffer: png });
       await fileField().getByRole('alert').filter({ hasText: 'A corrected file keeps the document’s type, since its address ends in it, and this file is a PNG, not a WebP.' }).waitFor();

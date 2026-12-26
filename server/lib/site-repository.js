@@ -11,6 +11,7 @@ import { createReadStream, existsSync, readFileSync, rmSync, statSync, writeFile
 import { createServer } from 'node:http';
 import { join, normalize } from 'node:path';
 
+import { nameMajor } from '../../raise/lib/made-for.js';
 import { runFolder } from '../../scripts/run-folders.js';
 import { majorOf } from '../../src/launcher/pick.js';
 
@@ -73,11 +74,7 @@ export async function siteRepository({ core, name, version, files = {}, message 
     // Names the major `major` in the site's package.json, as engines.konzilo, in a commit of its
     // own, as a developer does who has checked the site against it.
     nameMajor(major) {
-      return this.commit(`Make the site for Konzilo ${major}`, () => {
-        const manifest = JSON.parse(readFileSync(join(work, 'package.json'), 'utf8'));
-        manifest.engines = { ...manifest.engines, konzilo: major };
-        writeFileSync(join(work, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-      });
+      return this.commit(`Make the site for Konzilo ${major}`, () => nameMajor(work, major));
     },
     // Reverts the last commit, by a commit of its own.
     revert() {

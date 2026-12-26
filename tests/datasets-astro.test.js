@@ -90,8 +90,8 @@ const files = {
   ].join('\n'),
   'src/pages/[...slug].astro': [
     '---',
-    "import Body from '@kntnt/konzilo/astro/Body.astro';",
-    "import Head from '@kntnt/konzilo/astro/Head.astro';",
+    "import Body from '@konzilo/core/astro/Body.astro';",
+    "import Head from '@konzilo/core/astro/Head.astro';",
     "import { getCollection, render } from 'astro:content';",
     'export async function getStaticPaths() {',
     "  return (await getCollection('notices')).map((entry) => ({ params: { slug: entry.id.startsWith('sv-SE/') ? `sv/notices/${entry.id.slice(6)}` : `en/notices/${entry.id.slice(6)}` }, props: { entry } }));",
@@ -105,7 +105,7 @@ const files = {
   // The report page reads the calendar in Swedish, and a name the site does not declare.
   'src/pages/report.astro': [
     '---',
-    "import { dataset } from '@kntnt/konzilo/astro';",
+    "import { dataset } from '@konzilo/core/astro';",
     "const calendar = await dataset('calendar', 'sv-SE');",
     "const figures = await dataset('figures');",
     'let refused = null;',
@@ -162,11 +162,11 @@ describe('a dataset, as a site\'s templates and components are given it', () => 
 
   before(() => {
     repository = mkdtempSync(join(tmpdir(), 'konzilo-datasets-'));
-    mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+    mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
-      if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+      if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
     }
-    symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+    symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
     for (const [path, contents] of Object.entries(files)) {
       mkdirSync(dirname(join(repository, path)), { recursive: true });
       writeFileSync(join(repository, path), contents);

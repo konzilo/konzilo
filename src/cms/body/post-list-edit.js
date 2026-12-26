@@ -40,7 +40,7 @@ const numberRow = (parent, words, { min, max } = {}) => {
 export function editPostList({ settings: given = null, lists, within = null, terms = () => Promise.resolve(null), names = {}, posts = null, language = null, root = document.body }) {
   return new Promise((resolve) => {
     const adding = given === null;
-    const dialog = answeringDialog(say(adding ? 'body.listAdd' : 'body.listEdit'), resolve, 'konzilo-post-list-editing');
+    const dialog = answeringDialog(say(adding ? 'body.listAdd' : 'body.listEdit'), resolve, 'kz-post-list-editing');
 
     // What the dialog holds, changed in place as the editor sets it.
     const held = structuredClone(given ?? newList());
@@ -51,7 +51,7 @@ export function editPostList({ settings: given = null, lists, within = null, ter
     const typeOf = () => lists.types?.[held.type] ?? null;
     const presentationOf = () => lists.presentations?.[held.presentation] ?? null;
 
-    const form = dialogForm(dialog.body, 'konzilo-dialog-form konzilo-post-list-form');
+    const form = dialogForm(dialog.body, 'kz-dialog-form kz-post-list-form');
 
     const typeNames = Object.entries(lists.types ?? {}).map(([name, type]) => [name, type.plural]);
     const type = selectRow(form, say('body.listType'), [['', say('body.listChooseType')], ...typeNames]);
@@ -63,18 +63,18 @@ export function editPostList({ settings: given = null, lists, within = null, ter
     if (held.presentation !== undefined && !Object.hasOwn(lists.presentations ?? {}, held.presentation)) choices(presentation, [['', say('body.listChoosePresentation')], [held.presentation, held.presentation], ...presentationNames]);
     presentation.value = held.presentation ?? '';
 
-    const termsPart = made('div', 'konzilo-post-list-terms', form);
-    const goneNote = made('ul', 'konzilo-post-list-gone', form);
+    const termsPart = made('div', 'kz-post-list-terms', form);
+    const goneNote = made('ul', 'kz-post-list-gone', form);
     goneNote.setAttribute('role', 'status');
 
-    const conditionsPart = made('fieldset', 'konzilo-post-list-conditions', form);
+    const conditionsPart = made('fieldset', 'kz-post-list-conditions', form);
 
-    const orderRow = made('div', 'konzilo-post-list-order', form);
+    const orderRow = made('div', 'kz-post-list-order', form);
     const order = selectRow(orderRow, say('body.listOrder'), []);
     const direction = selectRow(orderRow, say('body.listDirection'), [['', say('body.listDirectionDefault')], ['ascending', say('body.listAscending')], ['descending', say('body.listDescending')]]);
     direction.value = held.direction ?? '';
 
-    const counts = made('div', 'konzilo-post-list-counts', form);
+    const counts = made('div', 'kz-post-list-counts', form);
     const number = numberRow(counts, say('body.listNumber'), { min: 1, max: 100 });
     number.value = String(held.number);
     const offset = numberRow(counts, say('body.listOffset'), { min: 0 });
@@ -96,13 +96,13 @@ export function editPostList({ settings: given = null, lists, within = null, ter
     showFirstPage();
     pages.addEventListener('change', showFirstPage);
 
-    const optionsPart = made('fieldset', 'konzilo-post-list-options', form);
+    const optionsPart = made('fieldset', 'kz-post-list-options', form);
 
     const empty = textRow(form, say('body.listEmpty'));
     empty.value = held.empty ?? '';
-    made('p', 'konzilo-dialog-hint', form).textContent = say('body.listEmptyHint');
+    made('p', 'kz-dialog-hint', form).textContent = say('body.listEmptyHint');
 
-    const note = made('p', 'konzilo-dialog-note', form);
+    const note = made('p', 'kz-dialog-note', form);
     note.setAttribute('role', 'alert');
     const tell = (words) => {
       note.textContent = words ? capitalised(words) : '';
@@ -130,10 +130,10 @@ export function editPostList({ settings: given = null, lists, within = null, ter
     // A taxonomy's terms, chosen by name and shown by it, its ID where the name is not known.
     const nameOf = (taxonomy, id) => known[taxonomy]?.find((term) => term.id === id)?.name ?? id;
     const termGroup = (parent, taxonomy, key, words, ask) => {
-      const row = made('div', 'konzilo-post-list-term-row', parent);
-      made('span', 'konzilo-post-list-term-words', row).textContent = words;
-      const chips = made('ul', 'konzilo-post-list-chips', row);
-      const input = made('input', 'konzilo-post-list-term', row);
+      const row = made('div', 'kz-post-list-term-row', parent);
+      made('span', 'kz-post-list-term-words', row).textContent = words;
+      const chips = made('ul', 'kz-post-list-chips', row);
+      const input = made('input', 'kz-post-list-term', row);
       input.type = 'text';
       input.setAttribute('aria-label', ask);
       input.spellcheck = false;
@@ -143,9 +143,9 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       const showChips = () => {
         chips.replaceChildren();
         for (const id of held[key][taxonomy.name] ?? []) {
-          const chip = made('li', 'konzilo-post-list-chip', chips);
+          const chip = made('li', 'kz-post-list-chip', chips);
           made('span', '', chip).textContent = nameOf(taxonomy.name, id);
-          const out = button('konzilo-post-list-chip-remove', '×', chip);
+          const out = button('kz-post-list-chip-remove', '×', chip);
           out.setAttribute('aria-label', say('body.listRemoveTerm', { term: nameOf(taxonomy.name, id) }));
           out.addEventListener('click', () => {
             held[key][taxonomy.name] = held[key][taxonomy.name].filter((one) => one !== id);
@@ -204,7 +204,7 @@ export function editPostList({ settings: given = null, lists, within = null, ter
     const showTerms = () => {
       termsPart.replaceChildren();
       for (const taxonomy of typeOf()?.taxonomies ?? []) {
-        const group = made('fieldset', 'konzilo-post-list-taxonomy', termsPart);
+        const group = made('fieldset', 'kz-post-list-taxonomy', termsPart);
         made('legend', '', group).textContent = taxonomy.plural ?? taxonomy.name;
         termGroup(group, taxonomy, 'include', say('body.listIncluded'), say('body.listIncludeTerm', { taxonomy: taxonomy.plural ?? taxonomy.name }));
         termGroup(group, taxonomy, 'exclude', say('body.listLeftOut'), say('body.listExcludeTerm', { taxonomy: taxonomy.plural ?? taxonomy.name }));
@@ -239,17 +239,17 @@ export function editPostList({ settings: given = null, lists, within = null, ter
     const valueOf = new WeakMap();
     // A condition's value as its field's type takes it.
     const valueControl = (row, field, value) => {
-      row.querySelector('.konzilo-post-list-value')?.remove();
+      row.querySelector('.kz-post-list-value')?.remove();
       const declared = typeOf()?.fields?.[field];
       let control;
       if (declared?.type === 'post') {
         control = postChoice(row, declared, value);
       } else if (declared?.type === 'choice' || declared?.type === 'boolean') {
-        control = made('select', 'konzilo-post-list-value', row);
+        control = made('select', 'kz-post-list-value', row);
         const offered = declared.type === 'boolean' ? [['true', say('body.listYes')], ['false', say('body.listNo')]] : declared.options.map((one) => [one, declared.optionLabels?.[one] ?? one]);
         choices(control, offered);
       } else {
-        control = made('input', 'konzilo-post-list-value', row);
+        control = made('input', 'kz-post-list-value', row);
         control.type = declared?.type === 'date' ? 'date' : ORDERED.has(declared?.type) ? 'number' : 'text';
         if (declared?.type === 'integer') control.step = '1';
         if (declared?.type === 'number') control.step = 'any';
@@ -259,7 +259,7 @@ export function editPostList({ settings: given = null, lists, within = null, ter
         if (value !== undefined) control.value = value;
         valueOf.set(row, () => control.value);
       }
-      row.insertBefore(control, row.querySelector('.konzilo-post-list-condition-remove'));
+      row.insertBefore(control, row.querySelector('.kz-post-list-condition-remove'));
       return control;
     };
     // A condition's post, on a field of the type `post`: this post, where the list may name it
@@ -267,17 +267,17 @@ export function editPostList({ settings: given = null, lists, within = null, ter
     // as the field finds them (posts/field.js). The row reads `this` or the post's ID, empty while
     // none is found.
     const postChoice = (row, declared, value) => {
-      const control = made('span', 'konzilo-post-list-value konzilo-post-list-choice', row);
+      const control = made('span', 'kz-post-list-value kz-post-list-choice', row);
       const offered = postChoices(declared, within, value);
       let id = value === undefined || value === 'this' ? '' : value;
       let which = null;
       if (offered.includes('this')) {
-        which = made('select', 'konzilo-post-list-which', control);
+        which = made('select', 'kz-post-list-which', control);
         which.setAttribute('aria-label', say('body.listConditionValue'));
         choices(which, [['this', say('body.listChoiceThis')], ['post', say('body.listChoicePost')]]);
         which.value = value === undefined || value === 'this' ? 'this' : 'post';
       }
-      const host = made('span', 'konzilo-post-list-post', control);
+      const host = made('span', 'kz-post-list-post', control);
       const thisChosen = () => which !== null && which.value === 'this';
       host.hidden = thisChosen();
       which?.addEventListener('change', () => {
@@ -309,18 +309,18 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       choices(select, OPERATORS.filter(([op]) => ORDERED.has(kind) || op === '=' || op === '!=').map(([op, name]) => [op, say(name)]));
     };
     const conditionRow = (list, { field, op, value }) => {
-      const row = made('li', 'konzilo-post-list-condition', list);
-      const fields = made('select', 'konzilo-post-list-field', row);
+      const row = made('li', 'kz-post-list-condition', list);
+      const fields = made('select', 'kz-post-list-field', row);
       fields.setAttribute('aria-label', say('body.listConditionField'));
       const names = Object.entries(typeOf()?.fields ?? {}).map(([name, one]) => [name, one.label ?? name]);
       if (!names.some(([name]) => name === field)) names.push([field, field]);
       choices(fields, names);
       fields.value = field;
-      const operator = made('select', 'konzilo-post-list-operator', row);
+      const operator = made('select', 'kz-post-list-operator', row);
       operator.setAttribute('aria-label', say('body.listConditionOperator'));
       operatorChoices(operator, field);
       operator.value = op;
-      const out = button('konzilo-post-list-condition-remove', say('body.listRemoveCondition'), row);
+      const out = button('kz-post-list-condition-remove', say('body.listRemoveCondition'), row);
       valueControl(row, field, value);
       fields.addEventListener('change', () => {
         operatorChoices(operator, fields.value);
@@ -328,7 +328,7 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       });
       out.addEventListener('click', () => {
         row.remove();
-        conditionsPart.querySelector('.konzilo-post-list-add-condition').focus();
+        conditionsPart.querySelector('.kz-post-list-add-condition').focus();
       });
       return row;
     };
@@ -337,19 +337,19 @@ export function editPostList({ settings: given = null, lists, within = null, ter
       const fields = Object.keys(typeOf()?.fields ?? {});
       conditionsPart.hidden = fields.length === 0 && held.where.length === 0;
       made('legend', '', conditionsPart).textContent = say('body.listConditions');
-      const list = made('ul', 'konzilo-post-list-condition-rows', conditionsPart);
+      const list = made('ul', 'kz-post-list-condition-rows', conditionsPart);
       for (const condition of held.where) conditionRow(list, condition);
-      const more = button('konzilo-post-list-add-condition', say('body.listAddCondition'), conditionsPart);
+      const more = button('kz-post-list-add-condition', say('body.listAddCondition'), conditionsPart);
       more.disabled = fields.length === 0;
       more.addEventListener('click', () => {
         const [field] = fields;
         const row = conditionRow(list, { field, op: '=', value: undefined });
-        row.querySelector('.konzilo-post-list-field').focus();
+        row.querySelector('.kz-post-list-field').focus();
       });
     };
-    const conditionsHeld = () => [...conditionsPart.querySelectorAll('.konzilo-post-list-condition')].map((row) => ({
-      field: row.querySelector('.konzilo-post-list-field').value,
-      op: row.querySelector('.konzilo-post-list-operator').value,
+    const conditionsHeld = () => [...conditionsPart.querySelectorAll('.kz-post-list-condition')].map((row) => ({
+      field: row.querySelector('.kz-post-list-field').value,
+      op: row.querySelector('.kz-post-list-operator').value,
       value: valueOf.get(row)(),
     }));
 

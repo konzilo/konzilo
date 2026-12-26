@@ -1,9 +1,9 @@
 // The breadcrumbs of a page, as Head.astro writes them into the
 // page's structured data, Breadcrumbs.astro shows them, and a site's
-// template reaches them, `@kntnt/konzilo/astro/breadcrumbs`, for a design
+// template reaches them, `@konzilo/core/astro/breadcrumbs`, for a design
 // that writes its own:
 //
-//   import { breadcrumbs } from '@kntnt/konzilo/astro/breadcrumbs';
+//   import { breadcrumbs } from '@konzilo/core/astro/breadcrumbs';
 //   const levels = await breadcrumbs(entry, Astro.url);
 //   const own = await breadcrumbs(null, Astro.url, { title: 'Search' });
 //

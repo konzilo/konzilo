@@ -19,13 +19,13 @@ let question = null;
 let actions = null;
 function questionDialog() {
   if (question) return question;
-  question = made('dialog', 'konzilo-question');
+  question = made('dialog', 'kz-question');
   question.setAttribute('role', 'alertdialog');
   question.setAttribute('aria-labelledby', 'konzilo-question-heading');
   question.setAttribute('aria-describedby', 'konzilo-question-words');
   made('h2', null, question, '').id = 'konzilo-question-heading';
   made('p', null, question, '').id = 'konzilo-question-words';
-  actions = made('div', 'konzilo-question-actions', question);
+  actions = made('div', 'kz-question-actions', question);
   return question;
 }
 
@@ -52,7 +52,7 @@ export function ask({ title, words, answers }) {
       if (dialog.open) dialog.close();
       answer(chosen);
     };
-    const buttons = answers.map((one) => madeButton(`konzilo-question-button${one.danger ? ' konzilo-question-button-danger' : ''}`, one.words, actions, () => done(one.answer)));
+    const buttons = answers.map((one) => madeButton(`kz-question-button${one.danger ? ' kz-question-button-danger' : ''}`, one.words, actions, () => done(one.answer)));
     dialog.onclose = () => done(null);
     if (!dialog.isConnected) document.body.append(dialog);
     dialog.showModal();
@@ -77,7 +77,7 @@ let choice = null;
  */
 export function choose({ title, words = '', legend, choices, chosen, go, cancel }) {
   choice?.remove();
-  const dialog = made('dialog', 'konzilo-question konzilo-choice');
+  const dialog = made('dialog', 'kz-question kz-choice');
   choice = dialog;
   dialog.setAttribute('aria-labelledby', 'konzilo-choice-heading');
   made('h2', null, dialog, title).id = 'konzilo-choice-heading';
@@ -86,10 +86,10 @@ export function choose({ title, words = '', legend, choices, chosen, go, cancel 
     dialog.setAttribute('aria-describedby', 'konzilo-choice-words');
   }
   const form = made('form', null, dialog);
-  const group = made('fieldset', 'konzilo-choice-group', form);
+  const group = made('fieldset', 'kz-choice-group', form);
   made('legend', null, group, legend);
   const radios = choices.map((one, at) => {
-    const label = made('label', 'konzilo-choice-one', group);
+    const label = made('label', 'kz-choice-one', group);
     const radio = made('input', null, label);
     radio.type = 'radio';
     radio.name = 'konzilo-choice';
@@ -99,7 +99,7 @@ export function choose({ title, words = '', legend, choices, chosen, go, cancel 
     return radio;
   });
   if (!radios.some((radio) => radio.checked) && radios.length > 0) radios[0].checked = true;
-  const buttons = made('div', 'konzilo-question-actions', form);
+  const buttons = made('div', 'kz-question-actions', form);
   return new Promise((answer) => {
     let answered = false;
     const done = (value) => {
@@ -109,8 +109,8 @@ export function choose({ title, words = '', legend, choices, chosen, go, cancel 
       dialog.remove();
       answer(value);
     };
-    madeButton('konzilo-question-button', cancel, buttons, () => done(null));
-    made('button', 'konzilo-question-button konzilo-choice-go', buttons, go).type = 'submit';
+    madeButton('kz-question-button', cancel, buttons, () => done(null));
+    made('button', 'kz-question-button kz-choice-go', buttons, go).type = 'submit';
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const at = radios.findIndex((radio) => radio.checked);

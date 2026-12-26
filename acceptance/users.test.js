@@ -186,7 +186,7 @@ describe('the Users page', () => {
       await anna.page.locator('tr[data-login="di"]').waitFor({ timeout: 60_000 });
       assert.equal(await everyone.textContent(), 'Send new links to 3 people');
       await everyone.click();
-      const told = anna.page.locator('.konzilo-users [role=status], .konzilo-users [role=alert]').filter({ hasNotText: 'Working…' });
+      const told = anna.page.locator('.kz-users [role=status], .kz-users [role=alert]').filter({ hasNotText: 'Working…' });
       await told.first().waitFor({ timeout: 90_000 });
       const said = (await told.allTextContents()).join(' | ');
       assert.equal(said, 'A new link to choose a password is on its way to each of the 3 who have not signed in yet.', `${said}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`);
@@ -226,7 +226,7 @@ describe('the Users page', () => {
       await anna.page.getByRole('button', { name: 'Add the colleague' }).click();
       // What the page says once the service has answered, said whole where it is not the word of an
       // added colleague, with the logs of the programs that took part.
-      const told = anna.page.locator('.konzilo-users [role=status], .konzilo-users [role=alert]').filter({ hasNotText: 'Working…' });
+      const told = anna.page.locator('.kz-users [role=status], .kz-users [role=alert]').filter({ hasNotText: 'Working…' });
       await told.first().waitFor({ timeout: 90_000 });
       const said = (await told.allTextContents()).join(' | ');
       assert.equal(said, `${ERIK.name} is added, and a mail with the link to choose a password is on its way to ${ERIK.email}.`, `${said}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`);
@@ -238,7 +238,7 @@ describe('the Users page', () => {
 
       // One mail, in the local copy's mailbox, which the page links to, whose link leads straight to
       // choosing a password.
-      const mailbox = anna.page.locator('.konzilo-users a', { hasText: 'Open the local mailbox' });
+      const mailbox = anna.page.locator('.kz-users a', { hasText: 'Open the local mailbox' });
       assert.equal(await mailbox.getAttribute('href'), site.origin.mail);
       assert.equal(await mailbox.getAttribute('target'), '_blank');
       const [mail] = await until(async () => {
@@ -277,8 +277,8 @@ describe('the Users page', () => {
       await erikRow.waitFor({ timeout: 30_000 });
       await erikRow.getByRole('button', { name: 'Remove', exact: true }).click();
       await erikRow.getByRole('button', { name: `Remove ${ERIK.login}` }).click();
-      const removed = anna.page.locator('.konzilo-users [role=status]').filter({ hasText: `${ERIK.login} is removed` });
-      await removed.waitFor({ timeout: 90_000 }).catch(async () => assert.fail(`${(await anna.page.locator('.konzilo-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
+      const removed = anna.page.locator('.kz-users [role=status]').filter({ hasText: `${ERIK.login} is removed` });
+      await removed.waitFor({ timeout: 90_000 }).catch(async () => assert.fail(`${(await anna.page.locator('.kz-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
       await erikRow.waitFor({ state: 'detached' });
       await anna.page.getByLabel('Show the removed accounts too').check();
       const removedRow = anna.page.locator(`tr[data-login="${ERIK.login}"][data-removed="true"]`);
@@ -312,9 +312,9 @@ describe('the Users page', () => {
         } catch {
           // No other tab holds the form.
         }
-        const panel = anna.page.locator('.konzilo-history');
+        const panel = anna.page.locator('.kz-history');
         if (await panel.count() === 0) await anna.page.locator('.sidebar [aria-label="History"]').first().click();
-        const newest = panel.locator('.konzilo-history-list > li[data-commit]').first();
+        const newest = panel.locator('.kz-history-list > li[data-commit]').first();
         await newest.waitFor({ timeout: 30_000 });
         assert.match(await newest.textContent(), new RegExp(`by ${ERIK.name}`), because);
       };
@@ -337,8 +337,8 @@ describe('the Users page', () => {
       assert.equal((await api(`/users/${ERIK.login}`)).login, ERIK.login, 'the account is kept');
       await typed.fill(ERIK.login);
       await deleteIt.click();
-      const deleted = anna.page.locator('.konzilo-users [role=status]').filter({ hasText: `${ERIK.login} is deleted` });
-      await deleted.waitFor({ timeout: 90_000 }).catch(async () => assert.fail(`${(await anna.page.locator('.konzilo-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
+      const deleted = anna.page.locator('.kz-users [role=status]').filter({ hasText: `${ERIK.login} is deleted` });
+      await deleted.waitFor({ timeout: 90_000 }).catch(async () => assert.fail(`${(await anna.page.locator('.kz-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
       await removedRow.waitFor({ state: 'detached' });
       const gone = await get(`${site.origin.git}/api/v1/users/${ERIK.login}`, { headers: { authorization: `token ${token}` } });
       assert.equal(gone.status, 404, 'Forgejo has the account no more');
@@ -369,8 +369,8 @@ describe('the Users page', () => {
       await anna.page.getByLabel('E-mail address').fill(ERIK.email);
       await anna.page.getByLabel('Role', { exact: true }).selectOption('editor');
       await anna.page.getByRole('button', { name: 'Add the colleague' }).click();
-      await anna.page.locator('.konzilo-users [role=status], .konzilo-users [role=alert]').filter({ hasText: `${ERIK.name} is added` }).waitFor({ timeout: 90_000 })
-        .catch(async () => assert.fail(`${(await anna.page.locator('.konzilo-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
+      await anna.page.locator('.kz-users [role=status], .kz-users [role=alert]').filter({ hasText: `${ERIK.name} is added` }).waitFor({ timeout: 90_000 })
+        .catch(async () => assert.fail(`${(await anna.page.locator('.kz-users').innerText()).slice(0, 2000)}\n${site.compose('logs', '--no-log-prefix', 'accounts', 'editors').slice(-4000)}`));
       assert.match(await erikRow.textContent(), /Not yet/, 'a new account, which has never signed in');
     } finally {
       await anna.browser.close();

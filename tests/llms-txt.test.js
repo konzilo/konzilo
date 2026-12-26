@@ -53,7 +53,7 @@ const site = {
 // a line, a post's page its title and its body.
 const LAYOUT = [
   '---',
-  "import Head from '@kntnt/konzilo/astro/Head.astro';",
+  "import Head from '@konzilo/core/astro/Head.astro';",
   'const { entry, title } = Astro.props;',
   '---',
   '<html lang="en-GB">',
@@ -213,11 +213,11 @@ const siteSettings = (ai, description) => ({
 // installs it.
 function siteRepository(design = DESIGN) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-llms-'));
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   const files = {
     'astro.config.mjs': astroConfig(integration),
     'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,

@@ -71,7 +71,7 @@ describe('on a site in several languages', () => {
     const [heading] = find(tree, (element) => element.type === 'h2');
     assert.equal(textOf(heading), 'Vem som ansvarar');
     assert.equal(heading.inLanguage, 'sv-SE');
-    const paragraphs = find(tree, byClass('konzilo-privacy-text'));
+    const paragraphs = find(tree, byClass('kz-privacy-text'));
     assert.deepEqual(paragraphs.map((paragraph) => paragraph.inLanguage), ['sv-SE', 'sv-SE']);
     const [gap] = find(tree, (element) => element.type === 'mark');
     assert.equal(gap.inLanguage, 'en-GB', 'a gap\'s description, its title, is in the interface language');
@@ -83,7 +83,7 @@ describe('on a site in several languages', () => {
     globalThis.__SVELTIA_CMS_REACT__ = react;
     service({ ...PAGES, main: PAGES['sv-SE'] });
     const tree = await draw(page());
-    for (const part of [byClass('konzilo-privacy-explanation'), byClass('konzilo-privacy-state'), (element) => element.type === 'button', byClass('konzilo-privacy-section')]) {
+    for (const part of [byClass('kz-privacy-explanation'), byClass('kz-privacy-state'), (element) => element.type === 'button', byClass('kz-privacy-section')]) {
       const [found] = find(tree, part);
       assert.ok(found, String(part));
       assert.equal(found.inLanguage, undefined, `${found.type}.${found.props.className ?? ''} is in the page's own language`);

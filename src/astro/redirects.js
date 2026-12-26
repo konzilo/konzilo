@@ -322,7 +322,7 @@ export function buildRedirects(root, { dir, pages, based }) {
     const second = fileAt(dir, `${address}page/2/`);
     if (first === null || !existsSync(first) || existsSync(second)) continue;
     if (!readFileSync(first, 'utf8').includes(`href="${based({ from: `${address}page/2/`, status: 404 }).from}"`)) continue;
-    warnings.push(`the list with pages in the post at ${address} has no page 2, since the site's route for its type builds no later page: build them with postPages() from @kntnt/konzilo/astro/post-lists`);
+    warnings.push(`the list with pages in the post at ${address} has no page 2, since the site's route for its type builds no later page: build them with postPages() from @konzilo/core/astro/post-lists`);
   }
   const answers = [];
   for (const rule of answering) {

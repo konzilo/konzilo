@@ -138,7 +138,7 @@ for (const [name, engine] of Object.entries(ENGINES)) {
 
       const choose = async (file) => {
         await field().locator('input[type=file]').setInputFiles(file);
-        await field().locator('.konzilo-pick-picture img').waitFor({ timeout: 60_000 });
+        await field().locator('.kz-pick-picture img').waitFor({ timeout: 60_000 });
       };
 
       test('converts the file as it is chosen, a JPEG lossy, and again losslessly once the box is ticked by the keyboard', async () => {

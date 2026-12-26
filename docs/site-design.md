@@ -2,6 +2,8 @@
 
 A site's design comes from its own stylesheets and components, which the template holds simply, or from the Konzilo Design System (ADR 0054). Either way the core owns the markup and the behaviour of what it writes, and a design styles it. This document is that contract. Adding a class is a minor change, and removing or renaming one a major one (ADR 0030).
 
+Every class and every custom property the core writes begins with `kz-`, and so do its cascade layers and animations; a site's own use any other beginning, so that neither ever meets the other's (ADR 0100). The core's data attributes, `data-konzilo-*`, its IDs and its elements have `konzilo` in their names.
+
 ## What a site gives the integration
 
 `konzilo({ … })` in `astro.config.mjs` takes each of these from the site. A design package hands over what is its own, and the site adds what only it knows, such as the presentations its description declares.
@@ -21,9 +23,9 @@ A site's own templates write the wrapper around a body, with whatever class its 
 
 A site's start route, `src/pages/[...start].astro`, takes its pages from `startPages()`. Where an Admin has chosen a page as the start page, each is given its `entry`, a post of its type, and its `page`, from 1, which the route draws as its type's route draws a post, through `Body.astro`, at `/` and its list's later pages at `/page/<n>/`; where none is chosen, `entry` is null, and the route draws a start page of its own design. The chosen page has no page anywhere else, so a start route that never draws `entry` shows it nowhere.
 
-A setting of the type `insert` chooses an insert, a post of a type without an address, which a template places where its design has it, such as a call to action under every article (ADR 0082). `siteSettings(Astro.url)` from `@kntnt/konzilo/astro/site-settings` gives the setting as `{ title, collection, id }`, the post's title and a reference to its entry, which Astro's `getEntry()` takes as it is, and nothing while none is chosen, the chosen post is not published, or a `settings.json` kept from before the setting's type changed names a post outside that type's collection, which the build warns of; `siteInsert(name, Astro.url)` beside it gives the entry itself, in the page's language, or undefined. The template renders its body through `Body.astro`, in the wrapper and class it gives any body, so that its links, images, lists and components are drawn as in any post: `{entry && <Body post={entry}><Content /></Body>}`, `Content` from Astro's `render(entry)`.
+A setting of the type `insert` chooses an insert, a post of a type without an address, which a template places where its design has it, such as a call to action under every article (ADR 0082). `siteSettings(Astro.url)` from `@konzilo/core/astro/site-settings` gives the setting as `{ title, collection, id }`, the post's title and a reference to its entry, which Astro's `getEntry()` takes as it is, and nothing while none is chosen, the chosen post is not published, or a `settings.json` kept from before the setting's type changed names a post outside that type's collection, which the build warns of; `siteInsert(name, Astro.url)` beside it gives the entry itself, in the page's language, or undefined. The template renders its body through `Body.astro`, in the wrapper and class it gives any body, so that its links, images, lists and components are drawn as in any post: `{entry && <Body post={entry}><Content /></Body>}`, `Content` from Astro's `render(entry)`.
 
-A post's field of the type `post` chooses other posts of the site, such as a case study's industry or a talk's speakers (ADR 0088). The field itself, `entry.data.<field>`, holds each choice as `{ title, url, file }`, the post's title in the page's language, its address below no base, where its type has one, and its content file, one object where the field takes one post at most, else a list in the order chosen, so a link needs nothing more: `{industry && <a href={industry.url}>{industry.title}</a>}`. `chosenPosts(entry, field)` from `@kntnt/konzilo/astro/chosen-posts` gives the chosen posts' entries, each `{ entry, url }`, its address below the site's base, or null for a type without one, in the order chosen, so that a template shows what it needs of each, such as a speaker's name, picture and role, as it shows any post's. A choice without a page is left out of the field before the build reads it, so a template never meets one. The core draws no markup for it.
+A post's field of the type `post` chooses other posts of the site, such as a case study's industry or a talk's speakers (ADR 0088). The field itself, `entry.data.<field>`, holds each choice as `{ title, url, file }`, the post's title in the page's language, its address below no base, where its type has one, and its content file, one object where the field takes one post at most, else a list in the order chosen, so a link needs nothing more: `{industry && <a href={industry.url}>{industry.title}</a>}`. `chosenPosts(entry, field)` from `@konzilo/core/astro/chosen-posts` gives the chosen posts' entries, each `{ entry, url }`, its address below the site's base, or null for a type without one, in the order chosen, so that a template shows what it needs of each, such as a speaker's name, picture and role, as it shows any post's. A choice without a page is left out of the field before the build reads it, so a template never meets one. The core draws no markup for it.
 
 A type's `elements` in `site-description.json` decides what its body may hold, and so what its block menu offers: a row that is missing is an element the type does not take.
 
@@ -73,11 +75,11 @@ const html = await Astro.slots.render('default', [{ columns }]);
 
 No attribute of a component is called `place`. A component that passes the props it does not take on to its root leaves `place` out of them, as it does the tree, or Astro writes it there as an attribute. The HTML a component reads from a block's slot, `await Astro.slots.render(name)`, is the block's HTML alone, with nothing of the core's around it, so a component may test, split or regroup it, read its tree with `bodyTree(html)`, or write it into an attribute; rendered with an argument, it is the same HTML, the place handed on within it. The core takes nothing out of what a component renders, so an element of any name the component or a body writes keeps its tags. Each slot is rendered from the same parts whatever place it is given, so a post list in it shows the same posts in any place, and each image's dialog takes its number as it is drawn.
 
-A template is given its post's body as the same tree by `bodyTree(entry)` from `@kntnt/konzilo/astro`, a promise of the tree a component holding the whole body would be given as `content`: each heading with its ID, an image as the page draws it but for the lightbox, a component, a post list and the right to object as their plain rendering, holding their bodies, and in the live preview each block's mark, so that a component's `content` is its part of it. Given HTML in place of the entry, `bodyTree(html)` gives that HTML's tree, read the same way, so a template's own component around `Body` reads the body as the page renders it, each component as the site's component drew it, each post list by its presentation and the right to object as the consent's controls draw it: `const tree = await bodyTree(await Astro.slots.render('default'))`. Each call gives a new tree, which the template may change. A template that draws a block from the tree with its properties keeps the block's mark, so that a click on it in the live preview leads to the block, as on a component that draws its tree. A table of contents, which points at a block rather than draws it, leaves the mark off, since the page shows a block a field asks for at the first element that holds its mark:
+A template is given its post's body as the same tree by `bodyTree(entry)` from `@konzilo/core/astro`, a promise of the tree a component holding the whole body would be given as `content`: each heading with its ID, an image as the page draws it but for the lightbox, a component, a post list and the right to object as their plain rendering, holding their bodies, and in the live preview each block's mark, so that a component's `content` is its part of it. Given HTML in place of the entry, `bodyTree(html)` gives that HTML's tree, read the same way, so a template's own component around `Body` reads the body as the page renders it, each component as the site's component drew it, each post list by its presentation and the right to object as the consent's controls draw it: `const tree = await bodyTree(await Astro.slots.render('default'))`. Each call gives a new tree, which the template may change. A template that draws a block from the tree with its properties keeps the block's mark, so that a click on it in the live preview leads to the block, as on a component that draws its tree. A table of contents, which points at a block rather than draws it, leaves the mark off, since the page shows a block a field asks for at the first element that holds its mark:
 
 ```astro
 ---
-import { bodyTree } from '@kntnt/konzilo/astro';
+import { bodyTree } from '@konzilo/core/astro';
 const { entry } = Astro.props;
 const tree = await bodyTree(entry);
 const words = (node) => (node.type === 'text' ? node.value : (node.children ?? []).map(words).join(''));
@@ -100,7 +102,7 @@ A post list is drawn by the component the site gives for its presentation throug
 }
 ```
 
-`number` is how many posts one page of the list shows, as its `number` attribute says, or the default, 10, where it leaves it out: the number asked for, not the number found, so that a list with `number="9"` that matches two posts has `number` 9 and `total` 2, and a presentation can tell a list that asked for one post from one that asked for more and found one. `terms` holds every taxonomy the type takes, by its name, and in each the terms those posts hold: a term's ID, its slug; its name; how many of the posts hold it, filed under the term itself, so that a post filed under a term below it counts for that term alone; and its page's address below the site's base, or null for a term without a page, as every term of a taxonomy without an address is. `search` is the search page's address below the site's base, or null on a site without search and for a type whose posts are not in it. So a presentation that filters draws a row of each taxonomy's terms and says *Showing 9 of 17 articles*, the same on every page of its list. Which rows it draws is the site's to say, as an option it declares for the presentation. A taxonomy's key in a query, in a filter's row and on the search page, is its name, `category`, `topics` or `authors`. A template's own list, from `listedPosts()` of `@kntnt/konzilo/astro/post-lists`, has the same as the property `list` of the posts it gives.
+`number` is how many posts one page of the list shows, as its `number` attribute says, or the default, 10, where it leaves it out: the number asked for, not the number found, so that a list with `number="9"` that matches two posts has `number` 9 and `total` 2, and a presentation can tell a list that asked for one post from one that asked for more and found one. `terms` holds every taxonomy the type takes, by its name, and in each the terms those posts hold: a term's ID, its slug; its name; how many of the posts hold it, filed under the term itself, so that a post filed under a term below it counts for that term alone; and its page's address below the site's base, or null for a term without a page, as every term of a taxonomy without an address is. `search` is the search page's address below the site's base, or null on a site without search and for a type whose posts are not in it. So a presentation that filters draws a row of each taxonomy's terms and says *Showing 9 of 17 articles*, the same on every page of its list. Which rows it draws is the site's to say, as an option it declares for the presentation. A taxonomy's key in a query, in a filter's row and on the search page, is its name, `category`, `topics` or `authors`. A template's own list, from `listedPosts()` of `@konzilo/core/astro/post-lists`, has the same as the property `list` of the posts it gives.
 
 Each post a presentation is given holds its documents too, as `documents`: for each field of its type of the type `document`, in the order the type declares them, each document the field names, in the order it lists them, once, an empty list for a post that names none. So does each post a term page, `listedPosts()` and `relatedPosts()` give. Each document is what `documentOf()` gives in the post's language:
 
@@ -116,13 +118,13 @@ Each post a presentation is given holds its documents too, as `documents`: for e
 }
 ```
 
-A template asks for one document by its address, as a field of the type `document` holds it, with `documentOf(address, Astro.url)` from `@kntnt/konzilo/astro/documents`, which gives the same, in the page's language, or null for an address that is no published document; for a post's, as a presentation is given them, with `documentsOf(entry)`; and for a size as a visitor reads it with `documentSizeText(size, language)`, the language a locale or a language tag, `sv-SE`. A cover is a master with its alt text, empty by default, since the document's title stands beside it, in the widths and sizes of a card, as a teaser's picture is drawn, so `<Image {...document.cover} />` draws it. The site template writes a report's documents as links, each followed by its type and size in `<span class="kn-content-file">`, as the core follows a link to a document in a body (*A link to a document*, below). The type and the size are the same words there: the type the catalogues' word, `PDF`, `JPEG`, `PNG` or `WebP`, and the size by the same formatter, a no-break space before the unit.
+A template asks for one document by its address, as a field of the type `document` holds it, with `documentOf(address, Astro.url)` from `@konzilo/core/astro/documents`, which gives the same, in the page's language, or null for an address that is no published document; for a post's, as a presentation is given them, with `documentsOf(entry)`; and for a size as a visitor reads it with `documentSizeText(size, language)`, the language a locale or a language tag, `sv-SE`. A cover is a master with its alt text, empty by default, since the document's title stands beside it, in the widths and sizes of a card, as a teaser's picture is drawn, so `<Image {...document.cover} />` draws it. The site template writes a report's documents as links, each followed by its type and size in `<span class="kz-content-file">`, as the core follows a link to a document in a body (*A link to a document*, below). The type and the size are the same words there: the type the catalogues' word, `PDF`, `JPEG`, `PNG` or `WebP`, and the size by the same formatter, a no-break space before the unit.
 
 A list with `firstPage` is drawn on the first page of its post's list with pages alone: on a later page its presentation is not rendered, and in the live preview it has no block's mark there. A component whose body holds such a list is drawn on every page all the same, without it.
 
-The term page, which `termPages()` of `@kntnt/konzilo/astro/post-lists` gives its paths and props, is given `term`, the term's entry, its image, such as an author's portrait, in `data.image`, `{ src, alt, focalPoint }` as a featured image is, where its taxonomy offers one and the term has one, which the page's head shares as its sharing image; `page`, from 1; `posts`, `pager` and `empty`, as a presentation's; `taxonomy`, `{ name, label }`, the taxonomy's name, its key in a query, and its label in the page's language; `settled`, `{ taxonomy, term }`, the taxonomy's name and the term's slug in the page's language, which the page's list settles; and `list`, what the term's whole list holds, the same on each of its pages, as a presentation's `list` but for `type`, which is null where several types take the taxonomy, and its `number` the number of posts each of the term's pages lists, 10. Its `terms` hold each taxonomy any of those types takes, the settled one among them as any other, so a presentation that filters leaves out the row whose name is `settled.taxonomy`, sends `settled.taxonomy` with `settled.term` along with a search from the page, and says how many posts the term holds by `list.total`, which counts those filed under the terms below it too, as the page lists them and a search within the term finds them, while each of `list.terms`' counts is of the posts filed under that term itself. Its `search` is the search page's address where any of those types' posts are in the search. On a site in several languages the integration gives the term page a route in each language, under its prefix, at the taxonomy's address in that language, and a term has its pages there while a published post in that language holds it: the page lists that language's posts alone, its texts in it, `term` the term's entry in that language, with its description and its image's alt text there, and its head and the language switcher give its pages in the other languages as its alternates, as a post's translations are.
+The term page, which `termPages()` of `@konzilo/core/astro/post-lists` gives its paths and props, is given `term`, the term's entry, its image, such as an author's portrait, in `data.image`, `{ src, alt, focalPoint }` as a featured image is, where its taxonomy offers one and the term has one, which the page's head shares as its sharing image; `page`, from 1; `posts`, `pager` and `empty`, as a presentation's; `taxonomy`, `{ name, label }`, the taxonomy's name, its key in a query, and its label in the page's language; `settled`, `{ taxonomy, term }`, the taxonomy's name and the term's slug in the page's language, which the page's list settles; and `list`, what the term's whole list holds, the same on each of its pages, as a presentation's `list` but for `type`, which is null where several types take the taxonomy, and its `number` the number of posts each of the term's pages lists, 10. Its `terms` hold each taxonomy any of those types takes, the settled one among them as any other, so a presentation that filters leaves out the row whose name is `settled.taxonomy`, sends `settled.taxonomy` with `settled.term` along with a search from the page, and says how many posts the term holds by `list.total`, which counts those filed under the terms below it too, as the page lists them and a search within the term finds them, while each of `list.terms`' counts is of the posts filed under that term itself. Its `search` is the search page's address where any of those types' posts are in the search. On a site in several languages the integration gives the term page a route in each language, under its prefix, at the taxonomy's address in that language, and a term has its pages there while a published post in that language holds it: the page lists that language's posts alone, its texts in it, `term` the term's entry in that language, with its description and its image's alt text there, and its head and the language switcher give its pages in the other languages as its alternates, as a post's translations are.
 
-A layout is told which of the core's built-in types a post is, `canvas`, `page` or `article`, by `builtInType(entry)` from `@kntnt/konzilo/astro/helpers`, null for a type of the site's own or a page that shows no post. A canvas is a blank page, which a layout draws without the site's header and footer. A built-in type's fields are the same on every site (`content-format.md`, *The built-in types*), an article's parts and a page's and a canvas's date, name in breadcrumbs and teaser among them, so a design can draw its parts by their names.
+A layout is told which of the core's built-in types a post is, `canvas`, `page` or `article`, by `builtInType(entry)` from `@konzilo/core/astro/helpers`, null for a type of the site's own or a page that shows no post. A canvas is a blank page, which a layout draws without the site's header and footer. A built-in type's fields are the same on every site (`content-format.md`, *The built-in types*), an article's parts and a page's and a canvas's date, name in breadcrumbs and teaser among them, so a design can draw its parts by their names.
 
 An article's byline is told its authors by `authorsOf(entry)` from the helpers, in the order the editor gave them, the first author first: each `{ name, url, slug, entry }`, `url` the author's page below the site's base where the authors taxonomy declares an address, else null, and `entry` its term, in the article's language on a site in several, its biography in `data.description` and its portrait in `data.image`, `{ src, alt, focalPoint }` as a featured image is, where it has one, which the article's structured data names as the author's `image`. A post of a type of the site's own has none.
 
@@ -132,11 +134,11 @@ A post's select, a field of the site's own shown as a `select`, holds the value 
 
 A post's country, a field of the site's own shown as a `country`, holds the country's two-letter code in the post's `data`, `SE`, which a template compares and filters on, and is told the country's name in the page's language by `countryName(entry.data.<field>, Astro.url)` from the helpers, as Intl names it, *Sverige* on a Swedish page and *Sweden* on an English one. The publisher's postal address, on one line, is told by `postalAddress(settings.search.publisher, Astro.url)`, its country named the same way, where the settings hold it as its code; the site template's footer draws it so.
 
-Questions and answers a template draws outside the body, such as an accordion of a page's own questions below its body, join the page's structured data through `Questions.astro` from `@kntnt/konzilo/astro/Questions.astro`, so that the page holds one `FAQPage` with the body's questions and the template's (ADR 0090). The template, or a design's component, places it where it draws them, beside its own markup, which it leaves as it is: `items`, each `{ question, answer }`, the question's plain text and the answer's text or HTML, kept as given, in the order the page shows them; and `beforeBody` where they stand before the page's body. An item whose question is empty is left out, and no items write nothing.
+Questions and answers a template draws outside the body, such as an accordion of a page's own questions below its body, join the page's structured data through `Questions.astro` from `@konzilo/core/astro/Questions.astro`, so that the page holds one `FAQPage` with the body's questions and the template's (ADR 0090). The template, or a design's component, places it where it draws them, beside its own markup, which it leaves as it is: `items`, each `{ question, answer }`, the question's plain text and the answer's text or HTML, kept as given, in the order the page shows them; and `beforeBody` where they stand before the page's body. An item whose question is empty is left out, and no items write nothing.
 
 ```astro
 ---
-import Questions from '@kntnt/konzilo/astro/Questions.astro';
+import Questions from '@konzilo/core/astro/Questions.astro';
 const { items = [], faq = false } = Astro.props;
 ---
 <div class="…">{items.map(({ question, answer }) => <details><summary>{question}</summary><Fragment set:html={answer} /></details>)}</div>
@@ -159,9 +161,9 @@ Each has a default, and is for a design to set on the root.
 
 | Property | What it is |
 |---|---|
-| `--konzilo-lightbox-overlay` | The overlay behind a lightbox, which lets a little of the page through |
-| `--konzilo-lightbox-text` | The words over it |
-| `--konzilo-lightbox-control` | The background of its buttons |
+| `--kz-lightbox-overlay` | The overlay behind a lightbox, which lets a little of the page through |
+| `--kz-lightbox-text` | The words over it |
+| `--kz-lightbox-control` | The background of its buttons |
 
 ## Classes
 
@@ -177,7 +179,7 @@ When a field asks the page to show a block, the page opens the `<details>` the b
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-preview-part` | What holds the mark of a component at the top of a body that renders no element to hold it, with `display: contents` | |
+| `.kz-preview-part` | What holds the mark of a component at the top of a body that renders no element to hold it, with `display: contents` | |
 
 A block the site refuses is drawn where it stands in the live preview, while the rest of the page follows the form, and the core marks it there (ADR 0032): a dashed red line round it, whole while the block selected in the field is that block or stands in it, and one small label that says how many refusals it holds. The block is drawn by the design as it last went through, with the core's layer over it, which blurs it; a block that never went through is an empty paragraph, as the core writes it for the preview alone, which the layer covers with a hatched stand-in 192 pixels high. The marked block is a component, the nearest one the refused block stands in, or, where it stands in none, the block at the top of the body.
 
@@ -193,7 +195,7 @@ In a tab of its own, the live preview puts its toolbar last in each page's body,
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-gallery` | The `figure` of a gallery, holding a `figure` for each image and its own `figcaption` | |
+| `.kz-gallery` | The `figure` of a gallery, holding a `figure` for each image and its own `figcaption` | |
 
 An image is a `figure` with no class of its own, holding its `figcaption` if it has one.
 
@@ -203,26 +205,26 @@ An image standing alone with a display width of its own, the widest it is meant 
 
 A context with an aspect ratio of its own has each image of another ratio cropped to it around the image's focal point, or its middle where it has none, every version holding the crop alone, with `width` and `height` in the crop's ratio, so a design draws such an image as it draws any other and gets the ratio it named; an image in that ratio already is not cropped ([`content-format.md`](../content-format.md#focal-point)). The editor shows a frame for each ratio the design names over each image whose focal point is placed, beside the sharing image's, 1.91:1, which it reads from the site's `astro.config.mjs`. Such an image on a page has the versions of its crop alone in its `srcset`, and its lightbox those of the whole image.
 
-A template draws a hero's or a card's image, or any other from a master, in the widths and sizes of its context through `imageVersions()`, which takes the image as its field holds it, so that one cropped to the context's ratio is cropped around its focal point: `<Image src={entry.data.image.src} alt={entry.data.image.alt} {...imageVersions('card', entry.data.image)} />`, with `imageVersions` from `@kntnt/konzilo/astro/images`.
+A template draws a hero's or a card's image, or any other from a master, in the widths and sizes of its context through `imageVersions()`, which takes the image as its field holds it, so that one cropped to the context's ratio is cropped around its focal point: `<Image src={entry.data.image.src} alt={entry.data.image.alt} {...imageVersions('card', entry.data.image)} />`, with `imageVersions` from `@konzilo/core/astro/images`.
 
 ### Tables in a body
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-table` | The `div` each table of a body stands in, simple and structured alike, holding the `table` and nothing else | |
-| `.konzilo-table-figure` | The `figure` a table with a note stands in, holding the table's box and, after it, the note, its `figcaption` | |
+| `.kz-table` | The `div` each table of a body stands in, simple and structured alike, holding the `table` and nothing else | |
+| `.kz-table-figure` | The `figure` a table with a note stands in, holding the table's box and, after it, the note, its `figcaption` | |
 
-The box is the core's, written when a body is rendered, and no content file holds it ([ADR 0021](adr/0021-write-a-simple-table-as-a-pipe-table-and-a-structured-table-as-html.md)). A design sizes and scrolls the box, and leaves the table inside it its table layout: `.konzilo-table { overflow-x: auto }` lets a wide table scroll in its own box at a phone's width while the page does not, and a rule on `.konzilo-table > table` lets a narrow one fill its column. A table's caption is its title, the table's own, `.konzilo-table > table > caption`, inside the box with it, and stands above the table, where the browser puts it; a design keeps it there and gives it no other `caption-side`. A table's note, such as the source of its figures, is the `figcaption` of the figure its content file holds round the table, `.konzilo-table-figure > figcaption`, after the box, so that a wide table scrolls without it; a design draws it under its table, such as in a smaller type, as the site template does. The box is the block, or the figure where the table has a note: in the live preview its mark stands on the `div`, or on the `figure`, a component's tree holds it as the page does, and the Markdown alternate writes the table alone, and a note as a paragraph after it. In the body field the caption stands above its table as a paragraph of its own, which the site's rules for a `caption` style and no other rule: a `caption` named alone, or after `table` alone or `.konzilo-table > table`, such as `.body-text table caption`, reaches it, while one after a table named by more, such as `table.wide caption` or a table named inside `:is()`, does not, and nor does a rule on the class the field draws the line with, `konzilo-table-caption`, which is the field's own and no design's to style. The note stands under its table as a `figcaption` of its own, outside any figure, which the site's rules for `.konzilo-table-figure > figcaption`, for the `figcaption` of every `figure` and for every `figcaption` style. The core gives the box no `tabindex` and no role, since it cannot know whether a design makes it scroll, and a stop for the keyboard at every table that does not scroll would be one too many.
+The box is the core's, written when a body is rendered, and no content file holds it ([ADR 0021](adr/0021-write-a-simple-table-as-a-pipe-table-and-a-structured-table-as-html.md)). A design sizes and scrolls the box, and leaves the table inside it its table layout: `.kz-table { overflow-x: auto }` lets a wide table scroll in its own box at a phone's width while the page does not, and a rule on `.kz-table > table` lets a narrow one fill its column. A table's caption is its title, the table's own, `.kz-table > table > caption`, inside the box with it, and stands above the table, where the browser puts it; a design keeps it there and gives it no other `caption-side`. A table's note, such as the source of its figures, is the `figcaption` of the figure its content file holds round the table, `.kz-table-figure > figcaption`, after the box, so that a wide table scrolls without it; a design draws it under its table, such as in a smaller type, as the site template does. The box is the block, or the figure where the table has a note: in the live preview its mark stands on the `div`, or on the `figure`, a component's tree holds it as the page does, and the Markdown alternate writes the table alone, and a note as a paragraph after it. In the body field the caption stands above its table as a paragraph of its own, which the site's rules for a `caption` style and no other rule: a `caption` named alone, or after `table` alone or `.kz-table > table`, such as `.body-text table caption`, reaches it, while one after a table named by more, such as `table.wide caption` or a table named inside `:is()`, does not, and nor does a rule on the class the field draws the line with, `kz-table-caption`, which is the field's own and no design's to style. The note stands under its table as a `figcaption` of its own, outside any figure, which the site's rules for `.kz-table-figure > figcaption`, for the `figcaption` of every `figure` and for every `figcaption` style. The core gives the box no `tabindex` and no role, since it cannot know whether a design makes it scroll, and a stop for the keyboard at every table that does not scroll would be one too many.
 
-An aligned cell, `th` or `td`, of a simple or a structured table, has `data-align`, `start`, `center` or `end`, for a column its content file aligns to the left, in the centre or to the right, and no `style`, on the public site, in the live preview and in a component's tree alike ([ADR 0021](adr/0021-write-a-simple-table-as-a-pipe-table-and-a-structured-table-as-html.md)). A cell of a column not aligned has no `data-align`. A design aligns a cell by the attribute, with the logical values, `.konzilo-table td[data-align="end"] { text-align: end }`, so that on a page read from right to left a column aligned to the right stands on the left, and may give such a column a look of its own, such as tabular figures where it is aligned to the end. A design may count on the attribute, and on no inline style on a table's cell, which its own rules would have to outrank.
+An aligned cell, `th` or `td`, of a simple or a structured table, has `data-align`, `start`, `center` or `end`, for a column its content file aligns to the left, in the centre or to the right, and no `style`, on the public site, in the live preview and in a component's tree alike ([ADR 0021](adr/0021-write-a-simple-table-as-a-pipe-table-and-a-structured-table-as-html.md)). A cell of a column not aligned has no `data-align`. A design aligns a cell by the attribute, with the logical values, `.kz-table td[data-align="end"] { text-align: end }`, so that on a page read from right to left a column aligned to the right stands on the left, and may give such a column a look of its own, such as tabular figures where it is aligned to the end. A design may count on the attribute, and on no inline style on a table's cell, which its own rules would have to outrank.
 
 ### Formulas in a body
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-math` | The `div` each block formula of a body stands in, holding its `math` element, with `display="block"`, and nothing else | |
+| `.kz-math` | The `div` each block formula of a body stands in, holding its `math` element, with `display="block"`, and nothing else | |
 
-A formula is MathML, as Temml writes it, which the browser draws with no script, stylesheet or font of the core's: an inline formula is its `math` element in the text, and a block formula's stands in the core's box ([ADR 0075](adr/0075-write-a-formula-as-latex-and-show-it-as-temmls-static-mathml.md)). Inside a `math` element are Temml's own classes, `tml-*`, and the `style` attributes it writes, such as a colour a formula asks for, which a design may style as Temml's stylesheet does, or leave to the browser; the site's security policy allows each `style` it writes. The box is the core's, written when a body is rendered, and no content file holds it. A design sizes and scrolls the box, as a table's: `.konzilo-math { overflow-x: auto }` lets a wide formula scroll in its own box at a phone's width while the page does not. A design that wants a font for formulas sets it on `math`, such as a math font of its own, `font-family: "Latin Modern Math", math`. The box is the block: in the live preview its mark stands on the `div`, a component's tree holds the `div` as the page does, and the Markdown alternate writes the formula as its LaTeX. The core gives the box no `tabindex` and no role, as it gives a table's none.
+A formula is MathML, as Temml writes it, which the browser draws with no script, stylesheet or font of the core's: an inline formula is its `math` element in the text, and a block formula's stands in the core's box ([ADR 0075](adr/0075-write-a-formula-as-latex-and-show-it-as-temmls-static-mathml.md)). Inside a `math` element are Temml's own classes, `tml-*`, and the `style` attributes it writes, such as a colour a formula asks for, which a design may style as Temml's stylesheet does, or leave to the browser; the site's security policy allows each `style` it writes. The box is the core's, written when a body is rendered, and no content file holds it. A design sizes and scrolls the box, as a table's: `.kz-math { overflow-x: auto }` lets a wide formula scroll in its own box at a phone's width while the page does not. A design that wants a font for formulas sets it on `math`, such as a math font of its own, `font-family: "Latin Modern Math", math`. The box is the block: in the live preview its mark stands on the `div`, a component's tree holds the `div` as the page does, and the Markdown alternate writes the formula as its LaTeX. The core gives the box no `tabindex` and no role, as it gives a table's none.
 
 ### The rest of a body
 
@@ -241,52 +243,52 @@ A link in a body to a document of the document library leads to its address, `/d
 
 | Class | On | State |
 |---|---|---|
-| `.kn-content-file` | The `span` right after a link to a document, holding its type and size, `PDF, 2.4 MB`: the type the core's word, the size in decimal units in the page's language's decimal mark, a no-break space before the unit | |
+| `.kz-content-file` | The `span` right after a link to a document, holding its type and size, `PDF, 2.4 MB`: the type the core's word, the size in decimal units in the page's language's decimal mark, a no-break space before the unit | |
 
 The words come from the document's facts file, `documents/<slug>.json` (`content-format.md`, *Documents*), as the page is rendered, so a corrected file's new size is drawn with no post rewritten, and no content file holds them. A link to a document whose facts file is not there has none. A component's body as a tree, `content`, holds them as well, a text of one space and the `span` after the link, so that a component that draws its items' text from the tree draws them as the body's text has them; a link at the very top of a container's tree, whose blocks' slots are named by their index there, has them only in its slot. The Markdown alternate, a feed's item and a template's `bodyTree(entry)` keep the plain link.
 
 ### The lightbox
 
-The core's stylesheet makes it work, and it stands inside a body's wrapper, so a design's rules on `ul`, `li`, `figure`, `figcaption`, `img` or `button` must not reach into it. On a page an image stands in a button: `figure > button.konzilo-lightbox-open > img`. A closed dialog stands right after each single image's figure, and after a gallery as a whole, and counts as a sibling. Each image in it has the `srcset` it has on the page, or the whole image's where the page's is cropped to its context's ratio, and the lightbox's `sizes` from `images`, `100vw` by default.
+The core's stylesheet makes it work, and it stands inside a body's wrapper, so a design's rules on `ul`, `li`, `figure`, `figcaption`, `img` or `button` must not reach into it. On a page an image stands in a button: `figure > button.kz-lightbox-open > img`. A closed dialog stands right after each single image's figure, and after a gallery as a whole, and counts as a sibling. Each image in it has the `srcset` it has on the page, or the whole image's where the page's is cropped to its context's ratio, and the lightbox's `sizes` from `images`, `100vw` by default.
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-lightbox-open` | The button around an image on the page | `:focus-visible` |
-| `.konzilo-modal` | The `dialog` all that is shown over a page stands in | `[open]`, `:modal` |
-| `.konzilo-modal-close` | Its button to close | `:focus-visible` |
-| `.konzilo-lightbox` | That dialog when it shows images | `[open]`, `::backdrop` |
-| `.konzilo-lightbox-strip` | The `ul` that holds the images, one to an `li`, and snaps | `:focus-visible` |
-| `.konzilo-lightbox-step` | Both arrow buttons | `:disabled`, at an end |
-| `.konzilo-lightbox-previous`, `.konzilo-lightbox-next` | Each arrow button | |
-| `.konzilo-lightbox-place` | The words saying which image of how many | |
+| `.kz-lightbox-open` | The button around an image on the page | `:focus-visible` |
+| `.kz-modal` | The `dialog` all that is shown over a page stands in | `[open]`, `:modal` |
+| `.kz-modal-close` | Its button to close | `:focus-visible` |
+| `.kz-lightbox` | That dialog when it shows images | `[open]`, `::backdrop` |
+| `.kz-lightbox-strip` | The `ul` that holds the images, one to an `li`, and snaps | `:focus-visible` |
+| `.kz-lightbox-step` | Both arrow buttons | `:disabled`, at an end |
+| `.kz-lightbox-previous`, `.kz-lightbox-next` | Each arrow button | |
+| `.kz-lightbox-place` | The words saying which image of how many | |
 
 ### Embeds
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-embed` | The panel, a `figure` with `data-embed="<service>"` | Once allowed it holds the player, and after it its link, `.konzilo-embed-printed-address`, for paper alone (*Printing*, below) |
-| `.konzilo-embed-no-script` | The sentence shown where the script has not run | |
-| `.konzilo-embed-question` | The question asked before consent | |
-| `.konzilo-embed-storage` | What the service may store, where its facts list any, and who receives data about the visit | |
-| `.konzilo-embed-allow` | The button that allows the service | |
+| `.kz-embed` | The panel, a `figure` with `data-embed="<service>"` | Once allowed it holds the player, and after it its link, `.kz-embed-printed-address`, for paper alone (*Printing*, below) |
+| `.kz-embed-no-script` | The sentence shown where the script has not run | |
+| `.kz-embed-question` | The question asked before consent | |
+| `.kz-embed-storage` | What the service may store, where its facts list any, and who receives data about the visit | |
+| `.kz-embed-allow` | The button that allows the service | |
 
 ### Forms
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-form` | The `form` | `[aria-busy=true]` while it sends |
-| `.konzilo-form-preview` | A note in a preview, where nothing is sent | |
-| `.konzilo-form-fields` | What holds the fields | `[hidden]` once sent |
-| `.konzilo-form-field`, `.konzilo-form-<kind>` | A field, by its kind, one of `text`, `email`, `tel`, `textarea`, `select`, `radio`, `checkbox`, `checkboxes` and `acceptance`. A control with a problem has `[aria-invalid=true]` | |
-| `.konzilo-form-required` | The mark of a required field | |
-| `.konzilo-form-choice` | One of a field's choices | |
-| `.konzilo-form-help` | A field's help | |
-| `.konzilo-form-problem` | What is wrong with a field | `[hidden]` until then |
-| `.konzilo-form-outcome`, `.konzilo-form-<outcome>` | What came of sending, by the outcome, one of `sent`, `invalid`, `too-many`, `refused` and `unavailable` | `[hidden]` until then where the script runs, `:target` where it does not |
-| `.konzilo-form-send` | The button, its text the form's own, an editor's where the form allows one, or the site's word for sending; a design that sizes it leaves room for a longer text | |
-| `.konzilo-form-trap` | The field only a robot fills in, which must stay out of sight | |
+| `.kz-form` | The `form` | `[aria-busy=true]` while it sends |
+| `.kz-form-preview` | A note in a preview, where nothing is sent | |
+| `.kz-form-fields` | What holds the fields | `[hidden]` once sent |
+| `.kz-form-field`, `.kz-form-<kind>` | A field, by its kind, one of `text`, `email`, `tel`, `textarea`, `select`, `radio`, `checkbox`, `checkboxes` and `acceptance`. A control with a problem has `[aria-invalid=true]` | |
+| `.kz-form-required` | The mark of a required field | |
+| `.kz-form-choice` | One of a field's choices | |
+| `.kz-form-help` | A field's help | |
+| `.kz-form-problem` | What is wrong with a field | `[hidden]` until then |
+| `.kz-form-outcome`, `.kz-form-<outcome>` | What came of sending, by the outcome, one of `sent`, `invalid`, `too-many`, `refused` and `unavailable` | `[hidden]` until then where the script runs, `:target` where it does not |
+| `.kz-form-send` | The button, its text the form's own, an editor's where the form allows one, or the site's word for sending; a design that sizes it leaves room for a longer text | |
+| `.kz-form-trap` | The field only a robot fills in, which must stay out of sight | |
 
-A field's label is in its `label`, or a group's of choices in its `legend`, before the mark of a required field. A link the label holds, such as an acceptance line's to its policy, is a plain `a` inside it, with no class and no `target`, and one to a path on the site leads below the site's base, as a body's links do, so a design reaches it as `.konzilo-form-field label a` or `.konzilo-form-field legend a`. A choice's own label holds none.
+A field's label is in its `label`, or a group's of choices in its `legend`, before the mark of a required field. A link the label holds, such as an acceptance line's to its policy, is a plain `a` inside it, with no class and no `target`, and one to a path on the site leads below the site's base, as a body's links do, so a design reaches it as `.kz-form-field label a` or `.kz-form-field legend a`. A choice's own label holds none.
 
 ### Consent
 
@@ -294,36 +296,36 @@ A field's label is in its `label`, or a group's of choices in its `legend`, befo
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-consent` | What holds the banner and the dialog | |
-| `.konzilo-consent-banner` | The banner | `[hidden]` |
-| `.konzilo-consent-notice` | The notice in the banner's place, `[role=status]`, that consent is withdrawn and the page reloads | `[hidden]` until then |
-| `.konzilo-consent-text` | Its text | |
-| `.konzilo-consent-title` | A title | |
-| `.konzilo-consent-buttons` | A row of buttons | |
-| `.konzilo-consent-choice` | Accept and reject | |
-| `.konzilo-consent-secondary` | Any other button | `[hidden]` until the script shows it |
-| `.konzilo-consent-close` | The dialog's button to close | |
-| `.konzilo-consent-dialog` | The `dialog` | `[open]` |
-| `.konzilo-consent-head` | Its head | |
-| `.konzilo-consent-introduction` | Its introduction | |
-| `.konzilo-consent-category` | A category | |
-| `.konzilo-consent-category-name` | Its name | |
-| `.konzilo-consent-description` | Its description | |
-| `.konzilo-consent-count` | How many services it has | |
-| `.konzilo-consent-always` | The words in place of a switch, on a service that is always on | |
-| `.konzilo-consent-row` | A row with a name and a switch | |
-| `.konzilo-consent-switch` | The switch, `input[type=checkbox][role=switch]`, on a category or a service | `:checked`, and `:disabled` on a category that is always on |
-| `.konzilo-consent-services` | The services of a category | |
-| `.konzilo-consent-service` | A service | |
-| `.konzilo-consent-service-name` | Its name | |
-| `.konzilo-consent-facts` | The facts about it | |
-| `.konzilo-consent-objection` | The right to object, `[data-konzilo-consent-objection]`, where the site counts visits without storage before consent: below the statistics category's services, in the cookie declaration, and in the controls, a template's or where a body places it | `[hidden]` while the visitor allows statistics, and until the script shows it |
-| `.konzilo-consent-objection-text` | Its explanation, a paragraph whose link is the words of its text in square brackets | |
-| `.konzilo-consent-objection-objected` | The paragraph shown once the visitor objects, `[data-konzilo-consent-objected]`, with the link that takes the objection back | `[hidden]` until then |
-| `.konzilo-consent-objection-link` | Either link, inline in its sentence: `a[data-konzilo-consent-action=objection]`, which opens the confirmation, and `a[data-konzilo-consent-action=resume]` | `:not([href])`, plain text, on the first once the visitor objects |
-| `.konzilo-consent-confirmation` | The `dialog`, `#konzilo-consent-objection`, that asks the visitor to confirm the objection, with confirm and cancel alike, `.konzilo-consent-choice` | `[open]` |
-| `.konzilo-consent-policies` | The links to the policies | |
-| `.konzilo-consent-controls` | What `ConsentControls.astro` writes, and what a body's `::consent-objection` writes | |
+| `.kz-consent` | What holds the banner and the dialog | |
+| `.kz-consent-banner` | The banner | `[hidden]` |
+| `.kz-consent-notice` | The notice in the banner's place, `[role=status]`, that consent is withdrawn and the page reloads | `[hidden]` until then |
+| `.kz-consent-text` | Its text | |
+| `.kz-consent-title` | A title | |
+| `.kz-consent-buttons` | A row of buttons | |
+| `.kz-consent-choice` | Accept and reject | |
+| `.kz-consent-secondary` | Any other button | `[hidden]` until the script shows it |
+| `.kz-consent-close` | The dialog's button to close | |
+| `.kz-consent-dialog` | The `dialog` | `[open]` |
+| `.kz-consent-head` | Its head | |
+| `.kz-consent-introduction` | Its introduction | |
+| `.kz-consent-category` | A category | |
+| `.kz-consent-category-name` | Its name | |
+| `.kz-consent-description` | Its description | |
+| `.kz-consent-count` | How many services it has | |
+| `.kz-consent-always` | The words in place of a switch, on a service that is always on | |
+| `.kz-consent-row` | A row with a name and a switch | |
+| `.kz-consent-switch` | The switch, `input[type=checkbox][role=switch]`, on a category or a service | `:checked`, and `:disabled` on a category that is always on |
+| `.kz-consent-services` | The services of a category | |
+| `.kz-consent-service` | A service | |
+| `.kz-consent-service-name` | Its name | |
+| `.kz-consent-facts` | The facts about it | |
+| `.kz-consent-objection` | The right to object, `[data-konzilo-consent-objection]`, where the site counts visits without storage before consent: below the statistics category's services, in the cookie declaration, and in the controls, a template's or where a body places it | `[hidden]` while the visitor allows statistics, and until the script shows it |
+| `.kz-consent-objection-text` | Its explanation, a paragraph whose link is the words of its text in square brackets | |
+| `.kz-consent-objection-objected` | The paragraph shown once the visitor objects, `[data-konzilo-consent-objected]`, with the link that takes the objection back | `[hidden]` until then |
+| `.kz-consent-objection-link` | Either link, inline in its sentence: `a[data-konzilo-consent-action=objection]`, which opens the confirmation, and `a[data-konzilo-consent-action=resume]` | `:not([href])`, plain text, on the first once the visitor objects |
+| `.kz-consent-confirmation` | The `dialog`, `#konzilo-consent-objection`, that asks the visitor to confirm the objection, with confirm and cancel alike, `.kz-consent-choice` | `[open]` |
+| `.kz-consent-policies` | The links to the policies | |
+| `.kz-consent-controls` | What `ConsentControls.astro` writes, and what a body's `::consent-objection` writes | |
 
 A link to the privacy policy or the cookie policy is marked `data-konzilo-consent-policy`, `privacy-policy` or `cookie-policy`.
 
@@ -339,7 +341,7 @@ A site's consent can stand on pages of another system below the same domain, so 
 - `<meta name="konzilo-consent" content="legal-page">` in the head of the privacy policy and the cookie policy, where the banner then stays hidden.
 - Optionally, the page's own privacy policy and cookie policy, in its head: `<link rel="privacy-policy" href="…">`, the link type registered for a privacy policy ([RFC 6903](https://www.rfc-editor.org/rfc/rfc6903#section-4), in [IANA's registry of link relations](https://www.iana.org/assignments/link-relations/)), and `<link rel="cookie-policy" href="…">`, which no registry has, so it mirrors the other; a validator may call it unregistered. Each may have a `title`. Every link of the consent to that policy, in the banner, the placeholders and the declaration, then leads to the page's own, by its `title` where it has one; without them, the script links to the site's own policies, at the addresses and by the titles it was made with. A link that is not absolute is read against the page's address.
 - Optionally, where the site counts visits without storage before consent, the right to object, such as in the page's privacy policy: an empty `<div data-konzilo-consent-objection hidden></div>`, which the script fills as the dialog has it and shows while the visitor does not allow statistics.
-- Each embed in the markup of ADR 0024, `<figure class="konzilo-embed" data-embed="<service>">` holding a link to the content and its player in a `<template>`, which the script makes a placeholder until the visitor allows the service, as on a page of the site.
+- Each embed in the markup of ADR 0024, `<figure class="kz-embed" data-embed="<service>">` holding a link to the content and its player in a `<template>`, which the script makes a placeholder until the visitor allows the service, as on a page of the site.
 - The script adds the banner, the notice, the dialogs and the placeholders' templates to the end of the body. It loads nothing else and runs no inline code. Where the site does not answer, the page shows no banner and loads nothing optional.
 
 **The consent signal**, on a page of the site and on such a page alike, is `window.konziloConsent`, there as soon as the deferred script has run, so that a later deferred script reads the stored choice at once: `category(id)` and `service(id)`, whether the visitor allows a category or a service by its id in the registry; `choice()`, the choice that holds, `{ time, revision, categories, services }` with `id` where records are sent, or null; `objected()`, whether the visitor objects to being counted without storage; and `allow(service)`, which allows one service more. The event `konzilo:consent` on `document` comes at every change, of the choice and of the objection, its `detail` `{ choice, how, objected }`, `how` `objection` where the objection changed, `choice` null where none holds.
@@ -351,7 +353,7 @@ A site's consent can stand on pages of another system below the same domain, so 
 - With it, too, the visitor may object. Where `konziloConsent.objected()` is true it loads nothing; at a `konzilo:consent` that makes it true it queues `requireConsent`, which holds back every later request and sets no cookie, unlike `forgetConsentGiven` and `optUserOut`, which do. After one that allows its service again, it queues `setConsentGiven`; one that takes the objection back alone counts from the next page view.
 - Where the consent script did not run, `window.konziloConsent` is not there, and the snippet counts without storage, or loads nothing without the departure.
 
-**A site that renders the consent itself**, built by other means, copies `src/consent/` from a commit of the core, and the catalogues of `src/catalogues/` beside it, or imports both from the package, `@kntnt/konzilo/consent/…` and `@kntnt/konzilo/catalogues/<language>.json`; the folder imports nothing outside itself. Each markup function takes `{ registry, texts, legalPages, language, catalogues, host, locales }`: the registry in the format of `content-format.md` ("The service registry"), each stored item with its `domain`; the consent texts in the registry's shape, `{ banner, dialog, footer, notice, placeholder, objection }`, with `categories` where the page's names differ, the banner's `text` written from the facts of the services that ask for consent, in the core's words, where they leave it out, and the core's defaults for `objection` where they leave it out, whose `text` and `objected` mark their link by its words in square brackets, `… you have the right to [object].`, the first such words being the link, a text without them taking the link after it in the core's own words; `{ privacyPolicy, cookiePolicy }`, each `{ title, href }` or null; the page's language tag; the core's catalogues by language, `{ en, sv }`, as `src/catalogues/<language>.json` holds them, whose `site.consent.…` texts are the core's own words in the page's language, British English's for a language without a catalogue; its host, or null where the client names it from the page's address; and, optionally, the locale dates, times, numbers and countries are formatted in by the language of the core's words, `{ en, sv }`, `en-GB` and `sv-SE` by default and the language itself for another catalogue, which the build and the browser then both use.
+**A site that renders the consent itself**, built by other means, copies `src/consent/` from a commit of the core, and the catalogues of `src/catalogues/` beside it, or imports both from the package, `@konzilo/core/consent/…` and `@konzilo/core/catalogues/<language>.json`; the folder imports nothing outside itself. Each markup function takes `{ registry, texts, legalPages, language, catalogues, host, locales }`: the registry in the format of `content-format.md` ("The service registry"), each stored item with its `domain`; the consent texts in the registry's shape, `{ banner, dialog, footer, notice, placeholder, objection }`, with `categories` where the page's names differ, the banner's `text` written from the facts of the services that ask for consent, in the core's words, where they leave it out, and the core's defaults for `objection` where they leave it out, whose `text` and `objected` mark their link by its words in square brackets, `… you have the right to [object].`, the first such words being the link, a text without them taking the link after it in the core's own words; `{ privacyPolicy, cookiePolicy }`, each `{ title, href }` or null; the page's language tag; the core's catalogues by language, `{ en, sv }`, as `src/catalogues/<language>.json` holds them, whose `site.consent.…` texts are the core's own words in the page's language, British English's for a language without a catalogue; its host, or null where the client names it from the page's address; and, optionally, the locale dates, times, numbers and countries are formatted in by the language of the core's words, `{ en, sv }`, `en-GB` and `sv-SE` by default and the language itself for another catalogue, which the build and the browser then both use.
 
 | Module | Exports |
 |---|---|
@@ -365,54 +367,54 @@ The client's options: `domain`, the domain the choice is kept on in the cookie `
 
 **The stored item**, in local storage or in the cookie, is JSON: the choice, `{ id, time, revision, categories, services }`, `id` only where records are sent, with `objection` beside it, the time the visitor objected, where they object; or `{ objection }` alone, before any choice. A choice and an objection each hold 12 months from their own time, and the cookie lasts until the later. A kept value without `objection` is a choice as before.
 
-The default stylesheet reads these custom properties, each with a default: `--konzilo-consent-font`, `--konzilo-consent-text`, `--konzilo-consent-muted`, `--konzilo-consent-accent`, `--konzilo-consent-rule`, `--konzilo-consent-background`, `--konzilo-consent-on-accent`, `--konzilo-consent-focus`, `--konzilo-consent-space`, `--konzilo-consent-radius` and `--konzilo-consent-target`.
+The default stylesheet reads these custom properties, each with a default: `--kz-consent-font`, `--kz-consent-text`, `--kz-consent-muted`, `--kz-consent-accent`, `--kz-consent-rule`, `--kz-consent-background`, `--kz-consent-on-accent`, `--kz-consent-focus`, `--kz-consent-space`, `--kz-consent-radius` and `--kz-consent-target`.
 
 ### The cookie declaration
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-declaration` | What holds it | |
-| `.konzilo-declaration-consent` | The visitor's consent | |
-| `.konzilo-declaration-no-script` | Where the script has not run | |
-| `.konzilo-declaration-none` | Where no choice is made | `[hidden]` |
-| `.konzilo-declaration-choice` | The choice made | `[hidden]` |
-| `.konzilo-declaration-services` | The services | |
-| `.konzilo-declaration-revised` | When it was last revised | |
-| `.konzilo-declaration-category` | A category | |
-| `.konzilo-declaration-service` | A service | |
-| `.konzilo-declaration-departures` | What the site does without consent: its departures from the rules on consent | |
+| `.kz-declaration` | What holds it | |
+| `.kz-declaration-consent` | The visitor's consent | |
+| `.kz-declaration-no-script` | Where the script has not run | |
+| `.kz-declaration-none` | Where no choice is made | `[hidden]` |
+| `.kz-declaration-choice` | The choice made | `[hidden]` |
+| `.kz-declaration-services` | The services | |
+| `.kz-declaration-revised` | When it was last revised | |
+| `.kz-declaration-category` | A category | |
+| `.kz-declaration-service` | A service | |
+| `.kz-declaration-departures` | What the site does without consent: its departures from the rules on consent | |
 
 ### Search
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-search-box` | The box in a page's head | |
-| `.konzilo-search` | The search page's own part | |
-| `.konzilo-search-preview` | A note in a preview | |
-| `.konzilo-search-status` | What is happening | |
-| `.konzilo-search-message` | What it has to say | |
-| `.konzilo-search-results` | The results | |
-| `.konzilo-search-result` | One of them | |
-| `.konzilo-search-about` | What it is | |
-| `.konzilo-search-type` | Its type | |
-| `.konzilo-search-snippet` | What it says | |
-| `.konzilo-search-pages` | Its pages | |
+| `.kz-search-box` | The box in a page's head | |
+| `.kz-search` | The search page's own part | |
+| `.kz-search-preview` | A note in a preview | |
+| `.kz-search-status` | What is happening | |
+| `.kz-search-message` | What it has to say | |
+| `.kz-search-results` | The results | |
+| `.kz-search-result` | One of them | |
+| `.kz-search-about` | What it is | |
+| `.kz-search-type` | Its type | |
+| `.kz-search-snippet` | What it says | |
+| `.kz-search-pages` | Its pages | |
 
-The search page narrows by a type and by terms, as a list's filter sends them: `type`, and each taxonomy by its name, `category`, `topics`, `authors` or a site's own, with each of its terms by its slug, `?type=article&topics=rivers&topics=lakes`. What it narrows by has no class or element of its own: the form holds it in hidden fields, the links to its pages in their addresses, and `.konzilo-search-status` says it in words, "3 results for ‘lantern’ in Rivers or Lakes and in News", whose texts a site may give its own of as the others' ([ADR 0053](adr/0053-search-with-typesense-indexed-from-the-published-files.md)). A search within a term finds the posts filed under it and under the terms below it, as the term's page lists them.
+The search page narrows by a type and by terms, as a list's filter sends them: `type`, and each taxonomy by its name, `category`, `topics`, `authors` or a site's own, with each of its terms by its slug, `?type=article&topics=rivers&topics=lakes`. What it narrows by has no class or element of its own: the form holds it in hidden fields, the links to its pages in their addresses, and `.kz-search-status` says it in words, "3 results for ‘lantern’ in Rivers or Lakes and in News", whose texts a site may give its own of as the others' ([ADR 0053](adr/0053-search-with-typesense-indexed-from-the-published-files.md)). A search within a term finds the posts filed under it and under the terms below it, as the term's page lists them.
 
-A template that leads to the search page itself, beside the search box, reaches it through `searchPage(Astro.url)` from `@kntnt/konzilo/astro/search`: `{ address, locale, languageTag, language }`, the search page's address and language in the page's language, after that language's prefix on a site in several languages, where `language` is the locale whose documents it searches and is null on a site in one; or null on a site without search. Unlike the other addresses this document hands a template, `address` is a path from the site's root, not from its base, so a link adds the base, as the search box does, and leads to the search page on a preview too, which is built below a base of its own. A template never reads `search.address` from the site description, which is an object once a site gives it by locale, so that a template follows the core's rule for the address when that rule changes: ``{page && <a href={`${import.meta.env.BASE_URL}${page.address.slice(1)}`}>Search</a>}``, with `const page = searchPage(Astro.url)`.
+A template that leads to the search page itself, beside the search box, reaches it through `searchPage(Astro.url)` from `@konzilo/core/astro/search`: `{ address, locale, languageTag, language }`, the search page's address and language in the page's language, after that language's prefix on a site in several languages, where `language` is the locale whose documents it searches and is null on a site in one; or null on a site without search. Unlike the other addresses this document hands a template, `address` is a path from the site's root, not from its base, so a link adds the base, as the search box does, and leads to the search page on a preview too, which is built below a base of its own. A template never reads `search.address` from the site description, which is an object once a site gives it by locale, so that a template follows the core's rule for the address when that rule changes: ``{page && <a href={`${import.meta.env.BASE_URL}${page.address.slice(1)}`}>Search</a>}``, with `const page = searchPage(Astro.url)`.
 
 ### The pager
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-pager` | The `nav` | |
-| `.konzilo-pager-previous`, `.konzilo-pager-next` | An `li` | |
-| `.konzilo-pager-gap` | The gap between pages | |
+| `.kz-pager` | The `nav` | |
+| `.kz-pager-previous`, `.kz-pager-next` | An `li` | |
+| `.kz-pager-gap` | The gap between pages | |
 
 The current page is a link with `[aria-current=page]`, in an `li` with no class.
 
-The core's own rule hides `.konzilo-pager` on paper, whoever drew it (*Printing*, below).
+The core's own rule hides `.kz-pager` on paper, whoever drew it (*Printing*, below).
 
 ### Printing
 
@@ -420,9 +422,9 @@ Each page a build writes, and each the dev server answers, the live preview's am
 
 Each link of the main content to another page, another site or a file gets a number right after it, and a list of the whole addresses, a number each, closes the main content, after a body's footnotes. One address has one number however often it is linked, in the order it first appears, and one of the site's own is written on the public host. No number for a link in a `nav`, a `dialog`, a `template`, the consent objection or a figure's whole image, nor in the pager, nor in an inline SVG or MathML; for a link to a place on the same page, such as a footnote's mark and its way back, its path compared without a trailing `index.html` and slash; for a `mailto:` or `tel:` link; or for one whose words are its address, compared once both are resolved, words that start with `/`, `./` or `../` resolved from the page's address, as an embed's are. A page with no link that takes one has no list. A site turns the notes off with `linkNotes: false`.
 
-After each `.konzilo-pager` in the main content, whoever drew it, `Pager.astro` or a presentation's own markup from `pager`, comes the printed line: which page of how many is printed, and the whole address of the list's first page, in the page's language. A pager is found by its class alone, at any depth, in a `nav` too. It says its page by the element marked `aria-current="page"`, its count by its highest number and its first page by the link numbered 1, or, on the first page, the page's own address. So a presentation's own pager keeps what `pager` gives it:
+After each `.kz-pager` in the main content, whoever drew it, `Pager.astro` or a presentation's own markup from `pager`, comes the printed line: which page of how many is printed, and the whole address of the list's first page, in the page's language. A pager is found by its class alone, at any depth, in a `nav` too. It says its page by the element marked `aria-current="page"`, its count by its highest number and its first page by the link numbered 1, or, on the first page, the page's own address. So a presentation's own pager keeps what `pager` gives it:
 
-- `.konzilo-pager` on its outermost element, which the line follows;
+- `.kz-pager` on its outermost element, which the line follows;
 - each page's element, the current page's a link or not, holds its number alone as its text, `2`, and its accessible name, `Page 2`, goes in `aria-label`, not in words inside it, such as a visually hidden `span`;
 - the first and the last page always shown, with the link to the first on every page but the first.
 
@@ -430,15 +432,15 @@ A pager that does not say its page, or its first page, has no line, and nor does
 
 | Class | On | State |
 |---|---|---|
-| `.konzilo-link-note` | The `span` right after the link's `a`, outside it and with no space before it, holding its number, `[1]` | |
-| `.konzilo-link-notes` | The `div` of the list of addresses, last in the main content, holding its heading, then its items in the numbers' order | |
-| `.konzilo-link-notes-heading` | Its heading, a `p`, in the page's language | |
-| `.konzilo-link-notes-item` | One address, a `p` holding its number's `span`, one space and the whole address as text, not a link, with no break written into it, so a long one needs `overflow-wrap: anywhere` to stay within the sheet | |
-| `.konzilo-link-notes-number` | Its number, `[1]`, a `span`, the item's first child | |
-| `.konzilo-printed-page` | The paged list's printed line, a `p` right after the element with `.konzilo-pager`, its words and the address as text | |
-| `.konzilo-embed-printed-address` | An embed's link, the panel's `a` with its address as its words, which the consent's script keeps right after the player once the service is allowed | |
+| `.kz-link-note` | The `span` right after the link's `a`, outside it and with no space before it, holding its number, `[1]` | |
+| `.kz-link-notes` | The `div` of the list of addresses, last in the main content, holding its heading, then its items in the numbers' order | |
+| `.kz-link-notes-heading` | Its heading, a `p`, in the page's language | |
+| `.kz-link-notes-item` | One address, a `p` holding its number's `span`, one space and the whole address as text, not a link, with no break written into it, so a long one needs `overflow-wrap: anywhere` to stay within the sheet | |
+| `.kz-link-notes-number` | Its number, `[1]`, a `span`, the item's first child | |
+| `.kz-printed-page` | The paged list's printed line, a `p` right after the element with `.kz-pager`, its words and the address as text | |
+| `.kz-embed-printed-address` | An embed's link, the panel's `a` with its address as its words, which the consent's script keeps right after the player once the service is allowed | |
 
-Each carries `data-konzilo-print`, but for the list's heading, items and numbers inside it, and the Markdown alternate and `llms-full.txt` leave out whatever carries it. The core's own rule hides the numbers, the list, the line and an embed's kept address on screen, and so from assistive technology, and the pager on paper, so a site without a design's styles shows none of them on screen and prints no pager. It is a `<style>` at the end of the head of each page that holds a link's note, a `.konzilo-pager` or an embed's panel, anywhere on the page, or, where the page's source has no `<head>`, right before the first of them. A page Konzilo does not build hides an embed's kept address with the consent's stylesheet, `consent.css`, or one of its own. How they look on paper is the design's: without its styles they print in the page's text.
+Each carries `data-konzilo-print`, but for the list's heading, items and numbers inside it, and the Markdown alternate and `llms-full.txt` leave out whatever carries it. The core's own rule hides the numbers, the list, the line and an embed's kept address on screen, and so from assistive technology, and the pager on paper, so a site without a design's styles shows none of them on screen and prints no pager. It is a `<style>` at the end of the head of each page that holds a link's note, a `.kz-pager` or an embed's panel, anywhere on the page, or, where the page's source has no `<head>`, right before the first of them. A page Konzilo does not build hides an embed's kept address with the consent's stylesheet, `consent.css`, or one of its own. How they look on paper is the design's: without its styles they print in the page's text.
 
 ### Breadcrumbs
 

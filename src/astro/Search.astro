@@ -3,7 +3,7 @@
 // of the site's design that the integration places at the site
 // description's address (konzilo({ searchPage })), shows in its main part:
 //
-//   import Search from '@kntnt/konzilo/astro/Search.astro';
+//   import Search from '@konzilo/core/astro/Search.astro';
 //   <Search />                        or <Search texts={{ nothingFound: '…' }} />
 //
 // A form that asks again with the query in `q`, and with the type and the
@@ -39,18 +39,18 @@ const preview = !isPublicBuild(import.meta.env.BASE_URL);
 const action = page && `${import.meta.env.BASE_URL}${page.address.slice(1)}`;
 const terms = page && !preview ? await searchTerms(page, { getCollection }) : {};
 ---
-{page && preview && <p class="konzilo-search-preview">{texts.notInPreview}</p>}
+{page && preview && <p class="kz-search-preview">{texts.notInPreview}</p>}
 {page && !preview && (
-  <div class="konzilo-search" data-konzilo-search={SEARCH_ROUTE} data-language-tag={languageTag} data-time-zone={timeZone === 'UTC' ? undefined : timeZone} data-language={page.language ?? undefined} data-taxonomies={JSON.stringify(terms)} data-texts={JSON.stringify(texts)}>
+  <div class="kz-search" data-konzilo-search={SEARCH_ROUTE} data-language-tag={languageTag} data-time-zone={timeZone === 'UTC' ? undefined : timeZone} data-language={page.language ?? undefined} data-taxonomies={JSON.stringify(terms)} data-texts={JSON.stringify(texts)}>
     <form role="search" method="get" action={action}>
       <label for="konzilo-search-query">{texts.label}</label>
       <input id="konzilo-search-query" type="search" name="q" />
       <button type="submit">{texts.submit}</button>
     </form>
-    <noscript><p class="konzilo-search-message">{texts.needsJavaScript}</p></noscript>
-    <p class="konzilo-search-status" role="status"></p>
-    <ol class="konzilo-search-results"></ol>
-    <nav class="konzilo-search-pages" aria-label={texts.pages} hidden></nav>
+    <noscript><p class="kz-search-message">{texts.needsJavaScript}</p></noscript>
+    <p class="kz-search-status" role="status"></p>
+    <ol class="kz-search-results"></ol>
+    <nav class="kz-search-pages" aria-label={texts.pages} hidden></nav>
   </div>
 )}
 {page && !preview && <script is:inline type="module" src={client}></script>}

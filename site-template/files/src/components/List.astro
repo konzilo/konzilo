@@ -11,9 +11,9 @@
 // `list`, what the whole list holds, its type, its total and its terms,
 // which this presentation does not show. A date is in the page's language,
 // by Konzilo's helper.
-import { ownSummary } from '@kntnt/konzilo/astro';
-import { longDate } from '@kntnt/konzilo/astro/helpers';
-import Pager from '@kntnt/konzilo/astro/Pager.astro';
+import { ownSummary } from '@konzilo/core/astro';
+import { longDate } from '@konzilo/core/astro/helpers';
+import Pager from '@konzilo/core/astro/Pager.astro';
 import '../styles/pager.css';
 
 const { posts, options, empty, pager } = Astro.props;

@@ -37,7 +37,7 @@ const SCRIPT = fileURLToPath(new URL('../compose/builder/prepare-site.sh', impor
 const NPM = `#!/bin/sh
 if [ -f package-lock.json ]; then lock=with-lock; else lock=without-lock; fi
 met=
-for path in node_modules/@kntnt/konzilo node_modules/astro node_modules/.bin/astro node_modules/.bin/konzilo-demo-content; do
+for path in node_modules/@konzilo/core node_modules/astro node_modules/.bin/astro node_modules/.bin/konzilo-demo-content; do
 	if [ -e "$path" ] || [ -L "$path" ]; then met="$met $path"; fi
 done
 echo "$* $lock met:$met" >> "$(dirname "$0")/calls"
@@ -275,7 +275,7 @@ test('takes the core and Astro from the image, and installs only the site\'s own
   assert.match(calls()[0], /^install .*--omit=peer/);
   const modules = join(work, 'site/node_modules');
   assert.equal(readFileSync(join(modules, 'own-package/package.json'), 'utf8'), 'installed\n');
-  assert.equal(linked(join(modules, '@kntnt/konzilo')), CHECKOUT);
+  assert.equal(linked(join(modules, '@konzilo/core')), CHECKOUT);
   assert.equal(linked(join(modules, 'astro')), ASTRO);
   assert.equal(linked(join(modules, '.bin/astro')), join(ASTRO, 'bin/astro.mjs'));
   assert.equal(linked(join(modules, '.bin/konzilo-demo-content')), join(CHECKOUT, 'bin/konzilo-demo-content.js'));
@@ -300,7 +300,7 @@ test('has npm meet none of the links as it installs the site\'s own packages aga
   writeFileSync(join(site, 'package.json'), manifest('1.0.1'));
   assert.equal(prepare(), 0);
   assert.deepEqual(calls().map((call) => call.split(' met:')[1]), ['', '']);
-  assert.equal(linked(join(work, 'site/node_modules/@kntnt/konzilo')), CHECKOUT);
+  assert.equal(linked(join(work, 'site/node_modules/@konzilo/core')), CHECKOUT);
 });
 
 test('puts the image\'s Astro in place of one that npm installed for a package of the site\'s own', () => {
@@ -313,15 +313,31 @@ test('puts the image\'s Astro in place of one that npm installed for a package o
 // Both come from the image alone: a site that lists Astro without the core would otherwise build on
 // an Astro it did not ask for.
 test('refuses a site that lists Astro or the core among its own packages, naming both, and copies and installs nothing', () => {
-  for (const [name, version] of [['astro', '7.4.13'], ['@kntnt/konzilo', '1.0.0']]) {
+  for (const [name, version] of [['astro', '7.4.13'], ['@konzilo/core', '1.0.0']]) {
     const { site, work, prepare, installs, stderr } = fixture();
     writeFileSync(join(site, 'package.json'), `{\n  "name": "a-site",\n  "dependencies": {\n    "${name}": "${version}"\n  }\n}\n`);
     assert.notEqual(prepare(), 0, name);
-    const other = name === 'astro' ? '@kntnt/konzilo' : 'astro';
+    const other = name === 'astro' ? '@konzilo/core' : 'astro';
     assert.match(stderr(), new RegExp(`package\\.json:4: "${name}" comes from Konzilo's images, as "${other}" does, never from a site's own packages: remove "${name}": "${version.replaceAll('.', '\\.')}" from "dependencies"`), name);
     assert.equal(installs(), 0, name);
     assert.equal(existsSync(join(work, 'site/src')), false, name);
   }
+});
+
+// An earlier release's image links the core by its package's former name, and the copy outlives it.
+test('refuses a site whose own files import the core by its package\'s former name, before it copies anything, and leaves no link of that name in the copy', () => {
+  const { site, work, prepare, installs, stderr } = fixture();
+  assert.equal(prepare(), 0);
+  mkdirSync(join(work, 'site/node_modules/@kntnt'), { recursive: true });
+  symlinkSync(CHECKOUT, join(work, 'site/node_modules/@kntnt/konzilo'));
+  writeFileSync(join(site, 'src/own.js'), "import '@kntnt/konzilo/astro';\n");
+  assert.notEqual(prepare(), 0);
+  assert.match(stderr(), /src\/own\.js:1: import "@konzilo\/core\/astro" in place of "@kntnt\/konzilo\/astro"/);
+  assert.equal(installs(), 1);
+  assert.equal(existsSync(join(work, 'site/src/own.js')), false);
+  writeFileSync(join(site, 'src/own.js'), "import '@konzilo/core/astro';\n");
+  assert.equal(prepare(), 0);
+  assert.equal(existsSync(join(work, 'site/node_modules/@kntnt/konzilo')), false);
 });
 
 test('installs again after the site\'s package.json or its lock changes, once each', () => {

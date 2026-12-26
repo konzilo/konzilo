@@ -40,7 +40,7 @@ const sources = {
   'site-description.json': JSON.stringify({ types: { post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } } }),
   'src/layouts/Site.astro': [
     '---',
-    "import Head from '@kntnt/konzilo/astro/Head.astro';",
+    "import Head from '@konzilo/core/astro/Head.astro';",
     'const { title } = Astro.props;',
     '---',
     '<html lang="en">',
@@ -75,11 +75,11 @@ const article = post({ ID: 1, slug: 'harbour-lights', title: 'Harbour lights', b
 // its own or beside them.
 function siteRepository(own = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-site-icons-'));
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   for (const [path, contents] of Object.entries({ ...sources, ...own })) {
     mkdirSync(dirname(join(repository, path)), { recursive: true });
     writeFileSync(join(repository, path), contents);

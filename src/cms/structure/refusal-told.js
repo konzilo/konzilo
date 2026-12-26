@@ -76,17 +76,17 @@ export function refusalTold(refusal, { tree, acts = refusal.acts ?? [], press = 
     });
     return [button];
   });
-  return el(document, 'div', 'konzilo-refusal',
-    short === null ? null : el(document, 'strong', 'konzilo-refusal-short', short),
-    el(document, 'p', 'konzilo-refusal-what', what),
-    how === null ? null : el(document, 'p', 'konzilo-refusal-how', el(document, 'b', '', how.head), ` ${how.words}`),
-    buttons.length === 0 ? null : el(document, 'div', 'konzilo-refusal-acts', ...buttons));
+  return el(document, 'div', 'kz-refusal',
+    short === null ? null : el(document, 'strong', 'kz-refusal-short', short),
+    el(document, 'p', 'kz-refusal-what', what),
+    how === null ? null : el(document, 'p', 'kz-refusal-how', el(document, 'b', '', how.head), ` ${how.words}`),
+    buttons.length === 0 ? null : el(document, 'div', 'kz-refusal-acts', ...buttons));
 }
 
-const ACT_BUTTONS = '.konzilo-refusal-acts button';
+const ACT_BUTTONS = '.kz-refusal-acts button';
 const CONTROLS = 'button, select, textarea, input';
 // The controls of `within` that are no button of an act, a body field's own apart, in order.
-const others = (within) => [...within.querySelectorAll(CONTROLS)].filter((control) => !control.matches(ACT_BUTTONS) && control.closest('[hidden], .konzilo-tree-body') === null);
+const others = (within) => [...within.querySelectorAll(CONTROLS)].filter((control) => !control.matches(ACT_BUTTONS) && control.closest('[hidden], .kz-tree-body') === null);
 
 // Where an act's button stands in `within`, the form or the box that tells its refusal: `act`,
 // what the button does, and `next`, how many other controls stand before it; or null for what is
@@ -109,11 +109,11 @@ export const controlAfter = (within, place) => others(within)[place.next] ?? nul
 export function rowMark(refusals, { id = null, document = globalThis.document } = {}) {
   const short = refusals.length === 1 ? partsShown(refusals[0]).short : null;
   // The sign says nothing to a screen reader, since the words beside it do.
-  const sign = el(document, 'span', 'konzilo-tree-mark-sign');
+  const sign = el(document, 'span', 'kz-tree-mark-sign');
   sign.setAttribute('aria-hidden', 'true');
   sign.innerHTML = REFUSAL_SIGN;
   const words = short ?? (refusals.length === 1 ? say('structure.problemOne') : say('structure.problemsMany', { n: refusals.length }));
-  const mark = el(document, 'span', 'konzilo-tree-mark', sign, el(document, 'span', 'konzilo-tree-mark-words', words));
+  const mark = el(document, 'span', 'kz-tree-mark', sign, el(document, 'span', 'kz-tree-mark-words', words));
   if (id !== null) mark.id = id;
   mark.dataset.count = String(refusals.length);
   // Its words in full, where the row has no room for them.
@@ -146,8 +146,8 @@ export function toldUnder({ told = null, stands = [], tree, acts = new Map(), la
     const where = named(told.block, 'structure.toldAt', 'structure.toldAtLine');
     return {
       parts: [
-        el(document, 'p', 'konzilo-tree-told-where', where),
-        el(document, 'div', 'konzilo-tree-refusals', ...told.refusals.map((refusal) => refusalTold(refusal, { tree, acts: acts.get(refusal), press: (act) => press(act, refusal, told.block), waits, document }))),
+        el(document, 'p', 'kz-tree-told-where', where),
+        el(document, 'div', 'kz-tree-refusals', ...told.refusals.map((refusal) => refusalTold(refusal, { tree, acts: acts.get(refusal), press: (act) => press(act, refusal, told.block), waits, document }))),
       ],
       words: said(where, ...told.refusals.flatMap((refusal) => {
         const { short, what, how } = wordsOf(refusal);
@@ -157,7 +157,7 @@ export function toldUnder({ told = null, stands = [], tree, acts = new Map(), la
   }
   if (stands.length === 0) return { parts: [], words: [] };
   const ways = stands.map(({ block }) => named(block, 'structure.toldLead', 'structure.toldLeadLine'));
-  const leads = el(document, 'ul', 'konzilo-tree-told-leads', ...stands.map(({ block }, at) => {
+  const leads = el(document, 'ul', 'kz-tree-told-leads', ...stands.map(({ block }, at) => {
     const button = el(document, 'button', '', ways[at]);
     button.type = 'button';
     button.addEventListener('click', () => lead(block));
@@ -165,5 +165,5 @@ export function toldUnder({ told = null, stands = [], tree, acts = new Map(), la
   }));
   // A list drawn without its marks is told as a list all the same.
   leads.setAttribute('role', 'list');
-  return { parts: [el(document, 'p', 'konzilo-tree-told-none', say('structure.toldNone')), leads], words: said(say('structure.toldNone'), ways.join(', ')) };
+  return { parts: [el(document, 'p', 'kz-tree-told-none', say('structure.toldNone')), leads], words: said(say('structure.toldNone'), ways.join(', ')) };
 }

@@ -26,7 +26,7 @@ const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=T', '-c', 'u
 const checkout = (name) => {
   const folder = join(work, name);
   mkdirSync(folder);
-  writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name: '@kntnt/konzilo', version: '0.42.0', files: ['index.js'] }, null, 2)}\n`);
+  writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name: '@konzilo/core', version: '0.42.0', files: ['index.js'] }, null, 2)}\n`);
   writeFileSync(join(folder, 'index.js'), 'export default 1;\n');
   git(folder, 'init', '--quiet');
   git(folder, 'add', '.');
@@ -77,7 +77,7 @@ describe('the package of a release', () => {
     mkdirSync(stand);
     assert.equal(sha256(pack(folder, '0.42.0', own)), sha256(join(packed, made)));
     const standIn = pack(folder, '0.42.0-rc.1', stand);
-    assert.match(standIn, /kntnt-konzilo-0\.42\.0-rc\.1\.tgz$/);
+    assert.match(standIn, /konzilo-core-0\.42\.0-rc\.1\.tgz$/);
     assert.match(execFileSync('tar', ['-x', '-z', '-O', '-f', standIn, 'package/package.json'], { encoding: 'utf8' }), /"version": "0\.42\.0-rc\.1"/);
   });
 });
@@ -128,7 +128,7 @@ describe('the releases one invocation hands its files', () => {
     publicKey: key,
     made: {
       '0.42.0': { tag: 'v0.42.0', role: 'candidate', scanned: true, images: { 'konzilo-web': image('b') }, package: { file: 'p', sha256: 'f'.repeat(64) } },
-      '0.42.1': { tag: 'v0.42.1', role: 'patch', scanned: false, images: { 'konzilo-web': image('a') }, package: { file: 'p', sha256: 'e'.repeat(64) } },
+      '0.42.1': { tag: 'v0.42.1', role: 'patch', scanned: false, images: { 'konzilo-web': image('a') }, package: { file: 'p', sha256: 'e'.repeat(64), twin: 'c'.repeat(64) } },
     },
   };
   const wanted = [{ version: '0.42.0', role: 'candidate', scan: true }, { version: '0.42.1', role: 'patch', scan: false }];
@@ -164,10 +164,12 @@ describe('the releases one invocation hands its files', () => {
     ]);
   });
 
-  test('says where what reached a file\'s server is not what was made, by the package\'s SHA-256 and the images\' digests', () => {
+  test('says where what reached a file\'s server is not what was made, by the package\'s SHA-256, or its twin\'s, and the images\' digests', () => {
     const manifest = JSON.parse(readFileSync(handOver(releases, { folder: work, input }), 'utf8'));
     const candidate = { file: 'budgets', version: '0.42.0', package: 'f'.repeat(64), images: [image('b').reference] };
     assert.deepEqual(unlikeMade(manifest, [candidate, { ...candidate, file: 'site' }]), []);
+    // A launcher that knows the package's former name alone takes its twin.
+    assert.deepEqual(unlikeMade(manifest, [{ file: 'raise', version: '0.42.1', package: 'c'.repeat(64), images: [image('a').reference] }]), []);
     assert.deepEqual(unlikeMade(manifest, [{ ...candidate, package: '0'.repeat(64) }, { ...candidate, file: 'site', images: [image('a').reference] }, { ...candidate, version: '0.43.0' }]), [
       'budgets: the package of 0.42.0 is not the one made',
       'site: the images of 0.42.0 are not those made',

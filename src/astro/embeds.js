@@ -47,8 +47,8 @@ export function embedElement(address, locale = null) {
     referrerPolicy: 'strict-origin-when-cross-origin',
     style: `display: block; width: 100%; ${size}; border: 0`,
   });
-  return element('figure', { className: ['konzilo-embed'], dataEmbed: embed.service }, [
-    element('p', { className: ['konzilo-embed-no-script'] }, [{ type: 'text', value: noScriptSentence(locale) }]),
+  return element('figure', { className: ['kz-embed'], dataEmbed: embed.service }, [
+    element('p', { className: ['kz-embed-no-script'] }, [{ type: 'text', value: noScriptSentence(locale) }]),
     element('a', { href: address }, [{ type: 'text', value: address }]),
     element('template', {}, [player]),
   ]);
@@ -115,7 +115,7 @@ export function pagesWithBareEmbeds(dir) {
     .filter((path) => path.endsWith('.html'))
     .filter((path) => {
       const html = readFileSync(join(release, path), 'utf8');
-      return html.includes('class="konzilo-embed"') && !html.includes('data-konzilo-consent-placeholder');
+      return html.includes('class="kz-embed"') && !html.includes('data-konzilo-consent-placeholder');
     })
     .sort();
 }

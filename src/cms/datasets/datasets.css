@@ -2,7 +2,7 @@
    table, a row's form and a CSV file taken in. Every colour is one of Sveltia's theme, so that the
    page stays readable in its dark theme as in its light one. */
 
-.konzilo-datasets {
+.kz-datasets {
   box-sizing: border-box;
   height: 100%;
   overflow: auto;
@@ -12,55 +12,55 @@
   overflow-wrap: anywhere;
 }
 
-.konzilo-datasets p {
+.kz-datasets p {
   margin: 4px 0;
   max-width: 60em;
 }
 
-.konzilo-datasets-note {
+.kz-datasets-note {
   color: var(--sui-secondary-foreground-color);
 }
 
-.konzilo-datasets-warning {
+.kz-datasets-warning {
   color: var(--sui-warning-foreground-color);
 }
 
-.konzilo-datasets-told:empty {
+.kz-datasets-told:empty {
   display: none;
 }
 
-.konzilo-datasets-told {
+.kz-datasets-told {
   padding: 6px 8px;
   border-radius: 4px;
   background: var(--sui-info-background-color, var(--sui-secondary-background-color));
   color: var(--sui-primary-foreground-color);
 }
 
-.konzilo-datasets-table {
+.kz-datasets-table {
   width: 100%;
   border-collapse: collapse;
   margin: 12px 0;
 }
 
-.konzilo-datasets-table caption {
+.kz-datasets-table caption {
   margin-bottom: 8px;
   font-weight: 600;
   text-align: start;
 }
 
-.konzilo-datasets-table th,
-.konzilo-datasets-table td {
+.kz-datasets-table th,
+.kz-datasets-table td {
   padding: 8px 12px 8px 0;
   border-bottom: 1px solid var(--sui-secondary-border-color);
   text-align: start;
   vertical-align: top;
 }
 
-.konzilo-datasets-table tbody th {
+.kz-datasets-table tbody th {
   font-weight: normal;
 }
 
-.konzilo-datasets-ways {
+.kz-datasets-ways {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -68,7 +68,7 @@
   margin: 8px 0;
 }
 
-.konzilo-datasets-button {
+.kz-datasets-button {
   padding: 4px 12px;
   border: 1px solid var(--sui-control-border-color, var(--sui-secondary-border-color));
   border-radius: 4px;
@@ -79,52 +79,52 @@
   cursor: pointer;
 }
 
-.konzilo-datasets-button:enabled:hover {
+.kz-datasets-button:enabled:hover {
   background: var(--sui-hover-background-color);
 }
 
-.konzilo-datasets-button:disabled {
+.kz-datasets-button:disabled {
   cursor: default;
   opacity: 0.6;
 }
 
-.konzilo-datasets-form {
+.kz-datasets-form {
   display: grid;
   gap: 4px;
   max-width: 32em;
   margin: 8px 0;
 }
 
-.konzilo-datasets-form fieldset {
+.kz-datasets-form fieldset {
   border: 0;
   margin: 4px 0;
   padding: 0;
 }
 
-.konzilo-datasets-form legend {
+.kz-datasets-form legend {
   padding: 0;
 }
 
-.konzilo-datasets-choice {
+.kz-datasets-choice {
   display: inline-block;
   margin-inline-end: 12px;
 }
 
-.konzilo-datasets-form input[type="text"],
-.konzilo-datasets-form select,
-.konzilo-datasets input[type="search"] {
+.kz-datasets-form input[type="text"],
+.kz-datasets-form select,
+.kz-datasets input[type="search"] {
   font: inherit;
   padding: 4px 6px;
 }
 
-.konzilo-datasets-button:focus-visible,
-.konzilo-datasets input:focus-visible,
-.konzilo-datasets select:focus-visible {
+.kz-datasets-button:focus-visible,
+.kz-datasets input:focus-visible,
+.kz-datasets select:focus-visible {
   outline: 2px solid var(--sui-primary-accent-color, currentcolor);
   outline-offset: 2px;
 }
 
-.konzilo-datasets-list {
+.kz-datasets-list {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
@@ -133,61 +133,61 @@
   list-style: none;
 }
 
-.konzilo-datasets-button[aria-current="true"] {
+.kz-datasets-button[aria-current="true"] {
   border-color: var(--sui-primary-accent-color, currentcolor);
   font-weight: 600;
 }
 
-.konzilo-datasets-one h2 {
+.kz-datasets-one h2 {
   margin: 8px 0;
   font-size: 18px;
 }
 
-.konzilo-datasets-csv h3 {
+.kz-datasets-csv h3 {
   margin: 16px 0 4px;
   font-size: 15px;
 }
 
-.konzilo-datasets-scroll {
+.kz-datasets-scroll {
   overflow-x: auto;
 }
 
 /* Figures stand right-aligned in tabular digits, so that their places line up down a column. */
-.konzilo-datasets-table .konzilo-datasets-figure {
+.kz-datasets-table .kz-datasets-figure {
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
-.konzilo-datasets-cell {
+.kz-datasets-cell {
   display: grid;
   gap: 2px;
 }
 
-.konzilo-datasets-state {
+.kz-datasets-state {
   display: grid;
   gap: 4px;
 }
 
-.konzilo-datasets-problems {
+.kz-datasets-problems {
   margin: 4px 0;
   padding-inline-start: 20px;
 }
 
-.konzilo-datasets-form input,
-.konzilo-datasets-csv select,
-.konzilo-datasets-csv input {
+.kz-datasets-form input,
+.kz-datasets-csv select,
+.kz-datasets-csv input {
   font: inherit;
   padding: 4px 6px;
 }
 
-.konzilo-datasets input:not([type="radio"], [type="file"]),
-.konzilo-datasets select {
+.kz-datasets input:not([type="radio"], [type="file"]),
+.kz-datasets select {
   border: 1px solid var(--sui-control-border-color, var(--sui-secondary-border-color));
   border-radius: 4px;
   background: var(--sui-control-background-color, var(--sui-primary-background-color));
   color: var(--sui-primary-foreground-color);
 }
 
-.konzilo-datasets input[type="radio"] {
+.kz-datasets input[type="radio"] {
   accent-color: var(--sui-primary-accent-color, auto);
 }

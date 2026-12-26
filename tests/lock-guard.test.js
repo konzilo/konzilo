@@ -17,7 +17,7 @@ const page = () => {
       <section data-field-type="string"><input id="sveltia" value="a title"><button id="open">Open</button></section>
       <section data-field-type="konzilo-body"><div id="body" contenteditable="true">Some text</div><button id="core">Remove</button></section>
     </div>
-    <div class="konzilo-lock-line"><button id="line">Take over</button></div>
+    <div class="kz-lock-line"><button id="line">Take over</button></div>
   </body>`);
   let readOnly = true;
   let follower = () => {};

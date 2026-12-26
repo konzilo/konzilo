@@ -178,7 +178,7 @@ async function build(env = {}) {
 // A page's main but for what the image service and the lightbox write within it, which their own
 // tests hold: each image by its alt text alone, and each dialog without what it shows.
 const pinned = (html) => html.replace(/<img [^>]*?alt="([^"]*)"[^>]*>/g, '<img alt="$1">').replace(/(<dialog [^>]*>).*?<\/dialog>/g, '$1…</dialog>');
-const barn = (mark = '') => `<figure${mark}><button class="konzilo-lightbox-open" type="button" commandfor="konzilo-modal-1" command="show-modal" data-konzilo-at="0" aria-label="Show larger: A barn"><img alt="A barn"></button></figure><dialog class="konzilo-modal konzilo-lightbox" id="konzilo-modal-1" aria-label="Image">…</dialog>`;
+const barn = (mark = '') => `<figure${mark}><button class="kz-lightbox-open" type="button" commandfor="konzilo-modal-1" command="show-modal" data-konzilo-at="0" aria-label="Show larger: A barn"><img alt="A barn"></button></figure><dialog class="kz-modal kz-lightbox" id="konzilo-modal-1" aria-label="Image">…</dialog>`;
 // A list of one post, given `place` as its root shows it, if any.
 const shown = (title, place, mark = '') => `<ul${mark} class="list"${place === undefined ? '' : ` data-place="${place}"`}><li>${title}</li></ul>`;
 

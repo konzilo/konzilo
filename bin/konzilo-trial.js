@@ -155,7 +155,7 @@ const COMMANDS = {
         configure,
         describe: () => described(folder),
         sources: (site) => unloadedSources(site, folder),
-        core: join(folder, 'node_modules/@kntnt/konzilo'),
+        core: join(folder, 'node_modules/@konzilo/core'),
         onWait: waitTeller((waits) => say({ waits })),
         onCopied: () => {
           since = Date.now();

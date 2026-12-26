@@ -98,7 +98,7 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
     React.useEffect(() => {
       live.current?.setPages(pages);
     }, [pages]);
-    return React.createElement('div', { ref: host, className: 'konzilo-pick-host' });
+    return React.createElement('div', { ref: host, className: 'kz-pick-host' });
   });
 
   // The page count, as the file's field read it, null for an image. It draws nothing, and its
@@ -132,6 +132,6 @@ export function registerDocumentLibrary(CMS, config, { lock }) {
     React.useEffect(() => {
       live.current?.setFile(file);
     }, [file]);
-    return React.createElement('div', { ref: host, className: 'konzilo-pick-host' });
+    return React.createElement('div', { ref: host, className: 'kz-pick-host' });
   });
 }

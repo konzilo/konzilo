@@ -82,8 +82,8 @@ const post = (title, fields = {}, body = 'Text.') => ['---', `title: ${JSON.stri
 
 const route = (collection, layout = '../../layouts/Page.astro') => [
   '---',
-  "import Body from '@kntnt/konzilo/astro/Body.astro';",
-  "import { longMoment } from '@kntnt/konzilo/astro/helpers';",
+  "import Body from '@konzilo/core/astro/Body.astro';",
+  "import { longMoment } from '@konzilo/core/astro/helpers';",
   `import Page from '${layout}';`,
   "import { getCollection, render } from 'astro:content';",
   'export async function getStaticPaths() {',
@@ -101,7 +101,7 @@ export const eventFiles = Object.freeze({
   'astro.config.mjs': astroConfig(integration),
   'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
   'site-description.json': JSON.stringify(eventSite),
-  'src/layouts/Page.astro': "---\nimport Head from '@kntnt/konzilo/astro/Head.astro';\nconst { entry = null, title } = Astro.props;\n---\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\" /><Head entry={entry} title={title} /></head><body><main><slot /></main></body></html>\n",
+  'src/layouts/Page.astro': "---\nimport Head from '@konzilo/core/astro/Head.astro';\nconst { entry = null, title } = Astro.props;\n---\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\" /><Head entry={entry} title={title} /></head><body><main><slot /></main></body></html>\n",
   'src/pages/events/[slug].astro': route('events'),
   'src/pages/speakers/[slug].astro': route('speakers'),
   'content/offices/stockholm.md': post('Stockholm', { street: 'Sveavägen 1', city: 'Stockholm' }),
@@ -136,11 +136,11 @@ export const eventFiles = Object.freeze({
 // what the build's command gave, and `graph` a page's structured data's nodes, or null for none.
 export function buildEventSite({ processZone = null } = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-events-'));
-  mkdirSync(join(repository, 'node_modules/@kntnt'), { recursive: true });
+  mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const name of readdirSync(join(core, 'node_modules'))) {
-    if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
+    if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
   }
-  symlinkSync(core, join(repository, 'node_modules/@kntnt/konzilo'));
+  symlinkSync(core, join(repository, 'node_modules/@konzilo/core'));
   for (const [path, contents] of Object.entries(eventFiles)) {
     mkdirSync(dirname(join(repository, path)), { recursive: true });
     writeFileSync(join(repository, path), contents);

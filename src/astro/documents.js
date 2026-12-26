@@ -1,12 +1,12 @@
 // What a site's templates are given of a document (ADR 0022), reached as
-// `@kntnt/konzilo/astro/documents`: a published document's facts by its address, a post's
+// `@konzilo/core/astro/documents`: a published document's facts by its address, a post's
 // documents, and a document's size as a visitor reads it, so that a design's document row and card
 // are fed without code of the site's own. A document's facts are the content folder's
 // `documents/<slug>.json`, read here through the collection `documents` (collections.js), whose
 // content layer makes a cover an image Astro's <Image> takes; a body's link to a document, which
 // needs only the type and size, reads the file itself (factsIn() of document-files.js).
 //
-//   import { documentOf, documentsOf, documentSizeText } from '@kntnt/konzilo/astro/documents';
+//   import { documentOf, documentsOf, documentSizeText } from '@konzilo/core/astro/documents';
 //   const file = await documentOf(entry.data.file, Astro.url);
 //   {file && <><a href={file.address}>{file.title}</a> <span>{file.type}, {file.sizeText}</span></>}
 //   {file?.cover && <Image {...file.cover} />}

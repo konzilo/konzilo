@@ -109,13 +109,23 @@ describe('the release before', () => {
     const [release] = await listedAgain({ address: address.address, say: assert.fail });
     const listed = join(folder, 'taken/listed');
     await takeRelease({ release, listed });
-    for (const name of [`kntnt-konzilo-${VERSION}.tgz`, `konzilo-compose-${VERSION}.tgz`, 'konzilo-install.sh']) for (const file of [name, `${name}.sigstore.json`]) assert.ok(existsSync(join(listed, `v${VERSION}`, file)), file);
+    for (const name of [`konzilo-core-${VERSION}.tgz`, `konzilo-compose-${VERSION}.tgz`, 'konzilo-install.sh']) for (const file of [name, `${name}.sigstore.json`]) assert.ok(existsSync(join(listed, `v${VERSION}`, file)), file);
     const taken = unpackRelease({ version: VERSION, listed, into: join(folder, 'taken'), key: key.publicKey });
-    assert.equal(taken.version, VERSION);
+    assert.deepEqual([taken.version, taken.name], [VERSION, '@konzilo/core']);
     assert.equal(readFileSync(join(taken.line, 'compose/konzilo-install.sh'), 'utf8'), '#!/bin/bash\n');
     assert.ok(existsSync(join(taken.core, 'versions.env')));
     assert.equal(JSON.parse(readFileSync(join(taken.package, 'package.json'), 'utf8')).version, VERSION);
     assert.equal(taken.timer, false, 'its line sets up no update timer');
+  });
+
+  test('is taken by its package\'s former name where it has that alone, which its sites import', async () => {
+    const out = join(folder, 'former');
+    const at = makeRelease({ folder: out, version: VERSION, key, packages: ['@kntnt/konzilo'] });
+    writeFileSync(join(at, 'konzilo-install.sh'), '#!/bin/bash\n');
+    key.sign(join(at, 'konzilo-install.sh'));
+    const taken = unpackRelease({ version: VERSION, listed: out, into: join(out, 'taken'), key: key.publicKey });
+    assert.equal(taken.name, '@kntnt/konzilo');
+    assert.equal(JSON.parse(readFileSync(join(taken.package, 'package.json'), 'utf8')).name, taken.name);
   });
 
   test('has an update timer where its own line sets one up', async () => {

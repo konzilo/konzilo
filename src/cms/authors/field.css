@@ -1,5 +1,5 @@
 /* What the authors field has beside its chips (chips/field.css): the button for a new author, and
    the biography in its dialog. */
-.konzilo-authors-new { flex: none; height: 36px; padding: 0 12px; border: 1px dashed var(--sui-control-border-color); border-radius: 6px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.konzilo-authors-new:hover { background: var(--sui-hover-background-color); }
-.konzilo-dialog .konzilo-authors-biography { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid #a8a8a8; border-radius: 4px; background: #fff; color: inherit; font: inherit; resize: vertical; }
+.kz-authors-new { flex: none; height: 36px; padding: 0 12px; border: 1px dashed var(--sui-control-border-color); border-radius: 6px; background: var(--sui-control-background-color); color: var(--sui-control-foreground-color); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.kz-authors-new:hover { background: var(--sui-hover-background-color); }
+.kz-dialog .kz-authors-biography { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid #a8a8a8; border-radius: 4px; background: #fff; color: inherit; font: inherit; resize: vertical; }

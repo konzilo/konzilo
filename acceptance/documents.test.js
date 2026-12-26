@@ -274,13 +274,13 @@ describe('a document', () => {
     // Once the PDF is read, added, and its first page's picture added as the cover; `buffer` its
     // bytes, or the path of a file too large for Playwright to hand over as bytes.
     const choosePdf = async (name, buffer, pages) => {
-      await fileField().locator('.konzilo-document input[type=file]').setInputFiles(typeof buffer === 'string' ? buffer : { name, mimeType: 'application/pdf', buffer });
+      await fileField().locator('.kz-document input[type=file]').setInputFiles(typeof buffer === 'string' ? buffer : { name, mimeType: 'application/pdf', buffer });
       await page().waitForFunction((count) => {
-        const about = document.querySelector('.field[data-key-path="file"] .konzilo-document-about')?.textContent;
-        const cover = document.querySelector('.field[data-key-path="cover"] .konzilo-pick-picture img:not([hidden])');
-        return about === `${count} pages` && cover?.src.startsWith('blob:') && document.querySelector('.field[data-key-path="cover"] .konzilo-pick-status').textContent === '';
+        const about = document.querySelector('.field[data-key-path="file"] .kz-document-about')?.textContent;
+        const cover = document.querySelector('.field[data-key-path="cover"] .kz-pick-picture img:not([hidden])');
+        return about === `${count} pages` && cover?.src.startsWith('blob:') && document.querySelector('.field[data-key-path="cover"] .kz-pick-status').textContent === '';
       }, pages, { timeout: 60_000 });
-      assert.equal(await fileField().locator('.konzilo-pick-note').textContent(), '');
+      assert.equal(await fileField().locator('.kz-pick-note').textContent(), '');
     };
     const deleteOpen = async () => {
       await page().getByRole('button', { name: 'Show Editor Options' }).click();
@@ -299,7 +299,7 @@ describe('a document', () => {
     after(() => session?.browser.close());
 
     test('saves a PDF uploaded in the form in one commit with its page count and a WebP cover of its first page', { timeout: 300_000 }, async () => {
-      await openNew(page(), 'document-library', '.field[data-key-path="file"] .konzilo-document');
+      await openNew(page(), 'document-library', '.field[data-key-path="file"] .kz-document');
       const pdf = pdfOf({ pages: 2 });
       await choosePdf('Quarterly report.pdf', pdf, 2);
       await page().getByRole('textbox', { name: 'Title', exact: true }).fill('Quarterly report');
@@ -424,7 +424,7 @@ describe('a document', () => {
         const pdf = pdfOf({ pages: 2, size });
         const file = join(folder, 'Full size.pdf');
         writeFileSync(file, pdf);
-        await openNew(page(), 'document-library', '.field[data-key-path="file"] .konzilo-document');
+        await openNew(page(), 'document-library', '.field[data-key-path="file"] .kz-document');
         await choosePdf('Full size.pdf', file, 2);
         await page().getByRole('textbox', { name: 'Title', exact: true }).fill('Full size');
         await page().getByRole('textbox', { name: 'Slug', exact: true }).fill('full-size');

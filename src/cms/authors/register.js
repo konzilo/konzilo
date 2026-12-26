@@ -55,6 +55,6 @@ export function registerAuthorsField(CMS, config) {
     React.useEffect(() => {
       live.current?.setValue(plain(value));
     }, [value]);
-    return React.createElement('div', { ref: host, className: 'konzilo-authors-host' });
+    return React.createElement('div', { ref: host, className: 'kz-authors-host' });
   });
 }

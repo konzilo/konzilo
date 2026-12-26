@@ -682,7 +682,7 @@ test('changes nothing where it may not update the site, or the release address d
     [{ upstream: null }, /follows no branch/],
     [{ contains: false }, /which its repository's branch does not hold/],
     [{ releases: new UpdateRefusal('the release address https://releases.example.org/ did not answer: connect ECONNREFUSED, so nothing is updated') }, /did not answer: connect ECONNREFUSED, so nothing is updated/],
-    [{ take: new UpdateRefusal('kntnt-konzilo-0.43.1.tgz does not match the bundle of its signature, so nothing is updated') }, /does not match the bundle of its signature/],
+    [{ take: new UpdateRefusal('konzilo-core-0.43.1.tgz does not match the bundle of its signature, so nothing is updated') }, /does not match the bundle of its signature/],
     [{ verify: new UpdateRefusal('the images\' signatures do not check') }, /signatures do not check/],
   ]) {
     const { server, steps } = standIn(script);

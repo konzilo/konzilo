@@ -95,7 +95,7 @@ export function releaseCode(dir) {
         }
         if (tag === 'script' && !node.attrs.some(({ name }) => name === 'src') && RUN.test(typeOf(node))) scripts.add(sha256(textOf(node)));
         if (tag === 'style') styles.add(sha256(textOf(node)));
-        if (tag === 'figure' && /(^|\s)konzilo-embed(\s|$)/.test(attribute(node, 'class') ?? '')) {
+        if (tag === 'figure' && /(^|\s)kz-embed(\s|$)/.test(attribute(node, 'class') ?? '')) {
           for (const origin of PLAYERS[attribute(node, 'data-embed')] ?? []) players.add(origin);
         }
       }

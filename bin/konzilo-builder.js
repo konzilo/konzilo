@@ -91,7 +91,7 @@ const content = contentRepository({ remote: `${FORGEJO}/${repository.split('/')[
 const purgeRecords = purgeRecordReader({ forgejo: FORGEJO, repository, token });
 const purges = purgeMarks({ reader: purgeRecords, file: join(work, 'purge-mark') });
 
-const code = codeOf('/site', `${SITE_FOLDER}/node_modules/@kntnt/konzilo`);
+const code = codeOf('/site', `${SITE_FOLDER}/node_modules/@konzilo/core`);
 const roles = forgejoRoles({ forgejo: FORGEJO, repository, token: secret('roles-token'), instance: INSTANCE_ACCOUNT, folder: rolesFolderOf(work), carried: async () => (await purgeRecords.record()).pushes, purgedAt: () => control.purgedAt() });
 const described = readSiteDescription(join(SITE_FOLDER, 'site-description.json'));
 
@@ -172,7 +172,7 @@ const build = siteBuild({
     collection: site,
     site: described,
     documents: searchDocumentsCommand({
-      program: join(SITE_FOLDER, 'node_modules/@kntnt/konzilo/bin/konzilo-search.js'),
+      program: join(SITE_FOLDER, 'node_modules/@konzilo/core/bin/konzilo-search.js'),
       site: join(SITE_FOLDER, 'site-description.json'),
       content: content.folder,
       environment,

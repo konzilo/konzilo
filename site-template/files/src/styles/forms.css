@@ -1,6 +1,6 @@
 /* Konzilo's form component, styled simply from the demo design's
    tokens, those body.css declares, and the few of their own below. The
-   component carries the classes konzilo-form-*; a customer's design
+   component carries the classes kz-form-*; a customer's design
    replaces this file with its own. Whatever it looks like, it keeps an
    element the form's script has not shown hidden, shows an outcome whose
    id is the page's fragment, where the endpoint leads a browser without
@@ -16,24 +16,24 @@
 }
 
 /* What the script has not shown stays hidden, whatever else styles it. */
-.konzilo-form [hidden] {
+.kz-form [hidden] {
   display: none !important;
 }
 
 /* Without JavaScript, the outcome the endpoint led the browser back with. */
-.konzilo-form .konzilo-form-outcome:target {
+.kz-form .kz-form-outcome:target {
   display: block !important;
 }
 
-.konzilo-form {
+.kz-form {
   position: relative;
   max-inline-size: 40rem;
   font-family: var(--body-font);
   color: var(--body-text);
 }
 
-.konzilo-form-outcome,
-.konzilo-form-preview {
+.kz-form-outcome,
+.kz-form-preview {
   margin: 0 0 var(--form-space);
   padding: 0.75rem var(--form-space);
   background: var(--body-surface);
@@ -41,47 +41,47 @@
   border-radius: var(--form-radius);
 }
 
-.konzilo-form-outcome p {
+.kz-form-outcome p {
   margin: 0;
 }
 
-.konzilo-form-invalid,
-.konzilo-form-too-many,
-.konzilo-form-refused,
-.konzilo-form-unavailable {
+.kz-form-invalid,
+.kz-form-too-many,
+.kz-form-refused,
+.kz-form-unavailable {
   border-inline-start: 4px solid var(--form-problem);
 }
 
-.konzilo-form-sent {
+.kz-form-sent {
   border-inline-start: 4px solid var(--body-link);
 }
 
-.konzilo-form-field {
+.kz-form-field {
   margin: 0 0 var(--form-space);
 }
 
-.konzilo-form-field > label,
-.konzilo-form-field legend {
+.kz-form-field > label,
+.kz-form-field legend {
   display: block;
   margin-block-end: 0.25rem;
   font-weight: 600;
 }
 
-fieldset.konzilo-form-field {
+fieldset.kz-form-field {
   padding: 0;
   border: 0;
 }
 
-.konzilo-form-required {
+.kz-form-required {
   font-weight: normal;
   color: var(--body-muted);
 }
 
-.konzilo-form input[type="text"],
-.konzilo-form input[type="email"],
-.konzilo-form input[type="tel"],
-.konzilo-form textarea,
-.konzilo-form select {
+.kz-form input[type="text"],
+.kz-form input[type="email"],
+.kz-form input[type="tel"],
+.kz-form textarea,
+.kz-form select {
   box-sizing: border-box;
   inline-size: 100%;
   min-block-size: var(--form-target);
@@ -93,58 +93,58 @@ fieldset.konzilo-form-field {
   border-radius: var(--form-radius);
 }
 
-.konzilo-form textarea {
+.kz-form textarea {
   min-block-size: 8rem;
   resize: vertical;
 }
 
 /* A box or a button of a choice, and its label, a target of 44 px. */
-.konzilo-form-choice,
-.konzilo-form-checkbox,
-.konzilo-form-acceptance {
+.kz-form-choice,
+.kz-form-checkbox,
+.kz-form-acceptance {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-block-size: var(--form-target);
 }
 
-.konzilo-form-checkbox,
-.konzilo-form-acceptance {
+.kz-form-checkbox,
+.kz-form-acceptance {
   flex-wrap: wrap;
 }
 
-.konzilo-form-checkbox > label,
-.konzilo-form-acceptance > label {
+.kz-form-checkbox > label,
+.kz-form-acceptance > label {
   margin: 0;
   font-weight: normal;
 }
 
-.konzilo-form input[type="checkbox"],
-.konzilo-form input[type="radio"] {
+.kz-form input[type="checkbox"],
+.kz-form input[type="radio"] {
   inline-size: 1.5rem;
   block-size: 1.5rem;
   margin: 0;
 }
 
-.konzilo-form-help {
+.kz-form-help {
   flex-basis: 100%;
   margin: 0.25rem 0 0;
   color: var(--body-muted);
 }
 
-.konzilo-form-problem {
+.kz-form-problem {
   flex-basis: 100%;
   margin: 0.25rem 0 0;
   font-weight: 600;
   color: var(--form-problem);
 }
 
-.konzilo-form [aria-invalid="true"] {
+.kz-form [aria-invalid="true"] {
   border-color: var(--form-problem);
   outline: 1px solid var(--form-problem);
 }
 
-.konzilo-form-send {
+.kz-form-send {
   min-block-size: var(--form-target);
   min-inline-size: var(--form-target);
   padding: 0.5rem 1.25rem;
@@ -157,19 +157,19 @@ fieldset.konzilo-form-field {
   cursor: pointer;
 }
 
-.konzilo-form-send:disabled {
+.kz-form-send:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
 
-.konzilo-form :focus-visible {
+.kz-form :focus-visible {
   outline: 3px solid var(--form-focus);
   outline-offset: 2px;
 }
 
 /* The trap field: out of sight, and out of the way of the page, for
    people; assistive technology skips it too (aria-hidden). */
-.konzilo-form-trap {
+.kz-form-trap {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;

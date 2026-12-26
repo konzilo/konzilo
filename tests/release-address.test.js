@@ -9,7 +9,7 @@ import { AddressSilence, listedReleases } from '../src/launcher/address.js';
 
 const ADDRESS = 'https://releases.example/list';
 const NOW = Date.UTC(2026, 11, 23, 12);
-const listed = (version) => ({ tag_name: `v${version}`, assets: [`kntnt-konzilo-${version}.tgz`, `konzilo-compose-${version}.tgz`].flatMap((name) => [name, `${name}.sigstore.json`]).map((name) => ({ name, browser_download_url: `${ADDRESS}/${name}` })) });
+const listed = (version) => ({ tag_name: `v${version}`, assets: [`konzilo-core-${version}.tgz`, `konzilo-compose-${version}.tgz`].flatMap((name) => [name, `${name}.sigstore.json`]).map((name) => ({ name, browser_download_url: `${ADDRESS}/${name}` })) });
 
 // An address that lists `pages`, each the versions of one, and `asked`, the page of each request.
 function address(pages) {

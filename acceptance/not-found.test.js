@@ -115,7 +115,7 @@ describe('the log of addresses not found', () => {
     try {
       await go(ebba.page, '#/pages/not-found');
       await ebba.page.getByText('Only an Admin may see the addresses visitors found nothing at').waitFor({ timeout: 30_000 });
-      assert.equal(await ebba.page.locator('.konzilo-not-found table').count(), 0);
+      assert.equal(await ebba.page.locator('.kz-not-found table').count(), 0);
       // The page asks the service, whose refusal it tells the Editor.
       assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [`403 ${site.origin.admin}/_konzilo/not-found`] });
     } finally {

@@ -134,7 +134,7 @@ test('Forgejo\'s page draws the editor\'s words as a link to its root, in their 
   assert.equal(link.textContent, WORDS);
   assert.equal(link.href, '/');
   assert.equal(link.lang, 'en-GB');
-  assert.equal(link.className, 'ui primary button konzilo-go-on');
+  assert.equal(link.className, 'ui primary button kz-go-on');
 });
 
 test('Forgejo\'s page draws no language that is no language tag, and the words still', () => {

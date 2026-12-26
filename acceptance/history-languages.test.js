@@ -83,8 +83,8 @@ test('a translation\'s History lists, compares and restores the translation\'s o
   const { page } = session;
   const pane = (tag) => page.locator(`.pane[data-locale="${tag}"][data-mode="edit"]`);
   const titleIn = (tag) => pane(tag).getByRole('textbox', { name: 'Working name' });
-  const panel = page.locator('.konzilo-history');
-  const revisions = panel.locator('.konzilo-history-list > li[data-commit]');
+  const panel = page.locator('.kz-history');
+  const revisions = panel.locator('.kz-history-list > li[data-commit]');
   const listed = async () => revisions.evaluateAll((items) => items.map((item) => item.dataset.commit));
 
   await page.evaluate((to) => {
@@ -96,7 +96,7 @@ test('a translation\'s History lists, compares and restores the translation\'s o
   await page.locator('.sidebar [aria-label="History"]').first().click();
   await panel.getByText('Revisions in English (UK)').waitFor({ timeout: 30_000 });
   const english = await commitsOf(`${ENGLISH}/${articleId}.md`);
-  await page.waitForFunction((count) => document.querySelectorAll('.konzilo-history-list > li[data-commit]').length === count, english.length, { timeout: 30_000 });
+  await page.waitForFunction((count) => document.querySelectorAll('.kz-history-list > li[data-commit]').length === count, english.length, { timeout: 30_000 });
   assert.deepEqual(await listed(), english);
 
   // An unsaved change to the original, then the translation's form in the pane beside the panel.
@@ -105,15 +105,15 @@ test('a translation\'s History lists, compares and restores the translation\'s o
   await titleIn('sv-SE').waitFor();
   await panel.getByText('Revisions in Swedish (Sweden)').waitFor({ timeout: 30_000 });
   const swedish = await commitsOf(`${SWEDISH}/${articleId}.md`);
-  await page.waitForFunction((newest) => document.querySelector('.konzilo-history-list > li[data-commit]')?.dataset.commit === newest, swedish[0], { timeout: 30_000 });
-  await page.waitForFunction((count) => document.querySelectorAll('.konzilo-history-list > li[data-commit]').length === count, swedish.length, { timeout: 30_000 });
+  await page.waitForFunction((newest) => document.querySelector('.kz-history-list > li[data-commit]')?.dataset.commit === newest, swedish[0], { timeout: 30_000 });
+  await page.waitForFunction((count) => document.querySelectorAll('.kz-history-list > li[data-commit]').length === count, swedish.length, { timeout: 30_000 });
   assert.deepEqual(await listed(), swedish, 'the translation\'s revisions, newest first');
 
   // Its older revision compared with the form: the translation's values on both sides.
   await revisions.nth(1).getByRole('button', { name: /^Compare the revision saved on .* with the form$/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Compare revisions' });
   await dialog.waitFor();
-  const title = dialog.locator('.konzilo-history-field').filter({ has: page.getByRole('heading', { name: 'Name and address › Working name' }) });
+  const title = dialog.locator('.kz-history-field').filter({ has: page.getByRole('heading', { name: 'Name and address › Working name' }) });
   await title.waitFor();
   assert.match(await title.locator('del').first().textContent(), /Removed:\s*Gamla/);
   assert.match(await title.locator('ins').first().textContent(), /Added:\s*Nya/);
@@ -132,7 +132,7 @@ test('a translation\'s History lists, compares and restores the translation\'s o
   // The preview beside the panel again: the History is the original's once more.
   await page.getByRole('radio', { name: 'Preview' }).last().click();
   await panel.getByText('Revisions in English (UK)').waitFor({ timeout: 30_000 });
-  await page.waitForFunction((count) => document.querySelectorAll('.konzilo-history-list > li[data-commit]').length === count, english.length, { timeout: 30_000 });
+  await page.waitForFunction((count) => document.querySelectorAll('.kz-history-list > li[data-commit]').length === count, english.length, { timeout: 30_000 });
   assert.deepEqual(await listed(), english);
 });
 

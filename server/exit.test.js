@@ -186,7 +186,7 @@ describe(`a site taken off its server and brought up on this machine by ${THIS},
   test('takes Konzilo\'s command, its package, its Compose files and its images signed out, each checked against the key', { key: 'fetched', timeout: 1_800_000 }, async () => {
     await step('the command', () => does('sh', [join(core, 'compose/konzilo-computer.sh')]));
     assert.equal((await does(join(home, '.local/bin/konzilo'), ['--version'])).stdout.trim(), THIS);
-    for (const file of [`kntnt-konzilo-${THIS}.tgz`, `konzilo-compose-${THIS}.tgz`]) {
+    for (const file of [`konzilo-core-${THIS}.tgz`, `konzilo-compose-${THIS}.tgz`]) {
       for (const asked of [file, `${file}.sigstore.json`]) assert.ok(address.asked.includes(`/download/v${THIS}/${asked}`), `${asked} was fetched from the release address: ${address.asked.join(' ')}`);
     }
     const registry = spoken(['ps', '--filter', `publish=${releases.port}`, '--format', '{{.Names}}'], 'docker, naming the registry');

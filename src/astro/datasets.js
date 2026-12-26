@@ -1,11 +1,11 @@
 // What a site's templates and components are given of a dataset (ADR 0060, content-format.md,
-// *Datasets*), reached as `dataset()` from `@kntnt/konzilo/astro`: its columns, its rows typed by
+// *Datasets*), reached as `dataset()` from `@konzilo/core/astro`: its columns, its rows typed by
 // their columns in the page's language, and the moment they last changed, read from the content
 // folder's `datasets/<name>.csv` and the ledger the intake writes beside it, `.post-ids.json`. Each
 // file is read again once it has changed, so that the dev server and the live preview follow the
 // intake.
 //
-//   import { dataset } from '@kntnt/konzilo/astro';
+//   import { dataset } from '@konzilo/core/astro';
 //   const prices = await dataset('share-price', Astro.url);
 //   <table><caption>{prices.label}</caption>
 //   <thead><tr>{prices.columns.map(({ label }) => <th>{label}</th>)}</tr></thead>

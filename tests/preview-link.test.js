@@ -37,7 +37,7 @@ function framedPage(body) {
   return { sent, click, show };
 }
 
-const NOTE = '<span class="konzilo-link-note" data-konzilo-print>[1]</span>';
+const NOTE = '<span class="kz-link-note" data-konzilo-print>[1]</span>';
 
 test('sends the text of a block that holds a link without the link\'s note', () => {
   const page = framedPage(`<p data-konzilo-block="0">Welcome.</p><p data-konzilo-block="1">Read <a href="/about/">about us</a>${NOTE} before you <em>book</em> a table.</p>`);

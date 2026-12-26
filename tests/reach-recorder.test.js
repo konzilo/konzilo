@@ -42,9 +42,9 @@ test('the paths of the tree a process reaches, under its roots or a site\'s copy
   assert.equal(treePathOf('/clone/src/a.js', ['/clone']), 'src/a.js');
   assert.equal(treePathOf('/clone', ['/clone']), '.');
   assert.equal(treePathOf('/konzilo/src/a.js', ['/konzilo', '/clone']), 'src/a.js');
-  assert.equal(treePathOf('/work/site/node_modules/@kntnt/konzilo/src/astro/x.astro', ['/clone']), 'src/astro/x.astro');
+  assert.equal(treePathOf('/work/site/node_modules/@konzilo/core/src/astro/x.astro', ['/clone']), 'src/astro/x.astro');
   assert.equal(treePathOf('/clone/node_modules/vite/index.js', ['/clone']), null);
-  assert.equal(treePathOf('/work/site/node_modules/@kntnt/konzilo/node_modules/x/y.js', ['/clone']), null);
+  assert.equal(treePathOf('/work/site/node_modules/@konzilo/core/node_modules/x/y.js', ['/clone']), null);
   assert.equal(treePathOf('/clone-other/src/a.js', ['/clone']), null);
   assert.equal(treePathOf('/tmp/site/src/a.js', ['/clone']), null);
   assert.equal(treePathOf('relative/a.js', ['/clone']), null);

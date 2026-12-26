@@ -137,12 +137,12 @@ describe('a coming version that has gone out, while its file still stands', () =
 
         // The open form is told: the line above it, what names its post, how publishing stands
         // and its share links, each say that it is the post now.
-        const line = page.locator('.konzilo-lock-line');
+        const line = page.locator('.kz-lock-line');
         await line.getByText('This coming version has gone out and is now the post. You can read it here, but not change or delete it.').waitFor({ timeout: ON_THE_PAGE });
         const lead = line.getByRole('link', { name: 'Open the post' });
         assert.equal(await lead.getAttribute('href'), postForm);
         assert.equal(await line.getByRole('button', { name: 'Back to the list' }).count(), 0);
-        const notice = page.locator('.konzilo-version-of');
+        const notice = page.locator('.kz-version-of');
         await notice.getByText(`This coming version has gone out and is now the post ‘${of.title}’.`).waitFor({ timeout: ON_THE_PAGE });
         assert.equal(await notice.getByRole('link', { name: of.title }).getAttribute('href'), postForm);
         assert.equal(await page.getByText('Visitors read the post as it is published until this version goes out.').count(), 0);

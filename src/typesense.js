@@ -1,7 +1,7 @@
 // Typesense as the core asks it (ADR 0053): the scoped key a visitor's search is made with, and
 // the indexing that puts a site's documents into it, made of Typesense's own API alone. It
 // imports nothing but Node's own, so that the builder, which has no Astro, indexes with it;
-// `@kntnt/konzilo/search` gives the same.
+// `@konzilo/core/search` gives the same.
 
 import { createHmac } from 'node:crypto';
 

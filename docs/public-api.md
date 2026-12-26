@@ -173,35 +173,35 @@ What a design file gives under `settings`, each by its path. A setting changes t
 
 ### The package's entry points
 
-What a site's templates and code import from `@kntnt/konzilo`, by the package's `exports`. Every name an entry point exports is in the public API, as the comment above it in its file says it.
+What a site's templates and code import from `@konzilo/core`, by the package's `exports`. Every name an entry point exports is in the public API, as the comment above it in its file says it.
 
 | Entry point | What it gives | Detail |
 |---|---|---|
-| `@kntnt/konzilo/astro` | The integration, and the reading of the content folder: the collections, a dataset, a post's body and summary | [astro/index.js](../src/astro/index.js) |
-| `@kntnt/konzilo/astro/*.astro` | The components below | [The components](#the-components) |
-| `@kntnt/konzilo/article-parts` | An article's parts and what each falls back to | [article-parts.js](../src/format/article-parts.js) |
-| `@kntnt/konzilo/astro/breadcrumbs` | A page's breadcrumbs | [breadcrumbs.js](../src/astro/breadcrumbs.js), [Breadcrumbs](site-design.md#breadcrumbs) |
-| `@kntnt/konzilo/astro/chosen-posts` | The posts a field of the type `post` chooses | [chosen-posts.js](../src/astro/chosen-posts.js) |
-| `@kntnt/konzilo/astro/documents` | A document's facts, a post's documents and a document's size | [documents.js](../src/astro/documents.js) |
-| `@kntnt/konzilo/astro/helpers` | The common ways a template works on its data: dates, terms, addresses, summaries, the meta line | [helpers.js](../src/astro/helpers.js) |
-| `@kntnt/konzilo/astro/images` | The widths and sizes of each image context, for Astro's `<Image>` | [images.js](../src/astro/images.js) |
-| `@kntnt/konzilo/astro/post-lists` | A list's posts, a post's related posts, a term's pages and a pager | [post-lists.js](../src/astro/post-lists.js) |
-| `@kntnt/konzilo/astro/site-settings` | The site settings and the menus a page shows, in its language | [site-settings.js](../src/astro/site-settings.js) |
-| `@kntnt/konzilo/astro/languages` | The languages of a site's pages, the links between them, and the start page's pages | [site-languages.js](../src/astro/site-languages.js) |
-| `@kntnt/konzilo/astro/search` | The search page's address and the texts of search | [search.js](../src/astro/search.js) |
-| `@kntnt/konzilo/catalogues/*` | The core's texts in each language it has a catalogue for | [ADR 0066](adr/0066-translate-the-editors-texts-through-catalogues-in-an-interface-language-of-its-own.md) |
-| `@kntnt/konzilo/consent/*` | The consent's client, its markup, its words and its stylesheet | [Consent](site-design.md#consent), [ADR 0049](adr/0049-manage-consent-with-konzilos-own-client-from-one-service-registry.md) |
-| `@kntnt/konzilo/design` | The check of a design file, the design whole, the one a site is drawn in, and the stylesheet a design becomes | [design/index.js](../src/design/index.js), [ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md) |
-| `@kntnt/konzilo/design/schema.json` | The JSON Schema of a design file | [schema.json](../src/design/schema.json), [A design's values](#a-designs-values), [A design's settings](#a-designs-settings) |
-| `@kntnt/konzilo/design/default/*` | The default design: `design.json`, and the logo, the typefaces and their licences by the paths it names them by | [design.json](../src/design/default/design.json) |
-| `@kntnt/konzilo/design/surfaces.css` | The stylesheet that makes each kind of Surface of a design's values, the same for every design | [surfaces.css](../src/design/css/surfaces.css) |
-| `@kntnt/konzilo/migrations` | The run of a site's migration steps, for its own tests | [testing.js](../src/migrations/testing.js), [A site's migration steps](../site-template/README.md#a-sites-migration-steps) |
-| `@kntnt/konzilo/post-lists` | The evaluator of post lists | [post-lists.js](../src/post-lists.js) |
-| `@kntnt/konzilo/search` | The search documents, their collection's schema and the search a query runs | [search.js](../src/search.js) |
+| `@konzilo/core/astro` | The integration, and the reading of the content folder: the collections, a dataset, a post's body and summary | [astro/index.js](../src/astro/index.js) |
+| `@konzilo/core/astro/*.astro` | The components below | [The components](#the-components) |
+| `@konzilo/core/article-parts` | An article's parts and what each falls back to | [article-parts.js](../src/format/article-parts.js) |
+| `@konzilo/core/astro/breadcrumbs` | A page's breadcrumbs | [breadcrumbs.js](../src/astro/breadcrumbs.js), [Breadcrumbs](site-design.md#breadcrumbs) |
+| `@konzilo/core/astro/chosen-posts` | The posts a field of the type `post` chooses | [chosen-posts.js](../src/astro/chosen-posts.js) |
+| `@konzilo/core/astro/documents` | A document's facts, a post's documents and a document's size | [documents.js](../src/astro/documents.js) |
+| `@konzilo/core/astro/helpers` | The common ways a template works on its data: dates, terms, addresses, summaries, the meta line | [helpers.js](../src/astro/helpers.js) |
+| `@konzilo/core/astro/images` | The widths and sizes of each image context, for Astro's `<Image>` | [images.js](../src/astro/images.js) |
+| `@konzilo/core/astro/post-lists` | A list's posts, a post's related posts, a term's pages and a pager | [post-lists.js](../src/astro/post-lists.js) |
+| `@konzilo/core/astro/site-settings` | The site settings and the menus a page shows, in its language | [site-settings.js](../src/astro/site-settings.js) |
+| `@konzilo/core/astro/languages` | The languages of a site's pages, the links between them, and the start page's pages | [site-languages.js](../src/astro/site-languages.js) |
+| `@konzilo/core/astro/search` | The search page's address and the texts of search | [search.js](../src/astro/search.js) |
+| `@konzilo/core/catalogues/*` | The core's texts in each language it has a catalogue for | [ADR 0066](adr/0066-translate-the-editors-texts-through-catalogues-in-an-interface-language-of-its-own.md) |
+| `@konzilo/core/consent/*` | The consent's client, its markup, its words and its stylesheet | [Consent](site-design.md#consent), [ADR 0049](adr/0049-manage-consent-with-konzilos-own-client-from-one-service-registry.md) |
+| `@konzilo/core/design` | The check of a design file, the design whole, the one a site is drawn in, and the stylesheet a design becomes | [design/index.js](../src/design/index.js), [ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md) |
+| `@konzilo/core/design/schema.json` | The JSON Schema of a design file | [schema.json](../src/design/schema.json), [A design's values](#a-designs-values), [A design's settings](#a-designs-settings) |
+| `@konzilo/core/design/default/*` | The default design: `design.json`, and the logo, the typefaces and their licences by the paths it names them by | [design.json](../src/design/default/design.json) |
+| `@konzilo/core/design/surfaces.css` | The stylesheet that makes each kind of Surface of a design's values, the same for every design | [surfaces.css](../src/design/css/surfaces.css) |
+| `@konzilo/core/migrations` | The run of a site's migration steps, for its own tests | [testing.js](../src/migrations/testing.js), [A site's migration steps](../site-template/README.md#a-sites-migration-steps) |
+| `@konzilo/core/post-lists` | The evaluator of post lists | [post-lists.js](../src/post-lists.js) |
+| `@konzilo/core/search` | The search documents, their collection's schema and the search a query runs | [search.js](../src/search.js) |
 
 ### The components
 
-Each is `@kntnt/konzilo/astro/<name>`, with the props the comment at its top gives, and draws the markup [the site design contract](site-design.md) describes.
+Each is `@konzilo/core/astro/<name>`, with the props the comment at its top gives, and draws the markup [the site design contract](site-design.md) describes.
 
 | Component | What a template places it for | Detail |
 |---|---|---|
@@ -231,7 +231,7 @@ Each is `@kntnt/konzilo/astro/<name>`, with the props the comment at its top giv
 
 | What | Detail |
 |---|---|
-| The markup, the classes, the states and the custom properties of what the core writes, which a design styles | [The site design contract](site-design.md) |
+| The markup, the classes, the states and the custom properties of what the core writes, which a design styles, each class and custom property beginning with `kz-` | [The site design contract](site-design.md) |
 | The content format: the content files a site's content is kept in, and how its reader reads them | [The content format](../content-format.md) |
 | The source files an editor's save writes, which the source repository keeps | [Source files](../content-format.md#source-files) |
 | The archive: its file, `<site>-<UTC moment>.konzilo`, `.age` after it where it is locked, its manifest, which names the release a site ran, and its parts | [ADR 0006](adr/0006-move-a-site-with-one-archive.md), [archive/index.js](../src/archive/index.js), [Moving a site](../compose/README.md#moving-a-site) |
@@ -252,7 +252,7 @@ A default of a component or a helper is part of the markup a design relies on, s
 
 | What | Detail |
 |---|---|
-| A site's `package.json` that lists neither the core's package, `@kntnt/konzilo`, nor Astro, which come from Konzilo's images; one that lists either is refused by a developer's commands and by each program that runs the site's code, naming the line to remove | [A site's release](../site-template/README.md#a-sites-release), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
+| A site's `package.json` that lists neither the core's package, `@konzilo/core`, nor Astro, which come from Konzilo's images; one that lists either is refused by a developer's commands and by each program that runs the site's code, naming the line to remove | [A site's release](../site-template/README.md#a-sites-release), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | The major a site's files are made for, `engines.konzilo` in its `package.json`: `"1"`, or below 1.0.0 the minor, `"0.43"`, of which the launcher runs the newest release, never a pre-release and never one older than the release in use | [Konzilo's command on a computer](../compose/README.md#konzilos-command-on-a-computer), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | The npm workspaces a site's `package.json` names under `workspaces`: an install runs their scripts, and a start installs again where the source or the `package.json` of one has changed. What a `node_modules`, a `dist/`, a name that begins with a dot or the site's `.gitignore` files name there is no source | [A developer's day](../compose/README.md#a-developers-day), [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md) |
 

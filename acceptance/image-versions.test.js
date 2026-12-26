@@ -43,11 +43,11 @@ async function siteRepository() {
   for (const file of ['astro.config.mjs', 'site-description.json', 'package.json']) cpSync(join(template, file), join(repository, file));
   cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
   const modules = join(repository, 'node_modules');
-  mkdirSync(join(modules, '@kntnt'), { recursive: true });
+  mkdirSync(join(modules, '@konzilo'), { recursive: true });
   for (const name of readdirSync(join(core, 'node_modules'))) {
-    if (name !== '@kntnt' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
+    if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(modules, name));
   }
-  symlinkSync(core, join(modules, '@kntnt/konzilo'));
+  symlinkSync(core, join(modules, '@konzilo/core'));
   const copied = nodeSync([join(core, 'bin/konzilo-demo-content.js')], { cwd: repository, encoding: 'utf8', env: { ...astroEnvironment, KONZILO_ORIGIN: 'http://localhost:4321' } });
   assert.equal(copied.status, 0, copied.stderr + copied.stdout);
   writeFileSync(join(repository, 'content/media', FIGURE.master), await figureMaster());
@@ -95,7 +95,7 @@ describe('a body\'s image, as a browser loads it from the site template\'s demo 
   // In a window `width` wide at a screen's `density`: the width the page draws the first image
   // at, the width of the version the browser shows, by the srcset's descriptor, every width in
   // its srcset, and the widths of its versions the browser asked for.
-  async function loaded(engine, { width, density, image: chosen = (page) => page.locator('article figure:not(.konzilo-gallery) > button > img').first() }) {
+  async function loaded(engine, { width, density, image: chosen = (page) => page.locator('article figure:not(.kz-gallery) > button > img').first() }) {
     const browser = await ENGINES[engine].launch();
     try {
       const context = await browser.newContext({ viewport: { width, height: 800 }, deviceScaleFactor: density });

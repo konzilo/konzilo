@@ -159,7 +159,7 @@ describe('how a post stands in its form, in Compose', () => {
       const headline = () => page.getByRole('textbox', { name: 'Main headline', exact: true });
       const newVersion = () => status().getByRole('button', { name: 'New coming version', exact: true });
       const unpublish = () => status().getByRole('button', { name: 'Unpublish', exact: true });
-      const question = () => page.locator('dialog.konzilo-question[open]');
+      const question = () => page.locator('dialog.kz-question[open]');
       const notice = () => page.getByText('Entry saved.');
       const hash = () => page.evaluate(() => window.location.hash);
       const idShown = async () => /\/entries\/([^/?#]+)/.exec(await hash())?.[1] ?? null;
@@ -246,7 +246,7 @@ describe('how a post stands in its form, in Compose', () => {
         // keeps none, so none is offered.
         await actsOn();
         assert.equal(await page.evaluate(async () => {
-          const draft = globalThis.konziloForms.storeAt(document.querySelector('.konzilo-status')).current;
+          const draft = globalThis.konziloForms.storeAt(document.querySelector('.kz-status')).current;
           return (await globalThis.konziloForms.backupOf(draft)) ?? null;
         }), null, 'the form keeps no draft backup');
         assert.equal(await page.getByRole('alertdialog', { name: 'Restore Draft' }).count(), 0);
@@ -288,8 +288,8 @@ describe('how a post stands in its form, in Compose', () => {
         const body = fieldAt('body');
         await body.scrollIntoViewIfNeeded();
         await body.getByRole('button', { name: 'Show Markdown' }).click();
-        await body.locator('.konzilo-body-source').fill(REFUSED);
-        await page.locator('.konzilo-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor({ timeout: WITHIN });
+        await body.locator('.kz-body-source').fill(REFUSED);
+        await page.locator('.kz-refusals-button').filter({ hasText: '1 problem on the page' }).waitFor({ timeout: WITHIN });
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         const stopped = page.getByRole('alertdialog');
         await stopped.getByText(STOPPED).waitFor({ timeout: WITHIN });
@@ -412,7 +412,7 @@ describe('how a post stands in its form, in Compose', () => {
           go(`#/collections/pages/entries/${legalPage}`, pageTitle),
         ]);
         await status().getByRole('group', { name: 'Status' }).getByText('Published', { exact: true }).waitFor({ timeout: WITHIN });
-        await page.waitForFunction(() => document.querySelector('.konzilo-status') !== null && document.querySelector('.konzilo-status button') === null, null, { timeout: WITHIN });
+        await page.waitForFunction(() => document.querySelector('.kz-status') !== null && document.querySelector('.kz-status button') === null, null, { timeout: WITHIN });
         assert.equal(await pageTitle.isEditable(), true, 'the form is the Editor\'s to change');
         assert.equal(await status().getByRole('button').count(), 0);
         await status().getByText('Published', { exact: true }).waitFor();

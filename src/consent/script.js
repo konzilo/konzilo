@@ -28,7 +28,7 @@
 //   consent, the right to object, `<div data-konzilo-consent-objection
 //   hidden></div>`, such as in its privacy policy, which the script fills
 //   as the dialog has it and shows while the visitor allows no statistics;
-// - each embed in the markup of ADR 0024, `<figure class="konzilo-embed"
+// - each embed in the markup of ADR 0024, `<figure class="kz-embed"
 //   data-embed="<service>">` with the player in a <template>, which the
 //   script makes a placeholder until the visitor allows the service.
 //

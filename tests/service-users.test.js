@@ -33,7 +33,7 @@ const ACCOUNTS = [
   { login: 'rut', full_name: 'Rut Reviewer', email: 'rut@example.org', is_admin: false, last_login: LATELY, teams: ['reviewers'] },
   { login: 'ivar', full_name: 'Ivar Both', email: 'ivar@example.org', is_admin: false, last_login: LATELY, teams: ['editors', 'reviewers'] },
   { login: 'konzilo', full_name: '', email: 'konzilo@localhost.invalid', is_admin: true, last_login: LATELY, teams: ['Owners', 'admins'] },
-  { login: 'kntnt', full_name: 'Kntnt', email: 'ops@example.org', is_admin: true, last_login: LATELY, teams: ['editors'] },
+  { login: 'operator', full_name: 'Olga Operator', email: 'ops@example.org', is_admin: true, last_login: LATELY, teams: ['editors'] },
   { login: 'builder', full_name: '', email: 'builder@localhost.invalid', is_admin: false, last_login: LATELY, teams: ['editors'] },
   { login: 'nils', full_name: 'Nils Nobody', email: 'nils@example.org', is_admin: false, last_login: LATELY, teams: [] },
 ];
@@ -272,10 +272,10 @@ describe('the Users page', () => {
       assert.deepEqual(asked, []);
     }));
 
-    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', kntnt: 'taken', eve: 'emailTaken', ewa: 'emailRefused', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
+    test('says what the program refused, a taken name or address beside its field', withService({ accounts: { add: ({ login }) => ({ refused: { anna: 'taken', operator: 'taken', eve: 'emailTaken', ewa: 'emailRefused', admin: 'notAllowed' }[login] }) } }, async ({ add }) => {
       assert.deepEqual((await add({ ...EBBE, login: 'ewa' })).body, { problems: { email: 'refused' } });
       assert.deepEqual((await add({ ...EBBE, login: 'anna' })).body, { problems: { login: 'taken' } });
-      assert.deepEqual((await add({ ...EBBE, login: 'kntnt' })).body, { problems: { login: 'taken' } });
+      assert.deepEqual((await add({ ...EBBE, login: 'operator' })).body, { problems: { login: 'taken' } });
       assert.deepEqual((await add({ ...EBBE, login: 'eve' })).body, { problems: { email: 'taken' } });
       assert.deepEqual((await add({ ...EBBE, login: 'admin' })).body, { problems: { login: 'notAllowed' } });
     }));
@@ -409,7 +409,7 @@ describe('the Users page', () => {
     test('refuses a role the site does not have, and anyone not listed, the instance administrator as an account that does not exist', withService({}, async ({ role, asked }) => {
       assert.deepEqual(await role('ebba', 'owner'), { status: 400, body: { problems: { role: 'unknown' } } });
       assert.deepEqual(await role('ebba', ''), { status: 400, body: { problems: { role: 'missing' } } });
-      for (const login of ['konzilo', 'kntnt', 'builder', 'nils', 'nobody', '..']) assert.equal((await role(login, 'editor')).status, 404, login);
+      for (const login of ['konzilo', 'operator', 'builder', 'nils', 'nobody', '..']) assert.equal((await role(login, 'editor')).status, 404, login);
       assert.deepEqual(asked, []);
     }));
   });
