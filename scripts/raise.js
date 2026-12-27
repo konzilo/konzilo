@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The raise of a site on this computer from the release before (raise/local.test.js, ADR 0014), in the
+// The raise of two sites on this computer from the release before (raise/local.test.js, ADR 0014), in the
 // machine's one turn (scripts/turn.js) and outside the gate: a release runs it before anything of it
 // is public, and stops where it fails (docs/agents/release.md, step 5).
 //
@@ -25,5 +25,5 @@ if (!(given.length === 0 || (given.length === 1 && given[0] === '--within'))) {
 }
 process.env.KONZILO_RAISE_WITHIN = given.length > 0 ? '1' : '';
 const status = await runInTurn([process.execPath, fileURLToPath(new URL('../raise/local.test.js', import.meta.url))], { as: ['npm run raise', ...(given.length > 0 ? ['--', ...given] : [])].join(' ') });
-console.log(`\nraise: a site raised on this computer ${status === 0 ? `keeps what it held; not looked at: ${UNREAD.join(', ')}` : 'is red, which stops a release'}`);
+console.log(`\nraise: the sites raised on this computer ${status === 0 ? `keep what they held; not looked at: ${UNREAD.join(', ')}` : 'are red, which stops a release'}`);
 process.exit(status);
