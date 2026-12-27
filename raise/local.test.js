@@ -278,15 +278,16 @@ describe('sites on a computer, raised from the release before', () => {
     test('locks people\'s second factors with a key of the site\'s own, by which they sign in, after a restart too', async () => {
       await signedInByItsOwnKey('after the raise');
       await runs(['compose', 'stop']);
-      await runs(['up', '--wait-timeout', '600']);
+      await runs(['up', '--wait-timeout', '600'], { settings: { KONZILO_SIGNING_PUBLIC_KEY: releases.keys.to } });
       await signedInByItsOwnKey('after a restart');
     });
 
     if (design === 'built-in') test('does so once the backup made before the raise is restored', async () => {
       const [{ snapshots }] = held.backup;
       say(`restoring ${called(design)} from the backup made before the raise`);
-      await runs(['restore', snapshots.at(-1).id, '--replace']);
-      await runs(['up', '--wait-timeout', '600']);
+      const settings = { KONZILO_SIGNING_PUBLIC_KEY: releases.keys.to };
+      await runs(['restore', snapshots.at(-1).id, '--replace'], { settings });
+      await runs(['up', '--wait-timeout', '600'], { settings });
       await signedInByItsOwnKey('after the restore');
     });
 
