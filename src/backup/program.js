@@ -81,8 +81,9 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
   // `since`: when the destination was first told of at its level's times; `trying`: since when a
   // backup to it runs, or null; `waiting`: why the last try since the last backup or failure only
   // waited, as a failure is said, or null; `mended`: when a wrong key was last taken away there, or
-  // what it wrote, { at, key, lost }, `lost` how many snapshots went with it, or null; `killed`:
-  // whether the program was killed in the middle of the last try, which it makes up for once;
+  // what it wrote, { at, key, lost, done }, `lost` how many snapshots went with it and `done` whether
+  // the key itself is gone, or null; `killed`: whether the program was killed in the middle of the
+  // last try, which it makes up for once;
   // `again`: whether `next` is no time of the level's, but such a one, or another try.
   const standing = new Map(destinations.map((destination) => [destination.number, { since: now().toISOString(), next: nextTime(destination.level.times, now(), timeZone), trying: null, last: null, failing: null, waiting: null, mended: null, killed: false, again: false }]));
   // What `state`, as recall() gives it, says of `destination`, where it is the same place, and whether
@@ -151,9 +152,9 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     return state;
   };
 
-  // restic for `destination`, what it tells of a wrong key there said at once, before anything goes,
-  // in the log and in the state.
-  const resticAt = (destination) => resticFor(destination, { onKeys({ key, created, lost, stays, alone }) {
+  // restic for `destination`, what it tells of a wrong key there said at once in the log and in the
+  // state, of a snapshot before it goes.
+  const resticAt = (destination) => resticFor(destination, { onKeys({ key, created, lost, stays, alone, removed }) {
     const named = `${destination.setting}, ${destination.repository}`;
     const held = `the key ${key.slice(0, 8)}, made at ${momentOf(new Date(created))}`;
     if (stays) {
@@ -162,10 +163,10 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     }
     const own = standing.get(destination.number);
     if (lost) warn(`warning: at ${named}, the snapshot ${lost.slice(0, 8)} goes: it was written by ${held} as two made the destination at once, and nothing can read it. It is a backup, or the note of a purge, of about that time. If the site made a purge then, a restore of a backup from before it does not make that purge again, so make it by hand after such a restore`);
-    else if (alone) log(`mended the destination ${named}: it held ${held}, and nothing else, as a backup leaves it that is stopped while it makes the destination, which is now made anew`);
+    else if (alone) log(`mended the destination ${named}: it held ${held}, and nothing else, as a backup leaves it that is stopped while it makes the destination, and is made anew`);
     else log(`mended the destination ${named}: it held ${held} as two made the destination at once, which opened nothing there and could keep any backup from being made or read. That key is gone, and another opens the destination`);
     recalled();
-    own.mended = { at: now().toISOString(), key, lost: (own.mended?.key === key ? own.mended.lost : 0) + (lost ? 1 : 0) };
+    own.mended = { at: now().toISOString(), key, lost: (own.mended?.key === key ? own.mended.lost : 0) + (lost ? 1 : 0), done: Boolean(removed || alone) };
     told();
   } });
   // Looks at each destination, so that a wrong key goes before a backup or a restore meets it, and

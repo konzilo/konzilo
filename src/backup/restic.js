@@ -146,10 +146,10 @@ export function resticCalls() {
 // `onKeys(told)`: told of a key the repository holds, { key, created, … }, its ID and when it was
 // made, by what is done of it: of a wrong one, `lost`, the ID of a snapshot only it could have read,
 // before that goes; `removed: true`, that the key is gone; or `stays`, why it is left for now; and
-// `alone: true`, of one that is all the repository holds, before it goes and the repository is made
-// anew. `known`: what one run of the program knows of the repository's keys, an object of its own for
-// each destination, which its calls keep. `settles`: how long after it is made a repository is looked
-// at once more, in ms. `command` and `rclone`: the programs run as restic and rclone.
+// `alone: true`, of one that was all the repository held, once the repository is made anew. `known`:
+// what one run of the program knows of the repository's keys, an object of its own for each
+// destination, which its calls keep. `settles`: how long after it is made a repository is looked at
+// once more, in ms. `command` and `rclone`: the programs run as restic and rclone.
 export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, onKeys = () => {}, known = {}, settles = SETTLES, command = 'restic', rclone = 'rclone' }) {
   const given = asVariables(repository, variables);
   const environment = {
@@ -276,19 +276,18 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
   // where one was stopped as it did, so that keys are all it holds, takes them away and makes it anew.
   const make = async () => {
     const until = Date.now() + MAKING_ENDS_WITHIN + LOOKS;
-    const told = new Set();
+    const gone = new Map();
     let anew = 0;
     let waits = false;
     for (;;) {
       const done = await once(['init', '--quiet']);
-      if (done.status === 0 || await opens()) return;
+      if (done.status === 0 || await opens()) return gone.forEach((one) => onKeys({ ...one, alone: true }));
       if (!/repository already contains (?:keys|snapshots)/.test(done.said)) throw failure(done);
       const { held, young } = await keysAlone();
       if (young <= 0) {
         if ((anew += 1) > ANEW) throw failure(done);
         for (const one of held) {
-          if (!told.has(one.key)) onKeys({ ...one, alone: true });
-          told.add(one.key);
+          gone.set(one.key, one);
           // One another run took away first is gone all the same; one still there is met again.
           await files.remove(`keys/${one.key}`).catch((error) => {
             if (!(error instanceof PlaceFailure)) throw error;

@@ -284,8 +284,8 @@ test('makes a destination anew that holds a key and nothing else, also where ano
     const root = keysAlone();
     if (taken) writeFileSync(join(root, 'taken'), '');
     const told = [];
-    assert.equal(await own(root, { key: PHRASE, told }).ready(), 'made');
-    assert.deepEqual(told.map(({ key, alone }) => [key, alone]), [[WRONG, true]]);
+    assert.equal(await own(root, { key: PHRASE, onKeys: (one) => told.push({ ...one, made: existsSync(join(root, 'config')) }) }).ready(), 'made');
+    assert.deepEqual(told.map(({ key, alone, made: there }) => [key, alone, there]), [[WRONG, true, true]], 'told once it is made');
     assert.deepEqual(keysAt(root), ['f'.repeat(64)]);
   }
 });

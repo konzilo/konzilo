@@ -149,7 +149,7 @@ describe('a backup taken from within the project, and a restore that makes every
       KONZILO_BACKUP_KEY_FILE: join(work, 'backup-key'),
     });
     site.up();
-    const mended = await until('the destination mended', () => stateOf().destinations[0].mended);
+    const mended = await until('the destination mended', () => stateOf().destinations.map(({ mended: one }) => one).find((one) => one?.done));
     assert.deepEqual([mended.key, mended.lost], [keys.wrong, 1]);
     assert.equal(inBackup('ls', '/destination/restic/keys').trim(), keys.right);
     const logged = site.compose('logs', 'backup');

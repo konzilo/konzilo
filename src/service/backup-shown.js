@@ -35,7 +35,7 @@ export function backupShown(state, now = new Date()) {
   return {
     none: destinations.length === 0 && refused.length === 0,
     failing: destinations.map((one) => ({ ...one, failing: one?.failing ?? one?.waiting })).filter(({ failing }) => failing).map(({ failing, ...one }) => ({ ...named(one), at: text(failing.at), reason: text(failing.reason), message: text(failing.message) })),
-    mended: destinations.filter((one) => now - Date.parse(one?.mended?.at) < MENDED_SAID).map((one) => ({ ...named(one), at: text(one.mended.at), lost: Number(one.mended.lost) || 0 })),
+    mended: destinations.filter((one) => one?.mended?.done && now - Date.parse(one.mended.at) < MENDED_SAID).map((one) => ({ ...named(one), at: text(one.mended.at), lost: Number(one.mended.lost) || 0 })),
     refused,
   };
 }

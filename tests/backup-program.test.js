@@ -218,7 +218,7 @@ test('looks at each destination as it starts, and says of a wrong key it takes a
     'mended the destination KONZILO_BACKUP_1, s3:s3.example.com/a: it held the key 4f3a21bc, made at 2026-12-01T03:00:01Z as two made the destination at once, which opened nothing there and could keep any backup from being made or read. That key is gone, and another opens the destination',
   ]);
   const state = states.at(-1);
-  assert.deepEqual(state.destinations.map(({ mended }) => mended), [{ at: '2026-12-17T02:58:00.000Z', key: WRONG.key, lost: 2 }, null]);
+  assert.deepEqual(state.destinations.map(({ mended }) => mended), [{ at: '2026-12-17T02:58:00.000Z', key: WRONG.key, lost: 2, done: true }, null]);
   const shownAt = (at) => backupShown(state, new Date(at)).mended;
   assert.deepEqual(shownAt('2026-12-24T02:57:00Z'), [{ setting: 'KONZILO_BACKUP_1', destination: 's3:s3.example.com/a', at: '2026-12-17T02:58:00.000Z', lost: 2 }]);
   assert.deepEqual(shownAt('2026-12-24T02:59:00Z'), []);
@@ -230,15 +230,27 @@ test('looks at each destination as it starts, and says of a wrong key it takes a
   assert.deepEqual(saidOf([state]).flatMap(({ says }) => says), []);
 });
 
+test('tells an Admin that a destination was mended once the wrong key is gone, and not while only what it wrote is, with what was lost in both tries', async () => {
+  const one = { KONZILO_BACKUP_1: 's3:s3.example.com/a' };
+  const halfway = programOver(one, { restic: { 1: standIn({ keys: [{ ...WRONG, lost: 'a1b2c3d4' }, { ...WRONG, stays: 'another program works in the destination' }] }) }, rounds: 0 });
+  await halfway.program.run();
+  const state = halfway.states.at(-1);
+  assert.deepEqual(state.destinations[0].mended, { at: '2026-12-17T02:58:00.000Z', key: WRONG.key, lost: 1, done: false });
+  assert.deepEqual(backupShown(state, new Date('2026-12-17T03:00:00Z')).mended, []);
+  const then = programOver(one, { restic: { 1: standIn({ keys: [{ ...WRONG, lost: 'b2c3d4e5' }, { ...WRONG, removed: true }] }) }, rounds: 0, recall: () => state });
+  await then.program.run();
+  assert.deepEqual(backupShown(then.states.at(-1), new Date('2026-12-17T03:00:00Z')).mended.map(({ lost }) => lost), [2]);
+});
+
 test('says why a wrong key stays for now, and that a destination that held keys alone is made anew', async () => {
   const restic = { 1: standIn({ keys: [{ ...WRONG, stays: 'another program works in the destination' }] }), 2: standIn({ keys: [{ ...WRONG, alone: true }] }) };
   const { program, said, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 0 });
   await program.run();
   assert.deepEqual(said.slice(2), [
     'warning: the destination KONZILO_BACKUP_1, s3:s3.example.com/a, holds the key 4f3a21bc, made at 2026-12-01T03:00:01Z, which opens nothing there. It stays for now: another program works in the destination. Backups go on by the key that opens the destination, and the next one tries again to take the other away',
-    'mended the destination KONZILO_BACKUP_2, s3:s3.example.com/b: it held the key 4f3a21bc, made at 2026-12-01T03:00:01Z, and nothing else, as a backup leaves it that is stopped while it makes the destination, which is now made anew',
+    'mended the destination KONZILO_BACKUP_2, s3:s3.example.com/b: it held the key 4f3a21bc, made at 2026-12-01T03:00:01Z, and nothing else, as a backup leaves it that is stopped while it makes the destination, and is made anew',
   ]);
-  assert.deepEqual(states.at(-1).destinations.map(({ mended }) => mended), [null, { at: '2026-12-17T02:58:00.000Z', key: WRONG.key, lost: 0 }]);
+  assert.deepEqual(states.at(-1).destinations.map(({ mended }) => mended), [null, { at: '2026-12-17T02:58:00.000Z', key: WRONG.key, lost: 0, done: true }]);
 });
 
 test('says as it starts that nothing opens a destination, and goes by its times all the same, while one it cannot reach then has not failed', async () => {
