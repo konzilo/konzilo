@@ -8,6 +8,7 @@
 import { filled, isObject } from '../checks.js';
 import { hashDigits, MEDIA_FOLDER, mediaOriginal, stemOf } from './masters.js';
 import { isPdf, kindOf } from './originals.js';
+import { LONGEST_SLUG } from './slug.js';
 
 // Where the source repository keeps the document library, which no type or taxonomy may take.
 export const DOCUMENT_LIBRARY_FOLDER = 'document-library';
@@ -200,12 +201,13 @@ export function entryTitle(given, locales) {
 // entryTitle() gives; `originals`, each original's name below
 // `documents/` its `file` gives, once each, one for every language or one by locale; `pages`, a
 // whole number, or null where it gives none; and `cover`, { src, alt, own }, or null. Or { problem },
-// the key that is not as the form writes it.
+// the key that is not as the form writes it, or `slug-long`, with the `titleText`, where its slug is longer than a slug may be.
 export function readDocumentEntry(value, locales) {
   if (!isObject(value)) return { problem: 'entry' };
   const title = entryTitle(value.title, locales);
   if (title === null) return { problem: 'title' };
   if (entrySlug(value) === null) return { problem: 'slug' };
+  if (value.slug.length > LONGEST_SLUG) return { problem: 'slug-long', titleText: title.text };
   const files = entryFiles(value);
   const byLocales = files?.locales === null || (files?.locales.length > 0 && files.locales.every((locale) => locales.includes(locale)));
   if (!byLocales || files.names.includes(null)) return { problem: 'file' };

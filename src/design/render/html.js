@@ -30,8 +30,12 @@ const joined = (content) => content.flat(Infinity).filter((part) => part !== und
 export const tag = (name, values, ...content) => `<${name}${attributes(values)}>${joined(content)}</${name}>`;
 export const voidTag = (name, values) => `<${name}${attributes(values)}>`;
 
-// The element of a heading at the level a template gives it, the nearest HTML has.
-export const headingName = (level) => `h${Math.min(6, Math.max(1, Math.trunc(Number(level)) || 1))}`;
+// The element of a heading at the level a template gives it, the nearest HTML has, or at the level `usual` where it gives
+// no number.
+export function headingName(level, usual) {
+  const given = Number.parseInt(level, 10);
+  return `h${Number.isNaN(given) ? usual : Math.min(6, Math.max(1, given))}`;
+}
 
 // ---------- Reading the tree ----------
 

@@ -76,8 +76,8 @@ function programOver(environment, { restic, archive, made = join(folder, `made-$
     refusals,
     timeZone: 'UTC',
     archive: archive ?? (async () => ({ file: '/backup-work/acme.konzilo', at: new Date(clock.now), done: async () => said.push('archive taken away') })),
-    resticFor(destination, { onKeys }) {
-      restic[destination.number].held.onKeys = onKeys;
+    resticFor(destination, { onKeys, written }) {
+      Object.assign(restic[destination.number].held, { onKeys, written });
       return restic[destination.number];
     },
     handedOver: made,
@@ -251,6 +251,32 @@ test('says why a wrong key stays for now, and that a destination that held keys 
     'mended the destination KONZILO_BACKUP_2, s3:s3.example.com/b: it held the key 4f3a21bc, made at 2026-12-01T03:00:01Z, and nothing else, as a backup leaves it that is stopped while it makes the destination, and is made anew',
   ]);
   assert.deepEqual(states.at(-1).destinations.map(({ mended }) => mended), [null, { at: '2026-12-17T02:58:00.000Z', key: WRONG.key, lost: 0, done: true }]);
+  // One that may read backups from before stays for as long as nobody takes it away.
+  const kept = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn({ keys: [{ ...WRONG, stays: 'more than 3 snapshots were written by it', forGood: true }] }) }, rounds: 0 });
+  await kept.program.run();
+  assert.equal(kept.said.at(-1), 'warning: the destination KONZILO_BACKUP_1, s3:s3.example.com/a, holds the key 4f3a21bc, made at 2026-12-01T03:00:01Z, which opens nothing there. It stays: more than 3 snapshots were written by it. Backups go on by the key that opens the destination');
+});
+
+test('names a destination by its remote and path alone, in its log, in its state and to an Admin, also one an earlier release named whole', async () => {
+  const one = { KONZILO_BACKUP_1: 'rclone::sftp,host=sftp.example.org,user=acme,pass=a-secret:site' };
+  const failed = { at: '2026-12-16T03:00:04.000Z', reason: 'restic' };
+  const last = { at: '2026-12-15T03:00:04.000Z', snapshot: 'a1b2c3d4', added: 100 };
+  const told = { number: 1, times: ['03:00'], since: '2026-12-01T00:00:00.000Z', last, failing: { ...failed, message: 'Failed to create file system for ":sftp,host=sftp.example.org,user=acme,pass=a-secret:site"' } };
+  const { program, said, states } = programOver(one, { restic: { 1: standIn({ fails: new ResticFailure('unreachable', 'dial tcp: i/o timeout'), keys: [] }) }, rounds: 4, recall: () => ({ destinations: [{ ...told, destination: one.KONZILO_BACKUP_1 }] }) });
+  await program.run();
+  assert.ok(said.some((line) => line.startsWith('warning: the backup to KONZILO_BACKUP_1, rclone::sftp:site, failed: ')));
+  assert.deepEqual([states[0].destinations[0].destination, states[0].destinations[0].last, states[0].destinations[0].failing.at], ['rclone::sftp:site', last, failed.at], 'what the earlier release knew of it');
+  for (const shown of [said, states, states.map((state) => backupShown(state))]) assert.doesNotMatch(JSON.stringify(shown), /a-secret|user=acme/);
+});
+
+test('tells restic whether the site has been backed up at a destination before', async () => {
+  const restic = { 1: standIn() };
+  const { program } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic, rounds: 0 });
+  await program.run();
+  assert.equal(restic[1].held.written, false);
+  await program.now();
+  await program.now();
+  assert.equal(restic[1].held.written, true);
 });
 
 test('says as it starts that nothing opens a destination, and goes by its times all the same, while one it cannot reach then has not failed', async () => {
@@ -273,6 +299,11 @@ test('says as it starts that nothing opens a destination, and goes by its times 
   const later = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn({ fails: shut }) }, rounds: 0, recall });
   await later.program.run();
   assert.deepEqual(later.states.at(-1).destinations[0].failing, { ...failing, reason: 'damaged', message: shut.message });
+
+  // And so of one whose configuration was replaced.
+  const replaced = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn({ fails: new ResticFailure('foreign', 'it holds the key 4f3a21bc') }) }, rounds: 0 });
+  await replaced.program.run();
+  assert.deepEqual(replaced.states.at(-1).destinations[0].failing.reason, 'foreign');
 });
 
 test('tries again in a few minutes a backup a purge held back, saying meanwhile that it waits, and telling an Admin', async () => {

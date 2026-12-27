@@ -22,7 +22,7 @@
 // empty where none is.
 
 import { CUSTOM, LEVELS, levelOf, timesOf, keepOf } from './levels.js';
-import { plainFtp, unreadSettings } from './rclone.js';
+import { plainFtp, unreadSettings, withoutSettings } from './rclone.js';
 
 // How many destinations a server may name: each one's access file is a Compose secret of its own,
 // which Compose names one by one, so that the number is fixed in its files; three is enough for two
@@ -81,19 +81,34 @@ export function kindOf(repository) {
   return KINDS.includes(kind) ? kind : null;
 }
 
+// The destination `repository` as it is shown, in a log, in the backup's state and to an Admin, with no
+// password written into it: none of what one rclone reaches sets of its remote, and of a user written
+// before a host the name alone, also in what restic writes no repository to.
+export function shownOf(repository) {
+  const kind = kindOf(repository);
+  if (kind === 'local') return repository;
+  if (kind === 'rclone') return withoutSettings(repository);
+  const address = /[a-z0-9]+:\/\/.*$/s.exec(repository)?.[0];
+  // A password that holds a `/` or the like leaves an address nothing reads, whose host begins after the last `@`.
+  if (address) return repository.replace(URL.canParse(address) ? /(:\/\/[^:@/]*):[^/]*@/ : /(:\/\/[^:@]*):.*@/s, '$1@');
+  if (kind === 'sftp') return repository.replace(/^(sftp:[^:@/]*):[^/]*@(?=[^/@]*:)/, '$1@');
+  if (kind === 's3') return repository.replace(/^(s3:[^:@/]*):[^/]*@/, '$1@');
+  return kind === null ? repository.replace(/^([^:@/]*):[^/]*@/, '$1@').replace(/,.*$/s, ',…') : repository;
+}
+
 // The address within a repository that restic reaches over HTTP, for `rest:` and `s3:`, or null.
 const httpOf = (repository) => /^(?:rest|s3):(https?:\/\/.*)$/.exec(repository)?.[1] ?? null;
 
 // What refuses the destination `repository`, set in `setting`, or null.
 function destinationFault(setting, repository) {
   const kind = kindOf(repository);
-  if (kind === null) return `${JSON.stringify(repository)} is no destination restic writes: give a restic repository, such as ${SUCH_AS}`;
+  if (kind === null) return `${JSON.stringify(shownOf(repository))} is no destination restic writes: give a restic repository, such as ${SUCH_AS}`;
   const address = httpOf(repository);
   if (address !== null) {
-    if (!URL.canParse(address)) return `${JSON.stringify(repository)} names no address restic reaches: give it as ${kind === 'rest' ? 'rest:https://backup.example.org/site' : 's3:https://s3.example.com/bucket/site'}`;
+    if (!URL.canParse(address)) return `${JSON.stringify(shownOf(repository))} names no address restic reaches: give it as ${kind === 'rest' ? 'rest:https://backup.example.org/site' : 's3:https://s3.example.com/bucket/site'}`;
     const url = new URL(address);
     if (url.password !== '') return `${setting} holds a password, which no setting holds, since the environment is no place for a secret: give it in the destination's access file, ${kind === 'rest' ? 'RESTIC_REST_PASSWORD' : 'AWS_SECRET_ACCESS_KEY'}, and leave it out here`;
-    if (url.protocol !== 'https:') return `${JSON.stringify(repository)} is reached over plain HTTP, which a backup never is: give its https:// address`;
+    if (url.protocol !== 'https:') return `${JSON.stringify(shownOf(repository))} is reached over plain HTTP, which a backup never is: give its https:// address`;
   }
   // Not repeated, since it may hold a password.
   if (unreadSettings(repository)) return 'rclone cannot read what the destination sets of its remote, as where a quote is not closed or no colon ends the settings: give the remote\'s settings in the access file, a line for each, RCLONE_CONFIG_<REMOTE>_<OPTION>, such as RCLONE_CONFIG_FILES_TYPE=sftp, and only its name here, rclone:files:<path>';

@@ -72,33 +72,40 @@ describe('a release\'s headers', () => {
 });
 
 describe('a release\'s redirects', () => {
-  const rowsIn = (rules) => rules.split('\n').filter((line) => line.startsWith('\t`'));
+  const rowsIn = (rules) => rules.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('`'));
 
   test('are looked up by the path, with and without its last slash, a rule\'s own first', () => {
     const rules = webRules({ redirects: '/a/ /b/ 301\n/c /d/ 302\n/c/ /e/ 307\n' });
-    assert.match(rules, /^map \{http\.request\.orig_uri\.path\} \{konzilo\.path\} \{konzilo\.path_status\} \{konzilo\.path_keeps\} \{$/m);
-    assert.deepEqual(rowsIn(rules), ['\t`/a/` `/b/` 301 `1`', '\t`/c` `/d/` 302 `1`', '\t`/c/` `/e/` 307 `1`', '\t`/a` `/b/` 301 `1`']);
+    assert.match(rules, /^map \{http\.request\.orig_uri\.path\} \{konzilo\.path\} \{konzilo\.path_status\} \{konzilo\.path_keeps\} \{konzilo\.path_place\} \{$/m);
+    assert.deepEqual(rowsIn(rules), ['`/a/` `/b/` 301 `1` ``', '`/c` `/d/` 302 `1` ``', '`/c/` `/e/` 307 `1` ``', '`/a` `/b/` 301 `1` ``']);
   });
 
   test('keep the visitor\'s query, but where a target has one of its own', () => {
-    assert.deepEqual(rowsIn(webRules({ redirects: '/a /b/?x=1 301\n' })), ['\t`/a` `/b/?x=1` 301 ``']);
-    assert.match(webRules({ redirects: '/a /b/ 301\n' }), /redir @path-keeps \{konzilo\.path\}\?\{http\.request\.uri\.query\} \{konzilo\.path_status\}/);
+    assert.deepEqual(rowsIn(webRules({ redirects: '/a /b/?x=1 301\n' })), ['`/a` `/b/?x=1` 301 `` ``']);
+    assert.match(webRules({ redirects: '/a /b/ 301\n' }), /redir @path-keeps \{konzilo\.path\}\?\{http\.request\.uri\.query\}\{konzilo\.path_place\} \{konzilo\.path_status\}/);
+  });
+
+  test('keep a target\'s place on the page apart, so that the visitor\'s query goes before it', () => {
+    assert.deepEqual(rowsIn(webRules({ redirects: '/a /b/#prices 301\n' })), ['`/a` `/b/` 301 `1` `#prices`']);
+    assert.deepEqual(rowsIn(webRules({ redirects: '/a /b/?x=1#prices 301\n' })), ['`/a` `/b/?x=1` 301 `` `#prices`']);
+    assert.deepEqual(rowsIn(webRules({ redirects: '/a /b/#why? 301\n' })), ['`/a` `/b/` 301 `1` `#why?`'], 'a ? in the place begins no query');
+    assert.ok(rowsIn(webRules({ redirects: '^/a/(.*)$ /b/#$1 301\n' })).includes('`~^/a/(.*)$` `/b/` 301 `1` `#${1}` "0"'));
   });
 
   test('match an address with its percent signs read, since that is what the web server looks at', () => {
-    assert.deepEqual(rowsIn(webRules({ redirects: '/%C3%B6/a /b/ 301\n' })), ['\t`/ö/a` `/b/` 301 `1`']);
+    assert.deepEqual(rowsIn(webRules({ redirects: '/%C3%B6/a /b/ 301\n' })), ['`/ö/a` `/b/` 301 `1` ``']);
   });
 
   test('match on the whole address when reading a percent sign would say another path', () => {
-    assert.deepEqual(rowsIn(webRules({ redirects: '/a%2Fb /c/ 301\n' })), ['\t`~^/a%2Fb(?:\\?.*)?$` `/c/` 301 `1`']);
+    assert.deepEqual(rowsIn(webRules({ redirects: '/a%2Fb /c/ 301\n' })), ['`~^/a%2Fb(?:\\?.*)?$` `/c/` 301 `1` ``']);
   });
 
   test('answer a source with a query in any order of its parameters, and not by the path', () => {
     const rules = webRules({ redirects: '/a?x=1&y=2 /b/ 301\n' });
-    assert.match(rules, /^map \{http\.request\.orig_uri\} \{konzilo\.asked\} \{konzilo\.asked_status\} \{konzilo\.asked_keeps\} \{$/m);
-    assert.deepEqual(rowsIn(rules), ['\t`/a?x=1&y=2` `/b/` 301 ``', '\t`/a?y=2&x=1` `/b/` 301 ``']);
+    assert.match(rules, /^map \{http\.request\.orig_uri\} \{konzilo\.asked\} \{konzilo\.asked_status\} \{konzilo\.asked_keeps\} \{konzilo\.asked_place\} \{$/m);
+    assert.deepEqual(rowsIn(rules), ['`/a?x=1&y=2` `/b/` 301 `` ``', '`/a?y=2&x=1` `/b/` 301 `` ``']);
     assert.doesNotMatch(rules, /orig_uri\.path/);
-    assert.deepEqual(rowsIn(webRules({ redirects: '/a/?x=1 /b/ 301\n' })), ['\t`/a/?x=1` `/b/` 301 ``', '\t`/a?x=1` `/b/` 301 ``']);
+    assert.deepEqual(rowsIn(webRules({ redirects: '/a/?x=1 /b/ 301\n' })), ['`/a/?x=1` `/b/` 301 `` ``', '`/a?x=1` `/b/` 301 `` ``']);
     assert.equal(rowsIn(webRules({ redirects: '/a?x=1&y=2&z=3 /b/ 301\n' })).length, 6);
   });
 
@@ -113,26 +120,36 @@ describe('a release\'s redirects', () => {
 
   test('say what is not there by status alone', () => {
     const rules = webRules({ redirects: '/gone/ 410\n/never/ 404\n' });
-    assert.deepEqual(rowsIn(rules), ['\t`/gone/` `` 410 `1`', '\t`/never/` `` 404 `1`', '\t`/gone` `` 410 `1`', '\t`/never` `` 404 `1`']);
+    assert.deepEqual(rowsIn(rules), ['`/gone/` `` 410 `1` ``', '`/never/` `` 404 `1` ``', '`/gone` `` 410 `1` ``', '`/never` `` 404 `1` ``']);
     assert.match(rules, /error @path-410 410/);
     assert.match(rules, /error @path-404 404/);
   });
 
-  test('answer a pattern last, by the address as it was sent and then with its percent signs read, its groups as the web server writes them', () => {
-    const rules = webRules({ redirects: '^/a/(\\d+)/(x{2,3})$ /b/$1/$2/ 308\n/c/ /d/ 301\n/e?x=1 410\n' });
-    const pattern = '\t`~^/a/(\\d+)/(x{2,3})$` `/b/${1}/${2}/` 308 `1`';
-    assert.deepEqual(rowsIn(rules), ['\t`/e?x=1` `` 410 ``', '\t`/c/` `/d/` 301 `1`', '\t`/c` `/d/` 301 `1`', '\t`~^([^?]*)` `${1}`', pattern, pattern]);
-    // Caddy goes through every `redir` before it comes to an `error`, so each looks for what is found before it.
+  test('answer a pattern last, where no page is, by the address as it was sent and with its percent signs read, in the list\'s order', () => {
+    const rules = webRules({ redirects: '^/a/(\\d+)/(x{2,3})$ /b/$1/$2/ 308\n/c/ /d/ 301\n^/g 410\n/e?x=1 410\n' });
+    const patterns = ['`~^/a/(\\d+)/(x{2,3})$` `/b/${1}/${2}/` 308 `1` `` "0"', '`~^/g` `` 410 `1` `` "1"'];
+    assert.deepEqual(rowsIn(rules), ['`/e?x=1` `` 410 `` ``', '`/c/` `/d/` 301 `1` ``', '`/c` `/d/` 301 `1` ``', '`~^([^?]*)` `${1}`', ...patterns, ...patterns]);
+    // Caddy goes through every `redir` before it comes to an `error`, so an exact rule looks for what is found before it.
     assert.deepEqual([...rules.matchAll(/^@(\S+)-(goes|410) expression `(.*?)\{konzilo\.\1/gm)].map(([, name, kind, before]) => `${name} ${kind} ${before}`), [
       'asked goes ', 'asked 410 ',
       ...['goes', '410'].map((kind) => `path ${kind} {konzilo.asked_status} == "" && `),
-      ...['goes', '410'].map((kind) => `sent ${kind} {konzilo.asked_status} == "" && {konzilo.path_status} == "" && `),
-      ...['goes', '410'].map((kind) => `read ${kind} {konzilo.asked_status} == "" && {konzilo.path_status} == "" && {konzilo.sent_status} == "" && `),
     ]);
+    const last = rules.slice(rules.indexOf('@konzilo-no-page {\n') + '@konzilo-no-page {\n'.length);
+    assert.ok(last.startsWith('\texpression `{konzilo.asked_status} == "" && {konzilo.path_status} == ""`\n\tnot path /_konzilo /_konzilo/*\n\tnot file {path}/index.html\n'), last);
+    assert.match(last, /@konzilo-sent expression `\{konzilo\.sent_status\} != "" && \{konzilo\.sent_at\} <= \{konzilo\.read_at\}`/);
+    assert.match(last, /@konzilo-read expression `\{konzilo\.read_at\} < \{konzilo\.sent_at\}`/);
+  });
+
+  test('number the patterns so that a text\'s order is the list\'s', () => {
+    const redirects = Array.from({ length: 100 }, (_, number) => `^/a${number}$ /b/ 301\n`).join('');
+    const places = [...webRules({ redirects }).matchAll(/^\s+(?:`~\^\/a|default ).*"(\d+)"$/gm)].map(([, place]) => place);
+    assert.equal(places.length, 202);
+    assert.deepEqual(places.slice(0, 101), places.slice(0, 101).toSorted());
+    assert.equal(new Set(places).size, 101);
   });
 
   test('take a pattern whose target begins with a group', () => {
-    assert.ok(rowsIn(webRules({ redirects: '^/blog/([^/]+)/$ /$1/ 301\n' })).includes('\t`~^/blog/([^/]+)/$` `/${1}/` 301 `1`'));
+    assert.ok(rowsIn(webRules({ redirects: '^/blog/([^/]+)/$ /$1/ 301\n' })).includes('`~^/blog/([^/]+)/$` `/${1}/` 301 `1` `` "0"'));
     refused({ redirects: '^/blog/(.*)$ $1/ 301\n' }, /target holds/);
   });
 

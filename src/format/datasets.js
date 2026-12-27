@@ -19,6 +19,7 @@ import { COLUMN_TYPES, readCell, withPoint } from './column-types.js';
 import { momentOf } from './moment.js';
 import { DRAFT, POST_STATUSES, SCHEDULED } from './post-status.js';
 import { MOST_FAULTS } from './reading-limits.js';
+import { nameTooLong } from './slug.js';
 
 // Where the source repository keeps the datasets' files, and the content folder its own, which no
 // type or taxonomy may take.
@@ -97,7 +98,7 @@ export function datasetsOf(declared, { sources = [] } = {}, problems = []) {
 function datasetOf(name, dataset, path, sources, problems) {
   if (!DATASET_NAME.test(name)) {
     problems.push(`${path}: a dataset's name must be lowercase letters and digits, with single hyphens inside, starting with a letter`);
-  }
+  } else if (nameTooLong(name)) problems.push(`${path}: a dataset's name ${nameTooLong(name)}`);
   if (!isObject(dataset)) {
     problems.push(`${path}: must be an object`);
     return null;

@@ -34,8 +34,9 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { lockOnceFree } from '../file-lock.js';
+import { momentOf } from '../format/moment.js';
 import { Unreadable } from './diagnostics.js';
-import { clearUnreadable, MAKING_ENDS_WITHIN, opensKey, rightKey, wrongKeyIn, wrongKeys } from './keys.js';
+import { clearUnreadable, isUnreadable, keysIn, MADE_WITHIN, MAKING_ENDS_WITHIN, opensKey, rightKey, unreadableIn, whyKept, wrongKeyIn, wrongKeys } from './keys.js';
 import { forgetArguments } from './levels.js';
 import { PlaceFailure, placeOf } from './place.js';
 import { purgeMade, recordWith } from './purges.js';
@@ -80,14 +81,21 @@ export class ResticFailure extends Error {
   }
 }
 
+// Where a person reads what to do with a destination whose configuration was replaced.
+const GUIDE = 'compose/README.md says under Backing a site up how the backups from before are read again, and how the site is backed up meanwhile';
+
 // The reason restic's failure says, by its exit status and what it wrote.
 function resticFailure(status, said) {
   const last = said.trim().split('\n').filter(Boolean).at(-1) ?? `restic ended with ${status}`;
   if (status === 12) return new ResticFailure(REASON.key, last);
   if (status === NONE) return new ResticFailure(REASON.none, last);
+  if (isUnreadable({ status, said })) return new ResticFailure(REASON.foreign, `${last}: something there is damaged, or was written by another key than the one that opens the destination. ${GUIDE}`);
   if (/dial tcp|no such host|connection refused|i\/o timeout|network is unreachable|connection reset|could not resolve|Connection timed out|ssh: (?:connect|Could not resolve)|Host key verification failed/i.test(said)) return new ResticFailure(REASON.unreachable, last);
   return new ResticFailure(REASON.restic, last);
 }
+
+// Why no backup is made beside what a wrong key wrote, which stays.
+class Kept extends ResticFailure {}
 
 // The moment `time` to the second, in UTC, as restic's `--time` takes it.
 const secondOf = (time) => new Date(time).toISOString().slice(0, 19).replace('T', ' ');
@@ -145,12 +153,13 @@ export function resticCalls() {
 //
 // `onKeys(told)`: told of a key the repository holds, { key, created, … }, its ID and when it was
 // made, by what is done of it: of a wrong one, `lost`, the ID of a snapshot only it could have read,
-// before that goes; `removed: true`, that the key is gone; or `stays`, why it is left for now; and
-// `alone: true`, of one that was all the repository held, once the repository is made anew. `known`:
+// before that goes; `removed: true`, that the key is gone; or `stays`, why it is left for now, or
+// `forGood: true` with it; and `alone: true`, of one that was all the repository held, once the
+// repository is made anew. `written`: whether the site has been backed up there before. `known`:
 // what one run of the program knows of the repository's keys, an object of its own for each
 // destination, which its calls keep. `settles`: how long after it is made a repository is looked at
 // once more, in ms. `command` and `rclone`: the programs run as restic and rclone.
-export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, onKeys = () => {}, known = {}, settles = SETTLES, command = 'restic', rclone = 'rclone' }) {
+export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, onKeys = () => {}, written = false, known = {}, settles = SETTLES, command = 'restic', rclone = 'rclone' }) {
   const given = asVariables(repository, variables);
   const environment = {
     PATH: process.env.PATH,
@@ -246,25 +255,53 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
     return done.status === 0;
   };
 
+  // Whether any of the locks `ids`, which the right key does not read, may be of a restic that still
+  // runs, which renews its own every few minutes: none is that was written, or first seen here, as long
+  // ago as a lock nobody renews stands.
+  const isRenewed = async (ids) => {
+    if (ids.length === 0) return false;
+    const since = await files?.times('locks') ?? new Map();
+    const now = Date.now();
+    known.locks ??= new Map();
+    for (const id of ids) if (!known.locks.has(id)) known.locks.set(id, now);
+    return ids.some((id) => now - Math.min(since.get(id) ?? Infinity, known.locks.get(id)) < LOCK_WAIT);
+  };
+
   // Takes away each wrong key the repository holds, by the key that opens it, and what it wrote that
-  // the next backup would fail at; or says why it stays, the backup going on by the right key.
+  // the next backup would fail at, where a person could want none of it (whyKept()); or says why it
+  // stays, the backup going on by the right key; or throws where what it wrote keeps any from being
+  // made.
   const mend = async () => {
-    const keys = (await must(['list', 'keys', '--no-lock'])).split('\n').filter(Boolean);
-    if (keys.length < 2 || keys.every((id) => known.fine.has(id))) return;
-    const listed = await must(['key', 'list', '--json', '--no-lock']);
-    const right = JSON.parse(listed).find(({ current }) => current).id;
+    const ids = (await must(['list', 'keys', '--no-lock'])).split('\n').filter(Boolean);
+    if (ids.length < 2 || ids.every((id) => known.fine.has(id))) return;
+    const right = keysIn(await must(['key', 'list', '--json', '--no-lock'])).find(({ current }) => current);
     // What was found of the others holds for as long as the same key opens the configuration.
-    if (known.right !== right) known.fine.clear();
-    known.right = right;
-    const wrong = await wrongKeys(right, known.fine, { call, failure });
-    known.fine.add(right);
+    if (known.right !== right.id) known.fine.clear();
+    known.right = right.id;
+    const wrong = await wrongKeys(right.id, known.fine, { call, failure });
+    known.fine.add(right.id);
     if (wrong.length === 0) return;
-    first = right;
-    const stay = (why) => wrong.forEach((one) => onKeys({ ...one, stays: why }));
+    first = right.id;
+    const stay = (why, more = {}) => wrong.forEach((one) => onKeys({ ...one, stays: why, ...more }));
+    // Leaves all as it is, for `why`, until the next backup or, where `forGood`, for a person.
+    const leave = (why, { locks, index, snapshots }, { forGood = false } = {}) => {
+      if (locks.length === 0 && !index && snapshots.length === 0) return stay(why, forGood ? { forGood } : {});
+      const [{ key: id, created }] = wrong;
+      throw new Kept(forGood ? REASON.foreign : REASON.restic, `it holds the key ${id.slice(0, 8)}, made at ${momentOf(new Date(created))}, which opens nothing there now, and what was written by it, beside which no backup can be made: ${why}. Nothing there was changed${forGood ? `: ${GUIDE}` : ', and the next backup tries again'}`);
+    };
     try {
-      if (wrong.some(({ created }) => Date.now() - created < MAKING_ENDS_WITHIN)) return stay(`it is less than ${MAKING_ENDS_WITHIN / 60_000} minutes old, so that whoever made it may not be done`);
-      if (repository.startsWith('rclone:') && (await files.files({ deep: false })).filter((path) => path === 'config').length > 1) return stay('the destination holds two configurations, as a storage does that keeps two files of one name, so that either key may be the one that opens it');
-      await clearUnreadable({ call, work: must, failure, onLost: (snapshot) => onKeys({ ...wrong[0], lost: snapshot }) });
+      const unread = await unreadableIn({ call, failure });
+      if (wrong.some(({ created }) => Date.now() - created < MAKING_ENDS_WITHIN)) return leave(`it is less than ${MAKING_ENDS_WITHIN / 60_000} minutes old, so that whoever made it may not be done`, unread);
+      if (repository.startsWith('rclone:') && (await files.files({ deep: false })).filter((path) => path === 'config').length > 1) return leave('the destination holds two configurations, as a storage does that keeps two files of one name, so that either key may be the one that opens it', unread, { forGood: true });
+      const why = await whyKept({ wrong, right, unread, times: async (type) => await files?.times(type) ?? new Map() });
+      if (why !== null) return leave(why, unread, { forGood: true });
+      if (await isRenewed(unread.locks)) return leave('a lock written by it is still renewed, or was a moment ago, so that somebody may still write by it', unread);
+      await clearUnreadable(unread, { work: must, remove: files && removeFile, onLost: (snapshot) => onKeys({ ...wrong[0], lost: snapshot }) });
+      // What was written by it since would be out of reach once it is gone.
+      if (unread.locks.length > 0 || unread.index || unread.snapshots.length > 0) {
+        const more = await unreadableIn({ call, failure });
+        if (more.locks.length > 0 || more.index || more.snapshots.length > 0) return stay('more was written by it meanwhile');
+      }
       for (const one of wrong) {
         // Not once another holds the repository: the right key serves until the next backup.
         const done = await call(['key', 'remove', one.key]);
@@ -276,10 +313,14 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
       // It opens now whichever key restic tries first.
       if ((await call(['list', 'keys', '--no-lock'], { hint: null })).status === 0) first = null;
     } catch (error) {
-      if (!(error instanceof ResticFailure || error instanceof PlaceFailure)) throw error;
+      if (error instanceof Kept || !(error instanceof ResticFailure || error instanceof PlaceFailure)) throw error;
       stay(error.message);
     }
   };
+  // Takes the file `path` of the repository's away, which another run may have done first.
+  const removeFile = (path) => files.remove(path).catch(async (error) => {
+    if (!(error instanceof PlaceFailure) || (await files.files()).includes(path)) throw error;
+  });
 
   // Makes the repository where there is none; leaves it to another that makes it at the same time; and
   // where one was stopped as it did, so that keys are all it holds, takes them away and makes it anew.
@@ -311,10 +352,11 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
       await new Promise((go) => setTimeout(go, Math.min(LOOKS, young)));
     }
   };
-  const leftHalfway = (holds) => new ResticFailure(REASON.damaged, `it holds no configuration, without which nothing there can be read, and ${holds}, so nothing there was changed: empty it, or give the destination a new, empty place`);
+  const leftHalfway = (holds) => new ResticFailure(REASON.damaged, `it holds no configuration, without which nothing there can be read, and ${holds}, so nothing there was changed: empty it where the rest is gone for good, or give the destination a new, empty place`);
   // The keys of a repository that holds nothing else, { held, young }, each { key, created } and how
   // long whoever made the last of them may still take to write a configuration, in ms, none where it
-  // is not above 0. Throws where it holds anything else, a key the backup's key does not open among it.
+  // is not above 0. Throws where it holds anything else, a key the backup's key does not open among it,
+  // or where its keys may be of a repository that was in use.
   const keysAlone = async () => {
     if (files === null) throw leftHalfway('what else it holds cannot be told from here');
     const password = (await readFile(key, 'utf8')).trim();
@@ -334,7 +376,11 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
       if (!(await opensKey(text, password))) throw leftHalfway(`a key, ${id.slice(0, 8)}, that the backup's key does not open`);
       held.push({ key: id, created: Date.parse(JSON.parse(text).created) });
     }
-    return { held, young: Math.max(...held.map(({ created }) => created)) + MAKING_ENDS_WITHIN - Date.now() };
+    const last = Math.max(...held.map(({ created }) => created));
+    // The rest of it may be on a disk or a server that is away for now, and come back.
+    if (written && held.length > 0) throw leftHalfway('a key, and the site has been backed up there, so that the rest may be missing for a while only');
+    if (held.length > 0 && Date.now() - last > MADE_WITHIN) throw leftHalfway('a key that was made more than a day ago, so that the rest may be missing for a while only');
+    return { held, young: last + MAKING_ENDS_WITHIN - Date.now() };
   };
 
   return {

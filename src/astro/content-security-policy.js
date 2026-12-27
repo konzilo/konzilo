@@ -41,6 +41,7 @@ import { join, relative, sep } from 'node:path';
 import { parse, parseFragment } from 'parse5';
 import { CONSENT_FILE, HOST_KINDS } from '../format/consent.js';
 import { hostOf } from '../format/declared-services.js';
+import { isJavaScript } from '../format/link-address.js';
 import rules from '../format/rules.json' with { type: 'json' };
 import { RESERVED_PREFIX, siteDescription } from '../site-description.js';
 
@@ -206,10 +207,4 @@ function typeOf(node) {
 // An element's child text, as a browser hashes it.
 function textOf(node) {
   return node.childNodes.filter((child) => child.nodeName === '#text').map((child) => child.value).join('');
-}
-
-// Whether an address runs code as a browser reads it: its scheme after the
-// spaces and controls at its edges, and without tabs and line breaks.
-function isJavaScript(value) {
-  return /^javascript:/i.test(value.replace(/^[\0-\x20]+/, '').replace(/[\t\n\r]/g, ''));
 }

@@ -2,11 +2,11 @@
 // regular expression, which the Admin writes on the Redirects screen with a
 // `^` first. A pattern is matched against a request's whole path, as the
 // browser sent it and without its query, after everything else in the order
-// of addresses, in the list's order; the first that matches
-// answers, and a redirect's target may hold `$1` to `$9`, what the pattern's
-// groups matched, as the browser sent it too. Where none matches it so, the web
-// server holds them against the path with its percent signs read
-// (build/web-server.js), so that `\s` matches a `%20` there.
+// of addresses, and, where it does not match the path so, against the path
+// with its percent signs read, so that `\s` matches a `%20` there; then the
+// next in the list's order is. The first that matches answers, and a
+// redirect's target may hold `$1` to `$9`, what the pattern's groups matched,
+// as the path it matched has it.
 //
 // A pattern is written in RE2's syntax, which Caddy matches online in linear
 // time, and only in the part of it that JavaScript's and Go's regular
@@ -22,11 +22,12 @@
 // the values that fill it (refusals.js), which the intake gives the Admin and
 // the build writes in British English.
 
-import { ANOTHER_HOST_SENT } from './site-path.js';
+import { ANOTHER_HOST, ANOTHER_HOST_SENT, atPlace } from './site-path.js';
 
 const said = (name, values = {}) => ({ name, values });
 
-const anotherHost = new RegExp(ANOTHER_HOST_SENT);
+// How the start of an address reads as another host's, made of a path as the browser sent it and of one read.
+const ELSEWHERE = { sent: new RegExp(ANOTHER_HOST_SENT), read: new RegExp(ANOTHER_HOST) };
 
 // The most patterns a site has, and the longest a pattern is.
 export const PATTERNS = 100;
@@ -272,37 +273,49 @@ export function patternTargetProblem(pattern, target, groups, { targetProblem, o
   return null;
 }
 
-// Where a pattern's redirect sends a request at `path`, with `query` (null
-// for none): its target with each `$n` what group n matched, and the
-// request's query unless the target has one of its own, placed before the
-// target's fragment. Null when the target would begin as an address on
-// another host does, `//`, which a pattern never leads to (site-path.js).
-export function patternLocation(match, to, query) {
-  const filled = to.replace(/\$([1-9])/g, (_, n) => match[Number(n)] ?? '');
-  if (anotherHost.test(filled)) return null;
-  if (query === null || query === '' || filled.includes('?')) return filled;
-  const hash = filled.indexOf('#');
-  const [before, fragment] = hash === -1 ? [filled, ''] : [filled.slice(0, hash), filled.slice(hash)];
-  return `${before}?${query}${fragment}`;
+// Where a pattern's redirect sends a request with `query` (null for none): its target with each `$n` what group n
+// matched, and the request's query unless the target has one of its own, before the target's place on the page. Null
+// when the target would begin as an address on another host does, `//`, by `elsewhere`, which a pattern never leads to
+// (site-path.js).
+function patternLocation(match, to, query, elsewhere) {
+  const filled = (text) => text.replace(/\$([1-9])/g, (_, n) => match[Number(n)] ?? '');
+  const [before, place] = atPlace(to);
+  const led = filled(before);
+  if (elsewhere.test(led)) return null;
+  const asked = query === null || query === '' || before.includes('?') ? '' : `?${query}`;
+  return `${led}${asked}${filled(place)}`;
+}
+
+// A path with its percent signs read, or null where they say no text.
+function readPath(path) {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return null;
+  }
 }
 
 // The pattern that answers a request among `patterns` ({ pattern, to?,
 // status }, in the list's order), each one the site can answer: `answer(path,
 // query)` gives { rule, location } for the first that matches the path, as
-// the browser sent it, `location` null for a 404 or a 410, or undefined when
-// none matches, or when the path is below /_konzilo/, which no pattern
-// answers, or no path as the site's addresses are (`isPath`). A redirect
-// whose target would lead off the site through `//` answers nothing.
+// the browser sent it or else with its percent signs read, `location` null
+// for a 404 or a 410, or undefined when none matches, or when the path is
+// below /_konzilo/, which no pattern answers, or no path as the site's
+// addresses are (`isPath`). A redirect whose target would lead off the site
+// through `//` answers nothing. The web server answers each request the same
+// (build/web-server.js).
 export function patternMatcher(patterns, { isPath }) {
   const compiled = patterns.map((rule) => ({ rule, expression: compilePattern(rule.pattern) }));
   return {
     answer(path, query) {
       if (!isPath(path) || path === '/_konzilo' || path.startsWith('/_konzilo/')) return undefined;
+      const read = readPath(path);
       for (const { rule, expression } of compiled) {
-        const match = expression.exec(path);
+        const sent = expression.exec(path);
+        const match = sent ?? (read === null ? null : expression.exec(read));
         if (match === null) continue;
         if (rule.to === undefined) return { rule, location: null };
-        const location = patternLocation(match, rule.to, query);
+        const location = patternLocation(match, rule.to, query, ELSEWHERE[sent === null ? 'read' : 'sent']);
         return location === null ? undefined : { rule, location };
       }
       return undefined;

@@ -183,7 +183,7 @@ What a site's templates and code import from `@konzilo/core`, by the package's `
 | `@konzilo/core/astro/chosen-posts` | The posts a field of the type `post` chooses | [chosen-posts.js](../src/astro/chosen-posts.js) |
 | `@konzilo/core/astro/documents` | A document's facts, a post's documents and a document's size | [documents.js](../src/astro/documents.js) |
 | `@konzilo/core/astro/design` | `designPage()`, what a page is, told to the components that draw it; `designedPage()`, the same where a component may stand in a page that has not said it; and `siteFrame()`, the frame every page stands in | [How a page is drawn](site-design.md#how-a-page-is-drawn), [design-page.js](../src/astro/design-page.js) |
-| `@konzilo/core/astro/helpers` | The common ways a template works on its data: dates, terms, addresses, summaries, the meta line | [helpers.js](../src/astro/helpers.js) |
+| `@konzilo/core/astro/helpers` | The common ways a template works on its data: dates, terms, addresses, links to an address from a field, summaries, the meta line | [helpers.js](../src/astro/helpers.js) |
 | `@konzilo/core/astro/images` | The widths and sizes of each image context, for Astro's `<Image>` | [images.js](../src/astro/images.js) |
 | `@konzilo/core/astro/post-lists` | A list's posts, a post's related posts, a term's pages and a pager | [post-lists.js](../src/astro/post-lists.js) |
 | `@konzilo/core/astro/site-settings` | The site settings and the menus a page shows, in its language | [site-settings.js](../src/astro/site-settings.js) |

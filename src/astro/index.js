@@ -126,7 +126,7 @@ import { devDocuments, DOCUMENT_LIST, documentList, writeDocuments } from './doc
 import { DOCUMENT_HEADERS, DOCUMENT_TYPES, documentTypeHeaders } from '../format/documents.js';
 import { POST } from '../format/field-kinds.js';
 import { markdownFeatures, markdownHastPluginsIn, markdownMdastPlugins } from './reader.js';
-import { belowBase as rulesBelowBase, buildRedirects, devRedirects } from './redirects.js';
+import { belowBase as rulesBelowBase, buildRedirects, devRedirects, oneSlashLast } from './redirects.js';
 import { devNotFoundLog } from './not-found-log.js';
 import { endpointProxy, refuseReservedPages } from './reserved.js';
 import { moveFeedFiles, siteFeeds } from './feeds.js';
@@ -636,7 +636,7 @@ export default function konzilo(given = {}) {
         for (const locale of Object.keys(ownTexts).filter((given) => !languages.some((one) => one.locale === given))) {
           logger.warn(`konzilo({ texts }) gives texts in ${locale}, which the site description does not declare`);
         }
-        updateConfig({ vite: { plugins: [ownAddresses(), directiveComponents(fileURLToPath(config.root), { ...OWN_DIRECTIVES, ...directives }), postListModule(fileURLToPath(config.root), presentationsOf(described, presentations), described), formsModule(described), textsModule(shown.texts), imagesModule(drawn.images), designModule(drawn, served, command === 'dev' ? heldDesign(drawn, served, config.base) : null)] } });
+        updateConfig({ vite: { plugins: [ownAddresses(), oneSlashLast(), directiveComponents(fileURLToPath(config.root), { ...OWN_DIRECTIVES, ...directives }), postListModule(fileURLToPath(config.root), presentationsOf(described, presentations), described), formsModule(described), textsModule(shown.texts), imagesModule(drawn.images), designModule(drawn, served, command === 'dev' ? heldDesign(drawn, served, config.base) : null)] } });
         // A content file links to a page by its path on the site, as the
         // public site has it. A build below a base of its own, as a preview
         // and a share's preview are, leads each such
@@ -820,7 +820,7 @@ export default function konzilo(given = {}) {
           // A layout's code is on every page: the first 20 say where.
           const listed = problems.slice(0, 20).map((problem) => `- ${problem}`);
           if (problems.length > 20) listed.push(`- and ${problems.length - 20} more`);
-          throw new Error(`Konzilo: no Content Security Policy can allow this code without 'unsafe-inline', so the site's design must move it into a script file or use a real address:\n${listed.join('\n')}`);
+          throw new Error(`Konzilo: no Content Security Policy can allow this code without 'unsafe-inline', so the site's design must move it into a script file or use a real address. A template that links to an address from a field writes it href={linkAddress(…)}, with linkAddress() from @konzilo/core/astro/helpers, which gives none for a javascript: address:\n${listed.join('\n')}`);
         }
         const description = readSiteDescription(join(root, SITE_DESCRIPTION_FILE));
         // The build's content folder: the site's, or a preview's own.

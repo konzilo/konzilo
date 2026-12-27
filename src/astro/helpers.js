@@ -1,7 +1,7 @@
 // The helpers, reached as `@konzilo/core/astro/helpers`: the common ways a
 // site's templates work on their data.
 //
-//   import { longDate, longMoment, termPath, postalAddress, countryName, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel } from '@konzilo/core/astro/helpers';
+//   import { longDate, longMoment, termPath, postalAddress, countryName, oneLine, legalPages, summary, ordered, countOf, builtInType, authorsOf, metaLine, optionLabel, linkAddress } from '@konzilo/core/astro/helpers';
 //   <time datetime={article.data.date.toISOString()}>{longDate(article.data.date, Astro.url)}</time>
 //   <time datetime={event.data.starts.toISOString()}>{longMoment(event.data.starts, Astro.url)}</time>
 //   const authors = await authorsOf(article);
@@ -14,6 +14,7 @@
 //   <dd>{countryName(office.data.country, Astro.url)}</dd>
 //   <p>{summary(article.data.excerpt, 20)}</p>
 //   <p>{countOf(categories)} categories</p>
+//   {linkAddress(office.data.booking) && <a href={linkAddress(office.data.booking)}>Book a visit</a>}
 //   {ordered(categories, (category) => category.data.name, { language: Astro.url, descending: true }).map(...)}
 //
 // A date's ISO form, `date.toISOString()`, is its data put in place, and
@@ -21,6 +22,7 @@
 
 import { localeTextIn } from '../catalogues.js';
 import { countryName as countryNameIn } from '../format/countries.js';
+import { linkAddress as linkAddressOf } from '../format/link-address.js';
 import { writeMetaLine } from '../meta-line.js';
 import { articleAuthors } from './authors.js';
 import { longDateIn, longMomentIn } from '../format/time-zone.js';
@@ -102,6 +104,15 @@ export function countryName(code, language) {
 export function oneLine(text) {
   return String(text ?? '').split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean).join(', ');
 }
+
+// The address a field holds, for a link a template writes itself: the
+// address without the space around it, and undefined where the field is
+// empty or holds one a browser would run as code (`javascript:…`), so that
+// Astro leaves the attribute out. No page of a site may have such an address:
+// one ends the build, and with it every page's publishing, so a template
+// hands each address from a field through this. The core's own parts do so
+// themselves.
+export const linkAddress = (address) => linkAddressOf(address);
 
 // The legal pages a page links to: the privacy policy, the
 // cookie policy and the accessibility statement the site settings choose,

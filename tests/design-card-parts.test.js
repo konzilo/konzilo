@@ -17,11 +17,17 @@ const page = (options = {}) => {
 };
 const draw = async (name, props, slots, options) => (await render(`page-parts/${name}`, props, slots, page(options))).trim();
 
-test('a card that leads somewhere is the core\'s own card of a post, with an id on its heading', async () => {
+test('a card that leads somewhere is the core\'s own card of a post, its heading with an id only where the template gives one', async () => {
   const core = teaserCard({ href: '/offices/leeds/', headline: 'Leeds & around', text: 'By the canal.', label: 'Head office', picture: null, terms: {} });
-  assert.equal(await draw('Card', { eyebrow: 'Head office', heading: 'Leeds & around', href: '/offices/leeds/', text: 'By the canal.', headingId: '' }), core);
-  assert.equal(await draw('Card', { eyebrow: 'Head office', heading: 'Leeds & around', href: '/offices/leeds/', text: 'By the canal.' }), core.replace('"heading-5">', '"heading-5" id="leeds--around">'));
+  assert.equal(await draw('Card', { eyebrow: 'Head office', heading: 'Leeds & around', href: '/offices/leeds/', text: 'By the canal.' }), core);
+  assert.equal(await draw('Card', { eyebrow: 'Head office', heading: 'Leeds & around', href: '/offices/leeds/', text: 'By the canal.', headingId: 'leeds' }), core.replace('"heading-5">', '"heading-5" id="leeds">'));
 });
+
+// What a part warns of as it draws.
+const warnedBy = async (name, props, slots) => {
+  const warned = [];
+  return { html: await draw(name, props, slots, { warn: (message) => warned.push(message) }), warned };
+};
 
 const contactsOf = async (contacts) => /<ul class="kz-card-contacts" data-konzilo-type="small">(.*?)<\/ul>/s.exec(await draw('Card', { heading: 'Leeds', contacts }))?.[1].replace(/>\n\s*</g, '><');
 const icon = (name) => iconHtml(name).replace(/>\n\s*</g, '><');
@@ -41,6 +47,10 @@ test('a contact\'s number is called as it is dialled from abroad where it says h
   assert.equal(await hrefs('+46 (0)31-390 06 00'), 'tel:+46313900600');
   assert.equal(await hrefs('031-390 06 00'), 'tel:0313900600');
   assert.equal(await hrefs('031-390 06 00', 'tel:+46313900600'), 'tel:+46313900600');
+  assert.equal(await hrefs('0046 (0)31 390 06 00'), 'tel:0046313900600');
+  // A field with two numbers is no number: the most digits one has are fifteen.
+  for (const two of ['0113 496 0000 / 0113 496 0001', '+44 113 496 0000 – 0005']) assert.equal(await contactsOf([{ telephone: two }]), `<li><span class="kz-card-contact">${icon('phone')}<span>${two}</span></span></li>`);
+  assert.equal(await hrefs('+123 456 789 012 345'), 'tel:+123456789012345');
   assert.equal(await contactsOf([{ telephone: 'By appointment' }]), `<li><span class="kz-card-contact">${icon('phone')}<span>By appointment</span></span></li>`);
   assert.equal(await contactsOf([{ email: 'leeds at gardens' }]), `<li><span class="kz-card-contact">${icon('mail')}<span>leeds at gardens</span></span></li>`);
 });
@@ -50,14 +60,34 @@ test('a contact has a note of its own after it, and one with no words is left ou
     `<li><a href="tel:+31101234567">${icon('phone')}+31 10 123 45 67</a> <span class="kz-card-contact-note">By way of our switchboard &amp; Leeds</span></li>`);
   assert.equal(await contactsOf([{ telephone: '' }, { email: undefined }, { address: ['', ' '] }]), undefined);
   assert.equal(await contactsOf([{ telephone: '', note: 'Nobody answers' }, { email: 'leeds@gardens.example' }]), `<li><a href="mailto:leeds@gardens.example">${icon('mail')}leeds@<wbr>gardens<wbr>.example</a></li>`);
-  await assert.rejects(contactsOf([{ telephone: '112', email: 'leeds@gardens.example' }]), /one of telephone, email and address, not telephone and email/);
-  await assert.rejects(contactsOf([{ phone: '112' }]), /one of telephone, email and address, not phone/);
+});
+
+test('no field an editor leaves empty or fills in stops a build: a contact, an action or a list of them left out is none, and a contact of several kinds is each of them', async () => {
+  const mail = `<li><a href="mailto:leeds@gardens.example">${icon('mail')}leeds@<wbr>gardens<wbr>.example</a></li>`;
+  assert.equal(await contactsOf([undefined, null, false, '', { email: 'leeds@gardens.example' }]), mail);
+  for (const none of [undefined, null, []]) assert.equal(await draw('Card', { heading: 'Leeds', contacts: none, actions: none }), '<article class="kz-card"><h3 class="kz-card-heading" data-konzilo-type="heading-5">Leeds</h3></article>');
+  assert.equal(await draw('Actions', { links: null }), '');
+  assert.equal(await contactsOf([{ telephone: undefined, email: 'leeds@gardens.example' }]), mail);
+  assert.equal(await contactsOf([{ telephone: '112', email: 'leeds@gardens.example' }]), `<li><a href="tel:112">${icon('phone')}112</a></li>${mail}`);
+});
+
+test('a contact a template writes wrong is refused by its names, whether its fields are filled in or not, and left out with a warning where it is no contact', async () => {
+  for (const words of ['112', '', undefined]) await assert.rejects(contactsOf([{ phone: words }]), /A card's contact is a `telephone`, an `email` or an `address`, .*and this one has `phone`/);
+  // A template that spreads a field it has filled in, or hands on the field itself, has these by what an editor writes.
+  for (const [contact, said] of [['112', /the contact "112" of the card "Leeds".*left out/], [{ note: 'Nobody answers' }, /the contact with the note "Nobody answers" of the card "Leeds".*left out/]]) {
+    const { html, warned } = await warnedBy('Card', { heading: 'Leeds', contacts: [contact, {}] });
+    assert.equal(html, await draw('Card', { heading: 'Leeds' }));
+    assert.equal(warned.length, 1);
+    assert.match(warned[0], said);
+  }
+  // One place to lead to, or one note, says nothing of which of two it is for.
+  for (const rest of [{ note: 'Weekdays' }, { href: '/leeds/' }]) await assert.rejects(contactsOf([{ telephone: '112', email: undefined, ...rest }]), /give each a contact of its own/);
 });
 
 test('a card\'s actions stand last in it, as a list of actions, and what its slot holds stands under its lines of text', async () => {
   const html = await draw('Card', { heading: 'Leeds', text: ['By the canal.', '', 'Open on weekdays'], contacts: [{ telephone: '112' }], actions: [{ label: 'Book a visit', href: '/visit/' }] }, { default: ' <p>See <a href="/map/">the map</a>.</p><ul><li>One</li></ul><p class="own">Mine</p> ' });
   assert.equal(html.replace(/<ul class="kz-card-contacts".*?<\/ul>/s, '[contacts]'), [
-    '<article class="kz-card"><h3 class="kz-card-heading" data-konzilo-type="heading-5" id="leeds">Leeds</h3>',
+    '<article class="kz-card"><h3 class="kz-card-heading" data-konzilo-type="heading-5">Leeds</h3>',
     '<p class="kz-card-text" data-konzilo-type="small">By the canal.</p><p class="kz-card-text" data-konzilo-type="small">Open on weekdays</p>',
     '<p class="kz-card-text" data-konzilo-type="small">See <a href="/map/">the map</a>.</p><ul><li>One</li></ul><p class="own">Mine</p>',
     '[contacts]',
@@ -65,9 +95,10 @@ test('a card\'s actions stand last in it, as a list of actions, and what its slo
   ].join(''));
 });
 
-test('a card with a link besides its heading\'s leads nowhere as a whole: its heading is an ordinary link, and it stands on no plate', async () => {
-  const plain = '<h3 class="kz-card-heading" data-konzilo-type="heading-5" id="leeds"><a href="/leeds/">Leeds</a></h3>';
-  for (const [props, slots] of [[{ contacts: [{ email: 'leeds@gardens.example' }] }], [{ actions: [{ label: 'Book', href: '/visit/' }] }], [{}, { default: '<p><a href="/map/">Map</a></p>' }]]) {
+test('a card with a link or a control besides its heading\'s link leads nowhere as a whole: its heading is an ordinary link, and it stands on no plate', async () => {
+  const plain = '<h3 class="kz-card-heading" data-konzilo-type="heading-5"><a href="/leeds/">Leeds</a></h3>';
+  for (const [props, slots] of [[{ contacts: [{ email: 'leeds@gardens.example' }] }], [{ actions: [{ label: 'Book', href: '/visit/' }] }], [{}, { default: '<p><a href="/map/">Map</a></p>' }],
+    ...['<button type="button">Copy</button>', '<details><summary>Hours</summary>9 to 5</details>', '<input name="q">', '<select><option>1</option></select>', '<textarea></textarea>', '<iframe src="/map/"></iframe>', '<video controls></video>', '<audio controls></audio>'].map((control) => [{}, { default: control }])]) {
     const html = await draw('Card', { heading: 'Leeds', href: '/leeds/', ...props }, slots);
     assert.ok(html.startsWith(`<article class="kz-card">${plain}`), html);
   }
@@ -79,6 +110,7 @@ test('a card\'s heading is of the level it is given, its id its own, and any att
   assert.equal(await draw('Card', { heading: 'Leeds', level: 2, headingId: 'our-leeds', class: 'office', id: 'leeds-card', 'data-konzilo-block': '2.1' }),
     '<article class="kz-card office" id="leeds-card" data-konzilo-block="2.1"><h2 class="kz-card-heading" data-konzilo-type="heading-5" id="our-leeds">Leeds</h2></article>');
   assert.match(await draw('Card', { heading: 'Leeds', level: 9 }), /^<article class="kz-card"><h6 /);
+  for (const none of [null, 'x', undefined]) assert.match(await draw('Card', { heading: 'Leeds', level: none }), /^<article class="kz-card"><h3 /);
   assert.equal(await draw('Card', { text: 'Words alone.' }), '<article class="kz-card"><p class="kz-card-text" data-konzilo-type="small">Words alone.</p></article>');
 });
 
@@ -140,4 +172,54 @@ test('a grid told of a place that is none of Konzilo\'s says so and takes the wi
   assert.equal(html, await draw('CardGrid', {}, { default: card }));
   assert.equal(warned.length, 1);
   assert.match(warned[0], /"attic"/);
+});
+
+test('an address a browser would run as code is none, and the page says so: a card\'s, a contact\'s, an action\'s and a picture\'s', async () => {
+  const code = ' java\tScript:alert(1)';
+  const heading = '<article class="kz-card"><h3 class="kz-card-heading" data-konzilo-type="heading-5">Leeds</h3>';
+  for (const [props, html] of [
+    [{ href: code }, `${heading}</article>`],
+    [{ actions: [{ label: 'Book a visit', href: code }] }, `${heading}</article>`],
+    [{ image: { src: code, alt: '' } }, `${heading}</article>`],
+    [{ contacts: [{ address: 'Leeds', href: code }] }, `${heading}<ul class="kz-card-contacts" data-konzilo-type="small"><li><span class="kz-card-contact">${icon('map-pin')}<span>Leeds</span></span></li></ul></article>`],
+    // A number leads to itself then, as it does with no address.
+    [{ contacts: [{ telephone: '112', href: code }] }, `${heading}<ul class="kz-card-contacts" data-konzilo-type="small"><li><a href="tel:112">${icon('phone')}112</a></li></ul></article>`],
+  ]) {
+    const drawn = await warnedBy('Card', { heading: 'Leeds', ...props });
+    assert.equal(drawn.html.replace(/>\n\s*</g, '><'), html);
+    assert.equal(drawn.warned.length, 1, JSON.stringify(props));
+    assert.match(drawn.warned[0], /java\\tScript:alert\(1\).*code/);
+  }
+  for (const [name, props] of [['Actions', { links: [{ label: 'Book a visit', href: code }] }], ['Section', { heading: 'Leeds', actions: [{ label: 'Book a visit', href: code }] }]]) {
+    const { html, warned } = await warnedBy(name, props);
+    assert.doesNotMatch(html, /href/);
+    assert.match(warned.join(), /the action "Book a visit"/);
+  }
+});
+
+test('a card with nothing in it is not drawn, and a grid of such cards neither', async () => {
+  for (const props of [{}, { post: undefined }, { heading: '', eyebrow: '', text: ['', undefined], contacts: [{ telephone: '' }], actions: [{ label: 'Book' }], image: null, class: 'office' }, { heading: ' ' }]) {
+    assert.equal(await draw('Card', props), '', JSON.stringify(props));
+  }
+  assert.equal(await draw('CardGrid', {}, { default: `${await draw('Card', {})}\n` }), '');
+});
+
+test('a card that leads somewhere and has no heading to hold the link says so', async () => {
+  for (const heading of [undefined, ' ']) {
+    const { html, warned } = await warnedBy('Card', { heading, text: 'By the canal.', href: '/leeds/' });
+    assert.equal(html, '<article class="kz-card"><p class="kz-card-text" data-konzilo-type="small">By the canal.</p></article>');
+    assert.equal(warned.length, 1);
+    assert.match(warned[0], /"\/leeds\/".*no heading/);
+  }
+});
+
+test('a card\'s ground and its kind are the design\'s, not the template\'s', async () => {
+  const plain = await draw('Card', { heading: 'Leeds', href: '/leeds/' });
+  assert.match(plain, /data-konzilo-surface="raised"/);
+  assert.equal(await draw('Card', { heading: 'Leeds', href: '/leeds/', surface: undefined, variant: undefined }), plain);
+  for (const props of [{ surface: 'tint' }, { variant: 'person' }]) {
+    const { html, warned } = await warnedBy('Card', { heading: 'Leeds', href: '/leeds/', ...props });
+    assert.equal(html, plain);
+    assert.match(warned.join(), new RegExp(`no ${Object.keys(props)[0]}`));
+  }
 });

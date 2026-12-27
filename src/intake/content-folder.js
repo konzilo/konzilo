@@ -4,7 +4,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { DESIGN_FOLDER, DESIGN_PATH } from '../design/files.js';
 import { DATASETS_FOLDER } from '../format/datasets.js';
 import { documentOfAddress, DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts } from '../format/documents.js';
@@ -55,13 +55,14 @@ function factsHash(content, path) {
   }
 }
 
-// Writes `bytes` to `target` by a sibling of its own, named with a leading dot, renamed over it, so
+// Writes `bytes` to `target` by a sibling of its own, named with a leading dot and by chance alone, so
+// that a name as long as a disk takes has one too, renamed over it, so
 // that whatever reads the file reads it whole, as it was or as it is now: a dev server that streams a
 // document from the folder goes on with the file it opened while the next one is written.
 // `onDisk`: that the disk has all of it before it is renamed, so that a server that loses its power
 // leaves no file under its name with half its bytes, or none.
 function replaceFile(target, bytes, { onDisk = false } = {}) {
-  const written = join(dirname(target), `.${basename(target)}.${randomBytes(6).toString('hex')}.tmp`);
+  const written = join(dirname(target), `.${randomBytes(6).toString('hex')}.tmp`);
   try {
     writeFileSync(written, bytes, { flush: onDisk });
     renameSync(written, target);
@@ -70,8 +71,8 @@ function replaceFile(target, bytes, { onDisk = false } = {}) {
   }
 }
 
-// A sibling replaceFile() writes, by its name.
-const UNFINISHED = /^\..+\.[0-9a-f]{12}\.tmp$/;
+// A sibling replaceFile() writes, by its name, and one with the file's own name in it, as an earlier version named them.
+const UNFINISHED = /^\.(?:.+\.)?[0-9a-f]{12}\.tmp$/;
 
 // Removes from `folder`, and the folders in it, each file replaceFile() had begun as its program was
 // killed. Only a program that alone writes the folder may ask for it, before it writes anything.

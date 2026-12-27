@@ -18,8 +18,8 @@ import { keepMain, liftMain, MAIN } from '../source-branches.js';
 import { PURGES_BRANCH } from './record.js';
 import { heldWhile } from './hold.js';
 
-// How long what is held is given to take hold, as a backup gives it (backup/collect.js): the web
-// server looks each second whether it is, and a save it has let through is Forgejo's to end.
+// How long a save that the web server let through before the hold is given to end in Forgejo, as a
+// backup gives it (backup/collect.js).
 const SETTLE = 3000;
 // How often `main` is brought back at most, and how long Forgejo is given between two asks of the rule.
 const TRIES = 20;

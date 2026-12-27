@@ -20,6 +20,7 @@
 import { british, quoted } from '../refusals.js';
 import { feedAt, feedName } from './addresses.js';
 import { patternTargetProblem, readPattern } from './patterns.js';
+import { withQuery } from './site-path.js';
 import rules from './rules.json' with { type: 'json' };
 
 const said = (name, values = {}) => ({ name, values });
@@ -207,13 +208,10 @@ export function matcher(answering) {
 
 // Where a redirect sends a request: the rule's target, and the request's
 // query unless the source or the target has one of its own, placed before
-// the target's fragment.
+// the target's place on the page.
 export function location(rule, query) {
   const { to, from } = rule;
-  if (query === null || query === '' || from.includes('?')) return to;
-  const hash = to.indexOf('#');
-  const [before, fragment] = hash === -1 ? [to, ''] : [to.slice(0, hash), to.slice(hash)];
-  return before.includes('?') ? to : `${before}?${query}${fragment}`;
+  return withQuery(to, from.includes('?') ? null : query);
 }
 
 // Why a pattern cannot answer, by its name in the core's catalogues and the
