@@ -23,6 +23,8 @@ import { RestoreRefusal, restoreSite, snapshotsOf } from '../src/archive/restore
 import { coreVersion } from '../src/archive/version.js';
 import { majorOf } from '../src/launcher/pick.js';
 import { recordUse, storeOf } from '../src/launcher/store.js';
+import { purgeControl } from '../src/purge/control.js';
+import { serverOf } from '../src/update/update.js';
 import { flockIn } from './lib/flock.js';
 
 const KONZILO = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
@@ -562,6 +564,76 @@ test('restores it with --replace over a site that runs under the folder\'s name,
   await restores(on, { snapshot: '1616', replace: true });
   assert.equal(purgedIn(on), null);
   opensAcme(on);
+});
+
+// The purge an Admin has asked for is made once the site is up, over the histories the backup brings back.
+test('keeps a purge that is asked for and not made where a backup takes the place of the site\'s data, as it was asked for, and nothing of how far it had come', async () => {
+  const on = machine({ name: 'acme' });
+  on.compose('up');
+  const { file } = await archiveOfAcme(acme);
+  holdsBackups(on, [snapshotOf('acme', file, 17)]);
+  const asked = { id: 'p-9', path: 'articles/aaaaaaaaaaaa.md', collection: 'articles', kind: 'post', by: { login: 'anna', name: 'Anna' }, at: '2026-12-17T12:30:00Z' };
+  const control = purgeControl(join(on.at, 'volumes/acme_purge-control'));
+  const standsAsked = () => assert.deepEqual([control.purgeRequest(), control.purgeTakenUp('p-9'), control.progress(), control.purgeState()], [asked, false, null, null]);
+  control.askPurge(asked);
+  control.takeUpPurge();
+  control.writePurgeState({ id: 'p-9', state: 'running' });
+  control.writeProgress({ id: 'p-9', request: asked, steps: ['planned', 'source'], planned: {} });
+  const { lines } = await restores(on, { snapshot: '1717', replace: true });
+  standsAsked();
+  assert.ok(lines.includes('keeping the purge of articles/aaaaaaaaaaaa.md, which Anna asked for, to be made once the site has been built'), lines.join('\n'));
+  // One that breaks midway, and is run again.
+  on.fails('/service-data');
+  await assert.rejects(restores(on, { snapshot: '1717', replace: true }));
+  on.fails(null);
+  await restores(on, { snapshot: '1717', replace: true });
+  standsAsked();
+  opensAcme(on);
+});
+
+test('keeps it where an update that did not come up takes its backup in again, a snapshot or an archive', async () => {
+  const { file } = await archiveOfAcme(acme);
+  for (const backup of [{ destination: 1, snapshot: '1717171717171717' }, { file }]) {
+    const on = machine({ name: 'acme' });
+    on.compose('up');
+    holdsBackups(on, [{ ...snapshotOf('acme', file, 17), id: '1717171717171717' }]);
+    const control = purgeControl(join(on.at, 'volumes/acme_purge-control'));
+    control.askPurge({ id: 'p-9', passage: 'Ebba Svensson', by: { login: 'anna', name: 'Anna' }, at: '2026-12-17T12:30:00Z' });
+    const lines = [];
+    await serverOf({ folder: on.site, env: on.env, docker: dockerOf({ folder: on.site, env: on.env }) }).restore(backup, (line) => lines.push(line));
+    assert.equal(control.purgeRequest()?.id, 'p-9', JSON.stringify(backup));
+    assert.ok(lines.includes('keeping the purge of a passage, which Anna asked for, to be made once the site has been built'), lines.join('\n'));
+    opensAcme(on);
+  }
+});
+
+test('goes on with a restore where the purge that is asked for cannot be kept, saying so, and leaves nothing of it', async () => {
+  const on = machine({ name: 'acme' });
+  on.compose('up');
+  const { file } = await archiveOfAcme(acme);
+  holdsBackups(on, [snapshotOf('acme', file, 17)]);
+  const control = purgeControl(join(on.at, 'volumes/acme_purge-control'));
+  control.writeProgress({ id: 'p-9', request: { id: 'p-9', path: 'articles/aaaaaaaaaaaa.md' }, steps: ['source'], planned: {} });
+  on.fails('asked-purge');
+  const { lines } = await restores(on, { snapshot: '1717', replace: true });
+  assert.ok(lines.some((line) => /^a purge that an Admin has asked for and that was not made could not be kept, so ask for it again: /.test(line)), lines.join('\n'));
+  assert.equal(control.progress(), null);
+  opensAcme(on);
+});
+
+test('keeps no purge where the backup is another site\'s, or an archive takes the place of the site', async () => {
+  const { file } = await archiveOfAcme(acme);
+  const on = machine();
+  on.compose('up');
+  purgeControl(join(on.at, 'volumes/site_purge-control')).askPurge({ id: 'p-9', path: 'articles/aaaaaaaaaaaa.md' });
+  holdsBackups(on, [snapshotOf('acme', file, 17)]);
+  await restores(on, { snapshot: '1717', replace: true });
+  assert.equal(purgeControl(join(on.at, 'volumes/acme_purge-control')).purgeRequest(), null);
+  const imported = machine({ name: 'acme' });
+  imported.compose('up');
+  purgeControl(join(imported.at, 'volumes/acme_purge-control')).askPurge({ id: 'p-9', path: 'articles/aaaaaaaaaaaa.md' });
+  imported.konzilo('import', '--replace', file);
+  assert.equal(purgeControl(join(imported.at, 'volumes/acme_purge-control')).purgeRequest(), null);
 });
 
 // What such a container says, an archive or what a purge took, Docker writes into its log, unless it

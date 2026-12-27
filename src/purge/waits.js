@@ -5,7 +5,8 @@
 //            new version has built the site (src/trial/claim.js)
 //   backup   a backup collects the site's parts, which hold the builds by the same mark (ADR 0099)
 //   export   an export does
-//   build    a build runs, whose end the program waits for, holding back the next
+//   build    a build runs, whose end the program waits for, holding back the next, or the site's first
+//            is yet to be made
 //
 // The mark that holds the builds is looked at first, since an update waits for a purge that has it.
 
@@ -18,5 +19,6 @@ export function heldUpBy(builds, at = Date.now()) {
   const holder = holderOf(mark, at);
   if (holder === HOLDER.purge) return builds.isBuilding() ? 'build' : null;
   if (builds.isUpdating?.()) return 'update';
-  return holder === HOLDER.collection ? collectorOf(mark) : null;
+  if (holder === HOLDER.collection) return collectorOf(mark);
+  return builds.recordAt?.() === null ? 'build' : null;
 }

@@ -46,6 +46,59 @@ test('has a purge asked for take the place of one taken up before it, as where t
   }
 });
 
+const ASKED = { id: 'p1', path: 'articles/a.md', collection: 'articles', kind: 'post', by: { login: 'anna', name: 'Anna' }, at: '2026-11-26T10:00:00Z' };
+
+// The history a backup brings back is as it was before anything the purge did to it.
+test('keeps of a site whose data a backup takes the place of the purge asked for and not made, as it was asked for, and nothing of how far it had come', () => {
+  const left = (standing) => controls().map((control) => {
+    standing(control);
+    control.askSearch({ id: 's1', passage: 'Ebba' });
+    control.answerSearch({ id: 's1', found: null });
+    const kept = control.keepAsked();
+    assert.deepEqual(control.keepAsked(), kept, 'the same again, as where it was stopped');
+    assert.deepEqual([control.purgeState(), control.progress(), control.searchRequest(), control.searchAnswer()], [null, null, null, null]);
+    assert.deepEqual([control.purgeRequest(), control.purgeTakenUp('p1')], [kept, false]);
+    return kept;
+  });
+  const each = (one) => [one, one];
+  assert.deepEqual(left(() => {}), each(null));
+  assert.deepEqual(left((control) => control.askPurge(ASKED)), each(ASKED));
+  assert.deepEqual(left((control) => {
+    control.askPurge(ASKED);
+    control.takeUpPurge();
+    control.writePurgeState({ id: 'p1', state: 'running' });
+    control.writeProgress({ id: 'p1', request: ASKED, steps: ['planned', 'source'], planned: {} });
+  }), each(ASKED), 'one under way');
+  assert.deepEqual(left((control) => {
+    control.askPurge({ id: 'p1', finish: true });
+    control.writePurgeState({ id: 'p1', state: 'unfinished' });
+    control.writeProgress({ id: 'p1', request: ASKED, steps: ['planned', 'source'], planned: {} });
+  }), each(ASKED), 'one an Admin has asked to have finished');
+  assert.deepEqual(left((control) => {
+    control.writePurgeState({ id: 'p1', state: 'unfinished' });
+    control.writeProgress({ id: 'p1', request: ASKED, steps: ['planned', 'source'], planned: {} });
+  }), each(ASKED), 'one that is unfinished');
+  assert.deepEqual(left((control) => {
+    control.askPurge(ASKED);
+    control.takeUpPurge();
+    control.writePurgeState({ id: 'p1', state: 'done' });
+  }), each(null), 'one that is done');
+});
+
+test('keeps a purge that waits for forms, and the forms it waits for, until it is taken away by its name', () => {
+  const waiting = { ...ASKED, course: 'wait', held: [{ form: 'articles/b', tab: 'tab-bbbbbbbb', login: 'ebba', name: 'Ebba', since: '2026-11-26T09:00:00Z' }] };
+  for (const control of controls()) {
+    assert.equal(control.waitingPurge(), null);
+    control.keepWaiting(waiting);
+    assert.equal(control.keepAsked(), null, 'the program is asked for none');
+    assert.deepEqual(control.waitingPurge(), waiting);
+    control.takeWaiting('p2');
+    assert.deepEqual(control.waitingPurge(), waiting);
+    control.takeWaiting('p1');
+    assert.equal(control.waitingPurge(), null);
+  }
+});
+
 test('gives a purge that is stopped as the program takes it up to one of the two, each time', async () => {
   const ROUNDS = 300;
   const folder = mkdtempSync(join(root, 'raced-'));

@@ -37,6 +37,7 @@ const SITE = {
 };
 const ARTICLE = 'articles/aaaaaaaaaaaa.md';
 const KEPT = 'articles/bbbbbbbbbbbb.md';
+const KEPT_FORM = 'articles/bbbbbbbbbbbb';
 const TAB_A = 'tab-aaaaaaaa';
 const TAB_B = 'tab-bbbbbbbb';
 const TAB_C = 'tab-cccccccc';
@@ -69,8 +70,10 @@ describe('an Admin\'s purge', () => {
   // With `before`, the saves after the first have the identities they had before a purge, O2 and
   // O3. With `storeFile`, the service's data is kept in that file, as across a restart.
   // With `later`, { commits, feed }, saves after those, as of coming versions. With `shares`, the
-  // service keeps share links, in its data, and knows a post's file from a coming version's.
-  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null, shares = false } = {}) => {
+  // service keeps share links, in its data, and knows a post's file from a coming version's. `built`:
+  // whether the site has been built. `after`: a service that ran before, as running() gave it, whose
+  // folders this one takes over, as where the service starts again.
+  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null, shares = false, built = true, after: earlier = null } = {}) => {
     const [s2, s3] = unpurged ? [O2, O3] : [C2, C3];
     const commits = [
       { sha: C1, date: '2026-11-01T08:00:00Z', files: { [ARTICLE]: '---\ntitle: The meadow\n---\n', [KEPT]: '---\ntitle: Kept\n---\n' } },
@@ -133,9 +136,10 @@ describe('an Admin\'s purge', () => {
       throw new Error(`nothing to say of ${pathname}`);
     };
     // What the service shares with the purge's program, which the tests stand in for.
-    const control = purgeControl(join(folder, `purge-control-${(count += 1)}`));
+    const control = earlier?.control ?? purgeControl(join(folder, `purge-control-${(count += 1)}`));
     // What it shares with the builder.
-    const builds = buildControl(join(folder, `control-${count}`));
+    const builds = earlier?.builds ?? buildControl(join(folder, `control-${count}`));
+    if (built && !earlier) builds.writeRecord({ at: '2026-11-26T09:00:00Z', outcome: 'published', posts: {} });
     if (ended) control.writePurgeState(ended);
     if (progress) control.writeProgress(progress);
     let notFoundShown = null;
@@ -372,6 +376,12 @@ describe('an Admin\'s purge', () => {
     builds.building(false);
   }));
 
+  test('says that it waits for a build where the site has not been built yet, and can be stopped', withService({ built: false }, async ({ purge, shown, cancel }) => {
+    await purge('anna', { path: ARTICLE, course: 'anyway' });
+    const { purge: waits } = (await shown('anna')).body;
+    assert.deepEqual([waits.state, waits.waitsFor, (await cancel('anna')).status], ['waiting', 'build', 200]);
+  }));
+
   test('is told as running, and is not stopped, once its program has taken it up, whatever then claims the builds', withService({}, async ({ purge, shown, cancel, step, control, builds }) => {
     await purge('anna', { path: ARTICLE, course: 'anyway' });
     const seen = [];
@@ -504,6 +514,70 @@ describe('an Admin\'s purge', () => {
     assert.equal((await cancel('anna')).status, 409, 'a purge its program has taken up is not stopped');
     assert.equal((await hold('articles/cccccccccccc', 'ebba', TAB_C)).status, 423);
   }));
+
+  // An update starts the service again, whether it passes or is undone (ADR 0013).
+  const startedAgain = async (first, { later = 0 } = {}, work) => {
+    await first.close();
+    first.clock.at += later;
+    const second = await running({ after: first, clock: first.clock });
+    try {
+      await work(second);
+    } finally {
+      await second.close();
+    }
+  };
+
+  test('goes on waiting for the forms it waited for once the service starts again, whose tabs keep them, and then runs', async () => {
+    const first = await running();
+    await first.hold(KEPT_FORM, 'ebba', TAB_B);
+    const { id } = (await first.purge('anna', { path: ARTICLE, course: 'wait' })).body.purge;
+    await startedAgain(first, { later: 60_000 }, async ({ shown, hold, release, locks, step, control }) => {
+      step();
+      const { purge: waits } = (await shown('anna')).body;
+      assert.deepEqual(waits, { id, state: 'waiting', path: ARTICLE, forms: [{ form: KEPT_FORM, name: 'Ebba Editor', since: '2026-11-26T10:00:00.000Z' }] });
+      assert.deepEqual((await locks('ebba', TAB_B)).body.locks.map(({ form, mine }) => ({ form, mine })), [{ form: KEPT_FORM, mine: true }], 'what is not saved in it can be');
+      assert.equal((await hold(KEPT_FORM, 'ebba', TAB_B)).status, 200);
+      assert.equal((await hold('articles/cccccccccccc', 'ebba', TAB_C)).status, 423);
+      await release(KEPT_FORM, 'ebba', TAB_B);
+      step();
+      assert.deepEqual(control.purgeRequest(), { id, path: ARTICLE, collection: 'articles', kind: 'post', by: { login: 'anna', name: 'Anna Admin' }, at: '2026-11-26T10:00:00.000Z' });
+      assert.equal(control.waitingPurge(), null);
+    });
+  });
+
+  test('runs once a tab it waited for has not come back after the service started again, and is of a passage as it was asked for', async () => {
+    const first = await running();
+    await first.hold(KEPT_FORM, 'ebba', TAB_B);
+    await first.purge('anna', { passage: 'Ebba Svensson', course: 'wait' });
+    await startedAgain(first, {}, async ({ service, step, control, clock }) => {
+      service.sweepLocks();
+      step();
+      assert.equal(control.purgeRequest(), null);
+      clock.at += 91_000;
+      service.sweepLocks();
+      step();
+      assert.equal(control.purgeRequest().passage, 'Ebba Svensson');
+    });
+  });
+
+  test('can be stopped after the service started again, and is then not taken up by a later start', async () => {
+    const first = await running();
+    await first.hold(KEPT_FORM, 'ebba', TAB_B);
+    await first.purge('anna', { path: ARTICLE, course: 'wait' });
+    await startedAgain(first, {}, async (second) => {
+      assert.equal((await second.cancel('anna')).status, 200);
+      assert.equal((await second.hold('articles/cccccccccccc', 'ebba', TAB_C)).status, 200);
+      await startedAgain(second, {}, async ({ service }) => assert.equal(service.purging(), false));
+    });
+  });
+
+  // One an earlier release passed over, which keeps no such purge, is found by a later one.
+  test('is forgotten where it was asked for more than a day before the service starts again', async () => {
+    const first = await running();
+    await first.hold(KEPT_FORM, 'ebba', TAB_B);
+    await first.purge('anna', { path: ARTICLE, course: 'wait' });
+    await startedAgain(first, { later: 25 * 60 * 60_000 }, async ({ service, control }) => assert.deepEqual([service.purging(), control.waitingPurge()], [false, null]));
+  });
 
   test('takes the entry\'s addresses out of the counts of addresses not found once it is done, with and without their last slash, and keeps them no longer', withService({ notFound: true }, async ({ purge, control, step, notFound }) => {
     for (const path of ['/the-meadow/', '/the-meadow', '/old-meadow/', '/kept/']) notFound.asked(path);

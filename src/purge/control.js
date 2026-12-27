@@ -1,8 +1,10 @@
 // What the service for editors and the purge's program share, in a folder only the two of them
 // mount (ADR 0078), so that no other program, the builder that runs the site's code least of all,
-// can ask for a purge or read a passage: the purge the service asks for, how the program says it
-// stands, its progress step by step, and a search for a passage with its answer, each taken as soon
-// as it is read. Written whole and then moved into place, so that a reader never meets half a file.
+// can ask for a purge or read a passage: the purge the service asks for, and one that waits for forms
+// before it does, how the program says it stands, its progress step by step, and a search for a passage
+// with its answer, each taken as soon as it is read. Written whole and then moved into place, so that a
+// reader never meets half a file. The folder is kept where a backup takes the place of the site's data,
+// with the purge that is asked for and not made alone (keepAsked()).
 //
 // A purge asked for lies in one file until the program takes it up, which moves it to another, where
 // it stays until the purge has ended, so that a program that starts again finds it. The service may
@@ -14,6 +16,7 @@ import { join } from 'node:path';
 
 const REQUEST = 'purge-request.json';
 const TAKEN_UP = 'purge-taken-up.json';
+const WAITING = 'purge-waiting.json';
 const STATE = 'purge-state.json';
 const PROGRESS = 'purge-progress.json';
 const SEARCH_REQUEST = 'passage-search.json';
@@ -92,6 +95,29 @@ export function purgeControl(folder) {
     // The service takes the purge `id` back: whether it did, which it does not once the program has
     // taken it up.
     takePurgeBack: (id) => read(REQUEST)?.id === id && removed(REQUEST),
+
+    // The purge that waits for the forms that are open, which the service has not asked the program
+    // for yet, with what it needs to wait on where it starts again; and taken away by its name alone.
+    keepWaiting: (purge) => write(WAITING, purge),
+    waitingPurge: () => named(WAITING),
+    takeWaiting: (id) => takeIf(WAITING, id),
+
+    // What stands in the folder where a backup takes the place of the site's data: the purge asked for
+    // that is not done, as it was asked for first, which the program then makes over the histories the
+    // backup holds, and which this gives, or null; and one that waits for forms. What else is said there
+    // is of the data that went, how far a purge under way had come above all. The same again where it
+    // was stopped, as what it goes by goes last.
+    keepAsked() {
+      const request = named(REQUEST) ?? named(TAKEN_UP);
+      const progress = named(PROGRESS);
+      const state = named(STATE);
+      const first = request === null || request.finish === true ? progress?.request : request;
+      const asked = isPurgeId(first?.id) && !(state?.state === 'done' && state.id === first.id) ? first : null;
+      if (asked === null) take(REQUEST);
+      else write(REQUEST, asked);
+      for (const name of [TAKEN_UP, PROGRESS, STATE, SEARCH_REQUEST, SEARCH_ANSWER]) take(name);
+      return asked;
+    },
 
     // How the purge's program says a purge stands.
     purgeState: () => named(STATE),

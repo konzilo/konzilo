@@ -132,6 +132,7 @@ function purging(t, control) {
 
 test('lets no purge begin until its claim has ended, one asked for before it or after, and then has it made', async (t) => {
   const { folder, control } = controlOf();
+  control.writeRecord({ at: '2026-12-26T09:00:00Z', outcome: 'published' });
   const claim = claimIn(folder);
   await claim.answered;
   const { purges, made } = purging(t, control);

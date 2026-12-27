@@ -1,4 +1,4 @@
-// An Admin's purge as the service keeps it (ADR 0078), in its memory beside the locks, since what
+// An Admin's purge as the service keeps it (ADR 0078), beside the locks, since what
 // it waits for is the tabs that hold them: from the moment it is asked for, no form may be opened;
 // it waits for the forms open to close, or, run anyway, tells their tabs to reload, waits a moment
 // for them, and lets go what they still hold; it then asks the purge's own program, in the folder
@@ -7,7 +7,9 @@
 // program pushed the source and then stopped or broke is unfinished: the forms stay shut, also
 // where the service starts again, until an Admin asks the program to finish it and it is done. A
 // purge is of a deleted entry or of a passage; a passage is kept only until the program is asked,
-// and no one is told it. What a purge that is done leaves to forget, whichever it was and whenever
+// and no one is told it. One that waits for forms is written down with the locks it waits on, in the
+// folder the two share, so that a service that starts again, as an update has it do, goes on waiting.
+// What a purge that is done leaves to forget, whichever it was and whenever
 // it ended, is handed to `onDone` once: the addresses a deleted entry had, which its program names
 // and which are then kept no longer, the saves it gave new identities, which its program names
 // too, and the rest, which a passage's purge leaves too. The search
@@ -35,6 +37,9 @@ const SEARCH_WITHIN = 60_000;
 const LOOK_EVERY = 250;
 // How many purges that have ended are told of.
 const ENDED = 10;
+// How long after it was asked for a purge that waits for forms is taken up by a service that starts
+// again: nobody expects one from longer ago to begin, as one a release that takes none up left.
+const TAKEN_UP_WITHIN = 24 * 60 * 60_000;
 
 // `table`: the locks, as locks.js gives them. `control`: what the service shares with the purge's
 // program, as purge/control.js gives it. `heldUpBy()`: what a purge the program is asked for has to wait
@@ -79,12 +84,15 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
     const held = waitsFor();
     return held === null ? { state: current.state } : { state: 'waiting', waitsFor: held };
   };
-  // What a request of the program's names: the deleted entry, or null for a passage.
+  // What a request of the program's says is to be purged, and the other way about: the deleted entry, or
+  // null for a passage.
+  const subjectOf = ({ entry, passage }) => (entry ? { path: entry.path, collection: entry.collection, kind: entry.kind } : { passage });
   const entryOf = (request) => (typeof request?.passage === 'string' ? null : { path: request?.path, collection: request?.collection, kind: request?.kind });
   const run = () => {
     const { id, entry, passage, by, at } = current;
     table.clear();
-    control.askPurge(entry ? { id, path: entry.path, collection: entry.collection, kind: entry.kind, by, at } : { id, passage, by, at });
+    control.askPurge({ id, ...subjectOf({ entry, passage }), by, at });
+    control.takeWaiting(id);
     become({ ...current, passage: null, state: 'running', since: now().getTime() });
   };
   // What a purge that is done, as its program said it, `said`, leaves to forget, once: the state it
@@ -112,6 +120,8 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
     current = null;
     table.open();
   };
+  // How a purge begins to wait, by its course, for the tabs that hold `held`, the locks.
+  const waitingBy = (course, held) => ({ state: course === 'wait' ? 'waiting' : 'warning', tabs: new Set(held.map(({ tab }) => tab)), since: now().getTime() });
   const what = ({ entry }) => (entry ? { path: entry.path } : { passage: true });
 
   // A purge asked for before the service last started, which its program may be making still, or
@@ -128,6 +138,17 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
   } else if (kept !== null && pushed(kept.id) && !(control.purgeState()?.id === kept.id && control.purgeState().state === 'done')) {
     current = { id: kept.id, entry: entryOf(kept.request), passage: null, state: 'unfinished' };
     table.shut();
+  }
+  // One that waited for the forms open then, which their tabs hold still, or let go in a while where
+  // they have gone meanwhile.
+  const waited = control.waitingPurge();
+  if (waited !== null && current === null && now().getTime() - Date.parse(waited.at) < TAKEN_UP_WITHIN) {
+    const { id, by, at, course, held } = waited;
+    current = { id, entry: entryOf(waited), passage: waited.passage ?? null, by, at, ...waitingBy(course, held) };
+    table.restore(held);
+    table.shut();
+  } else if (waited !== null) {
+    control.takeWaiting(waited.id);
   }
 
   // One search, asked of the program, and waited for: { found }, { failed } where it broke, or
@@ -189,16 +210,8 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
       if (current !== null) return { busy: true };
       table.shut();
       const held = table.list();
-      current = {
-        id: randomUUID(),
-        entry,
-        passage,
-        by,
-        at: now().toISOString(),
-        state: course === 'wait' ? 'waiting' : 'warning',
-        tabs: new Set(held.map(({ tab }) => tab)),
-        since: now().getTime(),
-      };
+      current = { id: randomUUID(), entry, passage, by, at: now().toISOString(), ...waitingBy(course, held) };
+      if (held.length > 0) control.keepWaiting({ id: current.id, ...subjectOf(current), by, at: current.at, course, held });
       table.changed();
       this.step();
       return { purge: this.forAdmin() };
@@ -210,6 +223,7 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
     cancel() {
       if (current === null || current.state === 'unfinished') return false;
       if (current.state === 'running' && (takenUp(current.id) || !control.takePurgeBack(current.id))) return false;
+      control.takeWaiting(current.id);
       hasEnded({ id: current.id, state: 'stopped' });
       current = null;
       table.open();
