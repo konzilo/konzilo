@@ -1,12 +1,15 @@
 // The core's own migration steps (ADR 0091), over the settings as a step is given them: the
 // publisher's country, a name in each language, becomes its two-letter code where the names give
-// one, and is left empty and named where they do not, the settings otherwise as they were; and the
-// site's design (ADR 0100), brought through the steps of each release after the one it names.
+// one, and is left empty and named where they do not, the settings otherwise as they were; the
+// site's design (ADR 0100), brought through the steps of each release after the one it names; and the
+// post lists of a site on the built-in templates, drawn by the names Konzilo gives its presentations.
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { coreSteps } from '../src/migrations/core-steps.js';
+import { readSiteDescription } from '../src/site-description.js';
 
 const SITE = { languages: [{ locale: 'en_GB', tag: 'en-GB', main: true }, { locale: 'sv_SE', tag: 'sv-SE', main: false }] };
 const settingsText = (publisher) => `${JSON.stringify({ title: 'The Lantern', search: { publisher } }, null, 2)}\n`;
@@ -36,5 +39,44 @@ describe('the core\'s steps for the site\'s design', () => {
     // One nested without end is left for the build to refuse, too.
     assert.deepEqual(over(`{"konzilo":"0.45","values":{"--kz-page-ink-light":"#222"},"tool":{"a":${'['.repeat(20_000)}${']'.repeat(20_000)}}}`).changed, []);
     assert.deepEqual(over(text({ konzilo: '0.45', values: { '--kz-page-ink-light': '#222' } }), { runs: '0.45' }).changed, [], 'a step of a release still to come');
+  });
+});
+
+describe('the core\'s step for the post lists of a site on the built-in templates', () => {
+  const site = readSiteDescription(siteDescriptionFileOf('/a-folder-without-templates'));
+  const page = (body, eol = '\n') => `---\ntitle: 'News'   # as it was typed\nstatus: published\n---\n${body}\n`.replaceAll('\n', eol);
+  const over = (text, { path = 'pages/aaaaaaaaaaaa.md', builtIn = true } = {}) => coreSteps([{ path, text }], site, { builtIn }).changed;
+  const brought = (body) => over(page(body)).map(({ text }) => text);
+
+  test('names a list by the presentation Konzilo has, without the options it has none of, and leaves the rest of the file as it was', () => {
+    assert.deepEqual(over(page('One.\n\n::post-list{type="article" number="3" presentation="list" empty="None yet" date="true" excerpt="true"}\n\nTwo.', '\r\n')), [
+      { at: 0, path: 'pages/aaaaaaaaaaaa.md', text: page('One.\n\n::post-list{type="article" number="3" presentation="rows" empty="None yet"}\n\nTwo.', '\r\n'), by: ['post-lists'] },
+    ]);
+    assert.deepEqual(brought('::post-list{type="article" presentation="cards" columns="3"}\n\n::post-list{type="article" presentation="list"}'), [page('::post-list{type="article" presentation="cards"}\n\n::post-list{type="article" presentation="rows"}')]);
+  });
+
+  test('reaches a list in a landing page and in a coming version', () => {
+    for (const path of ['canvases/bbbbbbbbbbbb.md', 'pages-coming/cccccccccccc.md']) assert.equal(over(page('::post-list{type="article" presentation="list"}'), { path }).length, 1, path);
+  });
+
+  test('reads a list as the site does, whatever marks its values stand in', () => {
+    assert.deepEqual(brought('::post-list{type=article date presentation=\'list\' excerpt=true}'), [page('::post-list{type=article presentation="rows"}')]);
+    assert.deepEqual(brought('::post-list{type="article" where="title=presentation=\\"list\\" date" presentation="list"}'), [page('::post-list{type="article" where="title=presentation=\\"list\\" date" presentation="rows"}')]);
+  });
+
+  test('leaves what is no such list as it is', () => {
+    for (const body of [
+      '::post-list{type="article" presentation="rows" pictures="true"}',
+      '::post-list{type="article" presentation="cards"}',
+      '```\n::post-list{type="article" presentation="list"}\n```',
+      'A line on ::post-list{presentation="list"} in its text.',
+      'No list.',
+    ]) assert.deepEqual(brought(body), [], body);
+    assert.deepEqual(over('no frontmatter\n::post-list{type="article" presentation="list"}\n'), [], 'a file the intake refuses');
+    assert.deepEqual(over(page('::post-list{type="article" presentation="list"}'), { path: 'notes/aaaaaaaaaaaa.md' }), [], 'a file of no type');
+  });
+
+  test('leaves a site with a description of its own alone', () => {
+    assert.deepEqual(over(page('::post-list{type="article" presentation="list"}'), { builtIn: false }), []);
   });
 });

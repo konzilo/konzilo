@@ -202,6 +202,19 @@ test('fails a version under which a published post is refused, naming the post a
   assert.deepEqual((await trialOf(alike)).said, []);
 });
 
+// A version whose own site description names a list otherwise, on a site that runs its templates.
+test('passes a version that names a site\'s lists by the core\'s step where the site runs the built-in templates, and fails it where the lists are the site\'s own', async () => {
+  const own = description(['paragraph', 'post-list']);
+  const it = await liveSite({ ...LIVE, 'articles/cccccccccccc.md': post('third', '::post-list{type="story" presentation="list" date="true"}') }, { described: { ...own, presentations: { list: { label: 'List', options: { date: { label: 'Date', type: 'boolean', control: 'toggle' } } } } } });
+  assert.equal(it.control.record().posts['articles/cccccccccccc.md'].state, 'live');
+  writeFileSync(join(it.site, 'site-description.json'), JSON.stringify(own));
+  const trial = await trialOf(it);
+  assert.deepEqual(trial.said, []);
+  assert.match(readFileSync(join(trial.work, 'site/content/articles/third.md'), 'utf8'), /^::post-list\{type="story" presentation="rows"\}$/m);
+  writeFileSync(join(it.site, 'astro.config.mjs'), 'export default {};\n');
+  assert.match((await trialOf(it)).said.join('\n'), /^articles\/cccccccccccc\.md, which the live site shows, is refused: .*the site has no presentation ‘list’/);
+});
+
 test('fails a version that loses an address, but where its redirects lead on from it', async () => {
   const it = await liveSite(LIVE);
   assert.deepEqual((await trialOf(it, { astro: { without: ['second'] } })).said, ['/second/, which the live site answers, has no page, and nothing leads on from it']);

@@ -37,6 +37,7 @@ import { contentSteps, forgejoStepSave, intakeCheck } from '../src/build/steps.j
 import { endOnSignal } from '../src/build/stopped.js';
 import { forgejoVersionSave, versionSave } from '../src/build/version-save.js';
 import { waitingCheck } from '../src/build/waiting.js';
+import { holdsOwnTemplates } from '../src/built-in-templates.js';
 import { INSTANCE_ACCOUNT } from '../src/forgejo.js';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 import { stepRunner } from '../src/migrations/steps.js';
@@ -103,6 +104,7 @@ const steps = contentSteps({
   site: () => described,
   check: intakeCheck({ source, content, roles, intake, folder: join(work, 'steps-check') }),
   save: (made) => forgejoStepSave({ forgejo: FORGEJO, repository, token: secret('migrator-token') })(made),
+  builtIn: !holdsOwnTemplates('/site'),
 });
 
 // The save that brings a coming version that has gone out into its post's own source file
