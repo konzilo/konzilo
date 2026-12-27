@@ -23,29 +23,28 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 // The machine's one turn, before anything starts, where the run has none (scripts/turn.js).
 await takeTurn();
 
-const BUILT = `konzilo-backup:destination-${process.pid}`;
+// The backup's image, by a name of its own, which says what of the core it holds (ADR 0103).
+const IMAGE = `konzilo-backup:destination-${process.pid}`;
 
 // Each state is a container of its own, a few at a time.
 describe('a backup destination, in each state it may be left in', { concurrency: 3 }, () => {
-  let image = null;
-
   // What the state `name` came to, as destination-states.mjs says it.
   const state = async (name) => {
-    const { stdout } = await promisify(execFile)('docker', ['run', '--rm', '--network', 'none', '--volume', `${core}acceptance/lib:/states:ro`, image, 'node', '/states/destination-states.mjs', name]);
+    const { stdout } = await promisify(execFile)('docker', ['run', '--rm', '--network', 'none', '--volume', `${core}acceptance/lib:/states:ro`, IMAGE, 'node', '/states/destination-states.mjs', name]);
     return JSON.parse(stdout);
   };
 
   before(() => {
-    image = candidateOf()?.images?.backup ?? null;
-    if (image !== null) return;
+    // The run's candidate, where it has one, or else one built as Compose builds it.
+    const candidate = candidateOf()?.images?.backup;
+    if (candidate && spawnSync('docker', ['tag', candidate, IMAGE], { stdio: 'ignore' }).status === 0) return;
     const { dockerfile, args } = imagesOf(readFileSync(`${core}compose/compose.yaml`, 'utf8'), pins()).find(({ name }) => name === 'konzilo-backup');
-    const built = spawnSync('docker', ['build', '--quiet', '--file', dockerfile, ...Object.entries(args).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]), '--tag', BUILT, '.'], { cwd: core, encoding: 'utf8' });
+    const built = spawnSync('docker', ['build', '--quiet', '--file', dockerfile, ...Object.entries(args).flatMap(([key, value]) => ['--build-arg', `${key}=${value}`]), '--tag', IMAGE, '.'], { cwd: core, encoding: 'utf8' });
     assert.equal(built.status, 0, built.stderr);
-    image = BUILT;
   }, { timeout: 1_200_000 });
 
   after(() => {
-    if (image === BUILT) spawnSync('docker', ['image', 'rm', BUILT], { stdio: 'ignore' });
+    spawnSync('docker', ['image', 'rm', IMAGE], { stdio: 'ignore' });
   });
 
   const BACKED_UP = { read: true, check: 'whole' };
