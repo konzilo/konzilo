@@ -3,8 +3,8 @@
 // files hold no Compose file. `konzilo up` is `docker compose up --wait`, which returns once the
 // copy's hosts answer, and then says the copy's addresses, as its settings and the shell give them.
 // Every command refuses a folder that is no site's, and a site that lists the core or Astro, before
-// Compose runs. Those that make the site's pages name what of Konzilo's the site's own styles call by a
-// former name, which stops none of them.
+// Compose runs. Those that make the site's pages name what of Konzilo's the site's own styles, and the
+// packages it depends on, call by a former name, which stops none of them.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
+import { formerPackages } from '../former-packages.js';
 import { formerStyles } from '../former-styles.js';
 import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { packagesRefusal, siteRefusal } from '../site-packages.js';
@@ -27,15 +28,31 @@ const RUNS_CODE = ['up', 'dev', 'build', 'run'];
 // Those of them that make the site's pages, which a former name in its own styles changes the look of.
 const MAKES_PAGES = ['up', 'dev', 'build'];
 
+// What the site at `site`, whose pages are made, is told that stops nothing, as lines: the former names
+// in its own styles, and the packages made for the core by its former name.
+export const formerNamesTold = (site) => [...formerStyles(site), ...formerPackages(site)];
+
+// Whether the folder `site` is one Konzilo's command takes for a site's (src/launcher/site.js).
+function isSites(site) {
+  if (existsSync(join(site, 'site-description.json'))) return true;
+  try {
+    return JSON.parse(readFileSync(join(site, 'package.json'), 'utf8'))?.engines?.konzilo !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 // The site at `site`, checked before anything runs on it: a site's folder, holding its
 // package.json and `.env`, that lists neither the core nor Astro and, where its code is run, imports
 // the core by its package's name. `command` names what was run. One refused as its pages were to be made
-// is told of the former names in its own styles too, first, so that its developer reads all there is to
+// is told of the former names that stop nothing too, first, so that its developer reads all there is to
 // change at once.
 export function checkedSite(site, command) {
-  if (!existsSync(join(site, 'package.json')) || !existsSync(join(site, '.env'))) throw new LocalCopyRefusal(`${site} holds no site: run konzilo ${command} in a site's folder, which holds its package.json and .env`);
+  const [manifest, settings] = ['package.json', '.env'].map((name) => existsSync(join(site, name)));
+  if (manifest && !settings && isSites(site)) throw new LocalCopyRefusal(`${site} holds no .env, the settings of the site's local copy: run konzilo new-site <the site's name> in another folder, and copy .env and local-secrets/ from the site it makes`);
+  if (!manifest || !settings) throw new LocalCopyRefusal(`${site} holds no site: run konzilo ${command} in a site's folder, which holds its package.json and .env`);
   const refused = RUNS_CODE.includes(command) ? siteRefusal(site) : packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
-  if (refused) throw new LocalCopyRefusal([...(MAKES_PAGES.includes(command) ? formerStyles(site) : []), refused].join('\n'));
+  if (refused) throw new LocalCopyRefusal([...(MAKES_PAGES.includes(command) ? formerNamesTold(site) : []), refused].join('\n'));
   return site;
 }
 
@@ -90,7 +107,7 @@ export function composeOn(site, args, env, { person = thisPerson(), user = userO
 }
 
 // `konzilo up [<Compose's options>]`: starts the copy and waits for it, then says its addresses, for
-// `person`, last, below what the site's own styles call by a former name. Where the services read a
+// `person`, last, below what is called by a former name that stops nothing. Where the services read a
 // copy of the person's files, it refuses, with nothing started, a Compose too old for that and a
 // password the copy would not take. Gives the exit status.
 export function up(site, args, { env, log, say, person = thisPerson() }) {
@@ -100,10 +117,11 @@ export function up(site, args, { env, log, say, person = thisPerson() }) {
   if (refused) throw new LocalCopyRefusal(refused);
   const status = composeOn(site, ['up', '--wait', ...args], env, { user });
   if (status !== 0) {
+    formerPackages(site).forEach(log);
     log(`the local copy did not come up: docker compose up --wait exited ${status}; konzilo compose logs <service> says why`);
     return status;
   }
-  formerStyles(site).forEach(log);
+  formerNamesTold(site).forEach(log);
   say(`${addressesOf(settings).join('\n')}\n`);
   return 0;
 }

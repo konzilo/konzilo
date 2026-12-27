@@ -226,6 +226,40 @@ describe('a local copy\'s commands', () => {
     }
   });
 
+  // Such a package fails in a build with what a bundler says of a name that is not there, so it is told
+  // whether the copy came up or not.
+  test('names each package the site depends on that is made for the core by its former name, also where the copy does not come up', () => {
+    writeFileSync(join(site, 'package-lock.json'), '{\n  "lockfileVersion": 3,\n  "packages": {\n    "node_modules/acme-cards": { "version": "1.2.0", "peerDependencies": { "@kntnt/konzilo": ">=0.41" } }\n  }\n}\n');
+    const told = 'konzilo: package-lock.json:4: warning: the package acme-cards 1.2.0 is made for @kntnt/konzilo, ';
+    try {
+      for (const command of ['up', 'dev', 'build']) {
+        const ran = run([command]);
+        assert.equal(ran.status, 0, ran.stderr);
+        assert.ok(ran.stderr.includes(told), `${command}: ${ran.stderr}`);
+      }
+      assert.ok(!run(['down']).stderr.includes('warning'));
+      writeFileSync(join(bin, 'status'), '1');
+      const failed = run(['up']);
+      assert.equal(failed.status, 1);
+      assert.ok(failed.stderr.indexOf(told) >= 0 && failed.stderr.indexOf(told) < failed.stderr.indexOf('the local copy did not come up'), failed.stderr);
+    } finally {
+      rmSync(join(site, 'package-lock.json'));
+    }
+  });
+
+  // One that new-site did not make, or whose developer kept them out of Git.
+  test('says of a site\'s folder without its settings where they are had, and runs nothing', () => {
+    const cloned = join(root, 'cloned');
+    mkdirSync(cloned, { recursive: true });
+    writeFileSync(join(cloned, 'package.json'), '{ "name": "cloned", "engines": { "konzilo": "0.42" } }\n');
+    for (const args of [['up'], ['down'], ['dev']]) {
+      const refused = spawnSync(process.execPath, [command, ...args], { cwd: cloned, env: env({ KONZILO_SITE_DIR: cloned }), encoding: 'utf8' });
+      assert.equal(refused.status, 1, args[0]);
+      assert.equal(refused.stderr, `konzilo: ${cloned} holds no .env, the settings of the site's local copy: run konzilo new-site <the site's name> in another folder, and copy .env and local-secrets/ from the site it makes\n`);
+    }
+    assert.deepEqual(calls(), []);
+  });
+
   test('refuses a folder that is no site\'s, and runs nothing', () => {
     const elsewhere = join(root, 'elsewhere');
     mkdirSync(elsewhere, { recursive: true });
