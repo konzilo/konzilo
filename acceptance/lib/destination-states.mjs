@@ -21,7 +21,7 @@ const OTHER_KEY = join(folder, 'other-key');
 writeFileSync(OTHER_KEY, 'an owner\'s own passphrase\n');
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
-const { environmentOf, restic, must, held, archived, heldStill, untilHeld, madeTwice, setBack, anHourOld } = byHand({ folder, key: KEY });
+const { environmentOf, restic, must, held, archived, heldStill, untilHeld, madeTwice, setBack, setBackUntil, anHourOld } = byHand({ folder, key: KEY });
 // Everything a destination holds but its locks, by path and digest.
 const contentsOf = (repository) => Object.fromEntries(readdirSync(repository, { recursive: true }).filter((path) => statSync(join(repository, path)).isFile()).sort().map((path) => [path, createHash('sha256').update(readFileSync(join(repository, path))).digest('hex')]));
 
@@ -78,14 +78,19 @@ const STATES = {
     const copy = place('copy');
     cpSync(repository, copy, { recursive: true });
     const other = anHourOld(copy, keys, { wrongFirst: true });
+    // There the owner's key begins as the right one does, which restic says nothing of; and then
+    // otherwise, where the keys cannot be listed.
+    const alike = setBackUntil(copy, owners, (id) => id[0] === other.right[0]);
     const restored = (await ownOf(copy).snapshots()).length;
+    setBackUntil(copy, alike, (id) => id[0] !== other.right[0]);
+    const guessed = (await ownOf(copy, { rclone: 'no-such-program' }).snapshots()).length;
     const told = [];
     const own = ownOf(repository, { told });
     const opened = await own.ready();
     const snapshots = (await own.snapshots()).length;
     const later = [];
     const after = await backedUp(repository, ownOf(repository, { told: later }));
-    return { keys: { ...keys, owners }, copied: { restored, keys: held(copy, 'keys').length, wrong: other.wrong }, told, opened, snapshots, later, after, ownersOpens: restic(repository, ['snapshots'], { key: OTHER_KEY }).status };
+    return { keys: { ...keys, owners }, copied: { restored, guessed, keys: held(copy, 'keys').length, wrong: other.wrong }, told, opened, snapshots, later, after, ownersOpens: restic(repository, ['snapshots'], { key: OTHER_KEY }).status };
   },
   // No key opens the configuration, which is damaged, whatever its keys.
   async 'none opens'() {

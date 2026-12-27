@@ -61,7 +61,7 @@ describe('a backup destination, in each state it may be left in', { concurrency:
 
   test('takes a wrong key away where backups went through, and touches no owner\'s, and a copy that lists its keys otherwise is read as it is', async () => {
     const { keys, copied, told, opened, snapshots, later, after: done, ownersOpens } = await state('right first');
-    assert.deepEqual([copied.restored, copied.keys], [1, 3], 'read by the right key, nothing changed');
+    assert.deepEqual([copied.restored, copied.guessed, copied.keys], [1, 1, 3], 'read by the right key, nothing changed');
     assert.deepEqual([opened, snapshots], ['opened', 1]);
     assert.deepEqual(told.map(({ key, removed }) => [key, removed]), [[keys.wrong, true]]);
     assert.deepEqual(later, []);

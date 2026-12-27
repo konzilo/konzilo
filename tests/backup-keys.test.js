@@ -29,7 +29,7 @@ const RESTIC = join(folder, 'restic');
 writeFileSync(RESTIC, `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
-const root = process.env.RESTIC_REPOSITORY.replace(/^rclone:(?::[^:]*|[^:]*):/, '');
+const root = process.env.RESTIC_REPOSITORY.replace(/^(?:rclone:(?::[^:]*|[^:]*)|azure:[^:]*):/, '');
 fs.appendFileSync(${JSON.stringify(join(folder, 'reached'))}, JSON.stringify({ program: 'restic', words: [...process.argv.slice(2), process.env.RESTIC_REPOSITORY], pass: process.env.RCLONE_CONFIG_KONZILODESTINATION_PASS }) + '\\n');
 const at = (...names) => path.join(root, ...names);
 const args = process.argv.slice(2);
@@ -167,11 +167,23 @@ test('takes away nothing but the wrong key where it wrote nothing', async () => 
   assert.deepEqual(keysAt(root), [RIGHT]);
 });
 
-test('finds the key that opens a destination where it begins as the wrong one does, and reads by it with nothing changed', async () => {
-  const alike = `4fa${'b'.repeat(61)}`;
-  const root = destination({ keys: [{ id: WRONG, master: 'A' }, { id: alike, master: 'B' }] });
-  assert.deepEqual(await own(root).snapshots(), []);
-  assert.deepEqual(keysAt(root), [WRONG, alike].sort());
+// restic takes a hint two keys begin with for none, and says nothing of it.
+test('finds the key that opens a destination whichever other key begins as it does, and reads by it with nothing changed', async () => {
+  const alike = (id) => `${id.slice(0, 1)}${id[1] === '0' ? '1' : '0'}${id.slice(2)}`;
+  const ways = {
+    'the wrong one': [{ id: WRONG, master: 'A' }, { id: alike(WRONG), master: 'B' }],
+    'the wrong one, further on': [{ id: WRONG, master: 'A' }, { id: `4fa${'b'.repeat(61)}`, master: 'B' }],
+    'an owner\'s': [{ id: WRONG, master: 'A' }, { id: RIGHT, master: 'B' }, { id: alike(RIGHT), master: 'B', password: 'an owner\'s' }],
+  };
+  for (const [which, keys] of Object.entries(ways)) {
+    const root = destination({ keys });
+    // Where its keys can be listed, each is tried by its whole ID, and none is guessed at.
+    const asked = await askedBy(async () => assert.deepEqual(await own(root).snapshots(), [], which));
+    assert.ok(asked.length <= keys.length + 1, `${which}: ${asked.length} calls`);
+    // Where they cannot be.
+    assert.deepEqual(await own(`azure:acme:${root}`).snapshots(), [], `${which}, by guessing`);
+    assert.deepEqual(keysAt(root), keys.map(({ id }) => id).sort());
+  }
 });
 
 test('leaves a wrong key whose maker may not be done, one another works beside, one that cannot be taken away and one of two configurations, and goes on by the right one', async () => {
@@ -261,6 +273,7 @@ test('reads and removes a REST server\'s files as restic\'s own protocol has the
     await new Promise((go) => server.on('listening', go));
     const place = placeOf(`rest:http://127.0.0.1:${server.address().port}/acme`, { variables: { RESTIC_REST_USERNAME: 'anna', RESTIC_REST_PASSWORD: 'secret' } });
     assert.deepEqual(await place.files(), ['keys/k1']);
+    assert.deepEqual(await place.keys(), ['k1']);
     assert.equal(await place.read('keys/k1'), 'a key');
     await place.remove('keys/k1');
     assert.deepEqual(asked.at(-1), ['DELETE', '/acme/keys/k1', `Basic ${Buffer.from('anna:secret').toString('base64')}`]);

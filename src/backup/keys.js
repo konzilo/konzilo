@@ -29,7 +29,7 @@ import { promisify } from 'node:util';
 export const MAKING_ENDS_WITHIN = 30 * 60_000;
 
 const HEX = [...'0123456789abcdef'];
-// How many characters of a key's ID are tried where others begin alike.
+// How many characters of a key's ID are tried where the wrong key begins alike.
 const DEEPEST = 4;
 
 // The key that opened by the password and then not the configuration, as restic's failure names it,
@@ -54,15 +54,32 @@ async function openedBy(start, { call, failure }) {
 }
 
 // The ID of the key that opens the configuration, where restic tried `wrong` first, which does not,
-// or null where none is found. Nothing lists the keys of a destination that does not open, so each
-// first character of an ID is tried in turn, and further ones where the wrong key's own hides
-// another that begins alike.
-export async function rightKey(wrong, restic) {
+// or null where none is found. restic lists no key of a destination that does not open, so `listed()`
+// gives the IDs otherwise, or null where they cannot be had; each is then tried by its whole ID.
+export async function rightKey(wrong, { listed, ...restic }) {
+  const ids = await listed();
+  // A list the wrong key is not in is of something else.
+  if (!ids?.includes(wrong)) return guessedKey(wrong, restic);
+  for (const id of ids) {
+    if (id !== wrong && (await openedBy(id, restic)).opens) return id;
+  }
+  return null;
+}
+
+// The same with no list: by each first character of an ID, by further ones where the wrong key's own
+// hides another that begins alike, and then by each two, since two others that begin alike hide each
+// other, which restic says nothing of.
+async function guessedKey(wrong, restic) {
   const starts = [...HEX];
   for (const start of starts) {
     const { id, opens } = await openedBy(start, restic);
     if (opens) return id;
     if (id === wrong && id.startsWith(start) && start.length < DEEPEST) starts.push(...HEX.map((next) => start + next));
+  }
+  for (const start of HEX.flatMap((first) => HEX.map((next) => first + next))) {
+    if (starts.includes(start)) continue;
+    const { id, opens } = await openedBy(start, restic);
+    if (opens) return id;
   }
   return null;
 }

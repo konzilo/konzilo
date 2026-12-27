@@ -83,6 +83,14 @@ export function byHand({ folder, key }) {
     return name;
   }
 
+  // Sets back when the key `id` was made, a second at a time, until its ID is as `asked` says of it,
+  // and gives that.
+  function setBackUntil(repository, id, asked) {
+    let name = id;
+    while (!asked(name)) name = setBack(repository, name, 1000);
+    return name;
+  }
+
   // The same destination with both keys made an hour ago and more, listed so that restic tries the
   // wrong one first, or not, as `wrongFirst` says.
   function anHourOld(repository, { wrong, right }, { wrongFirst }) {
@@ -94,7 +102,7 @@ export function byHand({ folder, key }) {
     throw new Error('restic never tried the keys in that order');
   }
 
-  return { environmentOf, restic, must, held, archived, heldStill, untilHeld, madeTwice, setBack, anHourOld };
+  return { environmentOf, restic, must, held, archived, heldStill, untilHeld, madeTwice, setBack, setBackUntil, anHourOld };
 }
 
 if (import.meta.main) {
