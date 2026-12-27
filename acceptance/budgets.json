@@ -3,6 +3,7 @@
   "seconds": {
     "acceptance/archive.test.js": 700,
     "acceptance/authors.test.js": 40,
+    "acceptance/backup-destination.test.js": 150,
     "acceptance/backup.test.js": 710,
     "acceptance/chosen-posts.test.js": 80,
     "acceptance/collections.test.js": 220,
@@ -34,6 +35,7 @@
     "acceptance/field-look.test.js": 140,
     "acceptance/field.test.js": 360,
     "acceptance/focal-point.test.js": 40,
+    "acceptance/forgejo-secrets.test.js": 230,
     "acceptance/form-refusals.test.js": 150,
     "acceptance/form.test.js": 190,
     "acceptance/history-languages.test.js": 60,

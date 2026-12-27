@@ -25,8 +25,10 @@ import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { componentChecksOf } from '../intake/component-checks.js';
 import { keepMaster, sweepUnfinished, walk, writeContent } from '../intake/content-folder.js';
 import { namedDocumentOriginals } from '../intake/document-originals.js';
+import { heavyOriginals } from '../intake/heavy-originals.js';
 import { imagesFrom, mastersAtOnce, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
+import { brokenSaid } from '../intake/run.js';
 import { idsNamed } from '../intake/post-names.js';
 import { reader } from '../intake/reader.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE, siteDescription } from '../site-description.js';
@@ -222,13 +224,14 @@ export function draftProblem(site, { path, fields, images: given = [] } = {}) {
 // gives it. `content`: the preview's content folder. `adminHost` and `publicHosts`: as the intake
 // takes them.
 // `components`: the site's check of what its components hold, as intake/component-checks.js
-// gives it, or null. `warn`: where a run that broke is told of.
+// gives it, or null. `heavy`: the file that keeps which originals took too much to make a master of
+// (intake/heavy-originals.js), if any. `warn`: where a run that broke is told of.
 //
 // A moment is null for now, or a later moment on the timeline, as the intake writes one. `coming`
 // is the source file asked for as its post beside it, or null, and `staying` that of the refused
 // draft whose last good page stays there, or null: a run of its own, which that draft's pane alone
 // is shown (pane()), while a tab, the timeline and every other pane read the drafts as they are.
-export function previewRunner({ site: described, source, content, adminHost = null, publicHosts = [], now = () => new Date(), images: imagesOf = imagesFrom, components = null, warn = console.error }) {
+export function previewRunner({ site: described, source, content, adminHost = null, publicHosts = [], now = () => new Date(), images: imagesOf = imagesFrom, heavy = null, components = null, warn = console.error }) {
   const site = siteDescription(described);
   const drafts = new Map();
   // How many times the drafts have changed, and what was last read, so that a run with nothing
@@ -278,7 +281,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
     // Each master is kept as it is made, so that a preview stopped before its first run is over
     // makes only the rest at its next start.
-    images = { key, of: await imagesOf(originals, masters, { atOnce: MASTERS_AT_ONCE, made: (master) => keepMaster(content, master) }) };
+    images = { key, of: await imagesOf(originals, masters, { atOnce: MASTERS_AT_ONCE, made: (master) => keepMaster(content, master), heavy: heavy === null ? null : heavyOriginals(heavy) }) };
     return images.of;
   };
 
@@ -451,6 +454,15 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return stays ? sceneKey(lastGood.moment, lastGood.coming, path) : null;
   };
 
+  // A file whose reading broke is told of once for each fault, whatever number of runs find it.
+  const toldOf = new Set();
+  const tellOf = (broken) => {
+    const said = brokenSaid(broken);
+    if (toldOf.has(said)) return;
+    toldOf.add(said);
+    warn(`The preview: ${said}`);
+  };
+
   // The run at `moment`, with `coming` asked for as its post, and with what the draft at `staying`
   // held at its last good page in the draft's place, made again where what is read has changed
   // since, or, now's, where a moment it waited for has come.
@@ -479,6 +491,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       warn(`The preview could not show every saved post, and shows those published and the drafts being edited: ${error.message}`);
       result = intake({ ...given, preview: input.drafts });
     }
+    for (const broken of result.broken) tellOf(broken);
     const leaves = leavesOf(result, before);
     const made = { from, moment, coming, staying, result, version: versionOf(leaves), leaves, kept: keptIn(result, before) };
     runs.delete(key);
@@ -742,6 +755,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
         const onPage = earlier?.marked ?? [];
         // The site's answer to the draft with `shown` for its body.
         let read = false;
+        // What reading it threw, where it broke (`broken` of intake()).
+        let broke = null;
         const answered = async (shown) => {
           const draft = { ...kept, contents: shown === body ? kept.written : draftFile({ ...fields, body: shown }), remembered, marked: onPage, lastGood: drafts.get(path)?.lastGood ?? null, stays: drafts.get(path)?.stays ?? false };
           drafts.set(path, draft);
@@ -750,6 +765,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           read = true;
           const scene = sceneOf(path, runAt(null).result) ?? { moment: null, coming: null, post: path };
           const { result } = runAt(scene.moment, scene.coming);
+          broke = result.broken.find(({ file }) => file === path)?.error ?? null;
           const refusals = result.refusals.filter(({ file }) => file === path).map((one) => shownRefusal(one, first));
           // A coming version whose post is not there has no page, as postPage() says of a saved
           // one, whatever address the ledger remembers of a post that is gone.
@@ -794,6 +810,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
           check: async (shown) => {
             standsAsWritten = false;
             around = await answered(shown);
+            if (broke !== null) throw broke;
             return around.refusals;
           },
         }).catch((error) => {

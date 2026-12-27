@@ -58,7 +58,7 @@ describe('the purge\'s program', () => {
     assert.equal(seen[0].request.path, 'articles/aaaaaaaaaaaa.md');
     assert.equal(seen[0].held, true, 'no build runs meanwhile');
     assert.deepEqual(seen[0].state, { id: 'p1', state: 'running', at: '2026-11-26T10:00:00.000Z' });
-    assert.deepEqual(control.purgeState(), { id: 'p1', state: 'done', at: '2026-11-26T10:00:00.000Z' });
+    assert.deepEqual(control.purgeState(), { id: 'p1', state: 'done', at: '2026-11-26T10:00:00.000Z', entry: { path: 'articles/aaaaaaaaaaaa.md' } });
     assert.equal(control.buildsHeld(), false);
     assert.equal(control.purgeRequest(), null);
     assert.equal(control.requested(), true, 'a build follows');
@@ -96,11 +96,11 @@ describe('the purge\'s program', () => {
     assert.equal(control.purgedAt(), '2026-11-26T10:00:00.000Z', 'a purge not made notes nothing');
   });
 
-  test('names the addresses the entry had once it is done, which the service takes out of its counts of addresses not found', async () => {
+  test('names the entry and the addresses it had once it is done, which the service takes out of its counts of addresses not found', async () => {
     const control = controlOf();
     control.askPurge({ id: 'p5', path: 'articles/aaaaaaaaaaaa.md' });
     await running(control, async () => ({ addresses: ['/the-meadow', '/old-meadow'] }));
-    assert.deepEqual(control.purgeState(), { id: 'p5', state: 'done', at: '2026-11-26T10:00:00.000Z', addresses: ['/the-meadow', '/old-meadow'] });
+    assert.deepEqual(control.purgeState(), { id: 'p5', state: 'done', at: '2026-11-26T10:00:00.000Z', entry: { path: 'articles/aaaaaaaaaaaa.md' }, addresses: ['/the-meadow', '/old-meadow'] });
   });
 
   test('names the new identity of each save it rewrote once it is done, which the service carries who pushed it over to', async () => {
@@ -108,7 +108,7 @@ describe('the purge\'s program', () => {
     control.askPurge({ id: 'p9', path: 'articles/aaaaaaaaaaaa.md' });
     const renamed = { ['a'.repeat(40)]: 'b'.repeat(40), ['c'.repeat(40)]: null };
     await running(control, async () => ({ renamed }));
-    assert.deepEqual(control.purgeState(), { id: 'p9', state: 'done', at: '2026-11-26T10:00:00.000Z', renamed });
+    assert.deepEqual(control.purgeState(), { id: 'p9', state: 'done', at: '2026-11-26T10:00:00.000Z', entry: { path: 'articles/aaaaaaaaaaaa.md' }, renamed });
   });
 
   // So that a restore of a backup made before it makes it again (ADR 0099).
@@ -193,6 +193,21 @@ describe('the purge\'s program', () => {
     assert.deepEqual([seen, control.purgeRequest(), control.buildsHeld()], [['articles/aaaaaaaaaaaa.md'], null, false]);
   });
 
+  test('says as it starts that one it was at as it was stopped, and that the service has given up on, was not made', async () => {
+    const control = controlOf();
+    const request = { id: 'p1', path: 'articles/aaaaaaaaaaaa.md' };
+    control.writePurgeState({ id: 'p1', state: 'running', at: '2026-11-26T09:00:00Z' });
+    control.writeProgress({ id: 'p1', request, steps: ['planned'], planned: {} });
+    control.holdBuilds();
+    await running(control, async () => assert.fail('nothing is asked for'));
+    assert.deepEqual([control.purgeState(), control.progress(), control.buildsHeld()], [{ id: 'p1', state: 'failed', reason: 'broke', at: '2026-11-26T10:00:00.000Z' }, null, false]);
+
+    control.writePurgeState({ id: 'p1', state: 'running', at: '2026-11-26T09:00:00Z' });
+    control.writeProgress({ id: 'p1', request, steps: ['planned', 'source'], planned: {} });
+    await running(control, async () => assert.fail('nothing is asked for'));
+    assert.deepEqual([control.purgeState().state, control.progress().id], ['unfinished', 'p1'], 'one whose source it had pushed');
+  });
+
   test('says why a purge was refused or broke, and lets the builds go on', async () => {
     const control = controlOf();
     control.askPurge({ id: 'p3', path: 'articles/aaaaaaaaaaaa.md' });
@@ -246,7 +261,7 @@ describe('the purge\'s program', () => {
       return { addresses: ['/the-meadow'] };
     });
     assert.deepEqual(seen, [{ request: asked, source: true, content: false }], 'from the step it had not taken, as it was asked for');
-    assert.deepEqual(control.purgeState(), { id: 'p7', state: 'done', at: '2026-11-26T10:00:00.000Z', addresses: ['/the-meadow'] });
+    assert.deepEqual(control.purgeState(), { id: 'p7', state: 'done', at: '2026-11-26T10:00:00.000Z', entry: { path: 'articles/aaaaaaaaaaaa.md', collection: 'articles', kind: 'post' }, addresses: ['/the-meadow'] });
     assert.equal(control.progress(), null);
     assert.equal(control.buildsHeld(), false);
     assert.equal(control.requested(), true, 'a build follows');
@@ -316,7 +331,7 @@ describe('the purge\'s program', () => {
       },
     });
     assert.deepEqual(seen, [{ mark: '', after: 2 }], 'once the collection let go, under its own mark');
-    assert.deepEqual(control.purgeState(), { id: 'p20', state: 'done', at: '2026-11-26T10:00:00.000Z' });
+    assert.deepEqual(control.purgeState(), { id: 'p20', state: 'done', at: '2026-11-26T10:00:00.000Z', entry: { path: 'articles/aaaaaaaaaaaa.md' } });
   });
 
   test('takes over the mark of a collection that was stopped, and leaves a running one\'s as it starts', async () => {
@@ -328,6 +343,6 @@ describe('the purge\'s program', () => {
     control.holdBuilds(collectionMark(collectionFor('export'), Date.parse('2026-11-26T09:50:00Z')));
     control.askPurge({ id: 'p21', path: 'articles/aaaaaaaaaaaa.md' });
     await running(control, async () => ({}));
-    assert.deepEqual(control.purgeState(), { id: 'p21', state: 'done', at: '2026-11-26T10:00:00.000Z' });
+    assert.deepEqual(control.purgeState(), { id: 'p21', state: 'done', at: '2026-11-26T10:00:00.000Z', entry: { path: 'articles/aaaaaaaaaaaa.md' } });
   });
 });

@@ -83,6 +83,18 @@ test('keeps of a site whose data a backup takes the place of the purge asked for
     control.takeUpPurge();
     control.writePurgeState({ id: 'p1', state: 'done' });
   }), each(null), 'one that is done');
+  assert.deepEqual(left((control) => {
+    control.askPurge(ASKED);
+    control.takeUpPurge();
+    control.writePurgeState({ id: 'p1', state: 'running' });
+    control.writeProgress({ id: 'p1', request: ASKED, steps: ['planned'], planned: {} });
+    control.takePurgeRequest('p1');
+  }), each(null), 'one the service gave up on, which an Admin has been told was not made');
+  assert.deepEqual(left((control) => {
+    control.askPurge(ASKED);
+    control.takeUpPurge();
+    control.writePurgeState({ id: 'p1', state: 'failed', reason: 'not-found' });
+  }), each(null), 'one that was refused');
 });
 
 test('keeps a purge that waits for forms, and the forms it waits for, until it is taken away by its name', () => {

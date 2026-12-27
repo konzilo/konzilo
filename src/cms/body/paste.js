@@ -8,13 +8,14 @@
 import { Fragment, Slice } from '@milkdown/kit/prose/model';
 
 import rules from '../../format/rules.json' with { type: 'json' };
+import { isSitePath } from '../../format/site-path.js';
 import { LABELLED_LEAF, LEAF } from './nodes.js';
 
 const SCHEMES = new Set(rules.links.schemes);
 
 const linkIsAllowed = (href) => {
   if (typeof href !== 'string' || href === '') return false;
-  if (href.startsWith('/') && !href.startsWith('//')) return true;
+  if (isSitePath(href)) return true;
   const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(href)?.[1]?.toLowerCase();
   return scheme !== undefined && (SCHEMES.has(scheme) || scheme === 'konzilo');
 };

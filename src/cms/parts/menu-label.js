@@ -10,6 +10,7 @@
 // gives none here.
 
 import { labelLeadingTo } from '../../format/menus.js';
+import { jsonIn } from '../../format/source-file.js';
 import { sourceReader } from '../source.js';
 
 // The source as sourceOf() names it, and `credential()`, the signed-in editor's. Gives
@@ -21,7 +22,7 @@ export function menuLabelReader({ api, repository, branch, credential, get }) {
   const entriesIn = async (path) => {
     try {
       const text = await source.text(path);
-      return text === null ? [] : JSON.parse(text)?.items ?? [];
+      return text === null ? [] : jsonIn(text).value?.items ?? [];
     } catch {
       return [];
     }

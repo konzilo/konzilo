@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -100,6 +100,29 @@ describe('the site\'s design', () => {
     // And it stays for as long as the fault does.
     const again = await taken({ 'design/design.json': design('red;') }, { ledger: broken.ledger });
     assert.deepEqual(again.keep, FILES);
+  });
+
+  // Whoever may push can put a file there, and what is made of it goes before the check of who did.
+  test('one that takes too long to look through, or whose folder is larger than a design may be, is refused, and the last one stays', async () => {
+    const first = await taken(withFace);
+    const parts = 9_000;
+    const intricate = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><style>${Array.from({ length: parts }, (_, at) => `.a${at}{fill:red}`).join('')}</style>${Array.from({ length: parts }, (_, at) => `<path class="a${at}" d="M0 0L${at} 1L2 ${at}z"/>`).join('')}</svg>`;
+    let turns = 0;
+    const turning = setInterval(() => { turns += 1; }, 20);
+    const slow = await designIn(newFolder({ 'design/design.json': design('#123456', { assets: { logo: 'mark.svg' } }), 'design/mark.svg': intricate }), { within: 1_500 });
+    clearInterval(turning);
+    assert.ok(turns > 30, `only ${turns} turns: the run stood still`);
+    assert.deepEqual(slow.refusals.map(({ name }) => name), ['refusal.design-heavy']);
+    const large = newFolder(withFace);
+    writeFileSync(join(large, 'design/film.bin'), '');
+    // More than a buffer holds, and none of it on the disk.
+    truncateSync(join(large, 'design/film.bin'), 12 * 1024 ** 3);
+    for (const [given, name] of [[slow, 'refusal.design-heavy'], [await designIn(large), 'refusal.design-folder-large']]) {
+      const held = run({}, description, { design: given, ledger: first.ledger });
+      assert.deepEqual([held.refusals.map((one) => one.name), held.keep], [[name], FILES]);
+    }
+    const editors = { 'design/design.json': { by: 'editor@example.com', admin: false } };
+    assert.deepEqual(run({}, description, { design: slow, ledger: first.ledger, changes: editors }).refusals.map(({ name }) => name), ['refusal.admin-file']);
   });
 
   test('a fault of the design\'s takes nothing from the posts beside it', async () => {

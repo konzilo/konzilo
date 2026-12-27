@@ -32,7 +32,8 @@ const asked = (purge, title, version) => {
 // What this tab purged before it loaded again, by `purge`, the last purge as the service tells it
 // to an Admin: { title, version }, as the tab kept them, where it is the purge this tab asked for
 // and is done, else null.
-// What the tab kept goes once that purge has ended, and is said for as long as the page is open.
+// What the tab kept goes once that purge has ended, which one given up on may yet do, and is said for
+// as long as the page is open.
 let purgedLast;
 export function purgedBefore(purge) {
   if (purgedLast !== undefined) return purgedLast;
@@ -43,7 +44,7 @@ export function purgedBefore(purge) {
     kept = null;
   }
   if (kept === null || purge?.id !== kept.id) return null;
-  if (!['done', 'failed'].includes(purge.state)) return null;
+  if (!['done', 'failed'].includes(purge.state) || purge.reason === 'unanswered') return null;
   try {
     globalThis.sessionStorage?.removeItem(PURGED_KEY);
   } catch { /* Said once all the same. */ }
@@ -60,8 +61,8 @@ function formShown({ form, name, since }, collectionOf) {
 }
 
 // Why a purge of an entry was not made, in words.
-const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', unfinished: 'deleted.purgeFailed-unfinished' };
-const failedWords = (reason) => say(FAILED[reason] ?? 'deleted.purgeFailed-broke');
+const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', 'not-begun': 'deleted.purgeFailed-not-begun', unfinished: 'deleted.purgeFailed-unfinished' };
+export const failedWords = (reason) => say(FAILED[reason] ?? 'deleted.purgeFailed-broke');
 
 // A deleted entry as the dialog purges it, `row` as the *Deleted* page lists and names it: what it
 // is called, what goes, and how it is confirmed and asked for, kept for the page from the moment it

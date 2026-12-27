@@ -6,7 +6,7 @@
 //
 // Nothing here imports Astro: the presentation's component hands it Astro's getEntry() and getImage()
 // (../../astro/presentations/), and what draws a list without a site its own.
-import { isPlace, masterWidths, ratioFrom, teaserPictures } from '../images.js';
+import { isPlace, masterWidths, ratioFrom, seriesPicture, teaserPictures } from '../images.js';
 import { ownSummary } from '../../format/article-parts.js';
 import { BUILT_IN_TAXONOMIES } from '../../format/built-in-types.js';
 import presentations from '../../format/konzilo-components/presentations.json' with { type: 'json' };
@@ -16,6 +16,7 @@ import { countText } from '../words.js';
 import { FILTER_GROUPS, FILTER_VALUES, filterKeys, itemMatches } from './visitor-filters.js';
 import { fileWords } from './content-loop.js';
 import { escapeText, tag, voidTag } from './html.js';
+import { card, cardGrid, cardLink, cardPicture, cardText } from './pieces.js';
 import { withMark } from './render.js';
 
 // The presentations Konzilo draws, by their names.
@@ -94,6 +95,10 @@ export async function postPicture(image, drawn, getImage) {
   };
 }
 
+// The widths and sizes a card's picture is made in where nothing says how many cards stand beside it: those of two, the
+// widest a card of any number is drawn in a window of any width.
+export const cardPictureOf = (design, image) => seriesPicture(design, 2, { ratio: ratioOf(image) });
+
 /**
  * A post as a teaser: its address, its teaser headline, its own words, its label, the category's name or else its
  * eyebrow, its picture, the teaser's image or else its featured image, and its terms by taxonomy.
@@ -158,14 +163,14 @@ export function documentsHtml(documents = []) {
  */
 export function teaserCard(teaser, { ground, type = 'heading-5', values = {}, body = false } = {}) {
   const linked = typeof teaser.href === 'string';
-  const words = [
-    teaser.label ? tag('p', { class: 'kz-card-eyebrow', 'data-konzilo-type': 'label' }, escapeText(teaser.label)) : '',
-    tag('h3', { class: 'kz-card-heading', 'data-konzilo-type': type }, linked ? tag('a', { class: 'kz-card-link', href: teaser.href }, escapeText(teaser.headline)) : escapeText(teaser.headline)),
-    teaser.text ? tag('p', { class: 'kz-card-text', 'data-konzilo-type': 'small' }, escapeText(teaser.text)) : '',
-  ];
-  return tag('article', { class: 'kz-card', 'data-konzilo-surface': linked ? surfaceOf('link-card', ground) : undefined, ...values },
-    teaser.picture ? voidTag('img', { class: 'kz-card-picture', ...teaser.picture }) : '',
-    body ? tag('div', { class: 'kz-card-body' }, ...words) : words);
+  const headline = escapeText(teaser.headline);
+  return card({
+    picture: cardPicture(teaser.picture),
+    eyebrows: teaser.label ? [{ html: escapeText(teaser.label) }] : [],
+    heading: { type, html: linked ? cardLink(teaser.href, headline) : headline },
+    html: teaser.text ? cardText(escapeText(teaser.text)) : '',
+    together: body,
+  }, { surface: linked ? surfaceOf('link-card', ground) : undefined, ...values });
 }
 
 /**
@@ -358,10 +363,10 @@ async function filtered(posts, teasers, { ctx, options, list, settled }) {
         tag('div', { class: 'kz-visitor-filter-input' }, iconHtml('search'), voidTag('input', { class: 'kz-field-control', id: `${id}-search`, name: 'q', type: 'search' }))) : '',
       tag('button', { class: 'kz-button kz-visitor-filter-submit', type: 'submit', 'data-konzilo-variant': 'outline' }, escapeText(search ? words.search : words.show))),
     tag('p', { class: 'kz-visitor-filter-count', 'data-konzilo-type': 'small' }, escapeText(countText(words, teasers.length, total, nouns))))
-    + tag('div', { class: 'kz-card-grid kz-cards', id }, teasers.map((teaser) => teaserCard(teaser, {
+    + cardGrid(teasers.map((teaser) => teaserCard(teaser, {
       ground: ctx.ground,
       values: { 'data-konzilo-item': '', 'data-konzilo-matches': itemMatches(keys, teaser.terms) || undefined },
-    })));
+    })), { id });
 }
 
 /**
@@ -415,13 +420,13 @@ export async function presentationHtml(name, props, ctx, { getEntry, getImage } 
   const pictures = teaserPictures(ctx.design, name, posts.length, ratiosOf(), { place, number: one ? 1 : undefined });
   const teasers = await Promise.all(posts.map((post, at) => teaserOf(post, { list, getEntry, getImage, taxonomies, picture: pictures[at] })));
   if (one) {
-    const card = teaserCard(teasers[0], { ground: ctx.ground, type: 'heading-3', body: true });
-    return root(tag('div', name === 'featured' ? { class: 'kz-featured' } : { class: 'kz-card-grid kz-cards' }, card), pagerHtml(pager));
+    const whole = teaserCard(teasers[0], { ground: ctx.ground, type: 'heading-3', body: true });
+    return root(name === 'featured' ? tag('div', { class: 'kz-featured' }, whole) : cardGrid(whole), pagerHtml(pager));
   }
   if (name === 'featured') {
     return root(tag('div', { class: 'kz-featured' }, teasers.map((teaser, at) => teaserCard(teaser, { ground: ctx.ground, type: at === 0 ? 'heading-3' : 'heading-5' }))), pagerHtml(pager));
   }
   if (name === 'filtered') return root(await filtered(posts, teasers, { ctx, options: { ...options, getEntry }, list, settled }), pagerHtml(pager));
-  return root(tag('div', { class: 'kz-card-grid kz-cards' }, teasers.map((teaser) => teaserCard(teaser, { ground: ctx.ground }))), pagerHtml(pager));
+  return root(cardGrid(teasers.map((teaser) => teaserCard(teaser, { ground: ctx.ground }))), pagerHtml(pager));
 }
 

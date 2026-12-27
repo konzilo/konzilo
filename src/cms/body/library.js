@@ -13,6 +13,7 @@ import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, uploadedName } from '../../format/m
 import { base64 } from '../base64.js';
 import { contentsPath, decodedContent } from '../source.js';
 import { uploadSettingsOf } from '../image/upload-settings.js';
+import { say } from '../interface-language.js';
 
 export const THUMBNAIL_PATH = '/_konzilo/thumbnail';
 
@@ -61,6 +62,9 @@ function entryOf(text) {
   }
 }
 
+// Why no picture is shown of an image pictureAddress() has none of, in words.
+export const whyNoPicture = (library, address) => say(library?.isTooLarge?.(address) ? 'image.tooLarge' : 'image.cannotShow');
+
 // The source as sourceOf() names it, and `credential()`, the signed-in editor's.
 export function imageLibrary({ api, repository, branch, credential, get = (...args) => globalThis.fetch(...args), id = () => globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12), digest = (bytes) => globalThis.crypto.subtle.digest('SHA-256', bytes) }) {
   const ask = async (path, options = {}) => {
@@ -83,6 +87,8 @@ export function imageLibrary({ api, repository, branch, credential, get = (...ar
   // An entry's file never changes under its hash, so each is asked for once while a page is open.
   const known = new Map();
   const pictures = new Map();
+  // The originals the service has said are too large to show, by name.
+  const large = new Set();
 
   const commit = (message, files) => ask('/contents', {
     method: 'POST',
@@ -156,14 +162,19 @@ export function imageLibrary({ api, repository, branch, credential, get = (...ar
           const held = credential();
           if (!held) return null;
           const answer = await get(`${THUMBNAIL_PATH}?of=${encodeURIComponent(name)}`, { headers: { authorization: held } });
+          if (answer.status === 413) large.add(name);
           return answer.ok ? URL.createObjectURL(await answer.blob()) : null;
         })().catch(() => null).then((shown) => {
-          // Not there now may be there in a moment: a thing to ask again, and not to keep.
-          if (shown === null) pictures.delete(name);
+          // Not there now may be there in a moment: a thing to ask again, and not to keep. One too
+          // large stays so.
+          if (shown === null && !large.has(name)) pictures.delete(name);
           return shown;
         }));
       }
       return pictures.get(name);
     },
+
+    // Whether picture() has none of an image since its original is too large to show.
+    isTooLarge: (address) => large.has(mediaNameOf(address)),
   };
 }

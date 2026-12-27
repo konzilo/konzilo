@@ -570,7 +570,7 @@ const trimStart = (node) => {
 
 const trimEnd = (node) => {
   const text = textAtEdge(node, true);
-  if (text) text.value = text.value.replace(/[ \t]+$/, '');
+  if (text) text.value = text.value.replace(/(?<![ \t])[ \t]+$/, '');
 };
 
 // A space at a block's edge or at the start of a line means nothing on a page, and the writer

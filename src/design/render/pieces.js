@@ -4,7 +4,7 @@
 import { serviceOf } from '../directives/actions.js';
 import { iconHtml } from '../directives/icons.js';
 import { surfaceOf } from '../directives/surfaces.js';
-import { escapeAttribute, escapeText, tag } from './html.js';
+import { escapeAttribute, escapeText, headingName, tag, voidTag } from './html.js';
 
 // A piece's own class with those a template gives its component.
 const classed = (own, given) => [own, given].filter(Boolean).join(' ');
@@ -100,7 +100,7 @@ export function headingsMenu(stops, { label, name, loader = '' } = {}) {
  */
 export function asideBlock({ heading, level = 2, sticky = false, surface, class: className, ...attributes } = {}, html = '') {
   return tag('aside', { ...attributes, class: classed('kz-aside-block', className), 'data-konzilo-sticky': sticky ? 'true' : undefined, 'data-konzilo-surface': surface },
-    heading ? tag(`h${level}`, { 'data-konzilo-type': 'heading-6' }, heading) : '',
+    heading ? tag(headingName(level), { 'data-konzilo-type': 'heading-6' }, heading) : '',
     html);
 }
 
@@ -108,6 +108,8 @@ export function asideBlock({ heading, level = 2, sticky = false, surface, class:
 
 // The icon of each status.
 const STATUS_ICONS = Object.freeze({ info: 'info', success: 'circle-check', warning: 'triangle-alert', error: 'circle-x' });
+
+const CALLOUT_STYLES = new Set(['filled', 'outlined']);
 
 /**
  * A callout's `status` and `style`, each its first value where it is given none it takes, and the `surface` it stands on,
@@ -123,17 +125,19 @@ export function calloutLook({ status, style }) {
  * A callout, a note set apart from the text. The status is told by its icon's name where the callout has a heading, and
  * else in words in the heading's place, beside an icon that then is decoration.
  * @param {{ status?: string, style?: string, heading?: string, level?: number, role?: string, class?: string }} [props]
- *   `status`, `info`, `success`, `warning` or `error`; `style`, `filled` or `outlined`; `heading`, its words as HTML, and
- *   its `level`; any attribute besides, such as `role`, for one that is a live region.
+ *   `status`, `info`, `success`, `warning` or `error`; `style`, `filled` or `outlined`, or else CSS for the
+ *   callout, which is then filled; `heading`, its words as HTML, and its `level`; any attribute besides, such as `role`, for one that is a live region.
  * @param {{ html?: string, words: object, eyebrows?: object[], headingAttributes?: object }} parts `html`, what it holds;
  *   `words`, the page's own, each status's by its name; `eyebrows`, over the heading, as a heading group takes them; and
  *   `headingAttributes`, any attribute the heading has besides, such as its id.
  */
 export function callout({ status: given, style: styled, heading, level = 3, class: className, ...attributes } = {}, { html = '', words, eyebrows = [], headingAttributes = {} }) {
   const { status, style, surface } = calloutLook({ status: given, style: styled });
+  // The callout's own setting, and else a template's CSS, as on any element.
+  const css = CALLOUT_STYLES.has(styled) ? undefined : styled;
   const look = { class: 'kz-callout-title', 'data-konzilo-type': 'heading-6' };
-  const title = heading ? tag(`h${level}`, { ...look, ...headingAttributes }, heading) : tag('p', look, escapeText(words[status]));
-  return tag('div', { class: classed('kz-callout', className), role: 'note', ...attributes, 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
+  const title = heading ? tag(headingName(level), { ...look, ...headingAttributes }, heading) : tag('p', look, escapeText(words[status]));
+  return tag('div', { class: classed('kz-callout', className), role: 'note', style: css, ...attributes, 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
     tag('div', { class: 'kz-callout-heading' },
       iconHtml(STATUS_ICONS[status], 'kz-callout-icon', heading ? words[status] : undefined),
       eyebrows.length ? headingGroup({ eyebrows, heading: title }) : title),
@@ -150,6 +154,65 @@ export function callout({ status: given, style: styled, heading, level = 3, clas
  */
 export function sidenote({ heading, level = 3, surface = surfaceOf('sidenote'), class: className, ...attributes } = {}, { html = '', headingAttributes = {} } = {}) {
   return tag('aside', { class: classed('kz-sidenote', className), role: 'note', ...attributes, 'data-konzilo-type': 'small', 'data-konzilo-surface': surface },
-    heading ? tag(`h${level}`, { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes }, heading) : '',
+    heading ? tag(headingName(level), { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes }, heading) : '',
     html);
 }
+
+// ---------- A card ----------
+
+/**
+ * A series of cards, whose number sets its columns (cards.css).
+ * @param {string | string[]} cards Each card's HTML, or in a list each `<li>`'s.
+ * @param {object} [attributes] Any attribute of the series besides its class.
+ * @param {string} [name] Its element, `ul` where it is a list.
+ */
+export const cardGrid = (cards, { class: className, ...attributes } = {}, name = 'div') => tag(name, { class: classed('kz-card-grid kz-cards', className), ...attributes }, cards);
+
+/**
+ * A card: its picture, its eyebrows, its heading and what it holds under it, those it has.
+ * @param {object} parts
+ * @param {string} [parts.picture] Its `<img class="kz-card-picture">`, or the symbol that stands in its place.
+ * @param {{ html: string, attributes?: object }[]} [parts.eyebrows]
+ * @param {{ name?: string, type?: string, html: string, attributes?: object }} [parts.heading] Its element, its text
+ *   style, its words as HTML, and any attribute besides, such as its id.
+ * @param {string | string[]} [parts.html] What it holds.
+ * @param {boolean} [parts.together] Whether its words stand in a box of their own, as beside a picture.
+ * @param {{ variant?: string, surface?: string, class?: string }} [props] `variant`, what kind of card it is; `surface`,
+ *   its plate; any attribute besides.
+ */
+export function card({ picture = '', eyebrows = [], heading, html = '', together = false }, { variant, surface, class: className, ...attributes } = {}) {
+  const words = [
+    eyebrows.map((eyebrow) => tag('p', { class: 'kz-card-eyebrow', 'data-konzilo-type': 'label', ...eyebrow.attributes }, eyebrow.html)),
+    heading ? tag(heading.name ?? 'h3', { class: 'kz-card-heading', 'data-konzilo-type': heading.type ?? 'heading-5', ...heading.attributes }, heading.html) : '',
+    html,
+  ];
+  return tag('article', { class: classed('kz-card', className), 'data-konzilo-variant': variant, 'data-konzilo-surface': surface, ...attributes },
+    picture, together ? tag('div', { class: 'kz-card-body' }, words) : words);
+}
+
+// A card's picture, from its attributes as an <img>; none for none.
+export const cardPictureLook = () => ({ class: 'kz-card-picture' });
+export const cardPicture = (image) => (image ? voidTag('img', { ...cardPictureLook(), ...image }) : '');
+
+// A card's heading that leads where the whole card then leads.
+export const cardLink = (href, html) => tag('a', { class: 'kz-card-link', href }, html);
+
+// What is written on a paragraph of a card's: on one drawn here, and on one the core drew, which is given it (retagged()).
+export const cardTextLook = () => ({ class: 'kz-card-text', 'data-konzilo-type': 'small' });
+export const cardText = (html, attributes = {}) => tag('p', { ...cardTextLook(), ...attributes }, html);
+
+// The icon of each kind of contact.
+const CONTACT_ICONS = Object.freeze({ phone: 'phone', email: 'mail', address: 'map-pin' });
+
+/**
+ * One of a card's contacts, an item of their list: the icon of its kind and its words, a link where it leads somewhere,
+ * and a note after them.
+ * @param {{ kind: string, html: string, lines?: boolean, link?: object, note?: string }} contact `kind`, one of
+ *   CONTACT_ICONS; `html`, its words; `lines`, whether they are no number or address for mail but lines of text; `link`,
+ *   the link's attributes, left out where it is none; `note`, words of its own, as HTML.
+ * @param {object} [attributes] Any attribute of the item, such as its mark.
+ */
+export const cardContact = ({ kind, html, lines = false, link, note }, attributes = {}) => tag('li', attributes,
+  tag(link ? 'a' : 'span', { ...(lines ? { class: 'kz-card-contact' } : {}), ...link }, iconHtml(CONTACT_ICONS[kind]), lines ? tag('span', {}, html) : html),
+  note ? ` ${tag('span', { class: 'kz-card-contact-note' }, note)}` : '');
+export const cardContacts = (items) => tag('ul', { class: 'kz-card-contacts', 'data-konzilo-type': 'small' }, items);

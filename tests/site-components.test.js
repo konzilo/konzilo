@@ -480,7 +480,11 @@ describe("the site's check of what its components hold", () => {
     writeFileSync(join(folder, 'checks.js'), `export function componentProblems(name) {\n  return name === 'site-section' ? [${reason}] : [];\n}\n`);
     const site = own({ components: held, componentChecks: 'checks.js', ...heldSite });
     const check = await componentChecksOf(siteDescription(site), folder);
-    return run({ [pagePath]: pageSource(HELD) }, site, { components: check }).refusals;
+    const { refusals, broken } = run({ [pagePath]: pageSource(HELD) }, site, { components: check });
+    // A check that breaks refuses the page alone, and what broke is for the log.
+    assert.equal(refusals.some(({ name }) => name === 'refusal.source-broke'), broken.length > 0);
+    if (broken.length > 0) throw broken[0].error;
+    return refusals;
   };
 
   test('takes a setting the block a reason is about declares, and each act that can be done to the block it is done to', async () => {

@@ -7,6 +7,9 @@ export const REASON = Object.freeze({
   key: 'key',
   // The destination holds no repository, as before its first backup, which makes one.
   none: 'none',
+  // The destination holds what restic wrote, and nothing opens it: none of its keys its configuration,
+  // or no configuration.
+  damaged: 'damaged',
   // The destination could not be reached.
   unreachable: 'unreachable',
   // restic took in less than the whole archive, and the snapshot it saved was let go.
@@ -37,6 +40,7 @@ export const WAITED_FOR = Object.freeze(new Set([REASON.purge, REASON.busy, REAS
 // The key of each reason's words, `backup.reasonOther` for those with none of their own.
 const WORDS = Object.freeze({
   [REASON.key]: 'backup.reasonKey',
+  [REASON.damaged]: 'backup.reasonDamaged',
   [REASON.unreachable]: 'backup.reasonUnreachable',
   [REASON.cut]: 'backup.reasonCut',
   [REASON.held]: 'backup.reasonHeld',

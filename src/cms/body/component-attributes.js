@@ -50,7 +50,7 @@ export function componentIn(source, component) {
     at = end + 1;
   }
   if ((label !== null) !== (component.form === 'leaf' && component.body === 'text')) return null;
-  const rest = source.slice(at).replace(/[ \t]+$/, '');
+  const rest = source.slice(at).replace(/(?<![ \t])[ \t]+$/, '');
   const braces = /^\{([^}\n]*)\}$/.exec(rest);
   if (rest !== '' && braces === null) return null;
   const list = braces === null ? [] : attributeList(` ${braces[1]}`);

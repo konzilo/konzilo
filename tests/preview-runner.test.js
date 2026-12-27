@@ -2,6 +2,7 @@
 // content folder, and what comes back to the pane.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs, { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,7 @@ import { parse } from 'yaml';
 
 import { runnerStandIn } from '../acceptance/lib/runner.js';
 import { keyOfPath } from '../src/format/write.js';
+import { heavyOriginals } from '../src/intake/heavy-originals.js';
 import { imagesFrom } from '../src/intake/images.js';
 import { draftFile, pathProblem, unsavedImage } from '../src/preview/draft.js';
 import { STAND_IN } from '../src/preview/refused-draft.js';
@@ -505,7 +507,21 @@ describe('the runs', () => {
     await preview.show(null);
     assert.ok(existsSync(join(content, 'pages/live.md')));
     assert.equal(existsSync(join(content, 'pages/odd.md')), false);
-    assert.match(warned.join('\n'), /the check broke/);
+    assert.equal(warned.filter((line) => /pages\/odd\.md could not be read, .* the check broke/.test(line)).length, 1, warned.join('\n'));
+  });
+
+  test('a draft nested deeper than any site reads is refused at its block, its last good page stays, and nothing breaks', async () => {
+    const warned = [];
+    const preview = previewRunner({ site, content, now: () => new Date(moment), warn: (line) => warned.push(line), images: async () => namedImages(), source: { refresh: async () => {}, head: () => 'a-commit', files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })), originals: () => [] } });
+    const path = 'pages/one.md';
+    assert.deepEqual((await preview.take({ path, fields: { title: 'One', body: 'Words.' } })).refusals, []);
+    await preview.show(null);
+    const shown = await preview.take({ path, fields: { title: 'One', body: `First.\n\n${'> '.repeat(1200)}Deep` } });
+    assert.deepEqual(shown.refusals.map(({ name, block }) => [name, block.path]), [['refusal.body-deep', '2']]);
+    await preview.show(null);
+    assert.match(read(path), /Words\./);
+    assert.ok(existsSync(join(content, 'pages/live.md')));
+    assert.ok(!warned.some((line) => /could not be read|every saved post/.test(line)), warned.join('\n'));
   });
 
   test('a draft gets a page and an address, and its source file need not exist', async () => {
@@ -1260,6 +1276,29 @@ describe('an unsaved image, through the real seam', () => {
   });
 });
 
+// One file must never keep an editor from the preview of the rest.
+describe('an original no master can be made of', () => {
+  test('is refused alone, cut short or known to take too much, and the site is shown without it', async () => {
+    const content = makeFolder();
+    const picture = (background) => sharp({ create: { width: 400, height: 300, channels: 3, background } }).jpeg().toBuffer();
+    const [whole, cut, heavy] = await Promise.all(['#a33', '#3a3', '#33a'].map(picture));
+    const originals = { whole, cut: cut.subarray(0, cut.length - 400), heavy };
+    const known = join(makeFolder(), 'heavy.json');
+    heavyOriginals(known).note(createHash('sha256').update(heavy).digest('hex'), { name: 'refusal.image-heavy', values: {} });
+    const page = (stem) => ({ path: `pages/${stem}.md`, contents: sourcePost({ title: stem, status: 'published', image: { src: `/media/${stem}.jpg`, alt: 'A picture' } }, 'Words.') });
+    const preview = previewRunner({ site, content, heavy: known, source: {
+      refresh: async () => {},
+      head: () => 'a-commit',
+      files: () => ['whole', 'cut', 'heavy'].map(page),
+      originals: () => Object.entries(originals).map(([stem, bytes]) => ({ path: `media/${stem}.jpg`, contents: () => bytes })),
+    } });
+    await preview.show(null);
+    assert.deepEqual(readdirSync(join(content, 'pages')), ['whole.md']);
+    const { refusals } = await preview.take({ path: 'pages/one.md', fields: { title: 'One', image: { src: '/media/heavy.jpg', alt: 'A picture' } } });
+    assert.ok(refusals.some(({ reason }) => /takes more memory or time than the site has/.test(reason)), JSON.stringify(refusals));
+  });
+});
+
 // The masters of a run stopped before its end, as the container is by a new release or a server that
 // starts anew: a site with a thousand photographs waits minutes for them (ADR 0032).
 describe('a run stopped before every master is made', () => {
@@ -1274,7 +1313,7 @@ describe('a run stopped before every master is made', () => {
 
   // A preview over `content` whose source holds `files` and the originals of `stems`, which makes
   // one master at a time, and notes in `making` each original as its master is made. `stopsAt`: the
-  // stem whose original, once asked for, ends the run.
+  // stem whose master, once made, ends the run before it is kept.
   const previewOver = (content, { files = Object.fromEntries(STEMS.map(page)), making = [], stopsAt = null } = {}) => previewRunner({
     site,
     content,
@@ -1282,12 +1321,10 @@ describe('a run stopped before every master is made', () => {
       refresh: async () => {},
       head: () => 'a-commit',
       files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })),
-      originals: () => [...pictures].map(([stem, bytes]) => ({ path: `media/${stem}.png`, contents: () => {
-        if (stem === stopsAt) throw new Error('stopped here');
-        return bytes;
-      } })),
+      originals: () => [...pictures].map(([stem, bytes]) => ({ path: `media/${stem}.png`, contents: () => bytes })),
     },
     images: (originals, masters, { made, ...options }) => imagesFrom(originals, masters, { ...options, atOnce: 1, made: (one) => {
+      if (one.path === `media/${stopsAt}.png`) throw new Error('stopped here');
       making.push(one.path);
       return made?.(one);
     } }),

@@ -80,6 +80,7 @@ describe('in words', () => {
     assert.equal(replacedShown([]), '');
     assert.equal(leftShown(), '');
     assert.equal(leftShown(['icon']), 'The site’s earlier icon could not be brought back, since the file is gone from the site’s history too. The site keeps what it has now.');
+    assert.equal(leftShown(['logo-dark', 'icon'], ['logo']), 'The site’s earlier logo for dark backgrounds and icon could not be brought back, since the file is gone from the site’s history too. The site keeps what it has now, and its logo too, so that the two logos match.');
     assert.equal(replacedShown(['icon']), 'It changed the site’s icon too.');
     assert.equal(replacedShown(['logo', 'logo-dark', 'icon']), 'It changed the site’s logo, logo for dark backgrounds and icon too.');
     useInterfaceLanguage('sv');

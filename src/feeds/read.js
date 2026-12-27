@@ -3,7 +3,6 @@
 // tells an answer that is no feed from a feed that holds no items, since only the second says that
 // the feed is empty.
 
-import { parseFragment } from 'parse5';
 import sax from 'sax';
 
 import { canonicalAddress } from '../format/addresses.js';
@@ -11,6 +10,7 @@ import { fitLength } from '../format/article-parts.js';
 import { momentOf } from '../format/moment.js';
 import { MARKUP } from '../checks.js';
 import { FEED_FAILURES } from './failures.js';
+import { fragmentOf } from './fragment.js';
 
 const ATOM = 'http://www.w3.org/2005/Atom';
 const CONTENT = 'http://purl.org/rss/1.0/modules/content/';
@@ -28,7 +28,7 @@ export function plainOf(html) {
     else if (!['script', 'style', 'template'].includes(node.nodeName)) for (const child of node.childNodes ?? []) walk(child);
     if (['p', 'div', 'li', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'blockquote'].includes(node.nodeName)) words.push(' ');
   };
-  walk(parseFragment(html));
+  walk(fragmentOf(html));
   return words.join('').replace(/\s+/g, ' ').trim();
 }
 

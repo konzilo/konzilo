@@ -10,7 +10,7 @@ import { adminPathAt, adminPaths } from '../format/admin-path.js';
 import { focalPointOf } from '../format/focal-point.js';
 import { climb, masterFor } from './hands.js';
 import { imageGiven, readImage } from './post-file.js';
-import { groupBy } from './run.js';
+import { aboutEach, groupBy } from './run.js';
 import { TRANSLATION_KEY, TRANSLATION_KEY_PATTERN } from '../site-description.js';
 import { sha256 } from './source.js';
 import { heldChange, heldReason } from './source-accounts.js';
@@ -50,7 +50,7 @@ export function readTerms(run) {
   const groups = groupBy(source.terms, (term) => `${term.taxonomy.collection}/${term.id}`);
   run.terms = new Map();
   run.termsById = new Map();
-  for (const [key, group] of groups) {
+  aboutEach(groups, ([, group]) => group.map(({ path }) => path), ([key, group]) => {
     const [first] = group;
     const mainTag = run.several ? site.languages[0].tag : null;
     const main = group.find((one) => one.tag === mainTag);
@@ -81,7 +81,7 @@ export function readTerms(run) {
     }
     run.terms.set(key, term);
     run.termsById.set(first.id, term);
-  }
+  });
   slugsHeld(run);
   for (const term of run.terms.values()) {
     const { chain, missing, loop } = termChain(term.id, (id) => run.terms.get(`${term.taxonomy.collection}/${id}`));
@@ -296,7 +296,7 @@ export function termFiles(run, files) {
   const inLanguages = new Map();
   for (const { term } of wanted.values()) inLanguages.set(term.key, (inLanguages.get(term.key) ?? 0) + 1);
   const warned = new Set();
-  for (const { term, language, tag } of wanted.values()) {
+  aboutEach(wanted.values(), ({ term }) => term.files.map(({ path }) => path), ({ term, language, tag }) => {
     // An original narrower than the site usually shows images at is warned of once a term, and
     // a key nothing declares once in each of its files, all of which are read.
     if (!warned.has(term.key)) {
@@ -322,5 +322,5 @@ export function termFiles(run, files) {
       ...(parent ? { parent: `${folder}${slugIn(parent, tag)}` } : {}),
       ...(run.several && inLanguages.get(term.key) > 1 ? { [TRANSLATION_KEY]: term.translationKey } : {}),
     }));
-  }
+  });
 }

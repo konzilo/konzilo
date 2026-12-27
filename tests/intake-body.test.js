@@ -1,8 +1,8 @@
 // The body check: what a source holds, whatever its bytes, and the exact form it comes out
 // in. Exact bytes are the intake's job, so a padded table, another bullet or a bare address
 // in angle brackets make no difference; references are followed and image paths replaced.
-// It imports nothing but the acts, the focal point's reading and an internal link's address, which
-// import nothing, so that the field can run it in the browser.
+// It imports nothing but the acts, the focal point's reading, an internal link's address, the limits
+// of what is read and what a path on the site is, which import nothing, so that the field can run it in the browser.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -405,12 +405,12 @@ test('whatever an editor types comes back as typed, in any block, and is a fixed
   }
 });
 
-test('imports nothing but the acts, the focal point\'s reading and an internal link\'s address, which import nothing, so that the field can run it in the browser', () => {
+test('imports nothing but the acts, the focal point\'s reading, an internal link\'s address, the limits of what is read and what a path on the site is, which import nothing, so that the field can run it in the browser', () => {
   const source = (name) => readFileSync(fileURLToPath(new URL(`../src/format/${name}`, import.meta.url)), 'utf8');
   const imports = (text) => [...text.matchAll(/^\s*import\b.*?from\s+'([^']+)'/gm)].map((match) => match[1]);
-  assert.deepEqual(imports(source('body.js')), ['./acts.js', './focal-point.js', './internal-link.js']);
-  for (const name of ['body.js', 'acts.js', 'focal-point.js', 'internal-link.js']) assert.doesNotMatch(source(name), /\bimport\(|\brequire\(/, name);
-  for (const name of ['acts.js', 'focal-point.js', 'internal-link.js']) assert.doesNotMatch(source(name), /^\s*import\b/m, name);
+  assert.deepEqual(imports(source('body.js')), ['./acts.js', './focal-point.js', './internal-link.js', './reading-limits.js', './site-path.js']);
+  for (const name of ['body.js', 'acts.js', 'focal-point.js', 'internal-link.js', 'reading-limits.js', 'site-path.js']) assert.doesNotMatch(source(name), /\bimport\(|\brequire\(/, name);
+  for (const name of ['acts.js', 'focal-point.js', 'internal-link.js', 'reading-limits.js', 'site-path.js']) assert.doesNotMatch(source(name), /^\s*import\b/m, name);
 });
 
 test('keeps each task\'s box, ticked or not, beside plain items, and escapes a plain item that begins as a box', () => {
@@ -469,6 +469,9 @@ test('a type that takes block formulas alone reads $…$ as text', () => {
 
 test('a block formula stands at the top of a body', () => {
   assert.deepEqual(refusalsOf('> $$\n> x\n> $$').map(({ name, block }) => [name, block]), [['refusal.quote-block', 'quote']]);
+  // What no body takes is told as it is outside a quotation.
+  assert.deepEqual(refusalsOf('> ---').map(({ name, block }) => [name, block]), [['refusal.constructs.thematicBreak', 'quote']]);
+  assert.deepEqual(refusalsOf('> [a]: /b').map(({ name, block }) => [name, block]), [['refusal.constructs.definition', 'quote']]);
   assert.deepEqual(refusalsOf('- $$x$$').map(({ name, block }) => [name, block]), [['refusal.math-block-place', 'list']]);
 });
 
@@ -508,6 +511,9 @@ test('a formula Temml cannot read is named with the LaTeX it could not read, and
   assert.deepEqual(refusalsOf('Here $\\foo + 1$ stops'), [{ name: 'refusal.math-unreadable', block: 'paragraph', values: { formula: '\\foo + 1', unread: '\\foo', problem: 'Unsupported function name: \\foo' } }]);
   assert.deepEqual(refusalsOf('$$\na & b\n$$')[0].values.unread, '&');
   // One that ends before it is whole has nothing to point at.
+  const roots = (levels) => `$$\n${'\\sqrt{'.repeat(levels)}x${'}'.repeat(levels)}\n$$`;
+  assert.deepEqual(refusalsOf(roots(50)), []);
+  for (const levels of [200, 5000]) assert.deepEqual(refusalsOf(roots(levels)), [{ name: 'refusal.math-deep', block: 'block-math', values: {} }], `${levels} levels`);
   assert.deepEqual(refusalsOf('$$\n\\frac{1}{\n$$'), [{ name: 'refusal.math-unfinished', block: 'block-math', values: { formula: '\\frac{1}{', problem: 'Unexpected end of input in a macro argument, expected \'}\'' } }]);
   // Where Temml stops at an error of its own, the whole formula is what it could not read.
   assert.deepEqual(refusalsOf('Here $x^$ stops')[0].values, { formula: 'x^', unread: 'x^', problem: { name: 'about.math-error', values: {} } });
