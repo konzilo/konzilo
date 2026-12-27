@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- People's second factors are locked in the site's data with a key of the site's own. They were locked with one that is the same at every site, so whoever had a copy of the data, such as a whole archive that was not locked, could read them. Each site gets its key at its first start on this version, and there is nothing to do: everybody signs in with the authenticator they have, also once an earlier backup is restored. Should a site not get one, it goes on as before, and `konzilo compose logs forgejo-secrets` says why. An archive or a backup made before stays as it is. If somebody else may have read one, [renew the site's secrets](compose/README.md#renewing-a-sites-secrets). (ADR 0007)
+- No password or token of the site's is in the arguments of a command any longer, where every account of the server could read it while the command ran: the password of Forgejo's administrator and Konzilo's own token there, at a site's first start; that password at each import and restore; and, at each backup, a password written into the destination itself, such as in `KONZILO_BACKUP_1`, as one of rclone's can have it, rather than into its access file. If others have accounts on the server, [renew the site's secrets](compose/README.md#renewing-a-sites-secrets), that administrator's password among them. (ADR 0005)
+
 ## [0.45.0] – 2026-12-27
 
 ### Before you update from 0.44.1
