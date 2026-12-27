@@ -120,6 +120,15 @@ export function plainFtp(repository, variables = {}) {
   return ftpIn(repository.slice('rclone:'.length), variables, 'repository', 0);
 }
 
+// The destination `repository` with nothing it sets of its remote, a password among it, as it is shown:
+// the remote's name, or the backend of one made on the fly, and the path.
+export function withoutSettings(repository) {
+  const spec = repository.slice('rclone:'.length);
+  const remote = remoteOf(spec);
+  if (remote === null) return /^:?[^,:/]+,/.test(spec) ? `rclone:${spec.slice(0, spec.indexOf(','))},…` : repository;
+  return `rclone:${remote.name ?? `:${remote.backend}`}:${remote.path}`;
+}
+
 // Whether the destination `repository` sets something of its remote in a way rclone cannot read, as
 // with a quote that is not closed or no colon after the last setting. A path on a disk, which may
 // hold a comma, sets nothing.

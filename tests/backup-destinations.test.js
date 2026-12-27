@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { backupDestinations, backupRefusals } from '../src/backup/destinations.js';
+import { backupDestinations, backupRefusals, shownOf } from '../src/backup/destinations.js';
 import { LEVELS } from '../src/backup/levels.js';
 
 const KEY = { KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key' };
@@ -79,6 +79,40 @@ test('refuses an SFTP destination without the backup\'s SSH key, or without the 
   const sftp = { ...KEY, KONZILO_BACKUP_1: 'sftp:backup@example.org:/srv/backups/acme' };
   assert.deepEqual(settingsOf(sftp), ['KONZILO_BACKUP_SSH_KEY_FILE', 'KONZILO_BACKUP_KNOWN_HOSTS_FILE']);
   assert.deepEqual(settingsOf({ ...sftp, KONZILO_BACKUP_SSH_KEY_FILE: '/k' }), ['KONZILO_BACKUP_KNOWN_HOSTS_FILE']);
+});
+
+test('shows a destination with no password written into it, whatever form it is written in', () => {
+  for (const [repository, shown] of Object.entries({
+    '/srv/a:b@c,d': '/srv/a:b@c,d',
+    'rclone:files:site': 'rclone:files:site',
+    'rclone::sftp,host=sftp.example.org,pass="a:b,c":/site': 'rclone::sftp:/site',
+    'rclone:files,pass=a-secret:site': 'rclone:files:site',
+    'rclone::sftp,pass="a-secret': 'rclone::sftp,…',
+    'rest:https://anna@example.org:8000/x@y': 'rest:https://anna@example.org:8000/x@y',
+    's3:https://anna:a-secret@example.org/bucket': 's3:https://anna@example.org/bucket',
+    's3:anna:a-secret@example.org/bucket': 's3:anna@example.org/bucket',
+    's3:example.org:9000/bucket/a@b': 's3:example.org:9000/bucket/a@b',
+    'sftp://anna:a-secret@example.org:2222//srv/x@y': 'sftp://anna@example.org:2222//srv/x@y',
+    'sftp://anna:a/secret@example.org//srv': 'sftp://anna@example.org//srv',
+    'sftp:anna:a-secret@example.org:/srv': 'sftp:anna@example.org:/srv',
+    'sftp:anna@example.org:/srv/x@y': 'sftp:anna@example.org:/srv/x@y',
+    'sftp:example.org:x@y/z': 'sftp:example.org:x@y/z',
+    'gs:bucket:a@b': 'gs:bucket:a@b',
+    'ftp://anna:a#secret@example.org/x': 'ftp://anna@example.org/x',
+    'anna:a-secret@example.org:/x': 'anna@example.org:/x',
+    'rclon::sftp,pass=a-secret:x': 'rclon::sftp,…',
+  })) {
+    assert.equal(shownOf(repository), shown, repository);
+    assert.equal(shownOf(shown), shown, `${shown}, shown again`);
+  }
+});
+
+test('repeats no password in what it refuses of a destination', () => {
+  for (const repository of ['ftp://anna:xyzzy@example.org/x', 'rclon::sftp,pass=xyzzy:x', 'rest:https://anna:a#xyzzy@example.org/x', 's3:http://anna:xyzzy@example.org/x', 'rest:https://anna:xyzzy@example.org/x']) {
+    const [{ setting, says }] = backupRefusals({ ...KEY, KONZILO_BACKUP_1: repository });
+    assert.equal(setting, 'KONZILO_BACKUP_1');
+    assert.doesNotMatch(says, /xyzzy/, repository);
+  }
 });
 
 test('refuses a destination whose settings rclone cannot read, saying where to give them and not what they are', () => {

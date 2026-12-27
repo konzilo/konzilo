@@ -7,7 +7,7 @@
 // restic itself.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,7 +59,7 @@ if (fs.readFileSync(at('config'), 'utf8') !== master) fail(1, 'Fatal: config or 
 const unread = (type) => listed(type).filter((id) => fs.readFileSync(at(type, id), 'utf8') !== master);
 const [command, what, name] = words;
 if (command === 'list') say(what === 'keys' ? ids : listed(what));
-if (command === 'cat') { if (unread('locks').includes(name)) fail(1, 'ciphertext verification failed'); say(['{}']); }
+if (command === 'cat') { if (unread(what + 's').includes(name)) fail(1, 'ciphertext verification failed'); say(['{}']); }
 if (command === 'unlock') { if (args.includes('--remove-all')) for (const id of listed('locks')) fs.rmSync(at('locks', id)); say([]); }
 if (command === 'key' && what === 'list') say([JSON.stringify(ids.map((id) => ({ current: id === opener, id, created: keyOf(id).created })))]);
 if (!args.includes('--dry-run') && !args.includes('--no-lock')) {
@@ -75,14 +75,15 @@ if (command === 'key') {
 }
 if (command === 'backup' && unread('index').length > 0) fail(1, 'ciphertext verification failed');
 if (command === 'snapshots') { const [first] = unread('snapshots'); if (first) fail(1, 'failed to load snapshot ' + first + ': ciphertext verification failed'); say(['[]']); }
-if (command === 'repair' && what === 'index') { for (const id of unread('index')) fs.rmSync(at('index', id)); say([]); }
+if (command === 'repair' && what === 'index') { for (const id of unread('index')) fs.rmSync(at('index', id)); if (fs.existsSync(at('goes-on'))) fs.writeFileSync(at('snapshots', 'e5'), 'A'); say([]); }
 if (command === 'repair') { if (unread('index').length > 0) fail(1, 'ciphertext verification failed'); fs.rmSync(at('snapshots', value('--forget'))); say([]); }
 process.exit(0);
 `);
 chmodSync(RESTIC, 0o755);
 // rclone, which lists the folder a remote stands for, its configuration twice where a file `twice`
-// is there, reads a file and takes one away. A file `out-of-reach` stands for a storage that does
-// not answer it, and `taken` for another run that takes the same file away first.
+// is there, reads a file, takes one away and says when each was written. A file `out-of-reach` stands
+// for a storage that does not answer it, `taken` for another run that takes the same file away first,
+// and `no-times` for a storage that says of no file when it was written, for which rclone says now.
 const RCLONE = join(folder, 'rclone');
 writeFileSync(RCLONE, `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -91,10 +92,11 @@ const [command] = process.argv.slice(2);
 const named = process.argv.at(-1).replace(/^(?::[^:]*|[^:]*):/, '');
 fs.appendFileSync(${JSON.stringify(join(folder, 'reached'))}, JSON.stringify({ program: 'rclone', words: process.argv.slice(2), pass: process.env.RCLONE_CONFIG_KONZILODESTINATION_PASS, agent: process.env['RCLONE_CONFIG_KONZILODESTINATION_OVERRIDE.USER_AGENT'] }) + '\\n');
 const fail = (said) => { process.stderr.write(said + '\\n'); process.exit(1); };
-const root = command === 'lsf' ? named : path.dirname(path.dirname(named));
+const root = command === 'lsf' ? named : command === 'lsjson' ? path.dirname(named) : path.dirname(path.dirname(named));
 if (fs.existsSync(path.join(root, 'out-of-reach'))) fail('Failed to lsf: the storage does not answer');
 if (command === 'cat') process.stdout.write(fs.readFileSync(named));
 if (command === 'deletefile') { fs.rmSync(named); if (fs.existsSync(path.join(root, 'taken'))) fail('Failed to deletefile: object not found'); }
+if (command === 'lsjson') process.stdout.write(JSON.stringify(fs.readdirSync(named).map((name) => ({ Path: name, Name: name, ModTime: (fs.existsSync(path.join(root, 'no-times')) ? new Date() : fs.statSync(path.join(named, name)).mtime).toISOString() }))));
 if (command === 'lsf') {
   const standsFor = ['order', 'twice', 'phantom', 'taken'];
   const files = fs.readdirSync(root, { recursive: process.argv.includes('--recursive') }).filter((name) => !standsFor.includes(name) && fs.statSync(path.join(root, name)).isFile());
@@ -118,8 +120,12 @@ function destination({ keys = [{ id: WRONG, master: 'A' }, { id: RIGHT, master: 
   for (const { id, master, password = 'the-backups-key', ago: age = HOUR } of keys) writeFileSync(join(root, 'keys', id), JSON.stringify({ password, master, created: ago(age) }));
   writeFileSync(join(root, 'order'), JSON.stringify(keys.map(({ id }) => id)));
   for (const [path, held] of Object.entries({ config: 'B', ...files })) writeFileSync(join(root, path), held);
+  // The lock of a restic that was killed, which nobody renews.
+  for (const id of readdirSync(join(root, 'locks'))) written(root, `locks/${id}`, HOUR - 60_000);
   return root;
 }
+// Has the file `path` there be written `age` ms ago.
+const written = (root, path, age) => utimesSync(join(root, path), new Date(Date.now() - age), new Date(Date.now() - age));
 const own = (repository, { told = [], ...rest } = {}) => resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: folder, site: 'acme', settles: 0, command: RESTIC, rclone: RCLONE, onKeys: (one) => told.push(one), ...rest });
 // What restic is asked by `work`, each call without its options.
 async function askedBy(work) {
@@ -130,6 +136,7 @@ async function askedBy(work) {
 }
 const plain = (args) => args.filter((one, at) => !one.startsWith('--') && args[at - 1] !== '--key-hint' && args[at - 1] !== '--stdin-filename').join(' ');
 const keysAt = (root) => readdirSync(join(root, 'keys')).sort();
+const contentsOf = (root) => Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).sort().map((path) => [path.slice(root.length + 1), readFileSync(path, 'utf8')]));
 
 test('asks a destination with one key for one listing more, and one with an owner\'s key beside it whose that is once', async () => {
   const one = destination({ keys: [{ id: RIGHT, master: 'B' }] });
@@ -155,7 +162,7 @@ test('takes away what a wrong key wrote that nothing reads, and the key last, te
   ]);
   assert.ok(Math.abs(Date.now() - HOUR - told[0].created) < 60_000, 'made an hour ago');
   const changing = asked.filter((args) => args.includes('--remove-all') || ['repair', 'remove'].some((word) => args.includes(word)));
-  assert.deepEqual(changing.map(plain), ['unlock', 'repair index', 'repair snapshots a1', 'repair snapshots c3', `key remove ${WRONG}`]);
+  assert.deepEqual(changing.map(plain), ['repair index', 'repair snapshots a1', 'repair snapshots c3', `key remove ${WRONG}`]);
   for (const args of changing) assert.equal(args[args.indexOf('--key-hint') + 1], RIGHT, 'each by the key that opens the configuration');
   assert.deepEqual(['keys', 'locks', 'index', 'snapshots'].map((type) => readdirSync(join(root, type))), [[RIGHT], [], ['2'], ['b2']]);
 });
@@ -165,6 +172,93 @@ test('takes away nothing but the wrong key where it wrote nothing', async () => 
   const asked = await askedBy(() => own(root).ready());
   assert.ok(!asked.some((args) => args.includes('--remove-all') || args.includes('repair')));
   assert.deepEqual(keysAt(root), [RIGHT]);
+});
+
+// The lock another run of a site's has just got is none of the wrong key's.
+test('takes the locks a wrong key wrote away by their names, and all at once only where the files are not reached', async () => {
+  const reached = destination({ files: { 'locks/1': 'A', 'locks/2': 'A' } });
+  assert.ok(!(await askedBy(() => own(reached).ready())).some((args) => args.includes('--remove-all')));
+  assert.deepEqual([keysAt(reached), readdirSync(join(reached, 'locks'))], [[RIGHT], []]);
+  const other = destination({ files: { 'locks/1': 'A' } });
+  const known = {};
+  await assert.rejects(own(`azure:acme:${other}`, { known }).ready(), { reason: 'restic' }, 'whether it is renewed is not known yet');
+  known.locks.set('1', Date.now() - HOUR);
+  assert.ok((await askedBy(() => own(`azure:acme:${other}`, { known }).ready())).some((args) => args.includes('--remove-all')));
+  assert.deepEqual([keysAt(other), readdirSync(join(other, 'locks'))], [[RIGHT], []]);
+});
+
+test('leaves the wrong key while somebody still writes by it, whose lock is renewed, and says that the next backup tries again', async () => {
+  for (const without of [false, true]) {
+    const root = destination({ files: { 'locks/1': 'A', ...(without ? { 'no-times': '' } : { 'snapshots/a1': 'A' }) } });
+    written(root, 'locks/1', 60_000);
+    const known = {};
+    const refused = { reason: 'restic', message: /the key 4faaaaaa, .*which opens nothing there now.*a lock written by it is still renewed.*Nothing there was changed, and the next backup tries again$/ };
+    await assert.rejects(own(root, { known }).ready(), refused);
+    // It renews its lock by another in its place.
+    rmSync(join(root, 'locks/1'));
+    writeFileSync(join(root, 'locks/2'), 'A');
+    known.locks.set('1', Date.now() - HOUR);
+    await assert.rejects(own(root, { known }).ready(), refused);
+    assert.deepEqual([keysAt(root), readdirSync(join(root, 'locks')), readdirSync(join(root, 'snapshots'))], [[WRONG, RIGHT], ['2'], without ? [] : ['a1']]);
+  }
+});
+
+// A key and what it wrote may be all that is left of a year of backups, whose configuration another
+// restic replaced: put back, it reads them.
+test('takes nothing away where what goes may be backups from before the keys were made, and says what it is and where to read what to do', async () => {
+  const DAY = 24 * HOUR;
+  const wrote = { 'locks/1': 'A', 'index/1': 'A', 'snapshots/a1': 'A' };
+  const ways = {
+    'the wrong key made a year before': [{ keys: [{ id: WRONG, master: 'A', ago: 360 * DAY }, { id: RIGHT, master: 'B' }], files: wrote }, /the key that opens the destination was made at another time, /],
+    'the wrong key made after': [{ keys: [{ id: WRONG, master: 'A' }, { id: RIGHT, master: 'B', ago: 360 * DAY }], files: wrote }, /made at another time/],
+    'a lock alone': [{ keys: [{ id: WRONG, master: 'A', ago: 360 * DAY }, { id: RIGHT, master: 'B' }], files: { 'locks/1': 'A' } }, /made at another time/],
+    'many snapshots': [{ files: Object.fromEntries(['a1', 'a2', 'a3', 'a4'].map((id) => [`snapshots/${id}`, 'A'])) }, /more than 3 snapshots were written by it/],
+    'a snapshot older than the keys': [{ files: { ...wrote, 'snapshots/a2': 'A' }, old: 'snapshots/a2' }, /older than the keys/],
+    'a snapshot older than the later key alone': [{ keys: [{ id: WRONG, master: 'A', ago: HOUR + 600_000 }, { id: RIGHT, master: 'B' }], files: wrote, old: 'snapshots/a1', by: HOUR + 300_000 }, /older than the keys/],
+    'a snapshot from days after': [{ keys: [{ id: WRONG, master: 'A', ago: 3 * DAY }, { id: RIGHT, master: 'B', ago: 3 * DAY }], files: { 'snapshots/a1': 'A' } }, /more than a day after the keys were made/],
+    'an index older than the keys': [{ files: { 'index/1': 'A' }, old: 'index/1' }, /older than the keys/],
+    'a storage that says no times': [{ files: { ...wrote, 'no-times': '' } }, /cannot be told/],
+    'files that are not reached': [{ files: { 'snapshots/a1': 'A' }, at: 'azure:acme:' }, /cannot be told/],
+  };
+  for (const [which, [{ old, by = DAY, at = '', ...state }, why]] of Object.entries(ways)) {
+    const root = destination(state);
+    if (old) written(root, old, by);
+    const before = contentsOf(root);
+    const told = [];
+    const known = { locks: new Map([['1', Date.now() - HOUR]]) };
+    await assert.rejects(own(`${at}${root}`, { told, known }).ready(), ({ reason, message }) => {
+      assert.equal(reason, 'foreign', `${which}: ${message}`);
+      assert.match(message, why, which);
+      assert.match(message, /the key 4faaaaaa, .*Nothing there was changed: compose\/README\.md says under Backing a site up /, which);
+      return true;
+    }, which);
+    assert.deepEqual(contentsOf(root), before, which);
+    assert.deepEqual(told, [], `${which}: said once, as the failure it is`);
+  }
+});
+
+test('goes on by the right key beside one made at another time that keeps nothing from being read, and lets it stay', async () => {
+  const root = destination({ keys: [{ id: WRONG, master: 'A', ago: 360 * 24 * HOUR }, { id: RIGHT, master: 'B' }], files: { 'snapshots/b2': 'B' } });
+  const told = [];
+  const restic = own(root, { told });
+  assert.equal(await restic.ready(), 'opened');
+  assert.deepEqual(await restic.snapshots(), []);
+  assert.deepEqual(keysAt(root), [WRONG, RIGHT]);
+  assert.match(told[0].stays, /made at another time/);
+  assert.deepEqual([told.length, told[0].forGood], [1, true]);
+});
+
+test('leaves the wrong key where more was written by it while the rest was taken away', async () => {
+  const root = destination({ files: { 'index/1': 'A', 'snapshots/a1': 'A', 'goes-on': '' } });
+  const told = [];
+  await own(root, { told }).ready();
+  assert.deepEqual([keysAt(root), readdirSync(join(root, 'snapshots'))], [[WRONG, RIGHT], ['e5']]);
+  assert.match(told.at(-1).stays, /more was written by it meanwhile/);
+});
+
+test('says of what the key that opens a destination cannot read, with no other key there, what it is', async () => {
+  const root = destination({ keys: [{ id: RIGHT, master: 'B' }], files: { 'snapshots/a1': 'A' } });
+  await assert.rejects(own(root).snapshots(), { reason: 'foreign', message: /ciphertext verification failed.*damaged, or was written by another key than the one that opens the destination/ });
 });
 
 // restic takes a hint two keys begin with for none, and says nothing of it.
@@ -274,6 +368,7 @@ test('reads and removes a REST server\'s files as restic\'s own protocol has the
     const place = placeOf(`rest:http://127.0.0.1:${server.address().port}/acme`, { variables: { RESTIC_REST_USERNAME: 'anna', RESTIC_REST_PASSWORD: 'secret' } });
     assert.deepEqual(await place.files(), ['keys/k1']);
     assert.deepEqual(await place.keys(), ['k1']);
+    assert.equal((await place.times('snapshots')).size, 0, 'the protocol says of no file when it was written');
     assert.equal(await place.read('keys/k1'), 'a key');
     await place.remove('keys/k1');
     assert.deepEqual(asked.at(-1), ['DELETE', '/acme/keys/k1', `Basic ${Buffer.from('anna:secret').toString('base64')}`]);
@@ -300,6 +395,20 @@ test('makes a destination anew that holds a key and nothing else, also where ano
     assert.equal(await own(root, { key: PHRASE, onKeys: (one) => told.push({ ...one, made: existsSync(join(root, 'config')) }) }).ready(), 'made');
     assert.deepEqual(told.map(({ key, alone, made: there }) => [key, alone, there]), [[WRONG, true, true]], 'told once it is made');
     assert.deepEqual(keysAt(root), ['f'.repeat(64)]);
+  }
+});
+
+// The keys may be there while the disk or the server that holds the rest is not.
+test('leaves a key that is all a destination holds where the site has been backed up by it, or it was made more than a day ago', async () => {
+  for (const [root, more, holds] of [[keysAlone(25 * HOUR), {}, /a key that was made more than a day ago/], [keysAlone(), { written: true }, /a key, and the site has been backed up there/]]) {
+    const before = contentsOf(root);
+    await assert.rejects(own(root, { key: PHRASE, ...more }).ready(), ({ reason, message }) => {
+      assert.equal(reason, 'damaged');
+      assert.match(message, holds);
+      assert.match(message, /nothing there was changed: .*new, empty place/);
+      return true;
+    });
+    assert.deepEqual(contentsOf(root), before);
   }
 });
 

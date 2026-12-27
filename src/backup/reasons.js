@@ -10,6 +10,9 @@ export const REASON = Object.freeze({
   // The destination holds what restic wrote, and nothing opens it: none of its keys its configuration,
   // or no configuration.
   damaged: 'damaged',
+  // The destination opens, and holds what the key that opens it does not read, such as every backup
+  // from before its configuration was replaced, beside which restic makes no backup.
+  foreign: 'foreign',
   // The destination could not be reached.
   unreachable: 'unreachable',
   // restic took in less than the whole archive, and the snapshot it saved was let go.
@@ -41,6 +44,7 @@ export const WAITED_FOR = Object.freeze(new Set([REASON.purge, REASON.busy, REAS
 const WORDS = Object.freeze({
   [REASON.key]: 'backup.reasonKey',
   [REASON.damaged]: 'backup.reasonDamaged',
+  [REASON.foreign]: 'backup.reasonForeign',
   [REASON.unreachable]: 'backup.reasonUnreachable',
   [REASON.cut]: 'backup.reasonCut',
   [REASON.held]: 'backup.reasonHeld',
