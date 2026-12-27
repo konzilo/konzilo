@@ -36,6 +36,17 @@ export function filesNamed({ values = {}, assets = {} }) {
 /** The text of a design's file, as Konzilo writes it. */
 export const designText = (design) => `${JSON.stringify(design, null, 2)}\n`;
 
+// How many lists and objects may stand inside one another in a design, itself among them: several times
+// what a design tool writes, and far fewer than what ends a program that walks through them.
+const MOST_DEEP = 50;
+/** Whether what a design's file holds is nested deeper than any design is. */
+export function isTooDeep(given) {
+  const holding = (all) => all.filter((one) => one !== null && typeof one === 'object');
+  let within = holding([given]);
+  for (let deep = 1; deep <= MOST_DEEP && within.length > 0; deep += 1) within = holding(within.flatMap(Object.values));
+  return within.length > 0;
+}
+
 const PARTS = ['$schema', 'konzilo', 'values', 'settings', 'assets', 'tool'];
 /** A design with its parts in the order Konzilo writes them, without those it lacks. */
 export const inOrder = (design) => Object.fromEntries(PARTS.filter((part) => design[part] !== undefined).map((part) => [part, design[part]]));

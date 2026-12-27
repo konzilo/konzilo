@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 
-import { MOST_FILES, MOST_UNPACKED, unzip, ZipRefusal, zipFiles } from '../src/design/zip.js';
+import { Refused } from '../src/design/refused.js';
+import { MOST_FILES, MOST_UNPACKED, unzip, zipFiles } from '../src/design/zip.js';
 import { wordsIn } from '../src/refusals.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/design/zips/${name}.zip`, import.meta.url));
@@ -70,8 +71,8 @@ const refused = (bytes) => {
   try {
     unzip(bytes);
   } catch (error) {
-    assert.ok(error instanceof ZipRefusal, error.stack);
-    return wordsIn('en', error.refusal);
+    assert.ok(error instanceof Refused, error.stack);
+    return error.refusals.map((refusal) => wordsIn('en', refusal)).join('\n');
   }
   return 'taken';
 };
