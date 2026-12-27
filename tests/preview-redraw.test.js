@@ -13,13 +13,13 @@ const LEAVING = 'leaving';
 const HERE = 'https://preview.example.com/a-page/?konzilo-moment=now';
 const THERE = 'https://preview.example.com/another-page/';
 
-// A page at `address` in its pane's frame, of a browser with view transitions across documents, with the
-// script in it: how many times it was drawn again, by which address, what the pane tells it, what
+// A page at `address` in its pane's frame, of a browser with view transitions across documents
+// unless `plain`, with the script in it: how many times it was drawn again, by which address, what the pane tells it, what
 // the dev server tells it, and the time that goes by.
-function pageInPane(address = HERE) {
+function pageInPane(address = HERE, { plain = false } = {}) {
   const window = new EventTarget();
   const pane = {};
-  Object.assign(window, { parent: pane, top: pane, CSSViewTransitionRule: class {}, scrollX: 0, scrollY: 0 });
+  Object.assign(window, { parent: pane, top: pane, scrollX: 0, scrollY: 0, ...(plain ? {} : { CSSViewTransitionRule: class {} }) });
   const navigation = new EventTarget();
   const drawn = [];
   const location = {
@@ -104,6 +104,17 @@ test('a page knows its own address however the pane writes it', () => {
   page.sentTo('https://preview.example.com/café/');
   page.reload();
   assert.deepEqual(page.drawn, ['https://preview.example.com/caf%C3%A9/']);
+});
+
+test('a browser that reloads the page plainly lets reloads be on the way out the same', () => {
+  const page = pageInPane(HERE, { plain: true });
+  page.reload();
+  assert.deepEqual(page.drawn, ['reloaded']);
+  page.sentTo(THERE);
+  page.reload();
+  assert.deepEqual(page.drawn, ['reloaded']);
+  page.aWhile();
+  assert.deepEqual(page.drawn, ['reloaded', 'reloaded']);
 });
 
 test('a page takes the word from its editor alone', () => {

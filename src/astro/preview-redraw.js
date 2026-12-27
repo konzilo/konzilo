@@ -18,14 +18,49 @@
 
 // `leavingKind`: what the page knows the pane's word by that the frame is sent to another address.
 export function previewRedraw(leavingKind) {
-  if (window.parent === window || !globalThis.navigation || !('CSSViewTransitionRule' in window)) return;
+  if (window.parent === window || !globalThis.navigation) return;
 
-  const KEPT = 'konzilo-preview-scroll';
   // How long a page the frame is sent away from lets reloads be, at most: far longer than the page
   // it goes to takes to come, also where the dev server shows a change first.
   const GONE_WITHIN = 30_000;
   const without = (href) => href.replace(/#.*$/, '');
   const address = () => without(location.href);
+
+  // The pane, or, for a window of its own, the editor that opened it.
+  const fromEditor = (source) => {
+    try {
+      return [window.parent, window.top, window.parent.opener, window.top.opener].includes(source);
+    } catch {
+      return source === window.parent || source === window.top;
+    }
+  };
+  // While the frame is sent elsewhere: the timer until the page takes it that it stays, and whether
+  // it has let a reload be.
+  let leaving = null;
+  let missed = false;
+  window.addEventListener('message', ({ source, data }) => {
+    if (!fromEditor(source) || data?.type !== leavingKind || !URL.canParse(data.to)) return;
+    clearTimeout(leaving);
+    leaving = null;
+    missed = false;
+    // The page is at the address already: the word came after it did, or the frame is sent back.
+    if (without(new URL(data.to).href) === address()) return;
+    leaving = setTimeout(() => {
+      leaving = null;
+      if (missed) location.reload();
+      missed = false;
+    }, GONE_WITHIN);
+  });
+
+  navigation.addEventListener('navigate', (event) => {
+    if (leaving === null || event.navigationType !== 'reload' || !event.cancelable) return;
+    missed = true;
+    event.preventDefault();
+  });
+
+  if (!('CSSViewTransitionRule' in window)) return;
+
+  const KEPT = 'konzilo-preview-scroll';
 
   // Both the page that goes and the page that comes ask for the transition. A sheet of the
   // page's own, which no stylesheet of the site's lists.
@@ -67,40 +102,9 @@ export function previewRedraw(leavingKind) {
     window.addEventListener('load', back, { once: true });
   }
 
-  // The pane, or, for a window of its own, the editor that opened it.
-  const fromEditor = (source) => {
-    try {
-      return [window.parent, window.top, window.parent.opener, window.top.opener].includes(source);
-    } catch {
-      return source === window.parent || source === window.top;
-    }
-  };
-  // While the frame is sent elsewhere: the timer until the page takes it that it stays, and whether
-  // it has let a reload be.
-  let leaving = null;
-  let missed = false;
-  window.addEventListener('message', ({ source, data }) => {
-    if (!fromEditor(source) || data?.type !== leavingKind || !URL.canParse(data.to)) return;
-    clearTimeout(leaving);
-    leaving = null;
-    missed = false;
-    // The page is at the address already: the word came after it did, or the frame is sent back.
-    if (without(new URL(data.to).href) === address()) return;
-    leaving = setTimeout(() => {
-      leaving = null;
-      if (missed) location.reload();
-      missed = false;
-    }, GONE_WITHIN);
-  });
-
   // The dev server's reload, or the page's own. Where the scroll cannot be kept, it reloads.
   navigation.addEventListener('navigate', (event) => {
-    if (event.navigationType !== 'reload' || !event.cancelable) return;
-    if (leaving !== null) {
-      missed = true;
-      event.preventDefault();
-      return;
-    }
+    if (event.navigationType !== 'reload' || !event.cancelable || event.defaultPrevented) return;
     try {
       sessionStorage.setItem(KEPT, JSON.stringify({ at: address(), x: window.scrollX, y: window.scrollY }));
     } catch {
