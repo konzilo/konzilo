@@ -101,6 +101,9 @@ test('a card of a post is the core\'s own of it, but for what the template says 
   const teaser = (rest) => ({ href: '/articles/soil/', headline: 'Know your soil', text: 'Clay, sand or silt.', label: 'Guides', picture: null, terms: {}, ...rest });
   assert.equal(await draw('Card', { post, image: null }), teaserCard(teaser()));
   assert.match(imageOf(await draw('Card', { post })), /harbour/);
+  // A post's own image with no word for it only decorates, as in the core's lists.
+  const { alt, ...silent } = HARBOUR;
+  assert.match(imageOf(await draw('Card', { post: { ...post, entry: { ...post.entry, data: { ...post.entry.data, image: silent } } } })), / alt loading/);
   assert.equal(await draw('Card', { post, image: null, eyebrow: 'Read this first', heading: 'Soil', text: '', level: 4, headingId: 'soil' }),
     teaserCard(teaser({ label: 'Read this first', headline: 'Soil', text: '' })).replace(/h3/g, 'h4').replace('"heading-5"', '"heading-5" id="soil"'));
   assert.equal(await draw('Card', { post: { ...post, url: null }, image: null }), teaserCard(teaser({ href: null })));

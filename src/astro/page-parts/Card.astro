@@ -32,7 +32,7 @@ const {
   post: _, image = post && teaserImageOf(post.entry), eyebrow = own.label, heading = own.headline, headingId = post ? '' : undefined,
   text = own.text, href = own.href, ...props
 } = Astro.props;
-if (image?.src && image.alt === undefined) throw new TypeError('A card\'s image needs its alternative text, `alt`, empty where it only decorates.');
+if (Astro.props.image?.src && image.alt === undefined) throw new TypeError('A card\'s image needs its alternative text, `alt`, empty where it only decorates.');
 // The widths of a picture are the design's, which the page's context holds.
 const picture = image?.src ? await postPicture(image, cardPictureOf(contextOf(Astro).design, image), getImage) : null;
 const html = String((await Astro.slots.render('default')) ?? '');
