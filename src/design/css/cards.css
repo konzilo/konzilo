@@ -105,7 +105,7 @@
   .kz-cards-intro > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
 
   /* A symbol is shown whole, with its proportions, in a box the same on every card for its place: by the card, a box
-     twice as wide as high at the size of Card's icon, the symbol at its start; in the heading, a square of the
+     twice as wide as high, the symbol at its start; in the heading, a square of the
      heading's own size before its words. It is drawn in the accent by its own shape (one-color.css), and a photo as it
      is; an inline SVG follows the text's colour, here the accent's. */
   .kz-card-symbol { --kz-one-color-position: left center; display: block; color: var(--kz-accent); }

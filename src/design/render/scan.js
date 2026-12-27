@@ -1,7 +1,7 @@
 // A scanner of HTML as Astro renders a body: what stands at its top, element by element, without a parser. The HTML is
-// Astro's own rendering, so a scan of its tags is enough: comments and the text of raw text elements are skipped, a void
-// element has no end, and an element ends at the end tag of its name that matches it. A part reads what a block's slot
-// holds with it (render.js, withRoom()), and the page parts read a body the core drew with it (src/page-parts/parts.js).
+// Astro's own rendering, so a scan of its tags is enough: comments and the text of raw text elements are skipped, a
+// void element has no end, and an element ends at the end tag of its name that matches it. A part reads what a block's
+// slot holds with it (render.js, withRoom()), and the page parts read a body the core drew with it (parts.js).
 import { attributes } from './html.js';
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);

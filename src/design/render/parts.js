@@ -519,7 +519,7 @@ export function articleOpening(ctx, { data = {}, eyebrow, picture, metaLine = []
       metaLineHtml(metaLine, topics, authors),
       after),
     picture && !behind ? tag('div', { class: 'kz-hero-media' }, voidTag('img', { ...picture, alt: picture.alt ?? '', loading: 'eager' })) : ''),
-  // The main image behind is the band's, as Band draws it, after the text, with the srcset and sizes it is given.
+  // The main image behind is the band's, after the text, with the srcset and sizes it is given.
   behind ? voidTag('img', { class: 'kz-band-picture', ...picture, alt: picture.alt ?? '', loading: 'eager' }) : '');
 }
 

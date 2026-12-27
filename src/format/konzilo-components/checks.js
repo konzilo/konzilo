@@ -70,8 +70,7 @@ const drawnAsParagraph = (block) => block.type === 'paragraph' || isDirective(bl
 // the section cannot be centred, by its name; none where the parts stack. The stylesheet reads the same from the HTML,
 // and keeps a side-by-side layout at the start edge where the attribute reaches it all the same, so the alignment would
 // be dropped. The two cannot share one statement of it: this reads the editor's tree before anything is drawn, the
-// stylesheet the drawn HTML, by selectors. directive-checks.test.js and directives-section.test.js hold them to the
-// same sections.
+// stylesheet the drawn HTML, by selectors. design-checks.test.js holds them to the same sections.
 function besideReason(attributes, parts, blocks) {
   const head = parts.head.map((at) => blocks[at]);
   const body = parts.body.map((at) => blocks[at]);
@@ -262,8 +261,8 @@ function cards(attributes, blocks, items) {
   return reasons;
 }
 
-// People's cards are Card's person variant: a portrait above the name, and no number, mark or symbol, so each of those
-// settings would be dropped. A link in a name is drawn as a link in the heading.
+// People's cards have a portrait above the name, and no number, mark or symbol, so each of those settings would be
+// dropped. A link in a name is drawn as a link in the heading.
 function people(attributes) {
   const reasons = [];
   if (attributes.markers !== undefined) reasons.push(about('people-markers', 'markers', unset('markers')));

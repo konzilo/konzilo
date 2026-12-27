@@ -1,14 +1,14 @@
-// What a page prints, from the static build of a site made from the site template, which has
-// none of the design system's styles (ADR 0085, ADR 0014): three pages the suite writes into the
-// site's own content, an article several sheets long, content-format.md's tour page, *Every
-// element in one file*, and a post list with three pages, printed in Chromium, the print layout
-// by emulated print media and the PDF by Chromium's own. Each prints with nothing wider than the
-// sheet, no closed `details`, nothing hidden that is not a control, its links' notes matching its
-// links and a list of their addresses, and no blank sheet; the list's page 2 without its pager,
+// What a page prints, from the static build of a site made from the site template, drawn with
+// Konzilo's components in the default design (ADR 0085, ADR 0100): three pages the suite writes
+// into the site's own content, an article several sheets long, content-format.md's tour page,
+// *Every element in one file*, and a post list with three pages, printed in Chromium, the print
+// layout by emulated print media and the PDF by Chromium's own. Each prints with nothing wider than
+// the sheet, no closed `details`, nothing hidden that is not a control, its links' notes matching
+// its links and a list of their addresses, and no blank sheet; the list's page 2 without its pager,
 // with its line. On screen the notes and the line show nothing and are not in the accessibility
 // tree. Once a visitor has allowed an embed's service, paper still holds its address, which the
-// screen does not show. A second part plants each fault once, and the check finds it. The
-// engines' differences on paper are the design system's print tests' (konzilo/konzilo-design#46).
+// screen does not show. A second part plants each fault once, and the check finds it. What each
+// engine makes of a component on paper is tests/design/print.test.js's.
 
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';

@@ -88,7 +88,7 @@
   "site.components.posts": "inlägg",
   "site.components.category": "Kategori",
   "site.components.topics": "Ämne",
-  "site.components.authors": "Skribent",
+  "site.components.authors": "Författare",
   "site.components.count": "Visar {count} av {total} {noun}",
   "site.components.countAll": "Visar {count} {noun}",
   "site.components.info": "Information",

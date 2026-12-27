@@ -32,7 +32,7 @@ test('a teaser takes the core\'s summary, the category\'s name or else the eyebr
     href: '/soil/', headline: 'Know your soil', text: 'What lies below.', label: 'Guides',
     picture: { src: '/_astro/soil.webp', srcset: '/_astro/soil-360.webp 360w, /_astro/soil-509.webp 509w, /_astro/soil-720.webp 720w', sizes: '(min-width: 40rem) 20rem, 100vw', width: 1200, height: 800, alt: 'A spade in soil', loading: 'lazy', decoding: 'async' },
     terms: { topics: ['soil'] },
-    // A post that names no document, as the core hands it, or a core that hands none.
+    // None where a template hands posts without them, or for a post that names none.
     documents: [],
   });
   const water = await teaserOf(POSTS[2], { getEntry });

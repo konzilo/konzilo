@@ -307,7 +307,7 @@ function contactLink(link) {
 }
 
 // A contact on a person's card, from its paragraph: an item of its list of contacts with the paragraph's mark, its link
-// as written with the icon of its kind before its words, an address that may break (Card.astro, `person`).
+// as written with the icon of its kind before its words, an address that may break.
 function personContact(node) {
   const link = loneLink(node);
   const words = textOf(link);
@@ -596,9 +596,8 @@ function hero(attrs, blocks, ctx) {
       group,
       renderBlocks(rest, band)),
     main && !behind ? tag('div', { class: 'kz-hero-media' }, picture(main, { loading: 'eager', ...drawnSizes(imageAttributes(main), ctx, 'hero', { side, height }) })) : ''),
-  // A picture behind is the band's, as Band draws it, after the text, which a screen reader meets first. It keeps the
-  // core's srcset, and its sizes is the band's, by the hero's height, where the core gives every image in a body the
-  // body's.
+  // A picture behind is the band's, after the text, which a screen reader meets first. It keeps the core's srcset, and
+  // its sizes is the band's, by the hero's height, where the core gives every image in a body the body's.
   behind ? picture(main, { class: 'kz-band-picture', loading: 'eager', ...drawnSizes(imageAttributes(main), ctx, 'band', { height }) }) : '');
 }
 
@@ -932,9 +931,9 @@ function cards(attrs, blocks, ctx) {
   return renderBlocks(intro, ctx) + tag('div', { class: 'kz-card-grid kz-cards', ...(pictured ? sign : {}), ...series }, items.map((item) => card(item, options, ctx)));
 }
 
-// One item of a series. A person's card is Card's person variant: its heading is never a link over the card, and its
-// contacts, the paragraphs that are one link to a number or an address, stand together in its list of contacts, where
-// the first of them is written, each an ordinary link with its icon.
+// One item of a series. A person's card has a portrait above the name: its heading is never a link over the card, and
+// its contacts, the paragraphs that are one link to a number or an address, stand together in its list of contacts,
+// where the first of them is written, each an ordinary link with its icon.
 function card(item, { behind, symbol, navigation, people = false, actionCards, count }, ctx) {
   const blocks = [...item.before, ...item.blocks];
   const pictureBlock = blocks.find((node) => pictureOf(node));

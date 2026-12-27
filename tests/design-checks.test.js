@@ -3,6 +3,8 @@
 // right, and each pass. A reason's texts are konzilo-components.json's, held to the check here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
 import { check } from '../src/format/konzilo-components/checks.js';
 import { a, bare, cell, directive, footnote, h, image, inline, item, leaf, list, p, quote, strong, table } from './lib/body-model.js';
 import { BLOCK_TYPES, cardBlocks, cardsOf } from './lib/card-blocks.js';
@@ -142,6 +144,41 @@ test('a centred section stacks its parts: the alignment is refused where the lay
   // At the start edge, written or left out, every layout stands.
   none('section', { align: 'start' }, [image('A shed'), h(2, 'A shed'), p('Words.')]);
   none('section', {}, [h(2, 'Our story'), p('One.'), p('Two.')]);
+});
+
+// The check reads the blocks an editor wrote, and the stylesheet the HTML drawn of them, by the selector of the one rule
+// that centres a section, so the two cannot share one statement of which sections stack. They are held to each other
+// here: for every head, with every kind of block under it, alone and beside a paragraph, the check refuses the
+// alignment exactly where the rule leaves the section as it is.
+test('a centred section: for every head and every kind of block, the check refuses the alignment exactly where the stylesheet does not centre', () => {
+  const css = readFileSync(new URL('../src/design/css/section.css', import.meta.url), 'utf8');
+  const [, rule] = /^ *(\.kz-section\[data-konzilo-align="center"\][^{]*) \{\n *--kz-section-head-place: center;/m.exec(css) ?? assert.fail('the rule that centres');
+  const picture = { markdown: '![A shed](../media/example.webp)', blocks: [image('A shed')] };
+  const eyebrow = { markdown: '::eyebrow[Now]', blocks: [leaf('eyebrow', 'Now')] };
+  const heading = { markdown: '## Our story', blocks: [h(2, 'Our story')] };
+  const words = { markdown: 'Some words.', blocks: [p('Some words.')] };
+  const links = { markdown: '::::list{type="actions"}\n\n- [Visit](/visit/)\n\n::::', blocks: [directive('list', { type: 'actions' }, [list(item(a('/visit/', 'Visit')))])] };
+  const held = (name) => ({ kind: name, markdown: `::::${name}\n\n### One\n\nWords.\n\n### Two\n\nWords.\n\n::::`, blocks: [directive(name, {}, [h(3, 'One'), p('Words.'), h(3, 'Two'), p('Words.')])] });
+  const heads = [[], [heading], [eyebrow, heading], [heading, words], [heading, links], [eyebrow, heading, words, links], [picture], [picture, heading], [picture, picture, heading, words]];
+  // A component of the site's own is drawn as the site draws it, which no check knows.
+  const kinds = [...cardBlocks().filter(({ kind, after }) => after === undefined && kind !== 'a leaf of the site'), ...['accordion', 'choice', 'tabs', 'cards', 'toc'].map(held)];
+  const bodies = [[], ...kinds.flatMap((one) => [[one], [one, words], [words, one]]), [words, words]];
+  // A page below another, whose breadcrumbs are drawn.
+  const breadcrumbs = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }, { name: 'Planning', href: '/guides/planning/' }];
+  const { body } = new JSDOM('').window.document;
+  const drawn = new Set();
+  for (const head of heads) for (const under of bodies) for (const columns of [false, true]) {
+    const parts = [...head, ...under];
+    if (parts.length === 0) continue;
+    const attributes = { align: 'center', ...(columns ? { body: 'columns' } : {}) };
+    const refusal = check('section', attributes, parts.flatMap(({ blocks }) => blocks)).find(({ attribute }) => attribute === 'align');
+    const html = renderMarkdown([`:::::section{align="center"${columns ? ' body="columns"' : ''}}`, ...parts.map(({ markdown }) => markdown), ':::::'].join('\n\n'), { breadcrumbs });
+    body.innerHTML = html;
+    const centred = body.querySelector(rule) !== null;
+    drawn.add(centred);
+    assert.equal(refusal === undefined, centred, `${parts.map(({ markdown }) => markdown).join(' | ')}: ${centred ? 'centred' : 'not centred'}, and ${refusal ? `refused by ${refusal.name}` : 'not refused'}`);
+  }
+  assert.equal(drawn.size, 2, 'some centred and some not');
 });
 
 // A call to action has its words in the order written, an eyebrow and the first
@@ -562,8 +599,8 @@ test('steps take no picture behind and no symbol: each is refused at its setting
   none('cards', { symbol: 'item' }, [h(3, 'One'), image('One'), h(3, 'Two'), p('Text.')]);
 });
 
-// People's cards are Card's person variant: a portrait above the name and no number, mark or symbol, so each of those
-// settings would be dropped. A link in a name is drawn as a link in the heading, as written.
+// People's cards have a portrait above the name and no number, mark or symbol, so each of those settings would be
+// dropped. A link in a name is drawn as a link in the heading, as written.
 test('people\'s cards take no markers, picture behind or symbol: each is refused at its setting, to take out', () => {
   none('cards', { type: 'people' }, [p('Our team'), image('Anna'), h(3, 'Anna Lind'), p('Head gardener'), p(a('mailto:anna@example.com', 'anna@example.com')), p(a('tel:+442079460000', '+44 20 7946 0000')), h(3, 'Erik Berg'), p('Designer')]);
   none('cards', { type: 'people' }, [h(3, a('/anna/', 'Anna Lind')), p('Head gardener'), h(3, 'Erik ', a('/berg/', 'Berg'))]);

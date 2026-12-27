@@ -132,8 +132,8 @@ export async function teaserOf({ entry, url, documents }, { list, getEntry, getI
 /**
  * The documents a post names, as a row draws them: from what the core hands with each post in a list, `documents`, each
  * as its documentOf() gives it, in its order, each `{ href, title, type, size }`, its address, its title, the core's
- * word for its type and its size as a visitor reads it, `sizeText`. None where the core hands none, as a core before
- * Konzilo's documents, or a post that names none.
+ * word for its type and its size as a visitor reads it, `sizeText`. None where a template hands posts without them, or
+ * for a post that names none.
  * @param {{ address: string, title: string, type: string, sizeText: string }[] | undefined} documents
  */
 export function rowDocuments(documents) {
