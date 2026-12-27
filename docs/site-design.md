@@ -1,8 +1,53 @@
 # What a site's design can count on
 
-A site's design comes from its own stylesheets and components, which the template holds simply, or from the Konzilo Design System (ADR 0054). Either way the core owns the markup and the behaviour of what it writes, and a design styles it. This document is that contract. Adding a class is a minor change, and removing or renaming one a major one (ADR 0030).
+Konzilo draws every site with components of its own, in the site's design: the one the site has been given, or else Konzilo's default design (ADR 0100). A site may add styles, components and templates of its own beside them. Whoever draws it, the core owns the markup and the behaviour of what it writes, and this document is what a site's own code can count on. Adding a class is a minor change, and removing or renaming one a major one (ADR 0030).
 
 Every class and every custom property the core writes begins with `kz-`, and so do its cascade layers and animations; a site's own use any other beginning, so that neither ever meets the other's (ADR 0100). The core's data attributes, `data-konzilo-*`, its IDs and its elements have `konzilo` in their names.
+
+## How a page is drawn
+
+Every page whose head `Head.astro` writes loads, in this order:
+
+1. The design's stylesheet, which holds each of the design's values as a custom property on `:root`, exactly as the design has it, and the design's typefaces. It is served under a name made from its contents, with the typefaces beside it.
+2. Konzilo's own stylesheets, which are the same on every site and take every colour, size and space from those values: they draw the components ([Konzilo's components](#konzilos-components)) and what the core writes in a body.
+3. The site's `bodyStyles`, and what its templates import.
+
+Everything in 1 and 2 stands in the cascade layers `kz-core`, `kz-base`, `kz-components` and `kz-konzilo`, so a rule of the site's own outside a layer wins over them, however simple its selector is. The site takes the design's values as Konzilo does, `color: var(--kz-link)`, `font-family: var(--kz-typeface-heading)`, and then follows the design when it changes. A value of the site's own has a name of its own: a design that is imported writes no `kz-` property but its own.
+
+A template says what page it draws before it draws anything, and the layout asks for the frame:
+
+```astro
+---
+import { designPage } from '@konzilo/core/astro/design';
+import ArticleBody from '@konzilo/core/astro/page-parts/ArticleBody.astro';
+import ArticleOpening from '@konzilo/core/astro/page-parts/ArticleOpening.astro';
+import Body from '@konzilo/core/astro/Body.astro';
+await designPage(Astro, { entry });
+---
+<Site entry={entry}>
+  <ArticleOpening entry={entry} />
+  <ArticleBody><Body post={entry}><Content /></Body></ArticleBody>
+</Site>
+```
+
+| From `@konzilo/core/astro/design` | What it does |
+|---|---|
+| `await designPage(Astro, { entry, title, trail })` | Tells the components, the presentations and the page's parts what the page shows: `entry`, a post or a term, or null; `title`, the heading of a page without one, or in place of its entry's; `trail`, `true` by default for the breadcrumbs of the entry, `false` for none, or the levels themselves, each `{ name, href }`. Call it before anything is drawn. A page that draws a body alone may leave it out |
+| `await siteFrame(Astro.url, entry)` | The page's frame, `{ page, header, footer }`, each the props of the component of that name, from the site's settings, its menus and the design. `header` and `footer` are null on a canvas. What an Admin has not filled in is left out |
+
+The frame reads these of the site's own settings and menus, where the site description declares them, as the built-in one does: the texts `slogan`, `headerActionLabel`, `footerText` and `footerNote`, the post `headerActionPage`, and the menus `main` and `social`. A site that declares a menu `search` has its links under the header's search box. The button in the header takes both its words and its page. In `footerText` and `footerNote` a line break is kept, and `[words](address)` is a link. Until an Admin has set a logo, the frame shows a placeholder beside the site's title, and nowhere else: the site's structured data and its icons know nothing of it.
+
+| Component, in `@konzilo/core/astro/` | What it draws |
+|---|---|
+| `components/Page.astro`, `Header.astro`, `Footer.astro` | The frame, with the props `siteFrame()` gives. `Page` holds the page's one `<main>` in its default slot, and the other two in the slots `header` and `footer`; `Footer` takes `ConsentControls` in its slot `consent` |
+| `components/BodyText.astro` | Running text outside a post's body, in a body's styles |
+| `components/ReadingArea.astro`, `AsideBlock.astro` | Text with something beside it: the text in the default slot, and the slot `aside` |
+| `components/Figure.astro`, `KeyFigures.astro`, `Callout.astro`, `Sidenote.astro`, `VideoPlayer.astro`, `Icon.astro` | One thing each, from its props, which its own first lines describe |
+| `page-parts/ArticleOpening.astro`, `ArticleBody.astro`, `ReadMore.astro` | An article: its opening, its body with the menu that follows it, and the posts to read next |
+| `page-parts/PageBody.astro`, `TitleBand.astro` | A page: its body as bands across the page, with the page's title first where the body opens with no hero, and that title alone |
+| `page-parts/TermOpening.astro` | The opening of a term's page |
+| `page-parts/Section.astro`, `Actions.astro`, `ValueList.astro`, `SmallPrint.astro` | What `:::section`, `:::list{type="actions"}`, `:::list{type="values"}` and `::small` draw in a body, from a template |
+| `presentations/Cards.astro`, `Featured.astro`, `Filtered.astro`, `Rows.astro` | A post list, as its presentation of that name draws it, with a presentation's props |
 
 ## The design an Admin imports
 
@@ -12,20 +57,20 @@ The site's logo, its logo for dark backgrounds and its icon are the settings', `
 
 ## What a site gives the integration
 
-`konzilo({ … })` in `astro.config.mjs` takes each of these from the site. A design package hands over what is its own, and the site adds what only it knows, such as the presentations its description declares.
+`konzilo({ … })` in `astro.config.mjs` takes each of these from the site, and needs none of them. Each adds to the site's design, and where both say something, the site wins.
 
 | Option | What it takes |
 |---|---|
-| `bodyStyles` | Stylesheets, each a path from the site's root (`./…`), or a package's by its name |
-| `bodyClass` | The one class the site's templates wrap a body in, which its body styles are written for, and which the editor's body field puts on its text, so that they match there too; it takes `bodyStyles` |
-| `tokens` | `{ colors: { primary, base } }`, the custom property that holds each theme colour, declared on `:root` or `html` outside any conditional rule, with a colour a build can read: `light-dark()` is not one |
-| `presentations` | A component for each presentation the description declares, each a path from the site's root, or a package's by its name |
-| `directives` | A component for a directive, in the same way |
+| `bodyStyles` | Stylesheets of the site's own for a body, which every page loads after Konzilo's, each a path from the site's root (`./…`), or a package's by its name |
+| `bodyClass` | A class the site's own templates wrap a body in, which its `bodyStyles` are written for, and which the editor's body field puts on its text beside the design's, `kz-body-text`, so that they match there too; it takes `bodyStyles` |
+| `tokens` | `{ colors: { primary, base } }`, a custom property of the site's own that holds a theme colour in place of the design's, `--kz-theme-primary` and `--kz-theme-base`, declared on `:root` or `html` outside any conditional rule, with a colour a build can read: `light-dark()` is not one |
+| `presentations` | A component for each presentation the site description declares, a site's own or one in place of Konzilo's by the same name, each a path from the site's root, or a package's by its name |
+| `directives` | A component for a directive of the site's own, in the same way |
 | `searchPage`, `termPage` | A page of the design, in the same way |
-| `images` | The widths, sizes and aspect ratio in which the design draws an image, by context, `body`, `gallery`, `lightbox`, `hero` and `card`, each `{ widths, sizes, ratio }`: its widths whole numbers of pixels up to 2520, its sizes the text of a `sizes` attribute, and its ratio a width and a height with a colon between, `'16:9'`, which the lightbox takes none of; a context, or a part of one, left out keeps the core's, whose ratio is none, each image's own |
+| `images` | The widths, sizes and aspect ratio in which the site's own templates draw an image, in place of the design's, by context, `body`, `gallery`, `lightbox`, `hero` and `card`, each `{ widths, sizes, ratio }`: its widths whole numbers of pixels up to 2520, its sizes the text of a `sizes` attribute, and its ratio a width and a height with a colon between, `'16:9'`, which the lightbox takes none of; a context, or a part of one, left out keeps the design's |
 | `linkNotes` | Whether a printed page gives the addresses of its main content's links as numbered notes (*Printing*, below): `true` by default, and `false` turns them off in every page, the live preview and share links alike; a paged list's printed line is written either way |
 
-A site's own templates write the wrapper around a body, with whatever class its styles are scoped to, and render the body through `Body.astro`. Where that class is `bodyClass`, the editor's body field shows a body's text in the body styles too, under that class (ADR 0030). The field takes them built as the site's build takes them and confined to its text: the page's root and body there are the text's own element, so custom properties on `:root` reach it; a rule that holds only on another page, below `html.dark` say, does not apply; the site's cascade layers keep their order; and an address on another host is left out, since the editor loads nothing from one. What the site leaves to the browser is the browser's there too, but for a list's markers and a table's frame, which the field draws with controls of its own. A layout places `ConsentBanner.astro`, or an embed shows only as its address, which the build warns of.
+A template renders a body through `Body.astro`, within `PageBody`, `ArticleBody` or `BodyText`, which put it in the design's class for a body, or within an element of its own. The editor's body field shows a body's text in the design, and in the site's `bodyStyles`, under `bodyClass` where it has one (ADR 0030). The field takes the site's styles built as the site's build takes them and confined to its text: the page's root and body there are the text's own element, so custom properties on `:root` reach it; an article's text has the class `kz-article-body` too, by which its headings are a step smaller than a page's, as on its page; a rule that holds only on another page, below `html.dark` say, does not apply; the site's cascade layers keep their order; and an address on another host is left out, since the editor loads nothing from one. What the site leaves to the browser is the browser's there too, but for a list's markers and a table's frame, which the field draws with controls of its own. A layout places `ConsentBanner.astro`, or an embed shows only as its address, which the build warns of.
 
 A site's start route, `src/pages/[...start].astro`, takes its pages from `startPages()`. Where an Admin has chosen a page as the start page, each is given its `entry`, a post of its type, and its `page`, from 1, which the route draws as its type's route draws a post, through `Body.astro`, at `/` and its list's later pages at `/page/<n>/`; where none is chosen, `entry` is null, and the route draws a start page of its own design. The chosen page has no page anywhere else, so a start route that never draws `entry` shows it nowhere.
 
@@ -35,7 +80,7 @@ A post's field of the type `post` chooses other posts of the site, such as a cas
 
 A type's `elements` in `site-description.json` decides what its body may hold, and so what its block menu offers: a row that is missing is an element the type does not take.
 
-A component a site declares, or takes from a package such as the design system's (`content-format.md`, *A site's own components*), is drawn by the component the site gives for its directive through `directives`, with its attributes as props, typed, those not given at their defaults, and its body, if it has one, rendered as its default slot and as a tree in the prop `content`, and a container each block of its body as a slot of its own. Without one, it is the core's plain rendering: a `div` with `data-directive="<name>"` and `data-<attribute>` for each attribute with a value, its name in kebab case, holding its body. The design system draws the hero, the section, the aside, the list and the five components that show a list in another form, each a directive of its own, and the text roles so (ADR 0068).
+A component a site declares, (`content-format.md`, *A site's own components*), is drawn by the component the site gives for its directive through `directives`, with its attributes as props, typed, those not given at their defaults, and its body, if it has one, rendered as its default slot and as a tree in the prop `content`, and a container each block of its body as a slot of its own. Without one, it is the core's plain rendering: a `div` with `data-directive="<name>"` and `data-<attribute>` for each attribute with a value, its name in kebab case, holding its body. Konzilo's own components are drawn by Konzilo, on every site, and take no component of the site's.
 
 The tree is a hast `root` of the body as the core renders it, a container's blocks or a leaf's label, with a component within as its plain rendering, holding its own body. No attribute is called `content`, and each component is given a tree of its own, which it may change. A component that lays itself out by what it holds, such as a list whose items begin at its headings, reads the tree, and a simple one places its slot. What a component draws from the tree it draws itself, a component within as its plain rendering and an image without the lightbox the core adds to the slots, so a design that wants them places the slot, or each block's own slot. A component that passes the props it does not take on to its root leaves the tree out of them, since Astro writes an object it is given there as an attribute, `content="[object Object]"`, on the public site too, and the core cannot stop it:
 
@@ -134,11 +179,11 @@ A layout is told which of the core's built-in types a post is, `canvas`, `page` 
 
 An article's byline is told its authors by `authorsOf(entry)` from the helpers, in the order the editor gave them, the first author first: each `{ name, url, slug, entry }`, `url` the author's page below the site's base where the authors taxonomy declares an address, else null, and `entry` its term, in the article's language on a site in several, its biography in `data.description` and its portrait in `data.image`, `{ src, alt, focalPoint }` as a featured image is, where it has one, which the article's structured data names as the author's `image`. A post of a type of the site's own has none.
 
-A post's meta line, the line between its standfirst and its body that shows its byline, its date and its category, is told its pieces by `metaLine(entry, Astro.url)` from the helpers, written by the format an Admin sets for its type in the page's language: each `{ text, variable, url, datetime }`, in the order a visitor reads them, `variable` the variable a piece shows, `authors`, `date`, `modified` or `category`, the comma between two authors among the authors' pieces, and null for the format's own words, `url` an author's or the category's page below the site's base where its taxonomy declares an address, else null, and `datetime` a date's moment for a `<time>`, else null. A variable without a value has dropped out with its words already. None for a type without a format, which is every type but the article until an Admin gives it one, and the canvas always, which is offered none. The site template draws the pieces in a `<p class="meta-line">`.
+A post's meta line, the line between its standfirst and its body that shows its byline, its date and its category, is told its pieces by `metaLine(entry, Astro.url)` from the helpers, written by the format an Admin sets for its type in the page's language: each `{ text, variable, url, datetime }`, in the order a visitor reads them, `variable` the variable a piece shows, `authors`, `date`, `modified` or `category`, the comma between two authors among the authors' pieces, and null for the format's own words, `url` an author's or the category's page below the site's base where its taxonomy declares an address, else null, and `datetime` a date's moment for a `<time>`, else null. A variable without a value has dropped out with its words already. None for a type without a format, which is every type but the article until an Admin gives it one, and the canvas always, which is offered none. `ArticleOpening`, `PageBody` and the title band draw them, given as `metaLine`, and `ArticleOpening` asks for them itself where it is not given them.
 
 A post's select, a field of the site's own shown as a `select`, holds the value of the option the editor chose in the post's `data`, which a template compares and filters on, and is told the option's label in the page's language by `optionLabel(entry, field, Astro.url)` from the helpers: the label the site description gives the option in that language, the option itself where it is given as a string, and null where the post holds no value (`content-format.md`, *The site description*). A name that is no select of the post's type stops the build, naming it.
 
-A post's country, a field of the site's own shown as a `country`, holds the country's two-letter code in the post's `data`, `SE`, which a template compares and filters on, and is told the country's name in the page's language by `countryName(entry.data.<field>, Astro.url)` from the helpers, as Intl names it, *Sverige* on a Swedish page and *Sweden* on an English one. The publisher's postal address, on one line, is told by `postalAddress(settings.search.publisher, Astro.url)`, its country named the same way, where the settings hold it as its code; the site template's footer draws it so.
+A post's country, a field of the site's own shown as a `country`, holds the country's two-letter code in the post's `data`, `SE`, which a template compares and filters on, and is told the country's name in the page's language by `countryName(entry.data.<field>, Astro.url)` from the helpers, as Intl names it, *Sverige* on a Swedish page and *Sweden* on an English one. The publisher's postal address, on one line, is told by `postalAddress(settings.search.publisher, Astro.url)`, its country named the same way, where the settings hold it as its code; the footer `siteFrame()` fills draws it so.
 
 Questions and answers a template draws outside the body, such as an accordion of a page's own questions below its body, join the page's structured data through `Questions.astro` from `@konzilo/core/astro/Questions.astro`, so that the page holds one `FAQPage` with the body's questions and the template's (ADR 0090). The template, or a design's component, places it where it draws them, beside its own markup, which it leaves as it is: `items`, each `{ question, answer }`, the question's plain text and the answer's text or HTML, kept as given, in the order the page shows them; and `beforeBody` where they stand before the page's body. An item whose question is empty is left out, and no items write nothing.
 
@@ -171,7 +216,120 @@ Each has a default, and is for a design to set on the root.
 | `--kz-lightbox-text` | The words over it |
 | `--kz-lightbox-control` | The background of its buttons |
 
-## Classes
+## Konzilo's components
+
+What Konzilo's components, presentations, page parts, header and footer write, on every site. Each draws itself from the design's values and settings, so a site has no need of these names. They are for a rule of its own that sets one apart, and for a script that looks for one. The attributes are what the component says of itself, `data-konzilo-` before each name below: a rule may read them, and only the core sets them.
+
+These stand on elements of every kind:
+
+| Attribute | What it says |
+|---|---|
+| `data-konzilo-surface` | The Surface the element is, `page`, `raised`, `inverse`, `tint`, `brand` or `accent`, the last three also with `-secondary` and `-tertiary`, a notice's `status-info`, `status-success`, `status-warning` or `status-error`, or, over a picture, `picture-light` or `picture-dark`. Everything within takes its colours from it: `--kz-background`, `--kz-text`, `--kz-text-muted`, `--kz-link`, `--kz-accent` and `--kz-border` |
+| `data-konzilo-type` | The text style the element is set in, `heading-1` to `heading-6`, `lead`, `small` or `label`, each by its `--kz-type-<style>-size`, `-line-height`, `-weight` and `-tracking` |
+| `data-konzilo-beside` | A part of the page's main content that is not the post's own, such as the posts to read next, which the page's Markdown alternate and its printed notes leave out |
+
+### Bands and sections
+
+| Class | On | State |
+|---|---|---|
+| `.kz-page` | The page's root, holding the header, the page's `<main>` and the footer |  |
+| `.kz-page-main` | The page's one `<main>` | `shadow`, `edge-line`: how it meets the footer |
+| `.kz-band` | Every part that goes from edge to edge of the window | `surface` |
+| `.kz-band-content` | What a band holds, as wide as the design's content |  |
+| `.kz-band-picture` | The picture behind a band's text |  |
+| `.kz-section` | A `:::section`, a run of blocks between two, and a page's title without a hero | `body`: `columns`; `align`: `center` |
+| `.kz-section-head` | A section's eyebrow, heading and deck, and a page's breadcrumbs |  |
+| `.kz-section-body` | The rest of a section |  |
+| `.kz-section-media`, `.kz-section-picture`, `.kz-section-figure`, `.kz-section-caption`, `.kz-section-badges` | The box of the pictures beside a section's text, a picture in it, its figure and caption where it has one, and a row of small marks |  |
+| `.kz-cta-band`, `.kz-cta-band-content`, `.kz-cta-band-text`, `.kz-cta-band-actions` | A `:::section{type="cta"}`, what it holds, and its words and its actions side by side |  |
+| `.kz-hero`, `.kz-hero-content`, `.kz-hero-text`, `.kz-hero-media` | A `:::hero` and an article's opening, what it holds, its words, and the box of a picture beside them | `picture`: where the design puts it; `height`, `place`, `align` |
+| `.kz-hero-logo` | The logo at the top of a hero |  |
+| `.kz-heading-group`, `.kz-heading-group-eyebrow`, `.kz-heading-group-heading`, `.kz-heading-group-subheadline`, `.kz-heading-group-deck` | The `hgroup` of a hero, a section or a title, and its parts | `deck`: `long` for a deck of many words |
+| `.kz-one-color` | A logo or a symbol drawn in one colour, as a shape filled with it |  |
+| `.kz-skip-link` | The link to the page's main content, seen when it has the focus |  |
+
+### The header
+
+| Class | On | State |
+|---|---|---|
+| `.kz-header` | The `<header>` | `arrangement`; `attachment`: `sticky`; `start`: `under` the header or `below` it; `autohide`, `translucent`; `header-steps`, and `header-step` where the window is too narrow for all of it |
+| `.kz-header-bar`, `.kz-header-inner`, `.kz-header-row`, `.kz-header-group` | The bar, what it holds, its row, and each of the row's groups | `group`: `start`, `middle` or `end` |
+| `.kz-header-identity`, `.kz-brand`, `.kz-brand-logo`, `.kz-brand-name`, `.kz-header-slogan` | The link to the start page, and in it the logo, the site's title and its slogan | `slogan-place`; `axis` |
+| `.kz-header-link-menu` | The main menu as a row of links |  |
+| `.kz-header-control`, `.kz-header-icon-button`, `.kz-header-menu-button`, `.kz-header-menu-word`, `.kz-header-chevron`, `.kz-header-hamburger`, `.kz-header-search-trigger`, `.kz-header-cta` | The buttons: any of them, one of an icon alone, the menu's with its word, its arrow and its three lines, the search's, and the call to action | `trigger`: `menu`, `search` or `language` |
+| `.kz-header-panel` | What a button opens | `panel`: `menu`, `search` or `language` |
+| `.kz-megamenu`, `.kz-megamenu-inner`, `.kz-megamenu-above`, `.kz-megamenu-columns`, `.kz-megamenu-column`, `.kz-megamenu-heading`, `.kz-megamenu-description`, `.kz-megamenu-links`, `.kz-megamenu-number`, `.kz-megamenu-below` | The menu over the whole window: its panel, what it holds, its columns, and in each a heading, its description and its links |  |
+| `.kz-header-moved`, `.kz-header-moved-search`, `.kz-header-moved-languages` | What has moved from a narrow window's header into its menu | `moved`: `search`, `language` or `cta` |
+| `.kz-header-search-overlay`, `.kz-header-search-box`, `.kz-header-search-row`, `.kz-header-search-links`, `.kz-header-search-close`, `.kz-header-search-dismiss` | The search over the page: its panel, its box, the row with its field, the links under it, its button to close, and what closes it from outside |  |
+| `.kz-search-panel`, `.kz-search-row`, `.kz-search-field`, `.kz-search-links` | A box to search from, its row, its field and the links under it |  |
+| `.kz-header-language`, `.kz-header-language-list` | The languages, and the list of them |  |
+
+### The footer
+
+| Class | On | State |
+|---|---|---|
+| `.kz-footer` | The `<footer>` | `attachment`: `reveal` where the page slides off it; `fit`, where it fits in the window; `rules` |
+| `.kz-footer-band` | Each of its two bands | `band`: `upper` or `lower`; `rows` |
+| `.kz-footer-cell`, `.kz-footer-box` | A cell of a band, and what it holds | `cell`: `a1`, `a2`, `b1` or `b2` |
+| `.kz-footer-rule`, `.kz-footer-vertical-rule` | The lines between cells |  |
+| `.kz-footer-logo` | The footer's logo |  |
+| `.kz-footer-links`, `.kz-footer-social` | A list of links, and the row of icons |  |
+| `.kz-footer-muted` | Quiet text: the footer's text, the publisher's details and the note |  |
+
+### An article and a term
+
+| Class | On | State |
+|---|---|---|
+| `.kz-article-opening` | An article's opening, a `.kz-hero` too |  |
+| `.kz-article-meta`, `.kz-article-line`, `.kz-article-byline`, `.kz-article-date`, `.kz-article-category`, `.kz-article-topics` | Its meta line, a line of it, and its pieces |  |
+| `.kz-article-body` | The band of its body |  |
+| `.kz-reading-area`, `.kz-reading-area-flow`, `.kz-reading-area-aside` | Text with something beside it, the text, and what stands beside it | `side`: `start` or `end`; `stack`: `before` where the aside comes first in a narrow window |
+| `.kz-aside-block` | What the aside holds | `sticky` |
+| `.kz-toc`, `.kz-toc-label` | The menu of a page's or an article's headings, and its label | `follow`: it marks the part being read |
+| `.kz-question` | A question in an interview |  |
+| `.kz-portrait` | A person's round portrait | `portrait`: `term` on a term's page, `byline` before a name |
+| `.kz-body-text` | What holds running text: a post's body, in the editor's field too |  |
+| `.kz-fact-box`, `.kz-fact-box-label`, `.kz-fact-box-heading` | An `:::aside`, its eyebrow and its heading |  |
+| `.kz-callout`, `.kz-callout-icon`, `.kz-callout-content`, `.kz-callout-title`, `.kz-callout-heading` | A notice, its icon, its words, and its title or heading | `surface`: a `status-` |
+| `.kz-sidenote` | A note beside the text |  |
+| `.kz-figure`, `.kz-figure-media`, `.kz-figure-caption` | A figure of a template's own, its picture and its caption |  |
+| `.kz-video`, `.kz-video-poster`, `.kz-video-address` | A film, its picture and its address |  |
+| `.kz-fine-print` | A `::small` |  |
+
+### Lists drawn in another form
+
+| Class | On | State |
+|---|---|---|
+| `.kz-actions`, `.kz-action`, `.kz-action-label` | A `:::list{type="actions"}`, each link and its words | `main-action`; `service` for a link with a service's icon |
+| `.kz-button`, `.kz-pill` | A button, and a small rounded link or choice | `variant`: `filled` or `outline`; `icon` |
+| `.kz-icon` | An icon, an `svg` |  |
+| `.kz-value-list`, `.kz-value-list-item`, `.kz-value-list-value` | A `:::list{type="values"}`, each pair and its value |  |
+| `.kz-description-list`, `.kz-description-list-item` | A `:::list{type="description"}` and each pair |  |
+| `.kz-key-figures`, `.kz-key-figures-item`, `.kz-key-figures-value`, `.kz-key-figures-note` | A `:::list{type="figures"}`, each figure, its number and its note |  |
+| `.kz-logos`, `.kz-logos-intro`, `.kz-logos-label`, `.kz-logos-list`, `.kz-logo` | A `:::list{type="logos"}`, the words before it, its label, its list and each logo |  |
+| `.kz-timeline`, `.kz-timeline-item`, `.kz-timeline-heading` | `:::cards` with numbers or times as markers, each step and its heading | `numbering`; `marker` |
+| `.kz-reasons`, `.kz-reason`, `.kz-reason-heading` | `:::cards` with a sign as marker, each reason and its heading | `sign`: `check`, `cross` or `dash` |
+| `.kz-cards`, `.kz-card-grid`, `.kz-cards-intro`, `.kz-cards-label`, `.kz-cards-nav` | `:::cards` and a list of posts as cards, their grid, the words before them, their label, and the `nav` of cards that lead on | `symbol`; `picture`: `behind` |
+| `.kz-card`, `.kz-card-picture`, `.kz-card-symbol`, `.kz-card-body`, `.kz-card-eyebrow`, `.kz-card-heading`, `.kz-card-link`, `.kz-card-text`, `.kz-card-contacts`, `.kz-card-arrow` | A card and its parts | `variant`: `link` or `person`; `surface` |
+| `.kz-accordion`, `.kz-accordion-item`, `.kz-accordion-summary`, `.kz-accordion-label`, `.kz-accordion-chevron`, `.kz-accordion-content` | An `:::accordion`, each question, what opens it, its words, its arrow and its answer | `accordion-mode`: `single` or `multiple`; `all-questions` |
+| `.kz-tabs`, `.kz-tabs-intro`, `.kz-tabs-label`, `.kz-tabs-item`, `.kz-tabs-tab`, `.kz-tabs-panel`, `.kz-tabs-parts`, `.kz-tabs-text` | `:::tabs`, the words before them, their label, each tab, its button, its panel, and in the panel its parts and its text |  |
+| `.kz-choice`, `.kz-choice-label`, `.kz-choice-item`, `.kz-choice-answer`, `.kz-choice-panel` | A `:::choice`, its question, each answer, its button and what it opens |  |
+| `.kz-breadcrumbs`, `.kz-breadcrumbs-label`, `.kz-breadcrumbs-house`, `.kz-breadcrumbs-separator` | The breadcrumbs the page's parts draw ([Breadcrumbs](#breadcrumbs)), a level's words, the house of the first and what stands between two | `separator`, `home`, `current`, `narrow` |
+
+### Post lists
+
+| Class | On | State |
+|---|---|---|
+| `.kz-post-list` | A post list, as any of Konzilo's presentations draws it | `presentation`: `cards`, `featured`, `filtered` or `rows`; `number`: `1` for a list of one post |
+| `.kz-featured` | The posts of `featured`, the first larger than the others |  |
+| `.kz-content-items`, `.kz-content-rows`, `.kz-content-item`, `.kz-content-group` | The rows of `rows` and `filtered`, each row, and the year above those of a year |  |
+| `.kz-content-row`, `.kz-content-picture`, `.kz-content-body`, `.kz-content-heading`, `.kz-content-link`, `.kz-content-text` | A row's post, its picture, its words, its heading, the link in it and its text | `image-ratio` |
+| `.kz-content-meta`, `.kz-content-meta-item` | A row's meta line, above its heading and below it, and each piece | `meta`: `1` or `2`; `separator` |
+| `.kz-content-documents`, `.kz-content-document`, `.kz-content-document-title` | A post's documents, each of them and its title |  |
+| `.kz-visitor-filters`, `.kz-visitor-filter-panel`, `.kz-visitor-filter-group`, `.kz-visitor-filter-toggles`, `.kz-visitor-filter-search`, `.kz-visitor-filter-input`, `.kz-visitor-filter-submit`, `.kz-visitor-filter-count` | The form above `filtered`: its panel, each row of terms and its choices, its search, with its field and its button, and how many posts are shown |  |
+| `.kz-field`, `.kz-field-label`, `.kz-field-control` | A field of that form, its label and its control |  |
+
+## Classes of a body and of the core's own parts
 
 A name in angle brackets is filled in by what it stands for. The core's scripts read the `data-konzilo-*` attributes, which a design leaves alone.
 
@@ -220,7 +378,7 @@ A template draws a hero's or a card's image, or any other from a master, in the 
 | `.kz-table` | The `div` each table of a body stands in, simple and structured alike, holding the `table` and nothing else | |
 | `.kz-table-figure` | The `figure` a table with a note stands in, holding the table's box and, after it, the note, its `figcaption` | |
 
-The box is the core's, written when a body is rendered, and no content file holds it ([ADR 0021](adr/0021-write-a-simple-table-as-a-pipe-table-and-a-structured-table-as-html.md)). A design sizes and scrolls the box, and leaves the table inside it its table layout: `.kz-table { overflow-x: auto }` lets a wide table scroll in its own box at a phone's width while the page does not, and a rule on `.kz-table > table` lets a narrow one fill its column. A table's caption is its title, the table's own, `.kz-table > table > caption`, inside the box with it, and stands above the table, where the browser puts it; a design keeps it there and gives it no other `caption-side`. A table's note, such as the source of its figures, is the `figcaption` of the figure its content file holds round the table, `.kz-table-figure > figcaption`, after the box, so that a wide table scrolls without it; a design draws it under its table, such as in a smaller type, as the site template does. The box is the block, or the figure where the table has a note: in the live preview its mark stands on the `div`, or on the `figure`, a component's tree holds it as the page does, and the Markdown alternate writes the table alone, and a note as a paragraph after it. In the body field the caption stands above its table as a paragraph of its own, which the site's rules for a `caption` style and no other rule: a `caption` named alone, or after `table` alone or `.kz-table > table`, such as `.body-text table caption`, reaches it, while one after a table named by more, such as `table.wide caption` or a table named inside `:is()`, does not, and nor does a rule on the class the field draws the line with, `kz-table-caption`, which is the field's own and no design's to style. The note stands under its table as a `figcaption` of its own, outside any figure, which the site's rules for `.kz-table-figure > figcaption`, for the `figcaption` of every `figure` and for every `figcaption` style. The core gives the box no `tabindex` and no role, since it cannot know whether a design makes it scroll, and a stop for the keyboard at every table that does not scroll would be one too many.
+The box is the core's, written when a body is rendered, and no content file holds it ([ADR 0021](adr/0021-write-a-simple-table-as-a-pipe-table-and-a-structured-table-as-html.md)). A design sizes and scrolls the box, and leaves the table inside it its table layout: `.kz-table { overflow-x: auto }` lets a wide table scroll in its own box at a phone's width while the page does not, and a rule on `.kz-table > table` lets a narrow one fill its column. A table's caption is its title, the table's own, `.kz-table > table > caption`, inside the box with it, and stands above the table, where the browser puts it; a design keeps it there and gives it no other `caption-side`. A table's note, such as the source of its figures, is the `figcaption` of the figure its content file holds round the table, `.kz-table-figure > figcaption`, after the box, so that a wide table scrolls without it; a design draws it under its table, in a smaller type, as Konzilo does. The box is the block, or the figure where the table has a note: in the live preview its mark stands on the `div`, or on the `figure`, a component's tree holds it as the page does, and the Markdown alternate writes the table alone, and a note as a paragraph after it. In the body field the caption stands above its table as a paragraph of its own, which the site's rules for a `caption` style and no other rule: a `caption` named alone, or after `table` alone or `.kz-table > table`, such as `.body-text table caption`, reaches it, while one after a table named by more, such as `table.wide caption` or a table named inside `:is()`, does not, and nor does a rule on the class the field draws the line with, `kz-table-caption`, which is the field's own and no design's to style. The note stands under its table as a `figcaption` of its own, outside any figure, which the site's rules for `.kz-table-figure > figcaption`, for the `figcaption` of every `figure` and for every `figcaption` style. The core gives the box no `tabindex` and no role, since it cannot know whether a design makes it scroll, and a stop for the keyboard at every table that does not scroll would be one too many.
 
 An aligned cell, `th` or `td`, of a simple or a structured table, has `data-align`, `start`, `center` or `end`, for a column its content file aligns to the left, in the centre or to the right, and no `style`, on the public site, in the live preview and in a component's tree alike ([ADR 0021](adr/0021-write-a-simple-table-as-a-pipe-table-and-a-structured-table-as-html.md)). A cell of a column not aligned has no `data-align`. A design aligns a cell by the attribute, with the logical values, `.kz-table td[data-align="end"] { text-align: end }`, so that on a page read from right to left a column aligned to the right stands on the left, and may give such a column a look of its own, such as tabular figures where it is aligned to the end. A design may count on the attribute, and on no inline style on a table's cell, which its own rules would have to outrank.
 
@@ -426,7 +584,7 @@ The core's own rule hides `.kz-pager` on paper, whoever drew it (*Printing*, bel
 
 Each page a build writes, and each the dev server answers, the live preview's among them, holds what paper needs and the screen does not ([ADR 0085](adr/0085-give-a-printed-pages-links-as-numbered-notes-and-say-which-page-of-a-list-it-holds.md)). Its main content is found as its Markdown alternate finds it: the one `<main>`, or the one element marked `data-konzilo-main`. A page with neither, or with two, gets no notes and no line, but the core's rule all the same where it holds a pager or an embed.
 
-Each link of the main content to another page, another site or a file gets a number right after it, and a list of the whole addresses, a number each, closes the main content, after a body's footnotes. One address has one number however often it is linked, in the order it first appears, and one of the site's own is written on the public host. No number for a link in a `nav`, a `dialog`, a `template`, the consent objection or a figure's whole image, nor in the pager, nor in an inline SVG or MathML; for a link to a place on the same page, such as a footnote's mark and its way back, its path compared without a trailing `index.html` and slash; for a `mailto:` or `tel:` link; or for one whose words are its address, compared once both are resolved, words that start with `/`, `./` or `../` resolved from the page's address, as an embed's are. A page with no link that takes one has no list. A site turns the notes off with `linkNotes: false`.
+Each link of the main content to another page, another site or a file gets a number right after it, and a list of the whole addresses, a number each, closes the main content, after a body's footnotes. One address has one number however often it is linked, in the order it first appears, and one of the site's own is written on the public host. No number for a link in a `nav`, a `dialog`, a `template`, the consent objection, a figure's whole image or a part marked `data-konzilo-beside`, such as the posts to read next, nor in the pager, nor in an inline SVG or MathML; for a link to a place on the same page, such as a footnote's mark and its way back, its path compared without a trailing `index.html` and slash; for a `mailto:` or `tel:` link; or for one whose words are its address, compared once both are resolved, words that start with `/`, `./` or `../` resolved from the page's address, as an embed's are. A page with no link that takes one has no list. A site turns the notes off with `linkNotes: false`.
 
 After each `.kz-pager` in the main content, whoever drew it, `Pager.astro` or a presentation's own markup from `pager`, comes the printed line: which page of how many is printed, and the whole address of the list's first page, in the page's language. A pager is found by its class alone, at any depth, in a `nav` too. It says its page by the element marked `aria-current="page"`, its count by its highest number and its first page by the link numbered 1, or, on the first page, the page's own address. So a presentation's own pager keeps what `pager` gives it:
 

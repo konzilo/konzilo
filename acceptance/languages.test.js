@@ -189,10 +189,10 @@ describe('a site in two languages, in Compose', () => {
       try {
         const page = await browser.newPage();
         for (const one of [...Object.values(TERMS.author), ...Object.values(TERMS.category)]) {
-          await onTheSite(one.address, `<h1>${one.name}</h1>`);
+          await onTheSite(one.address, `>${one.name}</h1>`);
           await page.goto(`${site.origin.site}${one.address}`);
           assert.equal(await page.locator('h1').textContent(), one.name, one.address);
-          const description = page.locator('.term-description');
+          const description = page.locator('.kz-heading-group-deck');
           if (one.description) assert.equal(await description.textContent(), one.description, one.address);
           else assert.equal(await description.count(), 0, `${one.address} shows no other language's description`);
           if (one.alt) assert.equal(await page.locator('meta[property="og:image:alt"]').getAttribute('content'), one.alt, one.address);
@@ -390,7 +390,7 @@ describe('a site in two languages, in Compose', () => {
     assert.equal(files.sv_SE.translationKey, files.en_GB.translationKey);
     for (const [locale, address] of Object.entries(CATEGORY)) {
       const html = await onTheSite(address, NEW.categories[locale]);
-      assert.match(html, new RegExp(`<h1>${NEW.categories[locale]}</h1>`), address);
+      assert.match(html, new RegExp(`<h1 [^>]*>${NEW.categories[locale]}</h1>`), address);
       assert.deepEqual(alternates(html), [['en-GB', CATEGORY.en_GB], ['sv-SE', CATEGORY.sv_SE], ['x-default', CATEGORY.en_GB]], address);
     }
   });
@@ -663,8 +663,8 @@ describe('a site in two languages, in Compose', () => {
       assert.match(id ?? '', /^[0-9a-f]{12}$/);
       const starts = [['en-GB', '/en/'], ['sv-SE', '/sv/'], ['x-default', '/en/']];
       for (const [address, title] of [['/en/', POSTS.page.en_GB.title], ['/sv/', POSTS.page.sv_SE.title]]) {
-        const html = await onTheSite(address, `<h1>${title}</h1>`);
-        const shown = new RegExp(`<h1>${title}</h1>`);
+        const html = await onTheSite(address, `>${title}</h1>`);
+        const shown = new RegExp(`<h1 [^>]*>${title}</h1>`);
         assert.match(html, shown, shown.test(html) ? address : await whyNoStart(address));
         assert.deepEqual(alternates(html), starts, address);
       }
@@ -683,10 +683,10 @@ describe('a site in two languages, in Compose', () => {
     const { page } = session;
     const footer = async (address, words) => {
       const html = await onTheSite(address, words);
-      return /<address class="publisher">([\s\S]*?)<\/address>/.exec(html)?.[1] ?? html.slice(0, 300);
+      return (/<address class="kz-footer-muted">([\s\S]*?)<\/address>/.exec(html)?.[1] ?? html.slice(0, 300)).split('<br>');
     };
-    assert.match(await footer(POSTS.page.en_GB.address, 'Gothenburg, Sweden'), /<p>Kajen 1, 411 04 Gothenburg, Sweden<\/p>/);
-    assert.match(await footer(POSTS.page.sv_SE.address, 'Göteborg, Sverige'), /<p>Kajen 1, 411 04 Göteborg, Sverige<\/p>/);
+    assert.ok((await footer(POSTS.page.en_GB.address, 'Gothenburg, Sweden')).includes('Kajen 1, 411 04 Gothenburg, Sweden'));
+    assert.ok((await footer(POSTS.page.sv_SE.address, 'Göteborg, Sverige')).includes('Kajen 1, 411 04 Göteborg, Sverige'));
     // The start page's saves above kept each language's details by locale.
     const before = JSON.parse(await sourceText('settings.json'));
     assert.deepEqual(before.search.publisher.locality, { en_GB: PUBLISHER.en_GB.locality, sv_SE: PUBLISHER.sv_SE.locality });
@@ -750,9 +750,9 @@ describe('a site in two languages, in Compose', () => {
     assert.deepEqual(after.tradeRegister, { en_GB: 'Bolagsverket', sv_SE: 'Bolagsverket' }, 'a register given once becomes each language\'s');
     assert.equal(after.country, 'SE', 'the country once, by its code');
     const swedish = await footer(POSTS.page.sv_SE.address, swedishAuthority);
-    assert.match(swedish, new RegExp(`<p>Tillsynsmyndighet ${swedishAuthority}</p>`));
-    assert.match(swedish, /<p>Registrerad i Bolagsverket<\/p>/);
-    assert.match(await footer(POSTS.page.en_GB.address, 'Registered in Bolagsverket'), /<p>Registered in Bolagsverket<\/p>/);
+    assert.ok(swedish.includes(`Tillsynsmyndighet ${swedishAuthority}`), swedish.join('\n'));
+    assert.ok(swedish.includes('Registrerad i Bolagsverket'), swedish.join('\n'));
+    assert.ok((await footer(POSTS.page.en_GB.address, 'Registered in Bolagsverket')).includes('Registered in Bolagsverket'));
     // Reloaded, the page draws the register in each language, where the Admin can read it.
     await settingsPage();
     for (const locale of ['en_GB', 'sv_SE']) {

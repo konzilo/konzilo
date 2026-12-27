@@ -65,12 +65,17 @@ test('makes a new post a draft, and leaves out what the intake derives', () => {
 test('edits a body in Konzilo\'s own field, which knows what its type takes and which forms the site has', () => {
   for (const type of Object.values(description.types)) {
     const body = field(collection(type.collection).fields, 'body');
-    assert.equal(body.widget, 'konzilo-body');
+    assert.equal(body.widget, type.editor === 'structure' ? 'konzilo-structure' : 'konzilo-body', type.collection);
     assert.deepEqual(body.elements, type.elements);
     assert.deepEqual(body.forms, Object.keys(description.forms ?? {}));
     assert.deepEqual(body.editable, { forms: { contact: [] } });
     assert.equal(body.required, false);
   }
+});
+
+test('says of an article\'s body field that its text is an article\'s, whose headings a page draws smaller, and of no other', () => {
+  for (const name of ['articles', 'articles-coming']) assert.equal(field(collection(name).fields, 'body').textClass, 'kz-article-body', name);
+  for (const name of ['pages', 'canvases']) assert.equal(field(collection(name).fields, 'body').textClass, undefined, name);
 });
 
 test('tells a body\'s field which texts an editor may change of each form where it is placed', () => {
@@ -102,13 +107,12 @@ test('gives a body that takes post lists what a list may name, as the intake che
       canvas: { label: 'Canvas', plural: 'Canvases', taxonomies: [], ranks: [], fields: dated },
       report: { label: 'Report', plural: 'Reports', taxonomies: [], ranks: [], fields: { date: dated.date } },
     },
-    // Konzilo's own, which every site has, and the site's.
+    // Konzilo's own, which every site has.
     presentations: {
+      cards: { label: 'Cards', options: [] },
       featured: { label: 'Featured', options: [] },
       filtered: { label: 'Filtered', options: [{ name: 'filters', type: 'string', required: false, label: 'Filters' }] },
       rows: { label: 'Rows', options: [{ name: 'pictures', type: 'boolean', required: false, label: 'Pictures' }, { name: 'group', type: 'string', options: ['year'], required: false, label: 'Group' }] },
-      list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
-      cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
     },
   });
   assert.equal(page.within, 'page', 'the type of its post beside the site’s, for a list ordered as related');
@@ -264,7 +268,8 @@ test('shows the site\'s settings and groups in one file, and a menu in its own',
   for (const [name, menu] of Object.entries(description.menus)) {
     const one = collection('menus').files.find((entry) => entry.name === name);
     assert.equal(one.file, `menus/${name}.json`);
-    assert.equal(one.label, menu.label);
+    assert.equal(one.label, { main: 'Main menu', social: 'Social links' }[name]);
+    assert.equal(menu.label.sv, { main: 'Huvudmeny', social: 'Sociala länkar' }[name]);
   }
 });
 
@@ -1334,13 +1339,13 @@ describe('the form\'s field groups', () => {
   // The site names a post without a name in breadcrumbs by the menu entry that leads to it, which
   // the field shows while it is empty (parts/menu-label.js).
   test('give the name in breadcrumbs the menus\' source files, in the order the site declares them, by language on a site in several, and none where it has no menu', () => {
-    for (const name of ['articles', 'pages', 'canvases']) assert.deepEqual(field(collection(name).fields, 'breadcrumb').menus, ['menus/main.json'], name);
+    for (const name of ['articles', 'pages', 'canvases']) assert.deepEqual(field(collection(name).fields, 'breadcrumb').menus, ['menus/main.json', 'menus/social.json'], name);
     const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));
     const withFooter = cmsConfig(siteDescription({ ...declared, menus: { footer: { label: 'Footer' }, main: { label: 'Main' } } }), place);
     assert.deepEqual(field(withFooter.collections.find((one) => one.name === 'pages').fields, 'breadcrumb').menus, ['menus/footer.json', 'menus/main.json']);
     const { language: _one, ...inSeveral } = declared;
     const several = cmsConfig(siteDescription({ ...inSeveral, languages: ['sv_SE', 'en_GB'] }), place);
-    assert.deepEqual(field(several.collections.find((one) => one.name === 'pages').fields, 'breadcrumb').menus, { 'sv-SE': ['menus/sv-SE/main.json'], 'en-GB': ['menus/en-GB/main.json'] });
+    assert.deepEqual(field(several.collections.find((one) => one.name === 'pages').fields, 'breadcrumb').menus, { 'sv-SE': ['menus/sv-SE/main.json', 'menus/sv-SE/social.json'], 'en-GB': ['menus/en-GB/main.json', 'menus/en-GB/social.json'] });
     const { menus: _menus, ...without } = declared;
     assert.equal(field(cmsConfig(siteDescription(without), place).collections.find((one) => one.name === 'pages').fields, 'breadcrumb').menus, undefined);
   });
@@ -1464,7 +1469,7 @@ describe('labels in phrases', () => {
     given.settings.faqTitle = { label: 'FAQ title', type: 'string', control: 'text', translated: true };
     const settings = one(cmsConfig(siteDescription(given), { ...place, language: 'sv' }), 'settings').files[0].fields;
     assert.equal(field(settings, 'footerText').widget, 'object');
-    assert.equal(field(settings, 'footerText').label, 'footer text');
+    assert.equal(field(settings, 'footerText').label, 'text i sidfoten');
     assert.equal(field(settings, 'faqTitle').label, 'FAQ title');
     assert.equal(field(field(settings, 'consent').fields, 'bannerTitle').label, 'banner: titel', 'and the core\'s, in Swedish');
   });
@@ -1636,8 +1641,8 @@ describe('a required field that stands alone', () => {
   });
 });
 
-// The editor's frames are the design's ratios, which konzilo-cms reads from the site's own Astro
-// configuration, where its design package hands them to konzilo({ images }).
+// The editor's frames are the ratios the site draws in: its design's, and over them those its own
+// Astro configuration hands to konzilo({ images }). The default design draws a gallery in 4:3.
 describe('the aspect ratios of a site\'s design, as the editor\'s configuration reads them', () => {
   const integration = file('src/astro/index.js');
   const siteWith = (config) => {
@@ -1646,10 +1651,10 @@ describe('the aspect ratios of a site\'s design, as the editor\'s configuration 
     return folder;
   };
 
-  test('are each context\'s that names one, from the site\'s konzilo({ images })', async () => {
-    const folder = siteWith(`import konzilo from ${JSON.stringify(integration)};\nexport default { integrations: [[konzilo({ images: { card: { ratio: ' 1:1 ' }, hero: { widths: [800] }, gallery: { ratio: '4:3' } } })]] };\n`);
+  test('are each context\'s that names one, the design\'s with the site\'s konzilo({ images }) over them', async () => {
+    const folder = siteWith(`import konzilo from ${JSON.stringify(integration)};\nexport default { integrations: [[konzilo({ images: { card: { ratio: ' 1:1 ' }, hero: { widths: [800] }, gallery: { ratio: '16:9' } } })]] };\n`);
     try {
-      assert.deepEqual(designRatios(await siteAstroConfig(folder)), { gallery: '4:3', card: '1:1' });
+      assert.deepEqual(designRatios(await siteAstroConfig(folder)), { gallery: '16:9', card: '1:1' });
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
@@ -1662,7 +1667,7 @@ describe('the aspect ratios of a site\'s design, as the editor\'s configuration 
     const here = process.cwd();
     try {
       process.chdir(tmpdir());
-      assert.deepEqual(designRatios(await siteAstroConfig(folder, (message) => assert.fail(message))), { card: '3:2' });
+      assert.deepEqual(designRatios(await siteAstroConfig(folder, (message) => assert.fail(message))), { card: '3:2', gallery: '4:3' });
       assert.equal(process.cwd(), realpathSync(tmpdir()), 'and the working folder is given back');
     } finally {
       process.chdir(here);
@@ -1670,13 +1675,14 @@ describe('the aspect ratios of a site\'s design, as the editor\'s configuration 
     }
   });
 
-  test('are none for a site without them, or whose configuration cannot be read, which is said', async () => {
+  test('are the design\'s alone for a site that gives none, and none for one without Konzilo or whose configuration cannot be read, which is said', async () => {
     const warned = [];
     const none = siteWith(null);
     const plain = siteWith(`import konzilo from ${JSON.stringify(integration)};\nexport default { integrations: [konzilo()] };\n`);
     const broken = siteWith('throw new Error(\'no design\');\n');
     try {
-      for (const folder of [none, plain, broken]) assert.deepEqual(designRatios(await siteAstroConfig(folder, (message) => warned.push(message))), {});
+      assert.deepEqual(designRatios(await siteAstroConfig(plain, (message) => warned.push(message))), { gallery: '4:3' });
+      for (const folder of [none, broken]) assert.deepEqual(designRatios(await siteAstroConfig(folder, (message) => warned.push(message))), {});
       assert.equal(warned.length, 1);
       assert.match(warned[0], /could not read the site's Astro configuration from astro\.config\.mjs: no design/);
     } finally {

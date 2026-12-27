@@ -316,7 +316,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Image version**: One of the fixed widths a build makes of a master, as WebP, never wider than the master, which a page lists in an image's `srcset` for the browser to choose from by the image's `sizes`. _Avoid_: rendition, derivative, thumbnail.
 
-**Image context**: Where a site draws an image, a body, a gallery, the lightbox, a hero or a card, each with the widths of its versions, its `sizes` and its aspect ratio, from the site's design or the core's, whose ratio is each image's own. _Avoid_: slot, placement.
+**Image context**: Where a site draws an image, a body, a gallery, the lightbox, a hero or a card, each with the widths of its versions, its `sizes` and its aspect ratio, from the site's design, or given by the site in its place. _Avoid_: slot, placement.
 
 **Focal point**: What every crop of an image keeps, as two fractions of its width and its height, set in the image library and copied into a post with the image, where the post may move its own copy; an image drawn in a context of another aspect ratio is cropped around it, and around its middle without one. _Avoid_: focus area, hotspot, crop point.
 

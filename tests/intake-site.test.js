@@ -1456,7 +1456,8 @@ describe('source files as the editing tool writes them', () => {
     assert.equal(settings.consent.bannerTitle, 'Your privacy on this demo site');
     assert.equal(settings.consent.bannerAccept, undefined);
     assert.match(settings.legalPages.privacyPolicy, /^[0-9a-f]{12}$/);
-    assert.equal(settings.logo.src.startsWith('/media/logo-'), true);
+    assert.equal(settings.icon.src.startsWith('/media/site-icon-'), true);
+    assert.match(settings.headerActionPage, /^[0-9a-f]{12}$/);
   });
 
   test('hold a body\'s links and images by ID and place', () => {

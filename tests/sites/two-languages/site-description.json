@@ -37,21 +37,6 @@
     "category": { "address": { "en_GB": "/category/{slug}/", "sv_SE": "/kategori/{slug}/" }, "feed": { "en_GB": "/category/{slug}/feed/", "sv_SE": "/kategori/{slug}/flode/" } },
     "topics": { "address": "/topic/{slug}/", "feed": "/topic/{slug}/feed/" }
   },
-  "presentations": {
-    "list": {
-      "label": "List",
-      "options": {
-        "date": { "label": "Date", "type": "boolean", "control": "toggle" },
-        "excerpt": { "label": "Excerpt", "type": "boolean", "control": "toggle" }
-      }
-    },
-    "cards": {
-      "label": "Cards",
-      "options": {
-        "columns": { "label": "Columns", "type": "string", "control": "select", "options": ["2", "3", "4"] }
-      }
-    }
-  },
   "images": {
     "smallestWidth": 400,
     "displayWidth": 1280

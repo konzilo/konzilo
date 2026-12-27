@@ -372,8 +372,8 @@ describe('the live preview', () => {
 
       // Now: the draft, which has no moment, and nothing ahead.
       await shownIn(page, '/a-draft-of-the-harbours/', () => page.getByRole('heading', { level: 1, name: DRAFT, exact: true }));
-      await shownIn(page, '/', () => page.locator('main .post-list').getByRole('link', { name: DRAFT, exact: true }));
-      assert.equal(await page.locator('main .post-list').getByRole('link', { name: SCHEDULED, exact: true }).count(), 0, 'nothing ahead now');
+      await shownIn(page, '/', () => page.locator('main .kz-post-list').getByRole('link', { name: DRAFT, exact: true }));
+      assert.equal(await page.locator('main .kz-post-list').getByRole('link', { name: SCHEDULED, exact: true }).count(), 0, 'nothing ahead now');
       assert.equal(await momentChoice(page).inputValue(), 'now');
       // The timeline, each moment in the reader's own time zone, with what goes out then.
       const options = await momentChoice(page).locator('option').evaluateAll((all) => all.map((one) => one.textContent));
@@ -385,21 +385,21 @@ describe('the live preview', () => {
       // nothing that goes out after it; across the tab's pages.
       await page.goto(`${site.origin.preview}/`);
       await chooseMoment(page, AT);
-      await shownIn(page, null, () => page.locator('main .post-list').getByRole('link', { name: SCHEDULED, exact: true }));
+      await shownIn(page, null, () => page.locator('main .kz-post-list').getByRole('link', { name: SCHEDULED, exact: true }));
       assert.equal(await momentChoice(page).inputValue(), AT);
-      assert.equal(await page.locator('main .post-list').getByRole('link', { name: FURTHER, exact: true }).count(), 0);
-      await page.locator('main .post-list').getByRole('link', { name: SCHEDULED, exact: true }).first().click();
+      assert.equal(await page.locator('main .kz-post-list').getByRole('link', { name: FURTHER, exact: true }).count(), 0);
+      await page.locator('main .kz-post-list').getByRole('link', { name: SCHEDULED, exact: true }).first().click();
       await page.getByRole('heading', { level: 1, name: SCHEDULED, exact: true }).waitFor({ timeout: ON_THE_PAGE });
       assert.equal(await momentChoice(page).inputValue(), AT, 'the moment holds across the tab\'s pages');
-      await shownIn(page, ARTICLE, () => page.locator('aside.recommended-reading').getByText(SCHEDULED, { exact: true }));
-      assert.equal(await page.locator('aside.recommended-reading').getByText(FURTHER, { exact: true }).count(), 0);
+      await shownIn(page, ARTICLE, () => page.locator('main section[data-konzilo-beside]').getByText(SCHEDULED, { exact: true }));
+      assert.equal(await page.locator('main section[data-konzilo-beside]').getByText(FURTHER, { exact: true }).count(), 0);
 
       // A new tab starts at now.
       const another = await context.newPage();
       try {
-        await shownIn(another, '/', () => another.locator('main .post-list').getByRole('link', { name: DRAFT, exact: true }));
+        await shownIn(another, '/', () => another.locator('main .kz-post-list').getByRole('link', { name: DRAFT, exact: true }));
         assert.equal(await momentChoice(another).inputValue(), 'now');
-        assert.equal(await another.locator('main .post-list').getByRole('link', { name: SCHEDULED, exact: true }).count(), 0);
+        assert.equal(await another.locator('main .kz-post-list').getByRole('link', { name: SCHEDULED, exact: true }).count(), 0);
       } finally {
         await another.close();
       }
@@ -994,7 +994,7 @@ describe('the live preview', () => {
           assert.ok(tried < 10, 'the preview never read the choice');
         }
         await frameOf(tab).getByRole('heading', { level: 1, name: START }).waitFor({ timeout: ON_THE_PAGE });
-        for (let waited = 0; !/<h1>Hidden gardens and the valley<\/h1>/.test(await (await fetch(`${site.origin.site}/`)).text()); waited += 2000) {
+        for (let waited = 0; !/<h1 [^>]*>Hidden gardens and the valley<\/h1>/.test(await (await fetch(`${site.origin.site}/`)).text()); waited += 2000) {
           assert.ok(waited < 180_000, 'the public site never showed the chosen page at /');
           await tab.waitForTimeout(2000); // before the public site is asked again
         }
@@ -1043,7 +1043,7 @@ describe('the live preview', () => {
       await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Join us at the harbour');
       await page.locator('.kz-body-visual .ProseMirror').first().click();
       await page.keyboard.type('Words of the insert alone.', { delay: 50 });
-      await frameOf(page).locator('main.body-text').getByText('Words of the insert alone.').waitFor({ timeout: ON_THE_PAGE });
+      await frameOf(page).locator('main.kz-body-text').getByText('Words of the insert alone.').waitFor({ timeout: ON_THE_PAGE });
       assert.ok((await paneOf(page).locator('iframe').getAttribute('src')).startsWith(`${site.origin.preview}/_konzilo/preview/insert/callouts/join-us-at-the-harbour/`));
       assert.equal(await paneOf(page).getByText('This has no page of its own.').count(), 0);
     });
@@ -1126,15 +1126,15 @@ describe('the live preview', () => {
           assert.equal(page.url(), `${site.origin.preview}${ARTICLE}`);
           await shownIn(page, null, () => momentChoice(page));
           assert.equal(await momentChoice(page).inputValue(), 'now');
-          assert.equal(await page.locator('aside.recommended-reading').getByText(SCHEDULED, { exact: true }).count(), 0);
+          assert.equal(await page.locator('main section[data-konzilo-beside]').getByText(SCHEDULED, { exact: true }).count(), 0);
           const options = await momentChoice(page).locator('option').evaluateAll((all) => all.map((one) => one.textContent));
           assert.match(options[1], DEMO_VERSION);
           assert.deepEqual(options.toSpliced(1, 1), ['Now', `1 March 2099 at 09:00 CET: ${SCHEDULED}`, `1 June 2099 at 10:00 CEST: ${FURTHER}`]);
           await chooseMoment(page, FURTHER_AT);
-          await shownIn(page, null, () => page.locator('aside.recommended-reading').getByText(FURTHER, { exact: true }));
+          await shownIn(page, null, () => page.locator('main section[data-konzilo-beside]').getByText(FURTHER, { exact: true }));
           assert.equal(await momentChoice(page).inputValue(), FURTHER_AT);
           await page.goto(`${site.origin.preview}/`);
-          await shownIn(page, null, () => page.locator('main .post-list').getByRole('link', { name: SCHEDULED, exact: true }));
+          await shownIn(page, null, () => page.locator('main .kz-post-list').getByRole('link', { name: SCHEDULED, exact: true }));
           assert.equal(await momentChoice(page).inputValue(), FURTHER_AT, 'the moment holds across the tab\'s pages');
         } finally {
           await browser.close();
@@ -1162,14 +1162,14 @@ describe('the live preview', () => {
           await frameOf(page).getByRole('heading', { level: 1, name: SCHEDULED }).waitFor({ timeout: ON_THE_PAGE * 2 });
           const momentInPane = async () => new URL(await paneOf(page).locator('iframe').getAttribute('src')).searchParams.get('konzilo-moment');
           assert.equal(await momentInPane(), AT);
-          await untilInPane(page, (frame) => frame.locator('aside.recommended-reading'));
-          assert.equal(await readOfPage(frameOf(page), frameOf(page).locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), (all) => all.length), 0);
+          await untilInPane(page, (frame) => frame.locator('main section[data-konzilo-beside]'));
+          assert.equal(await readOfPage(frameOf(page), frameOf(page).locator('main section[data-konzilo-beside]').getByText(FURTHER, { exact: true }), (all) => all.length), 0);
           const date = page.locator('[data-key-path="group-status.date"] input[type="datetime-local"]');
           await date.scrollIntoViewIfNeeded();
           await date.fill('2099-08-01T09:00');
           // The page is drawn again at the new moment, and shows what goes out before it.
-          await untilInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true }), ON_THE_PAGE * 2);
-          assert.equal(await showingInPane(page, (frame) => frame.locator('aside.recommended-reading').getByText(FURTHER, { exact: true })), 1);
+          await untilInPane(page, (frame) => frame.locator('main section[data-konzilo-beside]').getByText(FURTHER, { exact: true }), ON_THE_PAGE * 2);
+          assert.equal(await showingInPane(page, (frame) => frame.locator('main section[data-konzilo-beside]').getByText(FURTHER, { exact: true })), 1);
           // Drawn there before the pane hears of the moment, which then names it.
           for (const deadline = Date.now() + ON_THE_PAGE; await momentInPane() !== '2099-08-01T09:00:00Z';) {
             assert.ok(Date.now() < deadline, 'the pane never named the new moment');

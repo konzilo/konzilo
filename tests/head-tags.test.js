@@ -380,6 +380,8 @@ describe('a site built with astro build for https://www.example.com', () => {
     const { document } = new JSDOM(html).window;
     return [...document.head.children].flatMap((element) => {
       if (element.tagName === 'TITLE') return [['title', element.textContent]];
+      // The design's stylesheets, which are none of the search tags.
+      if (element.tagName === 'LINK' && element.getAttribute('rel') === 'stylesheet') return [];
       if (element.tagName === 'LINK') return [[element.getAttribute('rel'), element.getAttribute('href')]];
       const name = element.getAttribute('name') ?? element.getAttribute('property');
       return element.tagName === 'META' && name !== null ? [[name, element.getAttribute('content')]] : [];
@@ -456,6 +458,8 @@ describe('a site built with astro build for https://www.example.com', () => {
       ['twitter:image', image],
       ['twitter:image:alt', 'The lantern at dusk'],
       ['alternate', 'https://www.example.com/harbour-lights.md'],
+      // The design's brand colour, for the browser's own frame.
+      ['theme-color', '#0f5c4d'],
     ]);
 
     // Without an excerpt, the start of its body, cut at a word; without a
@@ -496,6 +500,7 @@ describe('a site built with astro build for https://www.example.com', () => {
       ['twitter:description', 'The keeper answers every letter.'],
       ['twitter:image', own],
       ['twitter:image:alt', 'A letter on the table'],
+      ['theme-color', '#0f5c4d'],
     ]);
 
     // The start page takes its templates, the site's title and description,
@@ -521,6 +526,7 @@ describe('a site built with astro build for https://www.example.com', () => {
       ['twitter:image', card],
       ['twitter:image:alt', 'The harbour at night'],
       ['alternate', 'https://www.example.com/index.md'],
+      ['theme-color', '#0f5c4d'],
     ]);
     assert.deepEqual(Object.fromEntries(head('contact').slice(0, 7)), {
       title: 'Contact us – The Quiet Lantern',

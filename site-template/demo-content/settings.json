@@ -1,13 +1,16 @@
 {
   "title": "The Gentle Garden",
-  "logo": {
-    "src": "media/logo-b66b4c102f.svg",
-    "alt": "A lantern beside the words The Gentle Garden"
-  },
   "icon": {
     "src": "media/site-icon-7d2afe8a41.svg"
   },
-  "footerText": "The hidden harbour crosses the early bridge. The gentle bridge welcomes the quiet meadow.",
+  "slogan": "Open gardens along the river",
+  "headerActionLabel": "Write to us",
+  "headerActionPage": {
+    "title": "Contact",
+    "url": "/pages/contact/"
+  },
+  "footerText": "The gardens, the workshops and the paths by the river are open every day, from the first weekend of April to the last of October.",
+  "footerNote": "Northern Valley AB is a fictional company.\nReplace this content with your own.",
   "search": {
     "separator": "–",
     "publisher": {
