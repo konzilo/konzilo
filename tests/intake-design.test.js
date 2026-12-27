@@ -10,11 +10,17 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { demoSource } from '../src/demo-source.js';
+import { drawnDesign, servedDesign } from '../src/astro/drawn-design.js';
+import { storedFiles } from '../src/design/files.js';
 import { siteDesign, wholeDesign } from '../src/design/index.js';
+import { checkedDesign } from '../src/design/read.js';
+import { designStore } from '../src/design/store.js';
+import { unzip } from '../src/design/zip.js';
 import { sourceFilesIn, writeContent } from '../src/intake/content-folder.js';
 import { designIn } from '../src/intake/design.js';
 import { siteDescription } from '../src/site-description.js';
 import { run, sourcePost, written } from './lib/intake.js';
+import { sourceForgejo } from './lib/source-forgejo.js';
 
 const description = {
   language: 'en_GB',
@@ -163,7 +169,21 @@ describe('the site\'s design', () => {
     assert.equal(drawn.files['typefaces/quay.woff2'], join(root, 'content/design/typefaces/quay.woff2'));
     for (const [path, file] of Object.entries(drawn.files)) assert.ok(statSync(file).isFile(), path);
     assert.ok(drawn.files['konzilo-default/typefaces/STIXTwoMath-Regular.woff2'].endsWith('/src/design/default/typefaces/STIXTwoMath-Regular.woff2'));
-    assert.equal(siteDesign(newFolder()).assets.logo, 'logo.svg');
+    assert.equal(siteDesign(newFolder()).assets.logo, 'konzilo-default/logo.svg');
+  });
+
+  test('is served alike, byte for byte and at the same addresses, where a site has the default design as its own, from an export', async () => {
+    const forgejo = sourceForgejo({ 'settings.json': '{"title": "The Harbour"}' });
+    const { bytes } = await designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', get: forgejo.get }).exportDesign();
+    const [[, file], ...files] = unzip(bytes);
+    const imported = await checkedDesign(file, new Map(files));
+    const root = newFolder();
+    writeContent(join(root, 'content'), siteDescription(description), await taken(Object.fromEntries(storedFiles(imported.design, imported.files))));
+    assert.ok(existsSync(join(root, 'content/design/design.json')));
+    const [own, none] = [root, newFolder()].map((one) => servedDesign(drawnDesign(one)));
+    assert.equal(own.stylesheet, none.stylesheet);
+    assert.deepEqual([...own.files.keys()], [...none.files.keys()]);
+    for (const [address, read] of own.files) assert.ok(read().equals(none.files.get(address)()), address);
   });
 
   test('leads a picture a value names to its file', async () => {

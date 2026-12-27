@@ -31,7 +31,7 @@ test('a site draws in the default design, whole, with each of its files on disk'
   assert.equal(design.values['--kz-brand-tertiary-text-muted-dark'], 'var(--kz-brand-text-muted-dark)');
   assert.deepEqual(design.settings, standard.settings);
   const { logo, 'logo-dark': dark, typefaces } = design.assets;
-  assert.deepEqual([logo, dark], ['logo.svg', 'logo-dark.svg']);
+  assert.deepEqual([logo, dark], ['konzilo-default/logo.svg', 'konzilo-default/logo-dark.svg']);
   const paths = [logo, dark, ...typefaces.flatMap(({ upright, italic, license }) => [upright, italic, license].filter(Boolean))];
   assert.deepEqual(Object.keys(design.files).sort(), [...paths].sort());
   for (const file of Object.values(design.files)) assert.ok(existsSync(file), file);

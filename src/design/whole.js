@@ -43,6 +43,10 @@ const filledInTypeface = (typeface) => ({ ...typeface, ...Object.fromEntries(FIL
 // The families a value of font-family names, in small letters, as a browser compares them.
 const familiesIn = (stack) => stack.split(',').map((one) => one.trim().replace(/^(["'])(.*)\1$/s, '$2').toLowerCase());
 
+// The default design's logos, below that folder in the default design itself too: a site that has it as
+// a design of its own, from an export, has no logo in it, and is drawn alike.
+const LOGOS = { logo: filledIn(standard.assets.logo), 'logo-dark': filledIn(standard.assets['logo-dark']) };
+
 // The design's own assets, with the default design's typefaces that a value names or a formula takes
 // and the design does not bring, and the default design's logos where it has none.
 function wholeAssets(assets = {}, values) {
@@ -50,8 +54,7 @@ function wholeAssets(assets = {}, values) {
   const own = assets.typefaces ?? [];
   const brought = new Set(own.map(({ family }) => family.toLowerCase()));
   const taken = standard.assets.typefaces.filter(({ family }) => !brought.has(family.toLowerCase()) && (family === FORMULAS || named.has(family.toLowerCase())));
-  const { logo, 'logo-dark': dark } = standard.assets;
-  const logos = assets.logo === undefined && assets['logo-dark'] === undefined ? { logo: filledIn(logo), 'logo-dark': filledIn(dark) } : {};
+  const logos = assets.logo === undefined && assets['logo-dark'] === undefined ? LOGOS : {};
   return { ...assets, ...logos, typefaces: [...own, ...taken.map(filledInTypeface)] };
 }
 
@@ -62,13 +65,13 @@ function wholeAssets(assets = {}, values) {
  * @returns {{ values: object, settings: object, assets: object }} Every value and every setting there
  *   is, each the design's own where it has one, and its assets, those of the default design's it takes
  *   named by their paths below `konzilo-default/`. The default design's own file is whole already but
- *   for a third brand colour.
+ *   for a third brand colour, and its logos are named there as in any design.
  */
 export function wholeDesign(design) {
   const values = wholeValues(design.values);
   return {
     values,
     settings: wholeSettings(design.settings, standard.settings),
-    assets: design === standard ? standard.assets : wholeAssets(design.assets, values),
+    assets: design === standard ? { ...standard.assets, ...LOGOS } : wholeAssets(design.assets, values),
   };
 }
