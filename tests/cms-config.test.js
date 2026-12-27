@@ -102,7 +102,11 @@ test('gives a body that takes post lists what a list may name, as the intake che
       canvas: { label: 'Canvas', plural: 'Canvases', taxonomies: [], ranks: [], fields: dated },
       report: { label: 'Report', plural: 'Reports', taxonomies: [], ranks: [], fields: { date: dated.date } },
     },
+    // Konzilo's own, which every site has, and the site's.
     presentations: {
+      featured: { label: 'Featured', options: [] },
+      filtered: { label: 'Filtered', options: [{ name: 'filters', type: 'string', required: false, label: 'Filters' }] },
+      rows: { label: 'Rows', options: [{ name: 'pictures', type: 'boolean', required: false, label: 'Pictures' }, { name: 'group', type: 'string', options: ['year'], required: false, label: 'Group' }] },
       list: { label: 'List', options: [{ name: 'date', type: 'boolean', required: false, label: 'Date' }, { name: 'excerpt', type: 'boolean', required: false, label: 'Excerpt' }] },
       cards: { label: 'Cards', options: [{ name: 'columns', type: 'string', options: ['2', '3', '4'], required: false, label: 'Columns' }] },
     },
@@ -253,7 +257,7 @@ test('shows the site\'s settings and groups in one file, and a menu in its own',
   const [settings] = collection('settings').files;
   assert.equal(settings.file, 'settings.json');
   // Share links' group is there where share links are, with the live preview's host.
-  for (const name of ['title', 'logo', 'icon', ...description.groups.map((group) => group.name).filter((name) => name !== 'shareLinks')]) {
+  for (const name of ['title', 'logo', 'logoDark', 'icon', ...description.groups.map((group) => group.name).filter((name) => name !== 'shareLinks')]) {
     assert.ok(field(settings.fields, name), name);
   }
   assert.ok(field(cmsConfig(description, { ...place, preview: 'http://localhost:4404' }).collections.find((one) => one.name === 'settings').files[0].fields, 'shareLinks'));
@@ -926,10 +930,10 @@ describe('the canonical address', () => {
 test('says where the live preview is, and which collections have pages to show there', () => {
   const given = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2', preview: 'http://localhost:3' });
   const withPages = Object.values(description.types).filter((type) => type.address).map((type) => type.collection);
-  const { groups: _groups, collectionGroups: _listed, forms: _forms, search: _search, services: _services, languages: _languages, adminPaths: _adminPaths, ...konzilo } = given.konzilo;
+  const { groups: _groups, collectionGroups: _listed, forms: _forms, search: _search, services: _services, languages: _languages, adminPaths: _adminPaths, components: _components, ...konzilo } = given.konzilo;
   assert.deepEqual(konzilo, { language: 'en', timeZone: 'UTC', preview: { origin: 'http://localhost:3', collections: [...withPages, ...withPages.map((collection) => `${collection}-coming`)], starts: { en_GB: '/' } }, shares: true });
   assert.ok(withPages.length > 0);
-  const { groups: _none, collectionGroups: _shown, forms: _taken, search: _searched, services: _declared, languages: _named, adminPaths: _paths, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+  const { groups: _none, collectionGroups: _shown, forms: _taken, search: _searched, services: _declared, languages: _named, adminPaths: _paths, components: _had, ...without } = cmsConfig(description, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   assert.deepEqual(without, { language: 'en', timeZone: 'UTC' });
 });
 
@@ -1042,7 +1046,7 @@ describe('the image library', () => {
   test('is there on every site, since every image field chooses from it, the logo\'s too', () => {
     assert.equal(libraryOf(['paragraph']).folder, 'image-library');
     const settings = cmsConfig(describedWith(['paragraph']), place).collections.find(({ name }) => name === 'settings').files[0].fields;
-    assert.deepEqual(settings.filter(({ name }) => ['logo', 'icon'].includes(name)).map(({ widget, alt }) => [widget, alt]), [['konzilo-image', true], ['konzilo-image', false]]);
+    assert.deepEqual(settings.filter(({ name }) => ['logo', 'logoDark', 'icon'].includes(name)).map(({ widget, alt }) => [widget, alt]), [['konzilo-image', true], ['konzilo-image', false], ['konzilo-image', false]]);
     // Beside each image an import of a design may replace, that it may (ADR 0100).
     for (const { name, hint } of settings.filter(({ name }) => ['logo', 'logoDark', 'icon'].includes(name))) assert.match(hint ?? '', /imports a design/, name);
   });

@@ -272,7 +272,8 @@ describe('the Design page', () => {
     assert.equal((await imported(TEAL)).status, 200);
     assert.equal(looks, 4);
     const kept = await running({ held: () => true, sleep: async () => {} });
-    assert.equal((await kept.imported(TEAL)).status, 503);
+    const answer = await kept.imported(TEAL);
+    assert.deepEqual([answer.status, answer.body.refusals.map(({ name }) => name)], [422, ['refusal.design-held']]);
     assert.equal(kept.forgejo.log().length, 1);
     assert.equal(forgejo.log().length, 2);
   });

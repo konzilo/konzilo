@@ -25,6 +25,7 @@ import { addressWanted, allOthers, copiedOthers, earlier, holdAddresses, oldAddr
 import { alignReplaced, alignTranslations } from './alike.js';
 import { failedVersions, readVersions, releaseVersionsByTriggers, takeVersionsOut, versionMoments, versionRefusals, versionReports } from './coming-versions.js';
 import { readDatasets } from './datasets.js';
+import { designFiles } from './design.js';
 import { climb, contextFor, handsFor } from './hands.js';
 import { emptyLedger, lapsedOf, ledgerFile, nextLedger, normalLedger, withReleased } from './ledger.js';
 import { videoFactsOf } from './videos.js';
@@ -59,7 +60,8 @@ const STATUSES = new Set(POST_STATUSES);
 // `images(path)`: what an original below `media/` is, as images.js gives it. `documents(path)`: what
 // an original below `documents/` is, as its LFS pointer says, { hash, size, head(), contents() },
 // `head()` reading its first bytes and `contents()` the whole, or null where there is none
-// (source-checkout.js). `adminHost`: the host
+// (source-checkout.js). `design`: the site's design as the source holds it, checked, as designIn() of
+// design.js gives it, or null where it holds none. `adminHost`: the host
 // no link may lead to, or null. `publicHosts`: the hosts visitors reach the site on, which no
 // service an Admin declares may name (declared-services.js). `reader`: the Markdown reader, the
 // site's own but in a test of what happens when it breaks. `preview`: the paths of the source files
@@ -160,7 +162,7 @@ export function intake(options) {
 
 const sameFaces = (a, b) => JSON.stringify([...a].sort(([one], [other]) => (one < other ? -1 : 1))) === JSON.stringify([...b].sort(([one], [other]) => (one < other ? -1 : 1)));
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES, granted = NOTHING_GRANTED }, excluded, refusedBefore, failedVersionsBefore, faces) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, design = null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES, granted = NOTHING_GRANTED }, excluded, refusedBefore, failedVersionsBefore, faces) {
   const run = {
     site,
     now: clock,
@@ -172,6 +174,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     granted: new Set(granted.posts),
     images: heldOriginals(images, changes),
     documents: heldOriginals(documents, changes),
+    design,
     videos,
     adminHost,
     publicHosts,
@@ -255,12 +258,13 @@ const heldOriginals = (images, changes) => (path) => (heldChange(changes?.[path]
 
 // Why a Reviewer's or a non-Admin's change to one of an Admin's files is refused, as a refusal's
 // details, or null. A file back at what was last accepted is no change, whoever touched it last.
-// One whose pusher the feed has not named yet waits (unconfirmed.js).
-function adminProblem(run, path) {
+// One whose pusher the feed has not named yet waits (unconfirmed.js). `hash` and `accepted`: the
+// file's hash now, undefined where it is gone, and the one last accepted.
+function adminProblem(run, path, { hash = run.source.hashes.get(path), accepted = run.ledger.files[path] } = {}) {
   const change = run.changes?.[path];
   const held = heldChangeAt(run, path);
   if (!change || (change.admin !== false && !held)) return null;
-  if (run.source.hashes.get(path) === run.ledger.files[path]) return null;
+  if (hash === accepted) return null;
   if (held) return { reason: heldReason(held, path) };
   return notAnAdmin(change, 'refusal.admin-file', { values: { file: path } });
 }
@@ -745,6 +749,8 @@ function assemble(run, datasets) {
   if (!run.settingsRefused) settings = settingsFiles(run, files);
   for (const [path, contents] of settings.masters) masters.set(path, contents);
   if (settings.refused) for (const path of ledger.settingsMedia) keep.add(path);
+  const design = designFiles(run, files, (path, hash) => adminProblem(run, path, { hash, accepted: run.ledger.design.hashes[path] }));
+  for (const path of design.keep) keep.add(path);
   menuFiles(run, files);
   redirectsFile(run, files);
   consentFile(run, files, settings, embeds);
@@ -754,7 +760,7 @@ function assemble(run, datasets) {
     for (const warning of post.written.warnings) run.warnings.push(ofPost(post, warning));
   }
   const next = [...source.posts.map((post) => post.waiting), ...versionMoments(run), datasets.next].filter(Boolean).sort()[0] ?? null;
-  const updated = nextLedger(run, settings, datasets.ledger);
+  const updated = nextLedger(run, settings, datasets.ledger, design.ledger);
   for (const [path, contents] of masters) if (contents !== undefined) files.set(path, contents);
   for (const [path, file] of documents) files.set(path, file);
   files.set(POST_IDS_FILE, ledgerFile(updated));

@@ -95,6 +95,7 @@ const cases = {
   'design-zip-several': [read(zip(['a/design.json', '{}'], ['b/design.json', '{}'])), null],
   'design-settings': [site({ 'settings.json': '{' }, (store) => store.importDesign(withLogo)), {}],
   'design-purge': [site({}, (store) => store.importDesign(withLogo), { paused: () => true }), {}],
+  'design-held': [site({}, (store) => store.importDesign(withLogo), { held: () => true }), {}],
   'design-first': [site({ 'settings.json': '{}' }, (store) => store.previousDesign()), {}],
   'design-moved': [site({ 'design/design.json': text({}) }, (store) => store.previousDesign({ from: 'another' })), {}],
 };

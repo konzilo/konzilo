@@ -1,7 +1,10 @@
-// The site's body styles as the Crepe field takes them (ADR 0030, The look). The stylesheets a
-// site names in konzilo({ bodyStyles }) are built through the site's own Vite, as Astro builds
-// them, with the site's imports, packages and PostCSS, into one self-contained `body.css`, which
-// konzilo-cms writes beside the editor's generated configuration and the field loads as it opens.
+// The site's body styles as the Crepe field takes them (ADR 0030, The look): its design's, what
+// Konzilo draws a body's text with, and the stylesheets the site itself names in
+// konzilo({ bodyStyles }), in the order a page has them (astro/drawn-design.js). The design's own
+// stylesheet is taken as it is written, and the others are built through the site's own Vite, as
+// Astro builds them, with the site's imports, packages and PostCSS. They become one self-contained
+// `body.css`, which konzilo-cms writes beside the editor's generated configuration and the field
+// loads as it opens.
 //
 // On the admin host the stylesheet stands beside Sveltia's and Crepe's, so it is made to reach the
 // field's text alone. Every selector is confined to the element the field puts the class
@@ -19,7 +22,7 @@
 // those for the figcaption of every figure, `figure > figcaption`, and those for every figcaption,
 // as on the page; where the site has none of them, it keeps the field's own note style.
 // Anything on another host is left out, since the admin host loads nothing from one, and a file
-// of the site's public folder is held as a data address.
+// of the site's public folder or of its design, such as a typeface, is held as a data address.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -27,6 +30,7 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { fileFinder, pageImports, stylesheetsAt } from './astro/body-styles.js';
+import { DRAWING } from './astro/drawn-design.js';
 import { TABLE_CAPTION_ATTRIBUTE, TABLE_NOTE_ATTRIBUTE, TEXT_ROOT } from './cms/body/text-root.js';
 
 // The class on the field's text, where the site's selectors match, and a table's caption in it.
@@ -270,13 +274,13 @@ const TYPES = {
 const URL_IN = /url\(\s*(['"]?)(.*?)\1\s*\)/gi;
 
 // Each address a declaration names as a file the stylesheet holds: what is already one, and a
-// file of the site's public folder, which `publicFile(address)` gives the bytes of; false where
-// it names anything else, which the field cannot load.
+// file of the site's public folder or of its design, which `publicFile(address)` gives the bytes
+// of; false where it names anything else, which the field cannot load.
 function heldValue(value, publicFile) {
   let held = true;
   const next = value.replace(URL_IN, (whole, quote, address) => {
     if (/^(?:data|blob):/i.test(address)) return whole;
-    const bytes = /^\/(?!\/)/.test(address) ? publicFile(address) : null;
+    const bytes = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(address) ? null : publicFile(address);
     if (bytes === null) {
       held = false;
       return whole;
@@ -289,7 +293,7 @@ function heldValue(value, publicFile) {
 
 // The stylesheet `css`, as Vite built it, as the field takes it. `postcss` reads it: the site's,
 // which its Vite brings. `publicFile(address)` gives the bytes of a file of the site's public
-// folder at an address on the site, or null.
+// folder at an address on the site, or of its design's at a path from the design, or null.
 export function fieldStyles(css, { postcss, publicFile = () => null }) {
   const root = postcss.parse(css);
   root.walkAtRules((rule) => {
@@ -326,18 +330,19 @@ const ENTRY = 'konzilo-body-styles';
 const LOADED = `\0${ENTRY}`;
 
 // The body styles of the site in `site`, its folder, as the field takes them, `{ css, bodyClass }`,
-// built through the Vite its Astro is installed with, with what its Astro configuration, as
-// siteAstroConfig() gives it, gives Vite; null for a site that names none, or whose styles cannot
-// be built, which `warn(message)` is told, since the site's build would say more.
+// `bodyClass` the classes a body stands in, a space between, built through the Vite its Astro is
+// installed with, with what its Astro configuration, as siteAstroConfig() gives it, gives Vite;
+// null for a site without Konzilo's integration in one, or whose styles cannot be built, which
+// `warn(message)` is told, since the site's build would say more.
 export async function fieldBodyStyles(site, astro, warn = (message) => console.warn(message)) {
-  const bodyStyles = astro?.konzilo?.bodyStyles ?? null;
-  if (bodyStyles === null) return null;
+  const drawn = astro?.drawn ?? null;
+  if (drawn === null) return null;
   const { config } = astro;
   try {
     const vitePath = createRequire(join(site, 'package.json')).resolve('vite');
     const vite = await import(pathToFileURL(vitePath).href);
     const postcss = createRequire(vitePath)('postcss');
-    const stylesheets = stylesheetsAt(bodyStyles, pathToFileURL(`${resolve(site)}/`));
+    const stylesheets = [...DRAWING.field, ...(drawn.bodyStyles ? stylesheetsAt(drawn.bodyStyles, pathToFileURL(`${resolve(site)}/`)) : [])];
     const own = {
       name: 'konzilo-body-styles',
       resolveId: (id) => (id === ENTRY ? LOADED : null),
@@ -363,7 +368,10 @@ export async function fieldBodyStyles(site, astro, warn = (message) => console.w
       },
     }));
     const css = [output].flat().flatMap((one) => one.output).filter((file) => file.type === 'asset' && file.fileName.endsWith('.css')).map((file) => String(file.source)).join('\n');
-    return { css: fieldStyles(css, { postcss, publicFile: publicFiles(site, config) }), bodyClass: bodyStyles.bodyClass };
+    const inPublic = publicFiles(site, config);
+    const inDesign = (path) => (Object.hasOwn(drawn.design.files, path) ? readFileSync(drawn.design.files[path]) : null);
+    const publicFile = (address) => (address.startsWith('/') ? inPublic(address) : inDesign(address));
+    return { css: fieldStyles(`${drawn.css}\n${css}`, { postcss, publicFile }), bodyClass: drawn.bodyClasses.join(' ') };
   } catch (error) {
     warn(`Konzilo could not build the site's body styles for the editor from ${astro.name}: ${error.message}`);
     return null;

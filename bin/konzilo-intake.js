@@ -73,6 +73,7 @@ import { keyOfPath, POST_IDS_FILE } from '../src/format/write.js';
 import { MEDIA_FOLDER } from '../src/format/masters.js';
 import { datasetFiles, postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
+import { designIn } from '../src/intake/design.js';
 import { documentsIn } from '../src/source-checkout.js';
 import { imagesFrom, mastersAtOnce, namedOriginals } from '../src/intake/images.js';
 import { foresee } from '../src/intake/foresee.js';
@@ -292,12 +293,13 @@ try {
 
   const components = await componentChecksOf(site, siteFolder);
   const datasets = datasetFiles(content);
+  const design = await designIn(checkout);
   // Only the build that takes up a save asks a video's service: neither the check of the waiting
   // posts nor a share link's build.
   const asking = !parsed.values.foresee && parsed.values.share === undefined && process.env.KONZILO_VIDEO_SERVICES !== 'off';
   const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger, changes })) : new Map();
   const videos = (key) => asked.get(key) ?? null;
-  const given = { files, site, now, ledger, changes, pushes, granted, images, documents: documentsIn(checkout), videos, adminHost, publicHosts, components, datasetFiles: datasets };
+  const given = { files, site, now, ledger, changes, pushes, granted, images, documents: documentsIn(checkout), design, videos, adminHost, publicHosts, components, datasetFiles: datasets };
   if (parsed.values.foresee) {
     console.log(JSON.stringify({ foreseen: foresee(given) }, null, 2));
     await exitOnceWritten(0);

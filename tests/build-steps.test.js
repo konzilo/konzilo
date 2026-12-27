@@ -66,7 +66,7 @@ describe('a build with migration steps', () => {
   after(() => rmSync(folder, { recursive: true, force: true }));
 
   // A site whose source holds `files`, pushed by an Admin, and whose code holds `steps`, by name.
-  const newSite = (files, steps = {}, declared = description) => {
+  const newSite = (files, steps = {}, declared = description, designSteps = undefined) => {
     const root = join(folder, `site-${(count += 1)}`);
     mkdirSync(root);
     const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ENV });
@@ -169,7 +169,7 @@ describe('a build with migration steps', () => {
       return { saved: true };
     };
     const site = siteDescription(declared);
-    const migrate = contentSteps({ runner: stepRunner({ siteFolder }), site: () => site, check: intakeCheck({ source, content, roles, intake, folder: join(root, 'check') }), save });
+    const migrate = contentSteps({ runner: stepRunner({ siteFolder }), site: () => site, check: intakeCheck({ source, content, roles, intake, folder: join(root, 'check') }), save, designSteps });
     const build = () => siteBuild({ site: 'a-site', origin: 'http://localhost:1', code: 'the code', source, content, roles, control, live, astro, intake, steps: migrate, warn: () => {} })();
     const shown = (ref, path) => git(remote.source, 'show', `${ref}:${path}`);
     const remove = (who, path) => {
@@ -311,6 +311,36 @@ describe('a build with migration steps', () => {
     assert.equal(record.reason.name, 'failure.migration-steps');
     assert.match(record.reason.values.detail, /migrations\/hosts\.txt is a link/);
     assert.equal(site.head(), head);
+  });
+
+  // A site's design (ADR 0100) is brought forward in the same save, before the site's own steps, which
+  // are never given it.
+  describe('the core\'s step for a design', () => {
+    const INK = { release: '0.45', forward: ({ values: { '--kz-page-ink-light': ink, ...values }, ...rest }) => ({ ...rest, values: { ...values, ...(ink === undefined ? {} : { '--kz-page-text-light': ink }) } }) };
+    const design = (values) => `${JSON.stringify({ konzilo: '0.44', values }, null, 2)}\n`;
+
+    test('brings the design a site keeps forward at the first build, saved by the migrator, and never again', async () => {
+      const site = newSite({ 'stories/aaaaaaaaaaaa.md': story('quay', { place: 'Gothenburg, Sweden' }), 'design/design.json': design({ '--kz-page-ink-light': '#222222' }) }, { '0001-split-place.js': SPLIT }, description, [INK]);
+      const record = await site.build();
+      assert.deepEqual([record.reason, record.refusals], [null, []]);
+      assert.equal(site.saves.length, 1);
+      assert.deepEqual(site.saves[0].paths.sort(), ['design/design.json', 'migrations.json', 'stories/aaaaaaaaaaaa.md']);
+      assert.match(site.saves[0].message, /the core's migration step design-0\.45 and migration step 0001-split-place/);
+      assert.deepEqual(JSON.parse(site.shown('main', 'design/design.json')).values, { '--kz-page-text-light': '#222222' });
+      assert.deepEqual(JSON.parse(site.published('design/design.json')).values, { '--kz-page-text-light': '#222222' });
+      await site.build();
+      assert.equal(site.saves.length, 1);
+    });
+
+    test('that leaves a design with a fault fails the build, naming the step, and saves nothing', async () => {
+      const site = newSite({ 'stories/aaaaaaaaaaaa.md': story('quay'), 'design/design.json': design({}) }, {}, description, [{ release: '0.45', forward: (given) => ({ ...given, values: { '--kz-page-text-light': 'red; blue' } }) }]);
+      const head = site.head();
+      const record = await site.build();
+      assert.equal(record.reason?.name, 'failure.migration-refused');
+      assert.equal(record.reason.values.step, 'design-0.45');
+      assert.equal(record.reason.values.file, 'design/design.json');
+      assert.equal(site.head(), head);
+    });
   });
 
   // The core's own step (src/migrations/core-steps.js): the publisher's country, once a text in each

@@ -19,7 +19,8 @@
 // answered 409 `{ busy: true }`, once its file has been sent and thrown away, since a browser still
 // sending reads no answer. An export waits for its turn.
 
-import { DESIGN_FOLDER, designStore } from '../design/store.js';
+import { DESIGN_FOLDER } from '../design/files.js';
+import { designStore } from '../design/store.js';
 import { isCoreAccount } from '../people.js';
 import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { bodyOfLength, refuseTooLarge } from './request-body.js';
@@ -32,10 +33,6 @@ const METHODS = { '': ['GET'], '/import': ['POST'], '/export': ['GET'], '/previo
 const LARGEST_FILE = 50_000_000;
 // The most a request to bring a design back takes, as JSON.
 const PREVIOUS_LIMIT = 1024;
-// How long a save waits while a backup holds the saves, which is a few seconds, as the web server has
-// a save to Forgejo wait, and how often it looks.
-const HELD_AT_MOST = 90_000;
-const HELD_STEP = 250;
 // How many answers about who saved a design, and about which commits a build held, are remembered.
 const REMEMBERED = 100;
 
@@ -52,16 +49,8 @@ const remember = (map, key, value) => {
 // file may have.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
-export function designPage({ forgejo, repository, token, site = () => null, record = () => null, accountsOf, adminOf, personOf, purging = () => false, held = () => false, most = LARGEST_FILE, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), get = fetch, warn = console.error }) {
-  // Forgejo as a save reaches it: once nothing holds the saves.
-  const unheld = async (address, init) => {
-    for (let waited = 0; init?.method === 'POST' && held(); waited += HELD_STEP) {
-      if (waited >= HELD_AT_MOST) throw Object.assign(new Error('the saves were held for too long'), { held: true });
-      await sleep(HELD_STEP);
-    }
-    return get(address, init);
-  };
-  const designs = (credential) => designStore({ forgejo, repository, token: credential, images: site()?.images ?? null, paused: purging, get: unheld });
+export function designPage({ forgejo, repository, token, site = () => null, record = () => null, accountsOf, adminOf, personOf, purging = () => false, held = () => false, most = LARGEST_FILE, sleep, get = fetch, warn = console.error }) {
+  const designs = (credential) => designStore({ forgejo, repository, token: credential, images: site()?.images ?? null, paused: purging, held, get, pause: sleep });
   const asService = () => designs(token);
   const asAsker = (incoming) => designs(incoming.headers.authorization.replace(/^\S+ /, ''));
 
@@ -186,7 +175,7 @@ export function designPage({ forgejo, repository, token, site = () => null, reco
       } catch (error) {
         warn(`The Design page could not be answered: ${error.stack ?? error.message}`);
         if (outgoing.headersSent) return outgoing.destroy();
-        return answerJson(outgoing, error.held ? 503 : 502, {});
+        return answerJson(outgoing, 502, {});
       }
     },
   };

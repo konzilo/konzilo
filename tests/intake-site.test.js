@@ -59,6 +59,7 @@ describe('the site settings', () => {
     'settings.json': {
       title: 'The Lantern',
       logo: { src: '/media/logo-1111111111.svg', alt: 'A lantern' },
+      logoDark: { src: '/media/logo-4444444444.svg' },
       icon: { src: '/media/site-icon-2222222222.svg' },
       footerText: '  Open every day.  ',
       seats: 40,
@@ -78,11 +79,12 @@ describe('the site settings', () => {
 
   test('holds what source holds, typed, and in the order of the format', () => {
     assert.deepEqual(result.refusals, []);
-    assert.deepEqual(Object.keys(values).slice(0, 11), ['title', 'logo', 'icon', 'footerText', 'seats', 'price', 'opening', 'offer', 'size', 'contact', 'heroImage']);
+    assert.deepEqual(Object.keys(values).slice(0, 12), ['title', 'logo', 'logoDark', 'icon', 'footerText', 'seats', 'price', 'opening', 'offer', 'size', 'contact', 'heroImage']);
     assert.equal(values.footerText, 'Open every day.');
     assert.equal(values.price, 12.5);
     assert.equal(values.opening, '2026-05-01');
     assert.deepEqual(values.logo, { src: 'media/logo-1111111111.svg', alt: 'A lantern' });
+    assert.deepEqual(values.logoDark, { src: 'media/logo-dark-4444444444.svg' });
     assert.deepEqual(values.icon, { src: 'media/site-icon-2222222222.svg' });
     assert.deepEqual(values.heroImage, { src: 'media/hero-3333333333.webp', alt: 'The harbour' });
     assert.equal(written(result)['media/hero-3333333333.webp'], 'the master of media/hero-3333333333.jpg');

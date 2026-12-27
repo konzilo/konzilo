@@ -51,6 +51,9 @@ function siteRepository(declared, { files = {}, installed = true } = {}) {
 const read = (root) => readSiteDescription(join(root, 'site-description.json'));
 const readForNoBody = (root) => readSiteDescriptionWithoutTakenComponents(join(root, 'site-description.json'));
 
+// The components a site has that are none of Konzilo's own, by their names.
+const notKonzilos = ({ components }) => Object.values(components).filter((component) => !component.builtIn).map(({ name }) => name).sort();
+
 // A site of every core element, which takes the package's components, and whose page takes them.
 const taking = (extra = {}) => ({
   ...everyElement,
@@ -62,7 +65,7 @@ const taking = (extra = {}) => ({
 describe('a site description that takes its components from a package', () => {
   test('takes every component the package declares, whole, into the rule data its bodies are read against', () => {
     const site = read(siteRepository(taking()));
-    assert.deepEqual(Object.keys(site.components), ['section', 'eyebrow', 'list']);
+    assert.deepEqual(notKonzilos(site), ['eyebrow', 'list', 'section']);
     assert.equal(site.components.section.form, 'container');
     assert.deepEqual(site.components.section.attributes.surface.values, ['page', 'raised']);
     assert.equal(site.components.list.element, 'list-directive');
@@ -104,13 +107,13 @@ describe('a site description that takes its components from a package', () => {
     const declared = taking({ components: { booking: { label: 'Booking', form: 'leaf', body: 'none' } } });
     declared.types.page.elements.push('booking');
     const site = read(siteRepository(declared));
-    assert.deepEqual(Object.keys(site.components), ['section', 'eyebrow', 'list', 'booking']);
+    assert.deepEqual(notKonzilos(site), ['booking', 'eyebrow', 'list', 'section']);
     assert.equal(siteRules(site).elements.booking.directive.name, 'booking');
   });
 
   for (const [what, extra, problem] of [
     ['a component of its own named as one it takes', { components: { section: { label: 'Section', form: 'leaf', body: 'none' } } }, /components\.section: @fixture\/design\/directives\/components\.json declares section too, and a site gives a component it takes its labels alone, under componentLabels/],
-    ['labels for a component the package does not declare', { componentLabels: { hero: { label: 'Hero' } } }, /componentLabels\.hero: @fixture\/design\/directives\/components\.json declares no component hero/],
+    ['labels for a component the package does not declare', { componentLabels: { banner: { label: 'Banner' } } }, /componentLabels\.banner: @fixture\/design\/directives\/components\.json declares no component banner/],
     ['a label for an attribute the component does not have', { componentLabels: { section: { attributes: { tone: { label: 'Tone' } } } } }, /componentLabels\.section\.attributes\.tone: section, as @fixture\/design\/directives\/components\.json declares it, has no attribute tone/],
     ['texts for a reason the component does not have', { componentLabels: { section: { reasons: { 'no-such': { short: 'None' } } } } }, /componentLabels\.section\.reasons\.no-such: section, as @fixture\/design\/directives\/components\.json declares it, has no reason no-such/],
     ['a text of a reason that is none of its texts', { componentLabels: { section: { reasons: { 'raised-empty': { why: 'Because' } } } } }, /componentLabels\.section\.reasons\.raised-empty\.why: is not part of the texts of a reason of a component the site takes; it takes short, what, how/],
@@ -127,7 +130,7 @@ describe('a site description that takes its components from a package', () => {
   test('takes them from a JSON file in the site repository, by its path from the root, too', () => {
     const files = { 'design/components.json': JSON.stringify({ eyebrow: { label: 'Eyebrow', form: 'leaf', body: 'text' } }) };
     const declared = { ...everyElement, componentsFrom: 'design/components.json', types: { page: { ...everyElement.types.page, elements: ['paragraph', 'eyebrow'] } } };
-    assert.deepEqual(Object.keys(read(siteRepository(declared, { files, installed: false })).components), ['eyebrow']);
+    assert.deepEqual(notKonzilos(read(siteRepository(declared, { files, installed: false }))), ['eyebrow']);
   });
 
   test('finds a package as Node finds a require() of it, linked into the site repository from elsewhere, or in a folder above it', () => {
@@ -137,18 +140,18 @@ describe('a site description that takes its components from a package', () => {
     const linked = siteRepository(taking(), { installed: false });
     mkdirSync(join(linked, 'node_modules/@fixture'), { recursive: true });
     symlinkSync(elsewhere, join(linked, 'node_modules/@fixture/design'));
-    assert.deepEqual(Object.keys(read(linked).components), ['section', 'eyebrow', 'list']);
+    assert.deepEqual(notKonzilos(read(linked)), ['eyebrow', 'list', 'section']);
     const above = siteRepository({}, { installed: true });
     const below = join(above, 'sites/one');
     mkdirSync(below, { recursive: true });
     writeFileSync(join(below, 'site-description.json'), JSON.stringify(taking()));
-    assert.deepEqual(Object.keys(read(below).components), ['section', 'eyebrow', 'list']);
+    assert.deepEqual(notKonzilos(read(below)), ['eyebrow', 'list', 'section']);
   });
 
   // The components a description takes, as a process whose working folder is `cwd` reads it by `path`.
   function componentsReadBy(path, cwd) {
     const module = fileURLToPath(new URL('../src/site-description.js', import.meta.url));
-    const script = `import(${JSON.stringify(module)}).then(({ readSiteDescription }) => console.log(JSON.stringify(Object.keys(readSiteDescription(${JSON.stringify(path)}).components))))`;
+    const script = `import(${JSON.stringify(module)}).then(({ readSiteDescription }) => console.log(JSON.stringify(Object.values(readSiteDescription(${JSON.stringify(path)}).components).filter((one) => !one.builtIn).map(({ name }) => name).sort())))`;
     const ran = spawnSync(process.execPath, ['-e', script], { cwd, encoding: 'utf8' });
     assert.equal(ran.status, 0, ran.stderr);
     return JSON.parse(ran.stdout);
@@ -156,8 +159,8 @@ describe('a site description that takes its components from a package', () => {
 
   test('takes them where the description is read by a relative path, from the site repository\'s folder or from another', () => {
     const root = siteRepository(taking());
-    assert.deepEqual(componentsReadBy('site-description.json', root), ['section', 'eyebrow', 'list']);
-    assert.deepEqual(componentsReadBy(relative(tmpdir(), join(root, 'site-description.json')), tmpdir()), ['section', 'eyebrow', 'list']);
+    assert.deepEqual(componentsReadBy('site-description.json', root), ['eyebrow', 'list', 'section']);
+    assert.deepEqual(componentsReadBy(relative(tmpdir(), join(root, 'site-description.json')), tmpdir()), ['eyebrow', 'list', 'section']);
   });
 
   test('refuses a package the site repository has not installed, naming it', () => {
@@ -190,10 +193,6 @@ describe('a site description that takes its components from a package', () => {
     const site = siteDescription(taking());
     assert.equal(site.components, null);
     assert.throws(() => siteRules(site), /the site description was read without the components it takes \(componentsFrom\), so no body can be read against it/);
-  });
-
-  test('refuses labels for components it takes none of', () => {
-    assert.throws(() => read(siteRepository({ ...everyElement, componentLabels: { section: { label: 'Section' } } })), /componentLabels: gives labels to the components the site takes, and it takes none \(componentsFrom\)/);
   });
 });
 

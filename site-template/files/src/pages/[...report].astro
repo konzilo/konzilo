@@ -1,18 +1,19 @@
 ---
-// A report, the site template's sample of a type of the site's own, at its
-// address: /reports/<slug>/, as the type's address in site-description.json
-// has it, under its language's prefix on a site in several languages. It
-// shows its title and its date, then its documents, the field `documents`, a
-// field of the type `document`, as a list of links, each with the document's
-// type and size after it, in the class the core writes after a link to a
-// document in a body, `kz-content-file`: `PDF, 2.4 MB` or `PNG, 180 kB`, the size in the
-// page's language's decimal mark, from Konzilo's documentsOf(). Then its body,
-// through Konzilo's Body, wrapped in the class the body styles name
-// (astro.config.mjs).
+// A report, the site template's sample of a type of the site's own, at its address: /reports/<slug>/, as
+// the type's address in site-description.json has it, under its language's prefix on a site in several
+// languages.
+//
+// It is drawn as an article is, with its date under its title. Its documents, the field `documents`, a
+// field of the type `document`, come first in its body, as a list of links, each with the document's type
+// and size after it, `PDF, 2.4 MB`, as after a link to a document in a body, in the class
+// `kz-content-file`, from Konzilo's documentsOf().
 import Body from '@konzilo/core/astro/Body.astro';
+import { designPage } from '@konzilo/core/astro/design';
 import { documentsOf } from '@konzilo/core/astro/documents';
 import { longDate } from '@konzilo/core/astro/helpers';
 import { entryPages } from '@konzilo/core/astro/languages';
+import ArticleBody from '@konzilo/core/astro/page-parts/ArticleBody.astro';
+import ArticleOpening from '@konzilo/core/astro/page-parts/ArticleOpening.astro';
 import { render } from 'astro:content';
 import Site from '../layouts/Site.astro';
 
@@ -22,17 +23,18 @@ export function getStaticPaths() {
 
 const { entry: report, page } = Astro.props;
 const { Content } = await render(report);
+await designPage(Astro, { entry: report });
 const documents = await documentsOf(report);
+const date = { variable: 'date', text: longDate(report.data.date, Astro.url), datetime: report.data.date.toISOString() };
 ---
 <Site entry={report} page={page}>
-  <main class="body-text">
-    <h1>{report.data.title}</h1>
-    <p class="meta-line"><time datetime={report.data.date.toISOString()}>{longDate(report.data.date, Astro.url)}</time></p>
+  <ArticleOpening entry={report} metaLine={[date]} />
+  <ArticleBody>
     {documents.length > 0 && (
-      <ul class="documents">
+      <ul>
         {documents.map(({ address, title, type, sizeText }) => <li><a href={address}>{title}</a> <span class="kz-content-file">{type}, {sizeText}</span></li>)}
       </ul>
     )}
     <Body post={report} page={page}><Content /></Body>
-  </main>
+  </ArticleBody>
 </Site>

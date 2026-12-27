@@ -202,6 +202,24 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
         assert.deepEqual(reported(anna.seen), NOTHING);
       }, { timeout: 420_000 });
 
+      test('a visitor sees the public site in the design\'s own colour', async () => {
+        const page = await anna.context.newPage();
+        try {
+          await page.emulateMedia({ colorScheme: 'light' });
+          await page.goto(`${site.origin.site}/`);
+          const { value, ground, wanted } = await page.evaluate((given) => {
+            const probe = document.body.appendChild(document.createElement('i'));
+            probe.style.color = given;
+            const { color: painted } = getComputedStyle(probe);
+            probe.remove();
+            return { value: getComputedStyle(document.documentElement).getPropertyValue('--kz-page-background-light').trim(), ground: getComputedStyle(document.body).backgroundColor, wanted: painted };
+          }, color);
+          assert.deepEqual({ value, ground }, { value: color, ground: wanted });
+        } finally {
+          await page.close();
+        }
+      }, { timeout: 60_000 });
+
       test('the export downloads the design as a zip', async () => {
         const { page } = anna;
         const [download] = await Promise.all([page.waitForEvent('download'), now(page).getByRole('button', { name: 'Export the design' }).press('Enter')]);

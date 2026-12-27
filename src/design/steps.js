@@ -3,7 +3,10 @@
 // that writes the design as that release reads it, so that a design, once made, is never lost. A
 // design made for a newer release is not read, since what it holds may mean something else there.
 
+import { isDeepStrictEqual } from 'node:util';
+
 import { coreVersion } from '../archive/version.js';
+import { designText, inOrder } from './files.js';
 import { DEFAULT_DESIGN } from './whole.js';
 
 /**
@@ -45,11 +48,39 @@ export function runningRelease() {
   return isNewer(DEFAULT_DESIGN.konzilo, own) ? DEFAULT_DESIGN.konzilo : own;
 }
 
+const between = (design, runs, steps) => steps.filter(({ release }) => isNewer(release, design.konzilo) && !isNewer(release, runs));
+
 /**
  * A design as the release `runs` reads it: brought through each step after the release it names, and
  * named by the one that runs.
  */
 export function broughtForward(design, { runs = runningRelease(), steps = DESIGN_STEPS } = {}) {
-  const forward = steps.filter(({ release }) => isNewer(release, design.konzilo) && !isNewer(release, runs));
-  return { ...forward.reduce((given, step) => step.forward(given), design), konzilo: runs };
+  return { ...between(design, runs, steps).reduce((given, step) => step.forward(given), design), konzilo: runs };
+}
+
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The design's file of a site, `text`, brought forward as a migration of the site's content does
+ * (ADR 0091): `{ text, by }`, its new text and the names of the steps that changed it; or null where
+ * no step changes it, which also a file that is no design is, left for the build to refuse. A step
+ * that changes nothing but the release a design names is no change to save, since each build reads it
+ * brought forward.
+ */
+export function designTextForward(text, { runs = runningRelease(), steps = DESIGN_STEPS } = {}) {
+  let design;
+  try {
+    design = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!namesRelease(design) || !['values', 'settings', 'assets'].every((part) => design[part] === undefined || isObject(design[part]))) return null;
+  const by = [];
+  let brought = design;
+  for (const step of between(design, runs, steps)) {
+    const next = step.forward(brought);
+    if (!isDeepStrictEqual(next, brought)) by.push(`design-${step.release}`);
+    brought = next;
+  }
+  return by.length === 0 ? null : { text: designText(inOrder({ ...brought, konzilo: runs })), by };
 }

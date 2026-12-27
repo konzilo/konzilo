@@ -1,24 +1,18 @@
 ---
-// The search page, which Konzilo's integration puts at the address
-// site-description.json declares under `search` (astro.config.mjs names it
-// in `searchPage`), on a site in several languages each language's after
-// its prefix, at its address in that language where the site gives one in
-// each, which searches that language alone. Konzilo's Search gives
-// the form, the results and the messages in the page's language, its title
-// and heading too (`search.title` of the texts), and the page says noindex
-// through Konzilo's Head in the layout.
-// In Compose it searches the copy's own Typesense through the web server; under
-// `npm run dev`, the Typesense KONZILO_TYPESENSE names, if any; online, the
-// shared server's.
-import Search from '@konzilo/core/astro/Search.astro';
+// The search page, which Konzilo's integration puts at the address site-description.json declares under
+// `search` (astro.config.mjs names this file in `searchPage`), on a site in several languages each
+// language's at its own address, where it searches that language alone. Konzilo's Search gives the form,
+// the results and the messages in the page's language, and Head keeps the page from search engines.
+import { designPage } from '@konzilo/core/astro/design';
 import { pageTexts } from '@konzilo/core/astro/languages';
+import ReadingArea from '@konzilo/core/astro/components/ReadingArea.astro';
+import TitleBand from '@konzilo/core/astro/page-parts/TitleBand.astro';
+import Search from '@konzilo/core/astro/Search.astro';
 import Site from '../layouts/Site.astro';
 
 const { title } = pageTexts(Astro.url).search;
+await designPage(Astro, { title });
 ---
 <Site title={title}>
-  <main>
-    <h1>{title}</h1>
-    <Search />
-  </main>
+  <TitleBand><ReadingArea><Search /></ReadingArea></TitleBand>
 </Site>

@@ -20,7 +20,7 @@ export const readStanding = ({ credential, ask = fetching() }) => askAsAdmin(DES
 
 // What came of a save of a design: { saved }, { commit, images }, `commit` null where the site had that
 // design already; { refusals }, why it was refused; { tooLarge }; { busy } where another is being
-// saved; { held } where an update or a backup holds the saves; { adminOnly }; or null where it cannot
+// saved; { held } where the web server answers for an update that holds the saves; { adminOnly }; or null where it cannot
 // be told, which may be after it was saved.
 const saveAnswered = async (answer) => {
   if (answer.status === 413) return { tooLarge: true };

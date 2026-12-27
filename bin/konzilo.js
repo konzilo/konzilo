@@ -8,7 +8,8 @@
 // previous files and release back where the new ones do not come up (ADR 0013), `konzilo
 // auto-update` says or sets what the update timer does on a server, and runs one tick of it, and
 // `konzilo first-password` gives a person a first password, after a scrubbed import where no mail brings
-// one. What it is asked is in src/archive/command.js, and what it does in src/archive/export.js,
+// one, and `konzilo design` takes a design into the site, gives it back and brings back the one before
+// (ADR 0100). What it is asked is in src/archive/command.js, and what it does in src/archive/export.js,
 // src/archive/import.js and src/update/update.js. A passphrase is asked for before anything else
 // is done, so that no one waits on a long export to be asked.
 //
@@ -27,7 +28,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { autoUpdateRequest, exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
+import { autoUpdateRequest, designRequest, exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
 import { dockerOf, startOf } from '../src/archive/compose-project.js';
 import { firstPassword } from '../src/archive/first-password.js';
@@ -36,6 +37,7 @@ import { PassphraseRefusal } from '../src/archive/passphrase.js';
 import { Refusal } from '../src/archive/refusal.js';
 import { restoreSaid, restoreSite, shortOf, snapshotsOf } from '../src/archive/restore.js';
 import { coreVersion } from '../src/archive/version.js';
+import { designOf } from '../src/design/command.js';
 import { momentOf } from '../src/format/moment.js';
 import { doesToSite } from '../src/launcher/owner.js';
 import { shellWord } from '../src/launcher/shell-word.js';
@@ -92,6 +94,15 @@ if (options.includes('--version')) {
   process.stdout.write(`${coreVersion()}\n`);
   process.exit(0);
 }
+// What the person's Git says of `key`, such as their name, or nothing.
+const gitConfig = (key) => {
+  try {
+    return execFileSync('git', ['config', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+};
+
 if (command === undefined) {
   process.stderr.write(`${usage()}\n`);
   process.exit(2);
@@ -178,15 +189,16 @@ try {
     const given = await firstPassword({ folder, name, server: onServer });
     log(`${given.login} signs in with this password once, then chooses their own and sets up a second factor:`);
     process.stdout.write(`${given.password}\n`);
+  } else if (command === 'design') {
+    const { step, file } = designRequest(rest);
+    const design = designOf({ folder, by: gitConfig('user.name'), server: onServer });
+    if (step === 'export') {
+      const made = await design.export(file);
+      log(`wrote ${made}`);
+      process.stdout.write(`${made}\n`);
+    } else for (const line of await design[step](file)) log(line);
   } else if (DEVELOPER_COMMANDS.includes(command)) {
     await changing(site);
-    const gitConfig = (key) => {
-      try {
-        return execFileSync('git', ['config', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      } catch {
-        return '';
-      }
-    };
     // The release in use as Konzilo's command names it, else this one's.
     process.exitCode = await developerCommand(command, rest, { folder, site, release: process.env.KONZILO_RELEASE || coreVersion(), env: process.env, log, say: (text) => process.stdout.write(text), gitConfig });
   } else {

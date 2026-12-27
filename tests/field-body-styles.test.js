@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
 
 import konzilo from '../src/astro/index.js';
+import { DEFAULT_DESIGN } from '../src/design/whole.js';
 import { siteAstroConfig } from '../src/astro/site-config.js';
 import { fieldBodyStyles as builtIn, fieldStyles } from '../src/field-body-styles.js';
 
@@ -21,9 +22,9 @@ const integration = join(core, 'src/astro/index.js');
 
 describe('the integration\'s option bodyClass', () => {
   test('is the class a site\'s templates wrap a body in, kept with its body styles', () => {
-    assert.deepEqual(konzilo({ bodyStyles: ['./src/styles/body.css'], bodyClass: 'body-text' }).bodyStyles, { stylesheets: ['./src/styles/body.css'], bodyClass: 'body-text' });
-    assert.deepEqual(konzilo({ bodyStyles: ['./src/styles/body.css'] }).bodyStyles, { stylesheets: ['./src/styles/body.css'], bodyClass: null });
-    assert.equal(konzilo().bodyStyles, null);
+    assert.deepEqual(konzilo({ bodyStyles: ['./src/styles/body.css'], bodyClass: 'body-text' }).drawn(core).bodyClasses, ['kz-body-text', 'body-text']);
+    assert.deepEqual(konzilo({ bodyStyles: ['./src/styles/body.css'] }).drawn(core).bodyClasses, ['kz-body-text']);
+    assert.deepEqual(konzilo().drawn(core).bodyClasses, ['kz-body-text'], 'the design\'s own class, which every body has');
   });
 
   test('fails at once, naming the option, where it is no class name or has no body styles to go with', () => {
@@ -195,7 +196,7 @@ describe('the build of a site\'s body styles for the field', () => {
 
   test('is one stylesheet, with the site\'s imports, packages and PostCSS, and the class its templates wrap a body in', () => {
     assert.deepEqual(warned, []);
-    assert.equal(built.bodyClass, 'body-text');
+    assert.equal(built.bodyClass, 'kz-body-text body-text');
     assert.match(built.css, /\.kz-site-body:not\(#konzilo-lift[^)]*\)\s*\{\s*--ink:\s*#1a1a2e/);
     assert.match(built.css, /\.body-text:is\(\.kz-site-body[^{]* blockquote:not\(\[contenteditable=false\][^{]*\{\s*border-inline-start:\s*4px solid red/);
     assert.match(built.css, /\.body-text:is\(\.kz-site-body[^{]* p:not\(\[contenteditable=false\][^{]*\{[^}]*font-family:\s*"?Test Serif/);
@@ -224,8 +225,24 @@ describe('the build of a site\'s body styles for the field', () => {
     }
   });
 
-  test('is none for a site that names no body styles, or whose configuration or styles cannot be read, which is said', async () => {
-    const none = siteWith('export default { integrations: [konzilo()] };\n', {});
+  test('is the design\'s for a site that names none of its own: each value as the design has it, its typefaces, and what draws a body\'s text of them', async () => {
+    const plain = siteWith('export default { integrations: [konzilo()] };\n', {});
+    try {
+      const { css, bodyClass } = await fieldBodyStyles(plain, (message) => assert.fail(message));
+      assert.equal(bodyClass, 'kz-body-text');
+      for (const [name, value] of Object.entries(DEFAULT_DESIGN.values)) assert.ok(css.includes(`${name}: ${value};`), `${name}: ${value}`);
+      const typeface = readFileSync(join(core, 'src/design/default/typefaces/MonaSans-VF.woff2')).toString('base64');
+      assert.ok(css.includes(`src: url("data:font/woff2;base64,${typeface}") format("woff2")`));
+      assert.match(css, /\.kz-body-text:is\(\.kz-site-body/);
+      // `url(%23a)` is a drawing's own reference to a part of itself, inside a data address.
+      assert.doesNotMatch(css, /url\((?!"?data:|%23)/, 'every file it names is held in it');
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  test('is none for a site without Konzilo in its configuration, or whose configuration or styles cannot be read, which is said', async () => {
+    const none = siteWith('export default {};\n', {});
     const broken = siteWith("throw new Error('no design');\n", {});
     const missing = siteWith("export default { integrations: [konzilo({ bodyStyles: ['./src/styles/nowhere.css'] })] };\n", {});
     const said = [];
@@ -252,7 +269,7 @@ function writeConfiguration(site, out) {
 }
 
 describe('the editor\'s generated configuration', () => {
-  test('has the site\'s body styles beside it, as body.css, which each language\'s names with the class a body is wrapped in', (t) => {
+  test('has the site\'s body styles beside it, as body.css, which each language\'s names with the classes a body stands in', (t) => {
     const site = siteWith("export default { integrations: [konzilo({ bodyStyles: ['./src/styles/body.css'], bodyClass: 'body-text' })] };\n");
     const out = mkdtempSync(join(tmpdir(), 'konzilo-cms-out-'));
     t.after(() => [site, out].forEach((one) => rmSync(one, { recursive: true, force: true })));
@@ -261,12 +278,12 @@ describe('the editor\'s generated configuration', () => {
     assert.deepEqual(readdirSync(out).sort(), ['body.css', 'config.en.json', 'config.json', 'config.sv.json']);
     assert.match(readFileSync(join(out, 'body.css'), 'utf8'), /\.kz-site-body:not\(#konzilo-lift[^)]*\)\s*\{\s*--ink:\s*#1a1a2e/);
     for (const name of ['config.json', 'config.en.json', 'config.sv.json']) {
-      assert.deepEqual(JSON.parse(readFileSync(join(out, name), 'utf8')).konzilo.bodyStyles, { stylesheet: 'body.css', bodyClass: 'body-text' }, name);
+      assert.deepEqual(JSON.parse(readFileSync(join(out, name), 'utf8')).konzilo.bodyStyles, { stylesheet: 'body.css', bodyClass: 'kz-body-text body-text' }, name);
     }
   });
 
-  test('has none for a site that names no body styles, and takes away one an earlier start wrote', (t) => {
-    const site = siteWith('export default { integrations: [konzilo()] };\n', {});
+  test('has none for a site without Konzilo in its configuration, and takes away one an earlier start wrote', (t) => {
+    const site = siteWith('export default {};\n', {});
     const out = mkdtempSync(join(tmpdir(), 'konzilo-cms-out-'));
     t.after(() => [site, out].forEach((one) => rmSync(one, { recursive: true, force: true })));
     writeFileSync(join(out, 'body.css'), 'p { color: red; }');
@@ -285,10 +302,10 @@ describe('the body field\'s look', () => {
     t.after(() => delete globalThis.document);
     const { siteBodyStyles, useBodyStyles } = await import('../src/cms/body/body-styles.js');
     assert.equal(siteBodyStyles(), null, 'none until the configuration gives them');
-    useBodyStyles({ stylesheet: 'body.css', bodyClass: 'body-text' });
+    useBodyStyles({ stylesheet: 'body.css', bodyClass: 'kz-body-text body-text' });
     const one = siteBodyStyles();
     const other = siteBodyStyles();
-    assert.deepEqual(one.classes, ['kz-site-body', 'body-text']);
+    assert.deepEqual(one.classes, ['kz-site-body', 'kz-body-text', 'body-text']);
     const links = [...window.document.head.querySelectorAll('link[rel=stylesheet]')];
     assert.deepEqual(links.map((link) => link.href), ['http://localhost:3/body.css']);
     links[0].dispatchEvent(new window.Event('load'));

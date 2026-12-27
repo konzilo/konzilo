@@ -23,6 +23,7 @@ import { isOwnField, MOMENT, POST } from './format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
 import { readComponents, withComponents } from './format/components.js';
+import { KONZILO_COMPONENTS, KONZILO_PRESENTATIONS } from './format/konzilo-components.js';
 import rules from './format/rules.json' with { type: 'json' };
 import { resolvedZone, UTC } from './format/time-zone.js';
 import { TRANSLATIONS_TOGETHER } from './format/publishing-sets.js';
@@ -184,7 +185,7 @@ export function sourceKeysOf(type) {
 // The site's identity: its title, logo and site icon, which settings.json holds
 // before the site's own settings, under these names. No setting of the site's own, and no settings
 // group of Konzilo's, takes one of them.
-export const IDENTITY = Object.freeze(['title', 'logo', 'icon']);
+export const IDENTITY = Object.freeze(['title', 'logo', 'logoDark', 'icon']);
 
 // How an editor writes a type's bodies: as text, in the body field, or as a tree of their
 // levels, in the structure field, for bodies built of components.
@@ -204,6 +205,12 @@ function elementsOf(elements, path, known, problems) {
   if (new Set(elements).size !== elements.length) problems.push(`${path}: names an element twice`);
   return [...elements];
 }
+
+// Konzilo's own components, which every site has (ADR 0100), as readComponents() reads them, each
+// marked `builtIn`; and the rule data with them, which a body is read against where there is no site
+// description.
+const KONZILO = freeze(Object.fromEntries(Object.entries(readComponents(KONZILO_COMPONENTS, rules, 'components', [], label)).map(([name, component]) => [name, { ...component, builtIn: true }])));
+const KONZILO_RULES = withComponents(rules, KONZILO);
 
 // The structured data types a post may be given in place of its type's
 // template, schema.org's names, which the rule data lists.
@@ -490,7 +497,12 @@ function description(declared, groups, fromSite, problems) {
   structuredDataOf(types, declared.types, problems);
   const presentations = {};
   const optionTypes = new Map();
-  for (const [name, presentation] of entries(declared.presentations, 'presentations', problems, false)) {
+  const ownPresentations = entries(declared.presentations, 'presentations', problems, false);
+  // Konzilo's own come first, but for one the site declares by its name, which is then the site's.
+  for (const [name, presentation] of Object.entries(KONZILO_PRESENTATIONS)) {
+    if (!ownPresentations.some(([own]) => own === name)) presentations[name] = { ...presentationOf(name, presentation, `presentations.${name}`, optionTypes, problems), builtIn: true };
+  }
+  for (const [name, presentation] of ownPresentations) {
     presentations[name] = presentationOf(name, presentation, `presentations.${name}`, optionTypes, problems);
   }
   const search = searchOf(declared.search, { types, taxonomies, languages }, problems);
@@ -524,36 +536,39 @@ function componentsOf(declared, fromSite, problems) {
   const own = readComponents(declared.components, rules, 'components', problems, label);
   const componentsFrom = siteFileOf(declared.componentsFrom, 'componentsFrom', JSON_FILE, problems);
   const labels = componentLabelsOf(declared.componentLabels, problems);
-  if (componentsFrom === null) {
-    if (declared.componentLabels !== undefined) problems.push('componentLabels: gives labels to the components the site takes, and it takes none (componentsFrom)');
-    return { components: own, componentsFrom };
-  }
-  if (fromSite === null) return { components: null, componentsFrom };
-  const taken = takenComponents(componentsFrom, fromSite, problems);
-  if (taken === null) return { components: own, componentsFrom };
+  if (componentsFrom !== null && fromSite === null) return { components: null, componentsFrom };
+  const taken = componentsFrom === null ? {} : takenComponents(componentsFrom, fromSite, problems);
+  if (taken === null) return { components: { ...KONZILO, ...own }, componentsFrom };
   for (const name of Object.keys(own)) {
     if (Object.hasOwn(taken, name)) problems.push(`components.${name}: ${componentsFrom} declares ${name} too, and a site gives a component it takes its labels alone, under componentLabels`);
   }
+  const had = { ...KONZILO, ...taken };
   for (const [name, given] of Object.entries(labels)) {
-    const component = taken[name];
-    const at = `componentLabels.${name}`;
-    if (!component) {
-      problems.push(`${at}: ${componentsFrom} declares no component ${name}`);
-      continue;
-    }
-    if (given.label !== undefined) component.label = labelOver(component.label, given.label, `${at}.label`, problems);
-    for (const [attribute, { label: one }] of Object.entries(given.attributes)) {
-      const setting = component.attributes[attribute];
-      if (setting) setting.label = labelOver(setting.label, one, `${at}.attributes.${attribute}.label`, problems);
-      else problems.push(`${at}.attributes.${attribute}: ${name}, as ${componentsFrom} declares it, has no attribute ${attribute}`);
-    }
-    for (const [reason, texts] of Object.entries(given.reasons)) {
-      const under = component.reasons[reason];
-      if (under) component.reasons[reason] = { ...under, ...Object.fromEntries(Object.entries(texts).map(([part, one]) => [part, labelOver(under[part], one, `${at}.reasons.${reason}.${part}`, problems)])) };
-      else problems.push(`${at}.reasons.${reason}: ${name}, as ${componentsFrom} declares it, has no reason ${reason}`);
-    }
+    const from = Object.hasOwn(taken, name) ? componentsFrom : 'Konzilo';
+    if (Object.hasOwn(had, name)) had[name] = labelled(had[name], given, from, problems);
+    else problems.push(`componentLabels.${name}: ${componentsFrom ?? 'Konzilo'} declares no component ${name}`);
   }
-  return { components: { ...taken, ...own }, componentsFrom };
+  return { components: { ...had, ...own }, componentsFrom };
+}
+
+// A component with the labels the site gives it under `componentLabels`, `given`, over those it has from
+// `from`, its own, its attributes' and the texts of its reasons.
+function labelled(component, given, from, problems) {
+  const { name } = component;
+  const at = `componentLabels.${name}`;
+  const result = { ...component, attributes: { ...component.attributes }, reasons: { ...component.reasons } };
+  if (given.label !== undefined) result.label = labelOver(component.label, given.label, `${at}.label`, problems);
+  for (const [attribute, { label: one }] of Object.entries(given.attributes)) {
+    const setting = component.attributes[attribute];
+    if (setting) result.attributes[attribute] = { ...setting, label: labelOver(setting.label, one, `${at}.attributes.${attribute}.label`, problems) };
+    else problems.push(`${at}.attributes.${attribute}: ${name}, as ${from} declares it, has no attribute ${attribute}`);
+  }
+  for (const [reason, texts] of Object.entries(given.reasons)) {
+    const under = component.reasons[reason];
+    if (under) result.reasons[reason] = { ...under, ...Object.fromEntries(Object.entries(texts).map(([part, one]) => [part, labelOver(under[part], one, `${at}.reasons.${reason}.${part}`, problems)])) };
+    else problems.push(`${at}.reasons.${reason}: ${name}, as ${from} declares it, has no reason ${reason}`);
+  }
+  return result;
 }
 
 // The components a site takes from the file `componentsFrom` names, as readComponents() reads
@@ -661,7 +676,7 @@ function labelOver(under, over, path, problems) {
 const ruled = new WeakMap();
 export function siteRules(site) {
   if (site?.components === null) throw new Error('the site description was read without the components it takes (componentsFrom), so no body can be read against it');
-  if (!site?.components || Object.keys(site.components).length === 0) return rules;
+  if (!site?.components) return KONZILO_RULES;
   if (!ruled.has(site)) ruled.set(site, withComponents(rules, site.components));
   return ruled.get(site);
 }
@@ -672,7 +687,7 @@ export function siteRules(site) {
 // publish what a component holds.
 function componentChecksOf(given, components, problems) {
   const checks = siteFileOf(given, 'componentChecks', MODULE, problems);
-  if (checks !== null && components !== null && Object.keys(components).length === 0) problems.push('componentChecks: checks what the site\'s components hold, and the site declares none');
+  if (checks !== null && components !== null && Object.values(components).every((component) => component.builtIn)) problems.push('componentChecks: checks what the site\'s components hold, and the site declares none');
   return checks;
 }
 
@@ -1196,6 +1211,7 @@ const siteCollections = {
   [DOCUMENT_LIBRARY_FOLDER]: 'the document library',
   [DOCUMENTS_FOLDER]: 'the documents\' facts',
   [DATASETS_FOLDER]: 'the datasets',
+  design: 'the site\'s design',
 };
 
 // A menu: its name is the file of its entries and its entry in the
