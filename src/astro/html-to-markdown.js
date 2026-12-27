@@ -11,10 +11,11 @@
 // paged list's printed line (link-notes.js); an
 // embed's panel becomes the link to its address that it holds, and a
 // formula its LaTeX, `$…$` in the text and on lines of `$$` as a block.
-// The front matter comes as the build wrote it, then the page's title as a
-// heading, then the body, without the title where the body has it as its own H1
-// or as the heading of a hero whose H1 stands under it. Every relative link and
-// image is written from the page's canonical address.
+// The front matter comes as the build wrote it, then the page's heading, the
+// one of the first level the Markdown has: the page's own H1, or the heading
+// of a hero whose H1 stands under it, else its title; then the body, without
+// that heading. Every relative link and image is written from the page's
+// canonical address.
 
 import { htmlToHast } from 'satteri';
 import { isFormulaBox, latexOf } from './formulas.js';
@@ -272,9 +273,7 @@ function blocks(nodes, base) {
       if (text !== '') out.push(`${'#'.repeat(HEADINGS[tagName])} ${text}`);
     } else if (tagName === 'p') {
       const text = inline(node.children ?? [], base).trim();
-      // The heading of a hero, where the page's H1 stands under it.
-      const heading = classesOf(node).includes('kz-heading-group-heading');
-      if (text !== '') out.push(heading ? `# ${text}` : text);
+      if (text !== '') out.push(text);
     } else if (tagName === 'ul' || tagName === 'ol') {
       const text = list(node, base);
       if (text !== '') out.push(text);
@@ -301,15 +300,42 @@ function blocks(nodes, base) {
   return out;
 }
 
+// Whether a node holds text of its own, where a picture's words are none.
+const holdsText = (node) => (node.type === 'text' ? node.value.trim() !== '' : (node.children ?? []).some(holdsText));
+
+// The heading of a hero whose design puts the page's H1 under it: the page's title, in a paragraph.
+const isHeroTitle = (node) => node.tagName === 'p' && classesOf(node).includes('kz-heading-group-heading');
+
+// The words that head the page, taken out of its main content, `main`, so that the Markdown has one
+// heading of the first level: those of the hero's where the H1 stands under it, else of the page's
+// first H1 with words, or '' where it has neither. Any other H1 is then of the second level.
+function headingTaken(main, base) {
+  const found = [];
+  const look = (node) => {
+    for (const child of node.children ?? []) {
+      if (!isElement(child) || isLeftOut(child)) continue;
+      if (child.tagName === 'h1' || isHeroTitle(child)) found.push(child);
+      else look(child);
+    }
+  };
+  look(main);
+  const wordsOf = (node) => (holdsText(node) ? inline(node.children, base).trim() : '');
+  const words = found.filter(isHeroTitle).concat(found).map(wordsOf).find((one) => one !== '') ?? '';
+  for (const node of found) {
+    if (words !== '' && wordsOf(node) === words) node.children = [];
+    else if (node.tagName === 'h1') node.tagName = 'h2';
+  }
+  return words;
+}
+
 // A page's Markdown: { markdown }, or { problem }, why it has none. `html` is
 // the whole page; `url`, its canonical address; `title`, its title, which heads
-// the body, and is left out where the body has it as a heading of the first
-// level; `front`, the front matter as the build wrote it.
+// the body where the page has no heading of the first level itself; `front`,
+// the front matter as the build wrote it.
 export function pageMarkdown({ html, url, title = '', front = '' }) {
   const { node, problem } = mainOf(htmlToHast(html));
   if (problem) return { problem };
-  const heading = title === '' ? '' : `# ${escapedText(title.replace(/\s+/g, ' ').trim())}`;
-  const body = blocks(node.children ?? [], url).filter((block) => block !== heading);
-  const whole = [heading, ...body].join('\n\n').trim();
+  const words = headingTaken(node, url) || escapedText(title.replace(/\s+/g, ' ').trim());
+  const whole = [words === '' ? '' : `# ${words}`, ...blocks(node.children ?? [], url)].join('\n\n').trim();
   return { markdown: `${front}\n${whole === '' ? '' : `${whole}\n`}` };
 }
