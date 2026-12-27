@@ -774,7 +774,7 @@ const cases = {
 };
 
 // What the seam says, which a test of its own holds (intake-images.test.js).
-const inSeam = new Set(['image-moving', 'image-kind', 'image-large', 'image-pointer', 'svg']);
+const inSeam = new Set(['image-moving', 'image-kind', 'image-large', 'image-broken', 'image-pixels', 'image-heavy', 'image-pointer', 'svg', 'svg-heavy']);
 // What a design is refused by, which is about no post or file of the intake's: a test of its own has
 // a case for each (design-refusals.test.js).
 const ofDesign = (name) => name.startsWith('refusal.design-');
@@ -863,8 +863,12 @@ const alsoInBodies = {
     ['image-kind', { kind: say('about.image-format', { format: 'GIF' }) }],
     ['image-moving', {}],
     ['image-large', {}],
+    ['image-broken', {}],
+    ['image-pixels', { pixels: { number: 300 }, most: { number: 268 } }],
+    ['image-heavy', {}],
     ['image-pointer', {}],
     ['svg', { what: say('about.svg-script') }],
+    ['svg-heavy', {}],
   ].map(([key, values]) => [key, () => run({ 'articles/aaaaaaaaaaaa.md': article({}, '![An image](/media/a.png)'), 'settings.json': settled }, site, { images: () => ({ reason: say(`refusal.${key}`, values) }) }).refusals[0]])),
   ...Object.fromEntries(Object.keys(cases).filter((key) => /^document-/.test(key)).map((key) => [key, () => {
     const found = cases[key][0]().refusals.find((one) => one.name === `refusal.${key}`);

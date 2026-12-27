@@ -22,20 +22,22 @@
 // beside a column of one short word may be, the pieces grow wider than the first, and the run's least width for that
 // column rises to a 64th of the difference, so the column gives way a little less on a phone than it could.
 //
-// A classic script, written inline after the run, so that it lines the tables up while the rest of the page is still
-// unparsed, before the first paint. The page parts write it right after a body's last table, after the core's box or
-// its figure, which hold what the core writes and nothing else (withTableRuns()); a part's rule for its last child and
-// a section body's space between blocks pass over a script, so it changes no space. Its text is the same wherever it
+// A classic script, written inline after the run, so that it lines the tables up before the browser first paints them,
+// while the rest of the page may still be unparsed: at the next frame, just before it is painted, or at the end of the
+// parsing where that comes first. The page parts write it right after a body's last table, after the core's box or its
+// figure, which hold what the core writes and nothing else (withTableRuns()); a part's rule for its last child and a
+// section body's space between blocks pass over a script, so it changes no space. Its text is the same wherever it
 // stands, so the core's content security policy, which takes the SHA-256 of every inline script, needs one hash for it;
 // it writes no style attribute, only properties through the CSSOM, which the policy does not govern.
 //
 // Each time it runs, it lines up only the runs that are new or have grown since it last ran, and measures only the
-// tables it has not measured at this window width, so a page of many tables, each part writing the script, takes time in
-// proportion to its tables, not to their square. A run whose tables lay out nothing while the page is parsed, as in a
-// question's answer or a tab that is closed, waits: a resize observer watches its tables, and once they lay out, as
-// when the answer or the tab opens, it lines them up before the page paints them. A font that arrives measures every
-// run anew, once the browser says it has loaded, which may be a frame after the page painted the new type; and a table
-// a script adds after the page has loaded is not lined up. Called from outside, as
+// tables it has not measured at this window width, all of them at once, those of every part parsed since the last frame
+// together. So the browser lays the page out twice to measure them, however many runs there are: a layout for each run,
+// each of the whole page, would take time by the square of the tables. A run whose tables lay out nothing while the page
+// is parsed, as in a question's answer or a tab that is closed, waits: a resize observer watches its tables, and once
+// they lay out, as when the answer or the tab opens, it lines them up before the page paints them. A font that arrives
+// measures every run anew, once the browser says it has loaded, which may be a frame after the page painted the new
+// type; and a table a script adds after the page has loaded is not lined up. Called from outside, as
 // `document[Symbol.for('konzilo-table-runs')]()`, it measures every run anew.
 import { allElements, childElements, hasClass } from './scan.js';
 
@@ -138,22 +140,35 @@ export function alignTableRuns() {
       }
       const inRuns = new Set(runs.filter((run) => run.length > 1).flat());
       for (const table of [...ghosted]) if (!inRuns.has(table)) unline(table);
-      for (const run of runs) {
-        if (run.length < 2) continue;
+      const ready = runs.filter((run) => {
+        if (run.length < 2) return false;
         const before = lastLined.get(run[0]);
-        if (!fresh && before?.length === run.length && before.every((table, index) => table === run[index])) continue;
-        if (!run.every(laidOut)) {
-          for (const table of run) if (!waiting.has(table)) { waiting.add(table); shown?.observe(table); }
-          continue;
-        }
-        const unmeasured = run.filter((table) => measured.get(table)?.windowWidth !== innerWidth);
-        if (unmeasured.length > 0) measure(unmeasured);
+        if (!fresh && before?.length === run.length && before.every((table, index) => table === run[index])) return false;
+        if (run.every(laidOut)) return true;
+        for (const table of run) if (!waiting.has(table)) { waiting.add(table); shown?.observe(table); }
+        return false;
+      });
+      const unmeasured = ready.flat().filter((table) => measured.get(table)?.windowWidth !== innerWidth);
+      if (unmeasured.length > 0) measure(unmeasured);
+      for (const run of ready) {
         line(run);
         lastLined.set(run[0], run);
         for (const table of run) if (waiting.delete(table)) shown?.unobserve(table);
       }
     };
-    document[RUNS] = (fresh = true) => align(fresh);
+    let queued = false;
+    const flush = () => {
+      if (!queued) return;
+      queued = false;
+      align(false);
+    };
+    document[RUNS] = (fresh = true) => {
+      if (fresh || document.readyState !== 'loading') { align(fresh); return; }
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(flush);
+      document.addEventListener('DOMContentLoaded', flush, { once: true });
+    };
     document.fonts?.addEventListener('loadingdone', () => align(true));
   }
   document[RUNS](false);

@@ -2,6 +2,7 @@
 // one is, and how seldom an original is fetched.
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -27,7 +28,7 @@ describe('small pictures of originals', () => {
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
-  const running = async ({ originals = {}, down = false, moment = () => new Date() } = {}) => {
+  const running = async ({ originals = {}, down = false, moment = () => new Date(), ...more } = {}) => {
     const asked = [];
     const answerOf = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
     const get = async (url, { headers }) => {
@@ -43,7 +44,7 @@ describe('small pictures of originals', () => {
       const media = /\/media\/media\/(.+)$/.exec(pathname);
       if (media) {
         const { bytes } = originals[decodeURIComponent(media[1])];
-        return { ok: true, status: 200, headers: new Headers(), arrayBuffer: async () => Buffer.from(bytes) };
+        return new Response(bytes);
       }
       throw new Error(`nothing to say of ${pathname}`);
     };
@@ -53,7 +54,7 @@ describe('small pictures of originals', () => {
       repository: 'org/source',
       token: 'read-token',
       control: buildControl(join(folder, `control-${count}`)),
-      pictures: thumbnails({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', folder: kept, get }),
+      pictures: thumbnails({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', folder: kept, get, ...more }),
       get,
       now: moment,
     });
@@ -144,6 +145,83 @@ describe('small pictures of originals', () => {
     thumbnails({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', folder: kept, get: async () => assert.fail('asked') }).forget();
     assert.deepEqual(readdirSync(kept), []);
     thumbnails({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', folder: join(folder, 'never-made'), get: async () => assert.fail('asked') }).forget();
+  });
+
+  // What a file opens to is not known by its size: this one is 300 kB, and takes some 300 MB.
+  test('are none of a file that takes too much memory to open, which is said, and kept by the file\'s version', async () => {
+    const heavy = await sharp({ create: { width: 9000, height: 9000, channels: 3, background: '#336699' } }).png({ progressive: true }).toBuffer();
+    const one = await running({ originals: { 'heavy.png': { sha: 'abc1', bytes: heavy }, 'a photo.jpg': { sha: 'abc123', bytes: large } }, limits: { memory: 200 } });
+    const fetched = () => one.asked.filter(({ pathname }) => pathname.endsWith('/media/media/heavy.png')).length;
+    try {
+      assert.equal((await one.picture('heavy.png')).status, 413);
+      assert.equal((await one.picture('heavy.png')).status, 413);
+      assert.equal(fetched(), 1);
+      assert.equal((await one.picture('a photo.jpg')).status, 200, 'the others are made');
+      // A release may give it more, and tries it once.
+      const [about] = readdirSync(one.kept).filter((name) => name.startsWith('abc1.'));
+      writeFileSync(join(one.kept, about), '0.0.1');
+      assert.equal((await one.picture('heavy.png')).status, 413);
+      assert.equal(fetched(), 2);
+    } finally {
+      await one.close();
+    }
+  });
+
+  test('are none of an image of more pixels than there is a limit for, which is said as of one too large', async () => {
+    const wide = await sharp({ create: { width: 17_000, height: 17_000, channels: 3, background: '#336699' }, limitInputPixels: false }).png().toBuffer();
+    const one = await running({ originals: { 'wide.png': { sha: 'abc2', bytes: wide } } });
+    try {
+      for (let times = 0; times < 2; times += 1) assert.equal((await one.picture('wide.png')).status, 413);
+      assert.equal(one.asked.filter(({ pathname }) => pathname.endsWith('/media/media/wide.png')).length, 1);
+    } finally {
+      await one.close();
+    }
+  });
+
+  // As Linux ends one where the service's memory runs out, which may be for what the service itself holds.
+  test('are tried again of a file whose process the system ended, and no more once it has ended two', async () => {
+    const one = await running({ originals: { 'a photo.jpg': { sha: 'abc4', bytes: large } } });
+    const fetched = () => one.asked.filter(({ pathname }) => pathname.includes('/media/media/')).length;
+    const processes = () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' }).split('\n').map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => Number(found?.[2]) === process.pid && found[3].includes('apart/child.js'));
+    const endedMeanwhile = async () => {
+      let answer = null;
+      const asking = one.picture('a photo.jpg').then((given) => (answer = given));
+      while (answer === null) {
+        for (const [, pid] of processes()) {
+          try {
+            process.kill(Number(pid), 'SIGKILL');
+          } catch { /* It has ended by itself. */ }
+        }
+        await new Promise((go) => { setTimeout(go, 5); });
+      }
+      return (await asking).status;
+    };
+    try {
+      assert.equal(await endedMeanwhile(), 413);
+      assert.equal((await one.picture('a photo.jpg')).status, 200);
+      one.asked.length = 0;
+      rmSync(one.kept, { recursive: true });
+      for (let times = 0; times < 2; times += 1) assert.equal(await endedMeanwhile(), 413);
+      assert.equal((await one.picture('a photo.jpg')).status, 413);
+      assert.equal(fetched(), 2);
+    } finally {
+      await one.close();
+    }
+  });
+
+  test('are read no further than the largest original, whatever Forgejo sends', async () => {
+    let sent = 0;
+    const endless = new ReadableStream({ pull: (stream) => {
+      sent += 1;
+      stream.enqueue(new Uint8Array(1024 * 1024));
+    } });
+    const one = await running({ originals: { 'endless.jpg': { sha: 'abc3', bytes: endless } } });
+    try {
+      assert.equal((await one.picture('endless.jpg')).status, 413);
+      assert.ok(sent < 40, `${sent} MB`);
+    } finally {
+      await one.close();
+    }
   });
 
   test('give an SVG as itself', withService({ originals: { 'a.svg': { sha: 'def456', bytes: Buffer.from(SVG) } } }, async ({ picture }) => {

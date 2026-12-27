@@ -839,7 +839,7 @@ describe('the archive', () => {
         secrets[`${volume}/${file}`] = value;
       }
     }
-    for (const what of ['state/instance-totp', 'state/instance-token', 'state/people/ebba-totp', 'builder-secret/token', 'editors-secret/source-register-token', 'Forgejo\'s INTERNAL_TOKEN', 'user.passwd#0', 'two_factor.secret#0', 'two_factor.scratch_hash#0', 'access_token.token_hash#0', 'oauth2_authorization_code.code#0', 'session.key#0', 'session.data#0', 'secret.value#0', 'share_link.secret_hash#0', 'share_code.code_hash#0', 'share_opening.cookie_hash#0']) {
+    for (const what of ['state/instance-totp', 'state/instance-token', 'state/people/ebba-totp', 'builder-secret/token', 'editors-secret/source-register-token', 'Forgejo\'s SECRET_KEY', 'Forgejo\'s INTERNAL_TOKEN', 'user.passwd#0', 'two_factor.secret#0', 'two_factor.scratch_hash#0', 'access_token.token_hash#0', 'oauth2_authorization_code.code#0', 'session.key#0', 'session.data#0', 'secret.value#0', 'share_link.secret_hash#0', 'share_code.code_hash#0', 'share_opening.cookie_hash#0']) {
       assert.ok(Object.keys(secrets).includes(what), `${what} is planted, among ${Object.keys(secrets).join(', ')}`);
     }
 

@@ -73,7 +73,7 @@ describe('the copy of a person\'s own', () => {
     writeFileSync(join(given, 'account-password'), 'one', { mode: 0o600 });
     copySite({ from: site, to });
     copyPasswords({ given, folder: join(root, 'none'), to: passwords });
-    const groups = [...['src', 'src/page.astro', 'link'].map((path) => join(to, path)), ...['account-password', 'forgejo-smtp-password'].map((name) => join(passwords, name))].map((path) => lstatSync(path).gid);
+    const groups = [...['src', 'src/page.astro', 'link'].map((path) => join(to, path)), join(passwords, 'account-password')].map((path) => lstatSync(path).gid);
     assert.deepEqual(groups, groups.map(() => other));
   });
 
@@ -261,10 +261,8 @@ describe('the copy of a person\'s own', () => {
       writeFileSync(join(at, name), text, { mode: 0o600 });
     }
     copyPasswords({ given, folder, to });
-    // Forgejo's own secret, which Compose mounts there, on a file of its name.
-    assert.deepEqual(held(), { 'account-password': '640', 'account-password-ebba': '640', 'forgejo-smtp-password': '640', 'instance-password': '640' });
+    assert.deepEqual(held(), { 'account-password': '640', 'account-password-ebba': '640', 'instance-password': '640' });
     assert.equal(readFileSync(join(to, 'account-password-ebba'), 'utf8'), 'three');
-    assert.equal(readFileSync(join(to, 'forgejo-smtp-password'), 'utf8'), '');
     writeFileSync(join(given, 'account-password'), 'new');
     rmSync(join(folder, 'account-password-ebba'));
     copyPasswords({ given, folder, to });

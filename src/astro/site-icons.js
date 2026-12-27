@@ -26,8 +26,8 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { drawSvg } from '../format/draw-svg.js';
 import { contentFolder } from './collections.js';
-import { drawSvg } from './image-service.js';
 import { siteLanguages } from './languages.js';
 
 const FAVICON = '/favicon.ico';

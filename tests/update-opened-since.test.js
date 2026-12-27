@@ -40,6 +40,7 @@ test('takes nothing for saved where the web server has not been up since, whatev
   assert.equal(asked([]), null);
   assert.equal(asked([container('forgejo')]), null);
   assert.equal(asked([container('forgejo'), container('forgejo-init', 'exited')]), null);
+  assert.equal(asked([container('forgejo-secrets'), container('forgejo-init', 'exited')]), null);
   assert.equal(asked([container('web', 'exited'), container('forgejo')]), null);
   assert.equal(asked([container('web', 'created', { StartedAt: NEVER }), container('forgejo')], { stopped: [{ id: 'web-1', startedAt: NEVER }] }), null, 'there at the stop, and never started');
 });

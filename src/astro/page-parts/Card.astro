@@ -1,0 +1,40 @@
+---
+// A card of a template's own, as the core draws one of a post, in a CardGrid beside others of either kind:
+//
+//   <Card
+//     image={office.data.image} eyebrow="Head office" heading={office.data.title} text="By the canal."
+//     contacts={[{ address: ['12 Canal Street', 'Leeds LS1 4AP'] }, { telephone: '+44 113 496 0000' }, { email: 'leeds@example.com' }]}
+//     actions={[{ label: 'Book a visit', href: '/visit/' }]}
+//   />
+//
+// - `image`, `{ src, alt }` as a post's featured image is, or none; `src` is an image Astro imports, or an address.
+// - `eyebrow`, the line over the heading; `heading`, with its `level`, 3 by default, and its `headingId`, made from its
+//   words by default, and none where it is empty.
+// - `text`, a line of text, or a list of them, each a paragraph. The slot holds HTML that stands under them.
+// - `contacts`, each `{ telephone }`, `{ email }` or `{ address }`, the last a text or a list of its lines, drawn with an
+//   icon. A number and an address for mail are links by themselves; `href` leads a contact somewhere else, such as a
+//   postal address to a map; and `note` stands after it.
+// - `actions`, each `{ label, href, main }`, as Actions takes its links.
+// - `href`, where the card leads as a whole. With another link in it, only its heading leads there.
+// - `post`, a post of the site, `{ entry, url }` as a presentation and relatedPosts() are given one, for the card the
+//   core draws of it. Whatever else is given stands in place of the post's own.
+//
+// What is left out or empty is not drawn. Any attribute besides goes on the card's <article>.
+import { getEntry } from 'astro:content';
+import { getImage } from 'astro:assets';
+import { contextOf } from '../../design/render/context.js';
+import { siteCard } from '../../design/render/parts.js';
+import { cardPictureOf, postPicture, teaserImageOf, teaserOf } from '../../design/render/teasers.js';
+
+const { post } = Astro.props;
+const own = post ? await teaserOf(post, { getEntry, pictured: false }) : {};
+const {
+  post: _, image = post && teaserImageOf(post.entry), eyebrow = own.label, heading = own.headline, headingId = post ? '' : undefined,
+  text = own.text, href = own.href, ...props
+} = Astro.props;
+if (Astro.props.image?.src && image.alt === undefined) throw new TypeError('A card\'s image needs its alternative text, `alt`, empty where it only decorates.');
+// The widths of a picture are the design's, which the page's context holds.
+const picture = image?.src ? await postPicture(image, cardPictureOf(contextOf(Astro).design, image), getImage) : null;
+const html = String((await Astro.slots.render('default')) ?? '');
+---
+<Fragment set:html={siteCard({ ...props, eyebrow, heading, headingId, text, href, picture, html })} />

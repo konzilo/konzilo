@@ -22,7 +22,7 @@ import '../body/field.css';
 import '../image/field.css';
 import { uploadProblem } from '../body/chooser-check.js';
 import { button, made } from '../body/dialog.js';
-import { pictureAddress } from '../body/library.js';
+import { pictureAddress, whyNoPicture } from '../body/library.js';
 import { downloadButton, fileNameOf, offered, shownFile } from '../download.js';
 import { say } from '../interface-language.js';
 import { documentOriginalName, originalType, PDF } from '../../format/documents.js';
@@ -257,7 +257,7 @@ export function mountDocumentCover(host, { value, file = null, changed, addFile,
         picture.hidden = false;
         empty.hidden = true;
       } else {
-        empty.textContent = say('image.cannotShow');
+        empty.textContent = whyNoPicture(library, src);
       }
     });
   };

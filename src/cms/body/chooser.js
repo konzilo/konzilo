@@ -193,6 +193,13 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
       for (const entry of picked) if (!entries.some((one) => same(one, entry))) entries.push(entry);
       status.textContent = entries.length === 0 ? say('body.libraryEmpty') : '';
 
+      // In place of a picture the service cannot show, so that the entry is still told from one whose
+      // picture has not come, and can be chosen.
+      const tooLarge = () => {
+        const sign = made('span', 'kz-chooser-sign');
+        sign.textContent = say('image.tooLarge');
+        return sign;
+      };
       // A picture is asked for when it comes into view: a library can be long.
       watcher = new globalThis.IntersectionObserver((seen) => {
         for (const { isIntersecting, target } of seen) {
@@ -200,6 +207,7 @@ export function chooseImage({ library, smallestWidth = null, several = false, ro
           watcher.unobserve(target);
           void library.picture(target.dataset.src).then((address) => {
             if (address) target.src = address;
+            else if (library.isTooLarge?.(target.dataset.src)) target.replaceWith(tooLarge());
           });
         }
       }, { root: dialog });

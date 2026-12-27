@@ -1645,6 +1645,21 @@ describe('the body field, alone', () => {
         await page.keyboard.press('Escape');
       });
 
+      test('says of an image too large to show that it is, in the picture\'s place, and lets it be chosen', async () => {
+        const entries = [...LIBRARY.entries, { src: '/media/too-large.png', alt: 'A map of the coast', caption: '' }];
+        await call('open', '', { library: { entries } });
+        await openMenu();
+        const map = chooser().locator('.kz-chooser-item', { hasText: 'A map of the coast' });
+        await map.getByText('Too large to show here').waitFor();
+        assert.equal(await map.locator('img').count(), 0);
+        assert.equal(await chooser().getByText('Too large to show here').count(), 1, 'and of no other, one without a picture among them');
+        const [sign, picture] = [await map.locator('span').first().boundingBox(), await chooser().getByRole('button', { name: 'A lantern at dusk' }).locator('img').boundingBox()];
+        assert.deepEqual([sign.width, sign.height], [picture.width, picture.height], 'as large as a picture');
+        await map.click();
+        await chooser().waitFor({ state: 'detached' });
+        assert.deepEqual(await call('images'), [{ src: '/media/too-large.png', alt: 'A map of the coast', caption: '' }]);
+      });
+
       test('at Escape, or Close, puts nothing in, and the field writes nothing', async () => {
         await call('open', 'One', { library: LIBRARY });
         await openMenu();
