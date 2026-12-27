@@ -16,6 +16,8 @@ import { svgProblem, svgSize } from './svg.js';
 import { say } from './words.js';
 
 const QUALITY = 90;
+// The longest side of the picture a raster is looked at by, in pixels.
+const GLANCE = 64;
 
 // The master of a still raster: a WebP at quality 90, its longest side at most 2520
 // pixels, scaled down only, upright, in sRGB by the original's own profile, and without
@@ -65,17 +67,53 @@ function svgFacts(bytes, hash, existing) {
   return { hash, extension: 'svg', svg: true, width, height, contents };
 }
 
+// Why an original is no image of the site's by its size and its first bytes, or null.
+function kindProblem(bytes) {
+  if (bytes.length > MOST_BYTES) return say('refusal.image-large');
+  const kind = kindOf(bytes);
+  if (['GIF', 'HEIC', 'TIFF', 'BMP'].includes(kind)) return say('refusal.image-kind', { kind: say('about.image-format', { format: kind }) });
+  if (kind === 'pointer') return say('refusal.image-pointer');
+  return kind === 'unknown' ? say('refusal.image-kind', { kind: say('about.this-file') }) : null;
+}
+
+const hashOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
 // What one original is: { hash, extension, width, height, svg, contents }, the width
 // measured as the master's, or { reason }. `existing`, the master already made of this
 // hash, if any.
 export async function originalFacts(bytes, existing = null) {
-  if (bytes.length > MOST_BYTES) return { reason: say('refusal.image-large') };
-  const kind = kindOf(bytes);
-  if (['GIF', 'HEIC', 'TIFF', 'BMP'].includes(kind)) return { reason: say('refusal.image-kind', { kind: say('about.image-format', { format: kind }) }) };
-  if (kind === 'pointer') return { reason: say('refusal.image-pointer') };
-  if (kind === 'unknown') return { reason: say('refusal.image-kind', { kind: say('about.this-file') }) };
-  const hash = createHash('sha256').update(bytes).digest('hex');
-  return kind === 'svg' ? svgFacts(bytes, hash, existing) : rasterFacts(bytes, hash, existing);
+  const reason = kindProblem(bytes);
+  if (reason !== null) return { reason };
+  return kindOf(bytes) === 'svg' ? svgFacts(bytes, hashOf(bytes), existing) : rasterFacts(bytes, hashOf(bytes), existing);
+}
+
+// How many pixels a raster has, as its own first bytes say, or null where they cannot be read.
+export async function pixelsOf(bytes) {
+  try {
+    const { width, height } = await sharp(bytes, { limitInputPixels: false }).metadata();
+    return width * height;
+  } catch {
+    return null;
+  }
+}
+
+// What originalFacts() says of a raster but its master, `contents`, for whoever asks only whether the
+// site can use it: it is read to its end but drawn at a fraction of its size, which takes less memory
+// than a master does. One that cannot be read to its end is no image.
+export async function rasterLook(bytes) {
+  const reason = kindProblem(bytes);
+  if (reason !== null) return { reason };
+  let meta;
+  try {
+    meta = await sharp(bytes).metadata();
+    if ((meta.pages ?? 1) > 1) return { reason: say('refusal.image-moving') };
+    await sharp(bytes).resize({ width: GLANCE, height: GLANCE, fit: 'inside', withoutEnlargement: true }).toColourspace('srgb').raw().toBuffer();
+  } catch {
+    return { reason: say('refusal.image-kind', { kind: say('about.this-file') }) };
+  }
+  const { width, height } = meta.autoOrient;
+  const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));
+  return { hash: hashOf(bytes), extension: 'webp', width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 
 // The originals some source file names, of a whole media folder: only those are read, since the

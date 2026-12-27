@@ -8,17 +8,22 @@
 // import Konzilo's default design; one that differs in its logo alone is a design of its own. Of two
 // imports at once, made while a build runs, one stands whole. A design the site cannot be built in
 // leaves visitors the site as it was, and an Admin is told. The export, imported into a fresh site,
-// gives the same pages and the same export, and an archive of the site brings its design along.
+// gives the same pages and the same export, and an archive of the site brings its design along. A
+// design too heavy to look through is refused in words, by the command and by the service for editors,
+// which answers all the while and is the same process afterwards, in the memory its container has.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 
 import { unzip, zipFiles } from '../src/design/zip.js';
+import { wordsIn } from '../src/refusals.js';
 import { machineNeeded, makeSite, siteIn } from './lib/site.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -39,6 +44,28 @@ const design = (color, { values = VALUES, tool } = {}) => zipFiles([
   { name: 'harbour/typefaces/quay.woff2', content: FONT },
   { name: 'harbour/typefaces/OFL.txt', content: 'SIL Open Font License 1.1\n' },
 ]);
+
+// A picture like a photograph, of 24 megapixels, and one just below the most a design's picture has, of
+// the kind that takes the most memory to open; and a drawing whose many parts and styles take seconds.
+const blur = async (width, height) => sharp(await sharp({ create: { width: width / 8, height: height / 8, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 40 } } }).blur(1.2).png().toBuffer()).resize(width, height);
+const photograph = async () => (await blur(6000, 4000)).jpeg({ quality: 82, progressive: true }).toBuffer();
+const vast = async () => (await blur(8000, 6000)).jpeg({ quality: 70, progressive: true, chromaSubsampling: '4:4:4' }).toBuffer();
+const intricate = (parts) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><style>${Array.from({ length: parts }, (_, at) => `.a${at}{fill:red}`).join('')}</style>${Array.from({ length: parts }, (_, at) => `<path class="a${at}" d="M0 0L${at} 1L2 ${at}z"/>`).join('')}</svg>`;
+const HEAVY = 'looking through the design took too much time or memory, as a very large picture or an intricate drawing does; save the picture with fewer pixels, or the drawing with fewer parts or as PNG, and import the design with the new file';
+
+// Waits in a container for the process a design is read in, and says how willing the kernel is to end it
+// first where the memory runs out: a thousand is the most there is.
+const FIRST_TO_END = `
+const { readdirSync, readFileSync } = require('node:fs');
+const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
+const until = Date.now() + 30000;
+const look = () => {
+  const found = readdirSync('/proc').filter((name) => /^[0-9]+$/.test(name) && Number(name) !== process.pid && read('/proc/' + name + '/cmdline').includes('read-child.js')).map((name) => Number(read('/proc/' + name + '/oom_score_adj')));
+  if (found.includes(1000) || Date.now() > until) process.stdout.write(JSON.stringify(found));
+  else setTimeout(look, 20);
+};
+look();
+`;
 
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 async function until(what, check, within = 300_000) {
@@ -184,6 +211,58 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
     assert.deepEqual([none.status, none.stderr], [1, 'konzilo: no design is brought back, and nothing is changed:\n  the site has had no other design to bring back\n']);
     assert.equal((await site.head()).id, id);
   }, { timeout: 120_000 });
+
+  test('a design too heavy to look through is refused in words, and the service for editors goes on answering, the same process', async () => {
+    const { id } = await site.head();
+    const editors = first.compose('ps', '--quiet', 'editors').trim();
+    const running = () => execFileSync('docker', ['inspect', '--format', '{{.State.StartedAt}} {{.RestartCount}} {{.State.Running}}', editors], { encoding: 'utf8' });
+    const asked = async (bytes) => {
+      const answer = await fetch(`${first.origin.admin}/_konzilo/design/import?file=heavy.zip`, { method: 'POST', headers: { authorization: `token ${token}`, 'content-type': 'application/octet-stream' }, body: bytes });
+      return [answer.status, (await answer.json()).refusals?.map((refusal) => wordsIn('en', refusal))];
+    };
+    const before = running();
+    const [picture, photo] = await Promise.all([vast(), photograph()]);
+    const heavy = zipFiles([
+      { name: 'design.json', content: JSON.stringify({ konzilo: '0.45', values: { '--kz-page-background-light': 'url(vast.jpg)' }, assets: { logo: 'mark.svg' } }) },
+      { name: 'mark.svg', content: intricate(3000) },
+      { name: 'vast.jpg', content: picture },
+    ]);
+
+    // Its drawing takes seconds, in which the service answers others, and its picture then all the memory.
+    const answers = [];
+    let over = false;
+    const others = (async () => {
+      while (!over) {
+        const start = performance.now();
+        const { status } = await fetch(`${first.origin.admin}/_konzilo/status`, { headers: { authorization: `token ${token}` } });
+        answers.push({ status, took: performance.now() - start });
+        await wait(100);
+      }
+    })();
+    const willing = spawn('docker', ['exec', editors, 'node', '-e', FIRST_TO_END], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const [refused, willingness] = await Promise.all([asked(heavy), text(willing.stdout)]);
+    over = true;
+    await others;
+    assert.deepEqual(refused, [422, [HEAVY]]);
+    assert.deepEqual(JSON.parse(willingness), [1000], 'the process that reads the design is the first the kernel ends');
+    assert.ok(answers.length > 10, `${answers.length} answers meanwhile`);
+    assert.deepEqual(answers.filter(({ status, took }) => status !== 200 || took > 3000), []);
+
+    // Six photographs go through, so that a fault beside them is all that is told.
+    const pictures = Array.from({ length: 6 }, (_, at) => `photo-${at}.jpg`);
+    const pictured = zipFiles([
+      { name: 'design.json', content: JSON.stringify({ konzilo: '0.45', values: { '--kz-page-background-light': pictures.map((name) => `url(${name})`).join(', '), '--kz-no-such-value': 'red' } }) },
+      ...pictures.map((name) => ({ name, content: photo })),
+    ]);
+    const [status, words] = await asked(pictured);
+    assert.deepEqual([status, words.length], [422, 1], words.join('\n'));
+    assert.match(words[0], /‘--kz-no-such-value’/);
+    assert.equal(running(), before, 'the service is the same process');
+
+    const command = site.konzilo('design', 'import', given('heavy.zip', heavy));
+    assert.deepEqual([command.status, command.stderr], [1, `konzilo: heavy.zip is not imported, and nothing is changed:\n  ${HEAVY}\n`]);
+    assert.equal((await site.head()).id, id);
+  }, { timeout: 240_000 });
 
   test('an import is one commit, from which the site is built in the design with every post as it was', async () => {
     const before = await site.paths('content');
