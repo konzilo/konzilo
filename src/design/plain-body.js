@@ -3,8 +3,8 @@
 
 import { markdownToHtml } from 'satteri';
 
+import { formulaPlugins, markdownFeatures, markdownHastPluginsIn } from '../astro/body-plugins.js';
 import { directiveReader, directiveRegistry } from '../astro/directives.js';
-import { formulaPlugins, markdownFeatures, markdownHastPluginsIn } from '../astro/reader.js';
 import { label } from '../checks.js';
 import { readComponents, withComponents } from '../format/components.js';
 import { KONZILO_COMPONENTS } from '../format/konzilo-components.js';
