@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Makes the browsers installed on this Mac ready for `npm run browsers`, which signs in, saves and
 # publishes in each at a release (docs/agents/release.md, ADR 0014). It takes a person through what
-# only they can do: installing Google Chrome, and Firefox where there is none, and allowing Safari to
-# be driven, which asks for the password of an administrator of the Mac.
+# only they can do: installing Google Chrome, or Google Chrome for Testing in its place, and Firefox
+# where there is none, and allowing Safari to be driven, which asks for the password of an
+# administrator of the Mac.
 #
 #   bash scripts/ready-browsers.sh
 #
@@ -42,7 +43,8 @@ look() {
   return "$status"
 }
 
-# installed NAME "Its name" ADDRESS has a browser installed from its maker's page, where it is not.
+# installed NAME "Its name" ADDRESS [LINE]… has a browser installed from its maker's page, where it is
+# not. Each LINE is said after that, such as another way.
 installed() {
   heading "$2"
   if look "$1"; then tell "Nothing to do."; return; fi
@@ -51,7 +53,8 @@ installed() {
     "1. Download $2 there, open the file, and drag $2 to the folder Applications." \
     "2. Start $2 once from there, answer Open where macOS asks, and quit it again."
   open "$3" || tell "It could not be opened, so open that address yourself."
-  wait_for_enter "Press Enter once $2 has been started and quit."
+  if [[ $# -gt 3 ]]; then tell "" "${@:4}"; fi
+  wait_for_enter "Press Enter once that is done."
   look "$1" || left+=("$2: install it, start it once and quit it")
 }
 
@@ -69,11 +72,14 @@ look_at_safari() {
 command -v node > /dev/null || stop "There is no \`node\` here. Install Node, and run this again."
 [[ -d "$here/../node_modules/playwright-core" ]] || stop "The packages of this repository are not installed. Run \`npm ci\` in it, and run this again."
 
-tell "The browsers a release is checked in: Google Chrome, Firefox and Safari." \
+tell "The browsers a release is checked in: Google Chrome, or Google Chrome for Testing where that is not installed, Firefox and Safari." \
   "Menus and settings are named in English here. On a Mac in another language they are in that language."
 wait_for_enter "Press Enter to start, or Ctrl-C at any time to stop."
 
-installed chrome "Google Chrome" "https://www.google.com/chrome/"
+installed chrome "Google Chrome" "https://www.google.com/chrome/" \
+  "Or leave Google Chrome out, and have Google Chrome for Testing, Google's build of it for programs to drive, which never updates itself. This fetches the newest, in a terminal of its own:" \
+  "  npx @puppeteer/browsers install chrome@stable --path ~/.cache/puppeteer" \
+  "Chrome as people have it is then not proved, and each check says so."
 installed firefox "Firefox" "https://www.firefox.com/"
 
 heading "Safari"
