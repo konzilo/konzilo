@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import sharp from 'sharp';
 
 import { CATALOGUES } from '../src/catalogues.js';
 import { checkDesign } from '../src/design/check.js';
@@ -49,6 +50,10 @@ const withLogo = () => zip(['design.json', text({ assets: { logo: 'mark.svg' } }
 // A drawing with a style for each of its many parts, which its optimiser takes a while to compare.
 const intricate = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><style>${Array.from({ length: 20_000 }, (_, at) => `.a${at}{fill:red}`).join('')}</style>${Array.from({ length: 20_000 }, (_, at) => `<path class="a${at}" d="M0 0L${at} 1L2 ${at}z"/>`).join('')}</svg>`;
 
+// A picture of a few kilobytes that opens to 51 million pixels.
+const vast = await sharp({ create: { width: 8500, height: 6000, channels: 3, background: '#7a8b9c' } }).png().toBuffer();
+const unknown = (count) => read(text({ values: Object.fromEntries(Array.from({ length: count }, (_, at) => [`--kz-nothing-${at}`, 'red'])) }));
+
 // Each refusal by the words' key in its area: what makes it, and the values it carries.
 const cases = {
   'design-shape': [read('no design'), {}],
@@ -56,7 +61,8 @@ const cases = {
   'design-release': [checked({ konzilo: '0.45.1' }), {}],
   'design-large': [read(text({ tool: { kept: 'a'.repeat(5_000_000) } })), { most: 5 }],
   'design-heavy': [async () => (await readerApart({ within: 1_000 }).readDesign(zip(['design.json', text({ assets: { logo: 'mark.svg' } })], ['mark.svg', intricate]), { runs: '0.45' })).refusals, {}],
-  'design-more': [read(text({ values: Object.fromEntries(Array.from({ length: 250 }, (_, at) => [`--kz-nothing-${at}`, 'red'])) })), { more: { number: 50 } }],
+  'design-more': [unknown(250), { more: { number: 50 } }],
+  'design-more-one': [unknown(201), {}],
   'design-newer': [read(text({ konzilo: '0.46' })), { needs: '0.46', runs: '0.45' }],
   'design-part': [checked({ colours: {} }), { part: 'colours' }],
   'design-object': [checked({ values: [] }), { part: 'values' }],
@@ -94,6 +100,8 @@ const cases = {
   'design-typeface-missing': [face({}, ['OFL.txt']), { typeface: 'Quay', key: 'upright', given: 'quay.woff2' }],
   'design-image': [brought({ assets: { logo: 'a.svg' } }, { 'a.svg': 'no picture' }), null],
   'design-picture': [brought({ values: { [VALUE]: 'url(a.html)' } }, { 'a.html': MARK }), { file: 'a.html' }],
+  'design-pixels': [brought({ assets: { logo: 'a.png' } }, { 'a.png': vast }), { file: 'a.png', pixels: { number: 51 }, most: 50 }],
+  'design-drawing': [brought({ values: { [VALUE]: 'url(a.svg)' } }, { 'a.svg': MARK.replace('>', `><!--${'a'.repeat(2_000_000)}-->`) }), { file: 'a.svg', most: 2 }],
   'design-font': [brought({ assets: { typefaces: [FACE] } }, { 'quay.woff2': 'no font', 'OFL.txt': 'OFL' }), { file: 'quay.woff2' }],
   'design-license': [brought({ assets: { typefaces: [{ ...FACE, license: 'OFL.html' }] } }, { 'quay.woff2': 'no font', 'OFL.html': 'OFL' }), { file: 'OFL.html' }],
   'design-zip-damaged': [read(withLogo().subarray(0, 100)), {}],

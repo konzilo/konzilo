@@ -159,6 +159,18 @@ test('checks the logos and the icon as the site\'s settings check theirs', async
   assert.equal((await read(zip({ assets: { logo: 'logo.png', icon: 'icon.webp' } }, { 'logo.png': wide, 'icon.webp': square }))).files.size, 2);
 });
 
+test('refuses a picture that does not go on to its end', async () => {
+  const noise = await sharp({ create: { width: 900, height: 600, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 40 } } }).png().toBuffer();
+  for (const format of ['png', 'jpg', 'webp']) {
+    const whole = await sharp(noise).toFormat(format).toBuffer();
+    const name = `a.${format}`;
+    for (const parts of [{ assets: { logo: name } }, { values: { '--kz-page-background-light': `url(${name})` } }]) {
+      assert.deepEqual(await refusals(zip(parts, { [name]: whole.subarray(0, whole.length / 2) })), [`the design’s ‘${name}’: the site cannot use this file as an image; save it as a JPEG, PNG or WebP, and upload that`]);
+      assert.equal((await read(zip(parts, { [name]: whole }))).files.size, 1);
+    }
+  }
+});
+
 test('refuses a font that is none, and a licence that a browser would run', async () => {
   const typeface = (own) => ({ assets: { typefaces: [{ ...TYPEFACE, ...own }] } });
   assert.deepEqual(await refusals(zip(typeface(), { ...QUAY, 'typefaces/quay.woff2': '<html>' })), ['the design’s ‘typefaces/quay.woff2’ is no whole WOFF2 font; export the design again, or save the font as WOFF2']);
