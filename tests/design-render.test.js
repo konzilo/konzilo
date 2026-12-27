@@ -7,7 +7,7 @@ import { htmlToHast } from 'satteri';
 import { bodyHtml, renderBody, renderMarkdown, testDesign, treeOf } from './lib/design.js';
 import { render } from './lib/astro-component.js';
 import { pageContext, designPage, contextOf } from '../src/design/render/context.js';
-import { DIRECTIVES, blockSlots, groupEyebrows, raisedHtml, renderDirective, withMark } from '../src/design/render/render.js';
+import { blockSlots, groupEyebrows, raisedHtml, renderDirective, withMark } from '../src/design/render/render.js';
 import { toHtml } from '../src/design/render/html.js';
 import { topElements } from '../src/design/render/scan.js';
 import { iconHtml } from '../src/design/directives/icons.js';
@@ -36,9 +36,9 @@ function topElementsDeep(html, offset = 0) {
   });
 }
 
-test('the renderer draws the components konzilo-components.json declares, and no other', () => {
-  assert.deepEqual([...DIRECTIVES].sort(), Object.keys(components).sort());
+test('the renderer draws every component konzilo-components.json declares, and no other', () => {
   const ctx = pageContext({ design: testDesign(), title: 'A title' });
+  for (const name of Object.keys(components)) assert.doesNotThrow(() => renderDirective(name, {}, { type: 'root', children: [] }, ctx), name);
   assert.throws(() => renderDirective('post-list', {}, { type: 'root', children: [] }, ctx), /draws no component post-list/);
 });
 

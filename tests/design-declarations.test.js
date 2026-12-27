@@ -12,7 +12,6 @@ import { directiveRegistry } from '../src/astro/directives.js';
 import { CATALOGUES } from '../src/catalogues.js';
 import { partsIn, reasonIn } from '../src/refusals.js';
 import rules from '../src/format/rules.json' with { type: 'json' };
-import { DIRECTIVES } from '../src/design/render/render.js';
 
 // What a setting says of a value it does not take, in a language.
 const told = ({ refusal }, value, language = 'en') => reasonIn(language, { name: refusal.name, values: { value } });
@@ -44,8 +43,7 @@ test('the core reads each component, its label in both languages, and a page may
   }
 });
 
-test('each component is drawn by a renderer and a component of its own, and each presentation by one', () => {
-  assert.deepEqual([...DIRECTIVES], Object.keys(components));
+test('each component is drawn by an Astro component of its own, and each presentation by one', () => {
   const written = (folder) => Object.fromEntries(readdirSync(new URL(`../src/astro/${folder}/`, import.meta.url)).filter((file) => file.endsWith('.astro')).map((file) => [file, readFileSync(new URL(`../src/astro/${folder}/${file}`, import.meta.url), 'utf8')]));
   const drawnBy = (files, call) => Object.values(files).flatMap((source) => [...source.matchAll(new RegExp(`${call}\\('([a-z-]+)'`, 'g'))].map(([, name]) => name)).sort();
   assert.deepEqual(drawnBy(written('directives'), 'renderDirective'), Object.keys(components).sort());

@@ -37,7 +37,7 @@ import { allElements, childElements, endOf, hasClass, retagged, topElements } fr
 import components from '../../format/konzilo-components.json' with { type: 'json' };
 
 // The components Konzilo draws, by their names.
-export const DIRECTIVES = Object.freeze(['hero', 'section', 'aside', 'callout', 'sidenote', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
+export const DIRECTIVES = Object.freeze(Object.keys(components));
 
 const within = (ctx, ground) => ({ ...ctx, ground });
 // What a part draws from its tree stands in it, `part`, besides the parts around it, `ctx.parts`, from the outermost in: a
