@@ -82,6 +82,6 @@ export async function saveRules({ api, repository, branch, credential, change, m
       }),
     });
     if (saved.ok) return { saved: true };
-    if (!await saveAgain(saved.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${saved.status} to the save of ${REDIRECTS_FILE}`), { status: saved.status });
+    if (!await saveAgain(saved, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${saved.status} to the save of ${REDIRECTS_FILE}`), { status: saved.status });
   }
 }
