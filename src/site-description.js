@@ -17,6 +17,7 @@ import { isMappedKind, MAPPED, MAPPED_KINDS, mappingOf, OPTION_SCHEMA, requiredG
 import { COUNTRY } from './format/countries.js';
 import { datasetsOf, DATASETS_FOLDER } from './format/datasets.js';
 import { sourcesOf } from './format/sources.js';
+import { nameTooLong } from './format/slug.js';
 import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/documents.js';
 import { isOwnField, MOMENT, POST } from './format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
@@ -711,7 +712,7 @@ export const EDITABLE_FORM_TEXTS = Object.freeze(['button']);
 function formOf(name, form, path, languages, problems) {
   if (!FORM_NAME.test(name)) {
     problems.push(`${path}: a form's name must be lowercase letters and digits, with single hyphens inside, starting with a letter`);
-  }
+  } else if (nameTooLong(name)) problems.push(`${path}: a form's name ${nameTooLong(name)}`);
   if (!isObject(form)) {
     problems.push(`${path}: must be an object`);
     return null;
@@ -1155,7 +1156,7 @@ const siteCollections = {
 function menuOf(name, menu, path, problems) {
   if (!/^[a-z][a-z0-9-]*$/.test(name)) {
     problems.push(`${path}: a menu's name must be lowercase letters, digits and hyphens, starting with a letter`);
-  }
+  } else if (nameTooLong(name)) problems.push(`${path}: a menu's name ${nameTooLong(name)}`);
   if (!isObject(menu)) {
     problems.push(`${path}: must be an object`);
     return null;
@@ -1580,6 +1581,10 @@ function feedPath(feed, path, term, problems) {
   const example = term ? '"/category/{slug}/feed/"' : '"/feed/"';
   if (typeof feed !== 'string' || !/^(\/([a-z0-9_][a-z0-9_-]*|\{slug\}))+\/$/.test(feed)) {
     problems.push(`${path}: must be a path from the site's root that ends in /, such as ${example}, in lowercase letters, digits, hyphens and underscores${term ? ', with {slug} for the term\'s slug' : ''}`);
+    return null;
+  }
+  if (nameTooLong(feed)) {
+    problems.push(`${path}: ${nameTooLong(feed)}`);
     return null;
   }
   const segments = feed.slice(1, -1).split('/');
@@ -2043,6 +2048,10 @@ function searchPath(address, path, languages, problems) {
     problems.push(`${path}: ${given}must be a path from the site's root that ends in /, such as "/search/", in lowercase letters, digits, hyphens and underscores`);
     return null;
   }
+  if (nameTooLong(address)) {
+    problems.push(`${path}: ${nameTooLong(address)}`);
+    return null;
+  }
   if (address.startsWith(RESERVED_PREFIX)) {
     problems.push(`${path}: ${address} lies below ${RESERVED_PREFIX}, where the site's services answer; give the search page another address`);
     return null;
@@ -2135,6 +2144,10 @@ function typePath(address, { name, hierarchical, builtIn, fields }, path, proble
     return false;
   }
   if (steps.some((step) => step.token === undefined && !TEXT_STEP.test(step.text))) return shapeless();
+  if (nameTooLong(address)) {
+    problems.push(`${path}: ${nameTooLong(address)}`);
+    return false;
+  }
   const last = steps.at(-1).token;
   if (last !== 'slug' && last !== 'path') return shapeless();
   if (`{${last}}` !== own) {
@@ -2175,6 +2188,10 @@ function typePath(address, { name, hierarchical, builtIn, fields }, path, proble
 // hierarchical taxonomy in `{slug}/` or `{path}/`. Each problem names the taxonomy.
 function termPath(address, { name, hierarchical }, path, problems) {
   const shaped = typeof address === 'string' && /^(\/[a-z0-9_][a-z0-9_-]*)*\/\{(slug|path)\}\/$/.test(address);
+  if (shaped && nameTooLong(address)) {
+    problems.push(`${path}: ${nameTooLong(address)}`);
+    return false;
+  }
   // A term's slug is its own in its taxonomy, so a hierarchical taxonomy's
   // terms may have their pages at their slugs alone too.
   if (shaped && (address.endsWith('/{slug}/') || hierarchical)) {
@@ -2210,6 +2227,10 @@ function claim(address, shape, locale, owner, path, { languages, taken, told }, 
 function collectionOf(collection, path, collections, problems) {
   if (typeof collection !== 'string' || !/^[a-z][a-z0-9-]*$/.test(collection)) {
     problems.push(`${path}: must be lowercase letters, digits and hyphens, starting with a letter`);
+    return collection;
+  }
+  if (nameTooLong(collection)) {
+    problems.push(`${path}: ${nameTooLong(collection)}`);
     return collection;
   }
   if (collection === MEDIA_FOLDER) {

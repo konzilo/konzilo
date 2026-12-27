@@ -6,6 +6,7 @@ import { addressTermFields, feedAt, feedWords, listPageOwners, publicAddress, se
 import { adminPathAt, adminPaths } from '../format/admin-path.js';
 import { momentOf } from '../format/moment.js';
 import { keyOf, REDIRECTS_FILE, reservedBy, SHOW } from '../format/redirects.js';
+import { LONGEST_ADDRESS } from '../format/slug.js';
 import { startAddressIn, startFile } from '../format/start-page.js';
 import { otherAddressesIn, slugOf } from './post-file.js';
 import { translationSetOf } from './publishing-sets.js';
@@ -104,6 +105,12 @@ export function holdAddresses(run) {
       file: post.startPage ? startFile(post.type, run.several ? post.tag : null) : `${post.type.collection}/${post.tag ? `${post.tag}/` : ''}${place.name}.md`,
       address: post.startPage ? startAddressOf(post, run) : publicAddress(post.type, addressValues(post, run, place.name), post.language),
     };
+    // An address online today stays, however long it is.
+    const { length } = post.place.address ?? post.place.file;
+    if (length > LONGEST_ADDRESS && run.ledger.posts[post.key]?.path !== post.place.file) {
+      refuse(run, post, { field: 'slug', reason: say('refusal.address-long', { count: length, most: LONGEST_ADDRESS }) });
+      continue;
+    }
     if (post.place.address) claim(keyOf(post.place.address), { post });
     claim(`file:${post.place.file}`, { post });
   }

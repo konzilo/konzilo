@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On the web server too, a redirect pattern answers only an address where the site has nothing else, as in the local copy and as the *Redirects* page says. A wide pattern, such as `^/(.*)$`, took the visitor from pages the site has. (ADR 0034)
 - In the local copy a redirect pattern with `\s` answers an address with a space in it, as on the web server, and the first pattern in the list that matches an address answers in both. (ADR 0036)
 - A redirect to a place on a page, such as `/prices/#spring`, keeps the visitor's query and reaches the place. The web server put the query after the place, where no browser reads it as one. (ADR 0036)
+- A post, a topic or an author with a very long title or name and no slug of its own gets a slug cut at a word. A slug that is written and is longer than 240 characters is refused, a document's too, and the form says so before you save. What is published keeps its address. (ADR 0017)
+- An old address with a very long part no longer stops a build. (ADR 0036)
 - In the editor, a coming version whose file cannot be read no longer hides the others from the check at Save of two that go out at the same moment. (ADR 0098)
 - The Markdown of a page, for AI services and agents, has one main heading: the main headline of an article, where it had the post's working name over it too, and the page's title where the design puts another heading first under the hero. (ADR 0047)
 - For a developer: `style` given as an object to `<Sidenote>`, `<AsideBlock>`, `<ReadingArea>` or `<Callout>` is written as CSS, as Astro writes it on an element. `<Callout style="outlined">` is its own setting still, and any other `style` is CSS. A `level` HTML has no heading for becomes the nearest it has. (ADR 0100)
@@ -61,6 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - One item of an incoming feed can no longer keep the feed's other items from being read. What an item nests very deep is taken as its text. (ADR 0079)
 - A redirect pattern leads nobody to another website by what a visitor asks for, on the web server as in the local copy. Such an address is answered as one the site does not have. (ADR 0036)
 - An address that no page can have, whatever a visitor asks for, is answered as one the site does not have, and neither the site nor the editor leads anybody on from it to another website. (ADR 0034)
+- One title, name or slug that is too long for a file can no longer keep the whole site from being built, or the live preview from showing in other forms. (ADR 0017)
 - An address that begins with `/\`, which a browser reads as another website's, is no link on the site any more: in a post and in a menu it is refused, and in a text of the footer it stands as it is written. (ADR 0100)
 
 ## [0.45.0] – 2026-12-27
