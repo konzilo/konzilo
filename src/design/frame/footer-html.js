@@ -10,9 +10,11 @@ const isGiven = (html) => typeof html === 'string' && html.trim() !== '';
 // A cell's contents: its heading, its text and its links, the HTML it is given and the HTML of its slot, in that order.
 // The empty text where it holds none of them.
 function cellContents(cell, slot) {
-  const { heading, level = 2, text, links = [], content } = cell !== null && typeof cell === 'object' ? cell : {};
+  const { heading, level, text, links: given, content } = cell !== null && typeof cell === 'object' ? cell : {};
+  // A link that leads nowhere is left out.
+  const links = (given ?? []).filter((link) => link?.href || link?.consentOpen);
   return [
-    heading ? tag(headingName(level), { 'data-konzilo-type': 'heading-5' }, escapeText(heading)) : '',
+    heading ? tag(headingName(level, 2), { 'data-konzilo-type': 'heading-5' }, escapeText(heading)) : '',
     text ? tag('p', { class: 'kz-footer-muted' }, escapeText(text)) : '',
     links.length ? tag('ul', { class: 'kz-footer-links' }, links.map((link) => tag('li', {},
       tag('a', { href: link.href, 'data-konzilo-consent-open': link.consentOpen || undefined, 'aria-current': link.current ? 'page' : undefined }, escapeText(link.label))))) : '',

@@ -69,25 +69,26 @@ const { posts, place } = Astro.props;
     <Card
       image={data.image} eyebrow={data.eyebrow} heading={data.title} text={data.visitors}
       contacts={[
-        { address: [data.street, `${data.locality} ${data.postalCode}`] },
+        { address: [data.street, [data.locality, data.postalCode].filter(Boolean).join(' ')] },
         { telephone: data.telephone, note: 'Weekdays 9 to 5' },
         { email: data.email },
       ]}
-      actions={[{ label: 'Book a visit', href: data.booking }]}
+      actions={[{ label: `Book a visit to ${data.title}`, href: data.booking }]}
     />
   ))}
 </CardGrid>
 ```
 
-- **What is left out or empty is not drawn,** so a card has a picture or none, and a template passes a field without asking whether it is filled in.
-- **`heading`** is an `<h3>`, or of the `level` it is given, and looks the same at each. Its id is made from its words, as in a body, unless `headingId` gives another. An empty `headingId` leaves the id out.
-- **`text`** is a line, or a list of lines, each a paragraph. The slot holds HTML that stands under them.
-- **`contacts`** are each a `telephone`, an `email` or an `address`, the last with its line breaks or as a list of its lines. A telephone number and an email address are links by themselves, and `(0)` after a country code is shown but not called. `href` leads a contact somewhere else: a postal address to a map, or a number written as in its own country to `tel:` and the whole number. `note` stands after the contact. On a page written right to left, a number, an email address and each line of a postal address keep the order they are read in.
-- **`href`** makes the whole card lead there, on the ground the design gives such a card. A card that holds another link, such as an action or an email address, cannot: there only the heading leads on.
+- **What is left out or empty is not drawn,** so a card has a picture or none, and a template passes a field without asking whether it is filled in. A text the template puts together from several fields is its own to put together from those that are, as the postal address above is. A card with nothing in it is not drawn, and neither is a grid with no cards.
+- **`heading`** is an `<h3>`, or of the `level` it is given, and looks the same at each. It has an id only where `headingId` gives one, since two cards on a page may have the same heading.
+- **`text`** is a line, or a list of lines, each a paragraph. A line break within one, as a field shown as a `textarea` may hold, is a space. The slot holds HTML that stands under them.
+- **`contacts`** are each a `telephone`, an `email` or an `address`, the last with its line breaks or as a list of its lines. A telephone number and an email address are links by themselves, and `(0)` after a country code is shown but not called. A contact holds one number: a text with more digits than a number has, such as two numbers, is no link. `href` leads a contact somewhere else: a postal address to a map, or a number written as in its own country to `tel:` and the whole number. `note` stands after the contact. On a page written right to left, a number, an email address and each line of a postal address keep the order they are read in.
+- **`actions`** are links, the first the main action unless one says `main` itself. Give each words of its own, as above: a visitor who has the links of a page read out hears them without the cards around them.
+- **`href`** makes the whole card lead there, by its heading, which it needs, on the ground the design gives such a card. A card that holds another link or control, such as an action, an email address or a button, cannot: there only the heading leads on.
 - **`post`**, with the `{ entry, url }` a presentation and `relatedPosts()` have, draws the core's own card of that post. Whatever else is given stands in place of the post's own, so `<Card post={post} />` and a site's own cards share a grid.
 - **`place`** on the grid, as a presentation is given it, says where the grid stands, by which its pictures are made in the right widths. Within a `Section` or a `PageBody` it is not needed.
 
-Any other attribute goes on the element, a class among them.
+Any other attribute goes on the element, a class among them. A card's ground is the design's, so `Card` takes no `surface`.
 
 ## The design an Admin imports
 
@@ -235,6 +236,8 @@ An article's byline is told its authors by `authorsOf(entry)` from the helpers, 
 A post's meta line, the line between its standfirst and its body that shows its byline, its date and its category, is told its pieces by `metaLine(entry, Astro.url)` from the helpers, written by the format an Admin sets for its type in the page's language: each `{ text, variable, url, datetime }`, in the order a visitor reads them, `variable` the variable a piece shows, `authors`, `date`, `modified` or `category`, the comma between two authors among the authors' pieces, and null for the format's own words, `url` an author's or the category's page below the site's base where its taxonomy declares an address, else null, and `datetime` a date's moment for a `<time>`, else null. A variable without a value has dropped out with its words already. None for a type without a format, which is every type but the article until an Admin gives it one, and the canvas always, which is offered none. `ArticleOpening`, `PageBody` and the title band draw them, given as `metaLine`, and `ArticleOpening` asks for them itself where it is not given them.
 
 A post's select, a field of the site's own shown as a `select`, holds the value of the option the editor chose in the post's `data`, which a template compares and filters on, and is told the option's label in the page's language by `optionLabel(entry, field, Astro.url)` from the helpers: the label the site description gives the option in that language, the option itself where it is given as a string, and null where the post holds no value (`content-format.md`, *The site description*). A name that is no select of the post's type stops the build, naming it.
+
+A template that links to an address from a field writes it with `linkAddress()` from the helpers, `<a href={linkAddress(entry.data.booking)}>`: the address without the space around it, and undefined, which leaves the attribute out, where the field is empty or holds an address a browser would run as code, `javascript:…`. No page may have such an address, since no Content Security Policy can allow it: one in a page ends the build, and with it the publishing of the whole site, until the field is changed. The core's own parts, `Card`, `Actions`, `Section`, `Header`, `Footer` and `VideoPlayer` among them, take such an address as none by themselves, and the build's log names the page.
 
 A post's country, a field of the site's own shown as a `country`, holds the country's two-letter code in the post's `data`, `SE`, which a template compares and filters on, and is told the country's name in the page's language by `countryName(entry.data.<field>, Astro.url)` from the helpers, as Intl names it, *Sverige* on a Swedish page and *Sweden* on an English one. The publisher's postal address, on one line, is told by `postalAddress(settings.search.publisher, Astro.url)`, its country named the same way, where the settings hold it as its code; the footer `siteFrame()` fills draws it so.
 

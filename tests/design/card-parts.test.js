@@ -25,7 +25,7 @@ async function pageIn(design, { dir = 'ltr' } = {}) {
   const locals = {};
   designPage({ locals }, { design, title: 'Contact', warn: () => {} });
   const draw = async (name, props, slot) => (await render(`page-parts/${name}`, props, slot ? { default: slot } : undefined, { locals })).trim();
-  const own = [await draw('Card', { ...LEADS, headingId: '' }), await draw('Card', { ...LEADS, headingId: '', image: PICTURE })];
+  const own = [await draw('Card', LEADS), await draw('Card', { ...LEADS, image: PICTURE })];
   const core = [null, { ...PICTURE }].map((image) => teaserCard({ href: LEADS.href, label: LEADS.eyebrow, headline: LEADS.heading, text: LEADS.text, picture: image, terms: {} }));
   const people = renderMarkdown(':::cards{type="people"}\n\n### Ada\n\n[+44 113 496 0000](tel:+441134960000)\n\n[leeds@gardens.example](mailto:leeds@gardens.example)\n\n:::');
   const facts = renderMarkdown(':::cards\n\n### Call us\n\n[+44 113 496 0000](tel:+441134960000)\n\n### Write to us\n\n[leeds@gardens.example](mailto:leeds@gardens.example)\n\n:::');
@@ -177,6 +177,32 @@ test('a card\'s picture keeps the ratio of its place whatever its own, on a plat
       assert.equal(drawn[id].length, count, `${name}, ${id}`);
       for (const found of drawn[id]) assert.ok(Math.abs(found / ratio - 1) < 0.01, `${name}, ${width} px, ${id}: ${drawn[id]}, not ${ratio}`);
     }
+    await tab.close();
+  }
+});
+
+// A link over the whole card would take every press on it.
+test('a button, a field and a text that opens in a card that leads somewhere can be pressed, and its heading leads on', { timeout: 120000 }, async () => {
+  const locals = {};
+  const design = designWith();
+  designPage({ locals }, { design, title: 'Contact', warn: () => {} });
+  const held = '<p><button type="button" onclick="this.textContent = \'Copied\'">Copy the address</button></p><p><input aria-label="Your town"></p><details><summary>Hours</summary><p>9 to 5</p></details>';
+  const grid = await render('page-parts/CardGrid', {}, { default: await render('page-parts/Card', { heading: 'Leeds', href: '#leeds' }, { default: held }, { locals }) }, { locals });
+  for (const [name, browser] of browsers) {
+    const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.setContent(`<!doctype html><html lang="en" data-konzilo-mode="light"><head><style>${designStyles(design)}</style></head><body data-konzilo-surface="page"><div class="kz-page"><main><div class="kz-band"><div class="kz-band-content"><div class="kz-body-text">${grid}</div></div></div></main></div></body></html>`);
+    // A press where each stands, as a visitor's, whatever lies over it.
+    const press = async (selector) => {
+      const box = await tab.locator(selector).boundingBox();
+      await tab.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await press('button');
+    await press('summary');
+    await press('input');
+    await tab.keyboard.type('York');
+    assert.deepEqual(await tab.evaluate(() => [document.querySelector('button').textContent, document.querySelector('details').open, document.querySelector('input').value, location.hash]), ['Copied', true, 'York', ''], name);
+    await press('h3 a');
+    assert.equal(await tab.evaluate(() => location.hash), '#leeds', name);
     await tab.close();
   }
 });

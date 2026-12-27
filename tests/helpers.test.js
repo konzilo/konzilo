@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { authorsOf, builtInType, countOf, countryName, legalPages, longDate, longMoment, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@konzilo/core/astro/helpers';
+import { authorsOf, builtInType, countOf, countryName, legalPages, linkAddress, longDate, longMoment, metaLine, oneLine, ordered, postalAddress, summary, termPath } from '@konzilo/core/astro/helpers';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -92,6 +92,13 @@ test('countryName names a country\'s code in the page\'s language, and gives wha
   assert.equal(countryName('NO', 'en-GB'), 'Norway');
   assert.equal(countryName('Norge', 'en-GB'), 'Norge');
   assert.throws(() => countryName('NO'), /countryName\(\) take/);
+});
+
+test('linkAddress gives an address as a field holds it, and none for an empty field or one a browser would run as code', () => {
+  for (const address of ['/visit/', 'https://example.com/a?b=c#d', 'mailto:leeds@gardens.example', 'tel:112', 'sms:112', 'visit/', '#top', '/javascript:/']) assert.equal(linkAddress(address), address);
+  assert.equal(linkAddress(' https://example.com/\n'), 'https://example.com/');
+  assert.equal(linkAddress(new URL('https://example.com/a')), 'https://example.com/a');
+  for (const none of [undefined, null, '', ' ', 'javascript:alert(1)', ' JavaScript:alert(1)', 'java\tscr\nipt:alert(1)', '\u0001javascript:alert(1)']) assert.equal(linkAddress(none), undefined, JSON.stringify(none));
 });
 
 test('oneLine writes a text of lines on one line', () => {
