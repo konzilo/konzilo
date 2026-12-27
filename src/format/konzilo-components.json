@@ -8,18 +8,42 @@
         "type": "string",
         "label": { "en": "Surface", "sv": "Platta" },
         "values": ["page", "raised", "inverse", "tint", "brand", "accent", "tint-secondary", "brand-secondary", "accent-secondary", "tint-tertiary", "brand-tertiary", "accent-tertiary"],
+        "valueLabels": {
+          "page": { "en": "The page’s own", "sv": "Sidans egen" },
+          "raised": { "en": "Raised", "sv": "Upphöjd" },
+          "inverse": { "en": "Dark", "sv": "Mörk" },
+          "tint": { "en": "Tinted", "sv": "Tonad" },
+          "brand": { "en": "Brand colour", "sv": "Profilfärgen" },
+          "accent": { "en": "Accent colour", "sv": "Accentfärgen" },
+          "tint-secondary": { "en": "Tinted, second brand colour", "sv": "Tonad, andra profilfärgen" },
+          "brand-secondary": { "en": "Second brand colour", "sv": "Andra profilfärgen" },
+          "accent-secondary": { "en": "Second accent colour", "sv": "Andra accentfärgen" },
+          "tint-tertiary": { "en": "Tinted, third brand colour", "sv": "Tonad, tredje profilfärgen" },
+          "brand-tertiary": { "en": "Third brand colour", "sv": "Tredje profilfärgen" },
+          "accent-tertiary": { "en": "Third accent colour", "sv": "Tredje accentfärgen" }
+        },
         "refusal": { "name": "refusal.component-hero-surface" }
       },
       "height": {
         "type": "string",
         "label": { "en": "Height", "sv": "Höjd" },
         "values": ["third", "half", "two-thirds", "full"],
+        "valueLabels": {
+          "third": { "en": "A third of the screen", "sv": "En tredjedel av skärmen" },
+          "half": { "en": "Half the screen", "sv": "Halva skärmen" },
+          "two-thirds": { "en": "Two thirds of the screen", "sv": "Två tredjedelar av skärmen" },
+          "full": { "en": "The whole screen", "sv": "Hela skärmen" }
+        },
         "refusal": { "name": "refusal.component-hero-height" }
       },
       "logoColors": {
         "type": "string",
         "label": { "en": "Logo’s colours", "sv": "Logotypens färger" },
         "values": ["one", "own"],
+        "valueLabels": {
+          "one": { "en": "One colour", "sv": "En färg" },
+          "own": { "en": "Original colours", "sv": "Originalfärger" }
+        },
         "refusal": { "name": "refusal.component-hero-logo-colors" }
       }
     }
@@ -33,6 +57,20 @@
         "type": "string",
         "label": { "en": "Surface", "sv": "Platta" },
         "values": ["page", "raised", "inverse", "tint", "brand", "accent", "tint-secondary", "brand-secondary", "accent-secondary", "tint-tertiary", "brand-tertiary", "accent-tertiary"],
+        "valueLabels": {
+          "page": { "en": "The page’s own", "sv": "Sidans egen" },
+          "raised": { "en": "Raised", "sv": "Upphöjd" },
+          "inverse": { "en": "Dark", "sv": "Mörk" },
+          "tint": { "en": "Tinted", "sv": "Tonad" },
+          "brand": { "en": "Brand colour", "sv": "Profilfärgen" },
+          "accent": { "en": "Accent colour", "sv": "Accentfärgen" },
+          "tint-secondary": { "en": "Tinted, second brand colour", "sv": "Tonad, andra profilfärgen" },
+          "brand-secondary": { "en": "Second brand colour", "sv": "Andra profilfärgen" },
+          "accent-secondary": { "en": "Second accent colour", "sv": "Andra accentfärgen" },
+          "tint-tertiary": { "en": "Tinted, third brand colour", "sv": "Tonad, tredje profilfärgen" },
+          "brand-tertiary": { "en": "Third brand colour", "sv": "Tredje profilfärgen" },
+          "accent-tertiary": { "en": "Third accent colour", "sv": "Tredje accentfärgen" }
+        },
         "default": "page",
         "refusal": { "name": "refusal.component-section-surface" }
       },
@@ -46,12 +84,19 @@
         "type": "string",
         "label": { "en": "Body", "sv": "Innehåll" },
         "values": ["columns"],
+        "valueLabels": {
+          "columns": { "en": "In columns", "sv": "I kolumner" }
+        },
         "refusal": { "name": "refusal.component-section-body" }
       },
       "align": {
         "type": "string",
         "label": { "en": "Alignment", "sv": "Justering" },
         "values": ["start", "center"],
+        "valueLabels": {
+          "start": { "en": "Left", "sv": "Vänster" },
+          "center": { "en": "Centred", "sv": "Centrerad" }
+        },
         "default": "start",
         "refusal": { "name": "refusal.component-section-align" }
       },
@@ -59,6 +104,9 @@
         "type": "string",
         "label": { "en": "Type", "sv": "Typ" },
         "values": ["cta"],
+        "valueLabels": {
+          "cta": { "en": "Call to action", "sv": "Uppmaning" }
+        },
         "refusal": { "name": "refusal.component-section-type" }
       }
     },
@@ -66,8 +114,8 @@
       "columns-blocks": {
         "short": { "en": "Blocks the columns cannot draw", "sv": "Block som kolumnerna inte kan rita" },
         "what": {
-          "en": "A section with the setting ‘Body’ set to ‘columns’ draws two blocks side by side after its heading: one post list shown as cards, and one quote. This section does not hold just those two there: anything else would be drawn with each of its parts in a column of its own, and with fewer than the two there is nothing to set side by side.",
-          "sv": "En sektion med inställningen ”Innehåll” satt till ”columns” ritar två block sida vid sida efter rubriken: en inläggslista som visas som kort, och ett citat. Den här sektionen innehåller inte just de två där: allt annat skulle ritas med var och en av sina delar i en egen kolumn, och med färre än de två finns det inget att placera sida vid sida."
+          "en": "A section with the setting ‘Body’ set to ‘In columns’ draws two blocks side by side after its heading: one post list shown as cards, and one quote. This section does not hold just those two there: anything else would be drawn with each of its parts in a column of its own, and with fewer than the two there is nothing to set side by side.",
+          "sv": "En sektion med inställningen ”Innehåll” satt till ”I kolumner” ritar två block sida vid sida efter rubriken: en inläggslista som visas som kort, och ett citat. Den här sektionen innehåller inte just de två där: allt annat skulle ritas med var och en av sina delar i en egen kolumn, och med färre än de två finns det inget att placera sida vid sida."
         },
         "how": {
           "en": "Give the section just those two after its heading, or take out the setting ‘Body’.",
@@ -126,16 +174,16 @@
       "cta-columns": {
         "short": { "en": "Columns in a call to action", "sv": "Kolumner i en uppmaning" },
         "what": {
-          "en": "A section of the type ‘cta’, a call to action, sets its actions beside its text already, so its body cannot also be in columns, and the setting ‘Body’ would be dropped.",
-          "sv": "En sektion av typen ”cta”, en uppmaning, placerar redan knapparna bredvid texten, så innehållet kan inte också stå i kolumner, och inställningen ”Innehåll” skulle ignoreras."
+          "en": "A section of the type ‘Call to action’ sets its actions beside its text already, so its body cannot also be in columns, and the setting ‘Body’ would be dropped.",
+          "sv": "En sektion av typen ”Uppmaning” placerar redan knapparna bredvid texten, så innehållet kan inte också stå i kolumner, och inställningen ”Innehåll” skulle ignoreras."
         },
         "how": { "en": "Take out the setting ‘Body’.", "sv": "Ta bort inställningen ”Innehåll”." }
       },
       "cta-centered": {
         "short": { "en": "Centred call to action", "sv": "Centrerad uppmaning" },
         "what": {
-          "en": "A section of the type ‘cta’, a call to action, sets its actions beside its text, so it has no middle to stand in, and the setting ‘Alignment’ would be dropped.",
-          "sv": "En sektion av typen ”cta”, en uppmaning, placerar knapparna bredvid texten, så den har ingen mitt att stå i, och inställningen ”Justering” skulle ignoreras."
+          "en": "A section of the type ‘Call to action’ sets its actions beside its text, so it has no middle to stand in, and the setting ‘Alignment’ would be dropped.",
+          "sv": "En sektion av typen ”Uppmaning” placerar knapparna bredvid texten, så den har ingen mitt att stå i, och inställningen ”Justering” skulle ignoreras."
         },
         "how": {
           "en": "Take out the setting ‘Alignment’, or the setting ‘Type’.",
@@ -145,8 +193,8 @@
       "cta-after-actions": {
         "short": { "en": "Block after the actions", "sv": "Block efter knapparna" },
         "what": {
-          "en": "A section of the type ‘cta’, a call to action, draws its actions, a styled list of the type ‘actions’, last, beside its text or under it. This block stands after the actions, so it would be drawn before them, not where it is written.",
-          "sv": "En sektion av typen ”cta”, en uppmaning, ritar sina knappar, en formaterad lista av typen ”actions”, sist, bredvid texten eller under den. Det här blocket står efter knapparna, så det skulle ritas före dem och inte där det står."
+          "en": "A section of the type ‘Call to action’ draws its actions, a styled list of the type ‘Buttons’, last, beside its text or under it. This block stands after the actions, so it would be drawn before them, not where it is written.",
+          "sv": "En sektion av typen ”Uppmaning” ritar sina knappar, en formaterad lista av typen ”Knappar”, sist, bredvid texten eller under den. Det här blocket står efter knapparna, så det skulle ritas före dem och inte där det står."
         },
         "how": {
           "en": "Move it up above the actions, or to a section of its own.",
@@ -177,6 +225,12 @@
         "type": "string",
         "label": { "en": "Status", "sv": "Status" },
         "values": ["info", "success", "warning", "error"],
+        "valueLabels": {
+          "info": { "en": "Information", "sv": "Information" },
+          "success": { "en": "Success", "sv": "Klart" },
+          "warning": { "en": "Warning", "sv": "Varning" },
+          "error": { "en": "Error", "sv": "Fel" }
+        },
         "default": "info",
         "refusal": { "name": "refusal.component-callout-status" }
       },
@@ -184,6 +238,10 @@
         "type": "string",
         "label": { "en": "Style", "sv": "Stil" },
         "values": ["filled", "outlined"],
+        "valueLabels": {
+          "filled": { "en": "Filled", "sv": "Fylld" },
+          "outlined": { "en": "Outlined", "sv": "Med kantlinje" }
+        },
         "default": "filled",
         "refusal": { "name": "refusal.component-callout-style" }
       }
@@ -202,7 +260,7 @@
         },
         "how": {
           "en": "Move it out of the sidenote, or write it as a paragraph. A fact box or a callout takes any block.",
-          "sv": "Flytta ut det ur marginalnoten, eller skriv det som ett stycke. En faktaruta eller en meddelanderuta tar alla slags block."
+          "sv": "Flytta ut det ur marginalnoten, eller skriv det som ett stycke. En faktaruta eller en meddelanderuta rymmer alla slags block."
         }
       }
     }
@@ -216,6 +274,13 @@
         "type": "string",
         "label": { "en": "Type", "sv": "Typ" },
         "values": ["description", "values", "logos", "actions", "figures"],
+        "valueLabels": {
+          "description": { "en": "Terms and descriptions", "sv": "Begrepp och beskrivningar" },
+          "values": { "en": "Details", "sv": "Uppgifter" },
+          "logos": { "en": "Logos", "sv": "Logotyper" },
+          "actions": { "en": "Buttons", "sv": "Knappar" },
+          "figures": { "en": "Key figures", "sv": "Nyckeltal" }
+        },
         "refusal": { "name": "refusal.component-list-type" }
       },
       "markers": {
@@ -228,6 +293,10 @@
         "type": "string",
         "label": { "en": "Logos’ colours", "sv": "Logotypernas färger" },
         "values": ["one", "own"],
+        "valueLabels": {
+          "one": { "en": "One colour", "sv": "En färg" },
+          "own": { "en": "Original colours", "sv": "Originalfärger" }
+        },
         "refusal": { "name": "refusal.component-list-colors" }
       }
     },
@@ -235,12 +304,12 @@
       "colors-without-logos": {
         "short": { "en": "Logos’ colours on a list of another type", "sv": "Logotypfärger på en lista av annan typ" },
         "what": {
-          "en": "The setting ‘Logos’ colours’ says how a list’s logos are coloured, and only a list of the type ‘logos’ has any, so it would be dropped.",
-          "sv": "Inställningen ”Logotypernas färger” styr färgerna på listans logotyper, och bara en lista av typen ”logos” har några, så den skulle ignoreras."
+          "en": "The setting ‘Logos’ colours’ says how a list’s logos are coloured, and only a list of the type ‘Logos’ has any, so it would be dropped.",
+          "sv": "Inställningen ”Logotypernas färger” styr färgerna på listans logotyper, och bara en lista av typen ”Logotyper” har några, så den skulle ignoreras."
         },
         "how": {
-          "en": "Take out the setting ‘Logos’ colours’, or change the type to ‘logos’ if the list is to show logos.",
-          "sv": "Ta bort inställningen ”Logotypernas färger”, eller ändra typen till ”logos” om listan ska visa logotyper."
+          "en": "Take out the setting ‘Logos’ colours’, or change the type to ‘Logos’ if the list is to show logos.",
+          "sv": "Ta bort inställningen ”Logotypernas färger”, eller ändra typen till ”Logotyper” om listan ska visa logotyper."
         }
       },
       "no-list": {
@@ -265,8 +334,8 @@
       "action-more-than-link": {
         "short": { "en": "Action with more than its link", "sv": "Knapp med mer än sin länk" },
         "what": {
-          "en": "In a list of the type ‘actions’, an item with a link is drawn as a button, from the link’s words alone. This item holds more than that, and the rest would be left out: words beside the link, a further link, a picture in the link or a list under the item.",
-          "sv": "I en lista av typen ”actions” ritas en punkt med en länk som en knapp, utifrån enbart länkens ord. Den här punkten innehåller mer än så, och resten skulle utelämnas: ord bredvid länken, ytterligare en länk, en bild i länken eller en lista under punkten."
+          "en": "In a list of the type ‘Buttons’, an item with a link is drawn as a button, from the link’s words alone. This item holds more than that, and the rest would be left out: words beside the link, a further link, a picture in the link or a list under the item.",
+          "sv": "I en lista av typen ”Knappar” ritas en punkt med en länk som en knapp, utifrån enbart länkens ord. Den här punkten innehåller mer än så, och resten skulle utelämnas: ord bredvid länken, ytterligare en länk, en bild i länken eller en lista under punkten."
         },
         "how": {
           "en": "Keep only the link in the item, with words alone as its text, in bold for the main action.",
@@ -276,8 +345,8 @@
       "logo-more-than-picture": {
         "short": { "en": "Logo with more than its picture", "sv": "Logotyp med mer än sin bild" },
         "what": {
-          "en": "In a list of the type ‘logos’, an item with a picture is drawn as the picture alone, as a link where the picture is one. This item holds more than its picture, and the rest would be left out: words, a further picture or a list under it.",
-          "sv": "I en lista av typen ”logos” ritas en punkt med en bild som enbart bilden, som en länk om bilden är en länk. Den här punkten innehåller mer än sin bild, och resten skulle utelämnas: ord, ytterligare en bild eller en lista under den."
+          "en": "In a list of the type ‘Logos’, an item with a picture is drawn as the picture alone, as a link where the picture is one. This item holds more than its picture, and the rest would be left out: words, a further picture or a list under it.",
+          "sv": "I en lista av typen ”Logotyper” ritas en punkt med en bild som enbart bilden, som en länk om bilden är en länk. Den här punkten innehåller mer än sin bild, och resten skulle utelämnas: ord, ytterligare en bild eller en lista under den."
         },
         "how": {
           "en": "Keep only the picture in the item, linked or not.",
@@ -287,8 +356,8 @@
       "note-list": {
         "short": { "en": "List under a figure’s note", "sv": "Lista under ett nyckeltals not" },
         "what": {
-          "en": "In a list of the type ‘figures’, an item under a figure is its note, drawn as one line of text. This note has a list under it, which would be left out.",
-          "sv": "I en lista av typen ”figures” är en punkt under ett nyckeltal dess not, som ritas som en textrad. Den här noten har en lista under sig, och listan skulle utelämnas."
+          "en": "In a list of the type ‘Key figures’, an item under a figure is its note, drawn as one line of text. This note has a list under it, which would be left out.",
+          "sv": "I en lista av typen ”Nyckeltal” är en punkt under ett nyckeltal dess not, som ritas som en textrad. Den här noten har en lista under sig, och listan skulle utelämnas."
         },
         "how": {
           "en": "Take the list out from under the note, or move its items up as notes of their own.",
@@ -306,6 +375,10 @@
         "type": "string",
         "label": { "en": "Type", "sv": "Typ" },
         "values": ["navigation", "people"],
+        "valueLabels": {
+          "navigation": { "en": "Navigation", "sv": "Navigering" },
+          "people": { "en": "People", "sv": "Personer" }
+        },
         "refusal": { "name": "refusal.component-cards-type" }
       },
       "markers": {
@@ -318,12 +391,19 @@
         "type": "string",
         "label": { "en": "Picture", "sv": "Bild" },
         "values": ["behind"],
+        "valueLabels": {
+          "behind": { "en": "Behind the text", "sv": "Bakom texten" }
+        },
         "refusal": { "name": "refusal.component-cards-picture" }
       },
       "symbol": {
         "type": "string",
         "label": { "en": "Symbol", "sv": "Symbol" },
         "values": ["item", "heading"],
+        "valueLabels": {
+          "item": { "en": "Above the heading", "sv": "Ovanför rubriken" },
+          "heading": { "en": "In the heading", "sv": "I rubriken" }
+        },
         "refusal": { "name": "refusal.component-cards-symbol" }
       }
     },
@@ -331,8 +411,8 @@
       "no-headings": {
         "short": { "en": "Cards without headings", "sv": "Kort utan rubriker" },
         "what": {
-          "en": "Each card begins at a heading, and there is none here, so no card would be drawn: what the cards hold would stand as plain blocks, and in cards of the type ‘navigation’ a line of text first as their label.",
-          "sv": "Varje kort börjar vid en rubrik, och här finns ingen, så inget kort skulle ritas: det som korten innehåller skulle stå som vanliga block, och i kort av typen ”navigation” skulle en inledande textrad bli kortens etikett."
+          "en": "Each card begins at a heading, and there is none here, so no card would be drawn: what the cards hold would stand as plain blocks, and in cards of the type ‘Navigation’ a line of text first as their label.",
+          "sv": "Varje kort börjar vid en rubrik, och här finns ingen, så inget kort skulle ritas: det som korten innehåller skulle stå som vanliga block, och i kort av typen ”Navigering” skulle en inledande textrad bli kortens etikett."
         },
         "how": {
           "en": "Add a heading for each card, with the card’s text under it.",
@@ -342,8 +422,8 @@
       "navigation-markers": {
         "short": { "en": "Markers on link cards", "sv": "Markörer på länkkort" },
         "what": {
-          "en": "Cards of the type ‘navigation’ are drawn as link cards, each with an arrow and no place for a marker, so the setting ‘Markers’ would be dropped.",
-          "sv": "Kort av typen ”navigation” ritas som länkkort, vart och ett med en pil och utan plats för en markör, så inställningen ”Markörer” skulle ignoreras."
+          "en": "Cards of the type ‘Navigation’ are drawn as link cards, each with an arrow and no place for a marker, so the setting ‘Markers’ would be dropped.",
+          "sv": "Kort av typen ”Navigering” ritas som länkkort, vart och ett med en pil och utan plats för en markör, så inställningen ”Markörer” skulle ignoreras."
         },
         "how": {
           "en": "Take out the setting ‘Markers’, or the setting ‘Type’.",
@@ -375,8 +455,8 @@
       "navigation-no-link": {
         "short": { "en": "Link card without a link", "sv": "Länkkort utan länk" },
         "what": {
-          "en": "A card of the type ‘navigation’ leads on by the link in its heading. This heading holds no link, so its card would be drawn as a link card, with its arrow, and lead nowhere.",
-          "sv": "Ett kort av typen ”navigation” leder vidare genom länken i sin rubrik. Den här rubriken innehåller ingen länk, så kortet skulle ritas som ett länkkort, med sin pil, utan att leda någonstans."
+          "en": "A card of the type ‘Navigation’ leads on by the link in its heading. This heading holds no link, so its card would be drawn as a link card, with its arrow, and lead nowhere.",
+          "sv": "Ett kort av typen ”Navigering” leder vidare genom länken i sin rubrik. Den här rubriken innehåller ingen länk, så kortet skulle ritas som ett länkkort, med sin pil, utan att leda någonstans."
         },
         "how": {
           "en": "Make the heading a link to where the card leads.",
@@ -386,40 +466,40 @@
       "navigation-heading-links": {
         "short": { "en": "Several links in a link card’s heading", "sv": "Flera länkar i ett länkkorts rubrik" },
         "what": {
-          "en": "A card of the type ‘navigation’ is a link as a whole, by the first link in its heading. This heading holds more than one, and the others would lie under the card’s own link, where a click cannot reach them.",
-          "sv": "Ett kort av typen ”navigation” är en länk i sin helhet, genom den första länken i rubriken. Den här rubriken innehåller fler än en, och de övriga skulle hamna under kortets egen länk, där de inte går att klicka på."
+          "en": "A card of the type ‘Navigation’ is a link as a whole, by the first link in its heading. This heading holds more than one, and the others would lie under the card’s own link, where a click cannot reach them.",
+          "sv": "Ett kort av typen ”Navigering” är en länk i sin helhet, genom den första länken i rubriken. Den här rubriken innehåller fler än en, och de övriga skulle hamna under kortets egen länk, där de inte går att klicka på."
         },
         "how": { "en": "Keep one link in the heading.", "sv": "Behåll en enda länk i rubriken." }
       },
       "navigation-further-link": {
         "short": { "en": "Further link in a link card", "sv": "Ytterligare en länk i ett länkkort" },
         "what": {
-          "en": "A card of the type ‘navigation’ is a link as a whole, by the link in its heading, and a link cannot hold another. There is a link here too, so the card would not be drawn as a link: only the words of its heading would lead on.",
-          "sv": "Ett kort av typen ”navigation” är en länk i sin helhet, genom länken i rubriken, och en länk kan inte innehålla en annan. Här finns också en länk, så kortet skulle inte ritas som en länk: bara rubrikens ord skulle leda vidare."
+          "en": "A card of the type ‘Navigation’ is a link as a whole, by the link in its heading, and a link cannot hold another. There is a link here too, so the card would not be drawn as a link: only the words of its heading would lead on.",
+          "sv": "Ett kort av typen ”Navigering” är en länk i sin helhet, genom länken i rubriken, och en länk kan inte innehålla en annan. Här finns också en länk, så kortet skulle inte ritas som en länk: bara rubrikens ord skulle leda vidare."
         },
         "how": { "en": "Take the links out of this text.", "sv": "Ta bort länkarna ur den här texten." }
       },
       "people-markers": {
         "short": { "en": "Markers on people’s cards", "sv": "Markörer på personkort" },
         "what": {
-          "en": "Cards of the type ‘people’ are drawn as people’s cards, which have no markers, so the setting ‘Markers’ would be dropped.",
-          "sv": "Kort av typen ”people” ritas som personkort, som inte har några markörer, så inställningen ”Markörer” skulle ignoreras."
+          "en": "Cards of the type ‘People’ are drawn as people’s cards, which have no markers, so the setting ‘Markers’ would be dropped.",
+          "sv": "Kort av typen ”Personer” ritas som personkort, som inte har några markörer, så inställningen ”Markörer” skulle ignoreras."
         },
         "how": { "en": "Take out the setting ‘Markers’.", "sv": "Ta bort inställningen ”Markörer”." }
       },
       "people-picture": {
         "short": { "en": "Picture behind people’s cards", "sv": "Bild bakom personkort" },
         "what": {
-          "en": "Cards of the type ‘people’ show each picture as a portrait above the name, so the setting ‘Picture’ would be dropped.",
-          "sv": "Kort av typen ”people” visar varje bild som ett porträtt ovanför namnet, så inställningen ”Bild” skulle ignoreras."
+          "en": "Cards of the type ‘People’ show each picture as a portrait above the name, so the setting ‘Picture’ would be dropped.",
+          "sv": "Kort av typen ”Personer” visar varje bild som ett porträtt ovanför namnet, så inställningen ”Bild” skulle ignoreras."
         },
         "how": { "en": "Take out the setting ‘Picture’.", "sv": "Ta bort inställningen ”Bild”." }
       },
       "people-symbol": {
         "short": { "en": "Symbol on people’s cards", "sv": "Symbol på personkort" },
         "what": {
-          "en": "Cards of the type ‘people’ show each picture as a portrait, not as a symbol, so the setting ‘Symbol’ would be dropped.",
-          "sv": "Kort av typen ”people” visar varje bild som ett porträtt, inte som en symbol, så inställningen ”Symbol” skulle ignoreras."
+          "en": "Cards of the type ‘People’ show each picture as a portrait, not as a symbol, so the setting ‘Symbol’ would be dropped.",
+          "sv": "Kort av typen ”Personer” visar varje bild som ett porträtt, inte som en symbol, så inställningen ”Symbol” skulle ignoreras."
         },
         "how": { "en": "Take out the setting ‘Symbol’.", "sv": "Ta bort inställningen ”Symbol”." }
       }
@@ -434,6 +514,10 @@
         "type": "string",
         "label": { "en": "First item", "sv": "Första delen" },
         "values": ["open", "closed"],
+        "valueLabels": {
+          "open": { "en": "Open", "sv": "Öppen" },
+          "closed": { "en": "Closed", "sv": "Stängd" }
+        },
         "default": "closed",
         "refusal": { "name": "refusal.component-accordion-first" }
       },
@@ -441,6 +525,10 @@
         "type": "string",
         "label": { "en": "Open at once", "sv": "Öppna samtidigt" },
         "values": ["one", "many"],
+        "valueLabels": {
+          "one": { "en": "One", "sv": "En" },
+          "many": { "en": "Several", "sv": "Flera" }
+        },
         "default": "many",
         "refusal": { "name": "refusal.component-accordion-expand" }
       }

@@ -93,10 +93,19 @@ describe("Konzilo's own components", () => {
     assert.throws(() => siteDescription(withKonzilos({ componentLabels: { hero: { attributes: { width: { label: 'Width' } } } } })), /componentLabels\.hero\.attributes\.width: Konzilo's hero has no attribute width/);
   });
 
+  test('take a label of the site\'s for a value, over Konzilo\'s own, in the languages it gives', () => {
+    const site = siteDescription(withKonzilos({ componentLabels: { section: { attributes: { align: { valueLabels: { start: { en: 'Right' }, center: 'Mitt' } } } } } }));
+    const { align } = site.components.section.attributes;
+    assert.deepEqual(align.valueLabels, { start: { en: 'Right', sv: 'Vänster' }, center: 'Mitt' });
+    assert.deepEqual([align.label, align.values], [{ en: 'Alignment', sv: 'Justering' }, ['start', 'center']]);
+  });
+
   for (const [what, labels, problem] of [
     ['texts for a reason a component of Konzilo\'s does not have', { list: { reasons: { 'no-such': { short: 'None' } } } }, /componentLabels\.list\.reasons\.no-such: Konzilo's list has no reason no-such/],
     ['a text of a reason that is none of its texts', { list: { reasons: { 'no-list': { why: 'Because' } } } }, /componentLabels\.list\.reasons\.no-list\.why: is not part of the texts of a reason of one of Konzilo's components; it takes short, what, how/],
     ['a text of a reason in a language the interface does not come in', { list: { reasons: { 'no-list': { how: { xx: 'Fill it.' } } } } }, /componentLabels\.list\.reasons\.no-list\.how\.xx: xx is not a language Konzilo's interface comes in/],
+    ['a label for a value a setting of Konzilo\'s does not take', { section: { attributes: { align: { valueLabels: { middle: 'Middle' } } } } }, /componentLabels\.section\.attributes\.align\.valueLabels\.middle: Konzilo's section does not take the value middle for align/],
+    ['labels of values that are no object of them', { section: { attributes: { align: { valueLabels: 'Middle' } } } }, /componentLabels\.section\.attributes\.align\.valueLabels: must be an object/],
     ['more than labels', { hero: { form: 'leaf' } }, /componentLabels\.hero\.form: is not part of the labels of one of Konzilo's components/],
     ['a label that is no text', { hero: { label: 42 } }, /componentLabels\.hero\.label: must be a non-empty string/],
     ['a label in a language the interface does not come in', { hero: { label: { xx: 'Hero' } } }, /componentLabels\.hero\.label\.xx: xx is not a language Konzilo's interface comes in/],
@@ -147,6 +156,10 @@ describe('the site description', () => {
     ['a default that is none of the values', { 'site-box': { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', values: ['a'], default: 'b' } } } }, /components\.site-box\.attributes\.tone\.default: must be one of its values/],
     ['a pattern that is no regular expression', { 'site-box': { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', pattern: '(' } } } }, /components\.site-box\.attributes\.tone\.pattern: must be a regular expression/],
     ['an attribute named as the prop that holds the place a component is rendered in', { 'site-box': { label: 'Box', form: 'container', body: 'blocks', attributes: { place: { type: 'string' } } } }, /components\.site-box\.attributes\.place: an attribute's name is in camelCase, and not id, class, content or place/],
+    ['labels of values that are no object of them', { 'site-box': { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', values: ['a'], valueLabels: ['A'] } } } }, /components\.site-box\.attributes\.tone\.valueLabels: must be an object of the labels of its values, by each value/],
+    ['a label for a value an attribute does not take', { 'site-box': { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', values: ['a'], valueLabels: { b: 'B' } } } } }, /components\.site-box\.attributes\.tone\.valueLabels\.b: is none of its values/],
+    ['labels of values for an attribute that lists none', { 'site-box': { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', valueLabels: { b: 'B' } } } } }, /components\.site-box\.attributes\.tone\.valueLabels\.b: is none of its values/],
+    ['a value\'s label by language that gives no British English', { 'site-box': { label: 'Box', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', values: ['a'], valueLabels: { a: { sv: 'A' } } } } } }, /components\.site-box\.attributes\.tone\.valueLabels\.a: gives no en/],
     ['a key a component does not take', { 'site-box': { label: 'Box', form: 'container', body: 'blocks', look: 'wide' } }, /components\.site-box\.look: is no key of a component/],
   ]) {
     test(`refuses ${what}`, () => {
@@ -185,6 +198,24 @@ describe('the site description', () => {
     assert.equal(swedish.hero.attributes.height.label, 'Höjd');
     assert.deepEqual([swedish.callout.label, swedish.callout.attributes.style.label, swedish.sidenote.label], ['Meddelanderuta', 'Stil', 'Marginalnot']);
     assert.equal(Object.keys(swedish).length, 14);
+  });
+
+  test('gives the editor a value\'s label in its language, one text or one by language, and none where the site gives none', () => {
+    const booking = {
+      label: 'Booking', form: 'container', body: 'blocks',
+      attributes: {
+        room: { type: 'string', values: ['any', 'large', 'b-12'], valueLabels: { any: { en: 'Any room', sv: 'Vilket rum som helst' }, large: 'XL' }, default: 'any' },
+        seats: { type: 'integer', values: [2, 4], valueLabels: { 2: { en: 'Two', sv: 'Två' } } },
+        day: { type: 'string', values: ['monday'] },
+      },
+    };
+    const site = own({ components: { ...components, 'site-booking': booking } });
+    const room = (language) => cmsConfig(siteDescription({ ...site, language }), { site: 'https://example.com', forgejo: 'https://git.example.com', repository: 'site/source', clientId: 'id' }).konzilo.components['site-booking'].attributes;
+    assert.deepEqual([room('en_GB').room.values, room('en_GB').room.valueLabels], [['any', 'large', 'b-12'], { any: 'Any room', large: 'XL' }]);
+    assert.deepEqual([room('sv_SE').room.valueLabels, room('sv_SE').seats.valueLabels], [{ any: 'Vilket rum som helst', large: 'XL' }, { 2: 'Två' }]);
+    assert.equal(Object.hasOwn(room('en_GB').day, 'valueLabels'), false);
+    // A label is the editor's alone: a body is read against the values.
+    assert.deepEqual(siteRules(siteDescription(site)).elements['site-booking'].directive.attributes.room, { type: 'string', values: ['any', 'large', 'b-12'], default: 'any' });
   });
 
   test('reads the texts of a component\'s reasons, each a short name, what is wrong and what to do, one text or one by language', () => {

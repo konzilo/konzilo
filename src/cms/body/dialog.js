@@ -60,11 +60,15 @@ export function choices(select, list) {
   }
 }
 
+// A value as its menu shows it: by its label in the interface language where its declaration gives it one, or as a dataset
+// has one (config.js), and else as it stands.
+const valueShown = (setting, value) => setting.valueLabels?.[value] ?? String(value);
+
 // The default a control shows, or null where the attribute has none worth saying.
 function defaultWords(setting) {
   if (!Object.hasOwn(setting, 'default') || setting.default === '') return null;
   if (setting.type === 'boolean') return say(setting.default ? 'body.componentDefaultOn' : 'body.componentDefaultOff');
-  return say('body.componentDefault', { value: String(setting.default) });
+  return say('body.componentDefault', { value: valueShown(setting, setting.default) });
 }
 
 // One attribute's control, by its declared type: a menu of its values, each by its label where
@@ -87,8 +91,7 @@ export function controlFor(parent, name, setting, change) {
     for (const one of setting.values) {
       const option = made('option', '', input);
       option.value = String(one);
-      // A value shown by its label where it has one, as a dataset is (config.js).
-      const shown = setting.valueLabels?.[one] ?? String(one);
+      const shown = valueShown(setting, one);
       option.textContent = hasDefault && setting.default === one ? say('body.componentDefaultValue', { value: shown }) : shown;
     }
   } else if (setting.type === 'boolean') {

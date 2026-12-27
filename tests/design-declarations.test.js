@@ -43,6 +43,23 @@ test('the core reads each component, its label in both languages, and a page may
   }
 });
 
+test('every value an editor may choose has a label of its own in each language, so that none reads a word of the file\'s', () => {
+  for (const [name, one] of Object.entries(components)) for (const [attribute, setting] of Object.entries(one.attributes ?? {})) {
+    if (!setting.values) continue;
+    const at = `${name}.${attribute}`;
+    assert.deepEqual(Object.keys(setting.valueLabels ?? {}), setting.values, at);
+    for (const language of ['en', 'sv']) {
+      const words = setting.values.map((value) => setting.valueLabels[value][language]);
+      assert.ok(words.every((word) => typeof word === 'string' && word.trim() === word && word !== ''), `${at} in ${language}`);
+      assert.equal(new Set(words).size, words.length, `${at}: two values look the same in ${language}`);
+    }
+  }
+  const shown = ({ valueLabels }, language) => Object.values(valueLabels).map((words) => words[language]);
+  const { status, style } = components.callout.attributes;
+  assert.deepEqual([shown(status, 'en'), shown(status, 'sv')], [['Information', 'Success', 'Warning', 'Error'], ['Information', 'Klart', 'Varning', 'Fel']], 'as the callout names its status on the page');
+  assert.deepEqual([shown(style, 'en'), shown(style, 'sv')], [['Filled', 'Outlined'], ['Fylld', 'Med kantlinje']]);
+});
+
 test('each component is drawn by an Astro component of its own, and each presentation by one', () => {
   const written = (folder) => Object.fromEntries(readdirSync(new URL(`../src/astro/${folder}/`, import.meta.url)).filter((file) => file.endsWith('.astro')).map((file) => [file, readFileSync(new URL(`../src/astro/${folder}/${file}`, import.meta.url), 'utf8')]));
   const drawnBy = (files, call) => Object.values(files).flatMap((source) => [...source.matchAll(new RegExp(`${call}\\('([a-z-]+)'`, 'g'))].map(([, name]) => name)).sort();

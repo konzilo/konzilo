@@ -402,7 +402,7 @@ describe('a refused block in the structure field\'s tree', () => {
         const [told] = await toldIn(callout);
         assert.equal(told.at, 'status');
         assert.ok(told.parts.some((part) => part.includes('‘danger’')), told.parts.join(' | '));
-        await act(callout, 'Change Status to error').click();
+        await act(callout, 'Change Status to Error').click();
         await counts('1 problem on the page');
         await folded(sidenote, false);
         assert.equal(await markOf(kidOf(sidenote, 2)).textContent(), 'More than text in a sidenote');

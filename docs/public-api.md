@@ -37,8 +37,8 @@ The keys `site-description.json` takes at its top, which declare the content mod
 | `datasets` | The datasets, each with its columns, its key and who writes it | [Datasets](../content-format.md#datasets), [ADR 0086](adr/0086-hold-rows-of-structured-data-as-datasets-one-csv-file-each-that-templates-read-and-components-are-handed.md) |
 | `sources` | The data sources, each with its module, what it writes and its settings | [Data sources](../content-format.md#data-sources), [ADR 0087](adr/0087-run-a-sites-own-data-sources-in-a-container-of-their-own-and-write-what-each-gives-through-the-intake.md) |
 | `search` | The address of the search page | [Content format](../content-format.md#the-site-description), [ADR 0053](adr/0053-search-with-typesense-indexed-from-the-published-files.md) |
-| `components` | The site's own components, each by a name that begins with `site-` | [A site's own components](../content-format.md#a-sites-own-components), [ADR 0060](adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md) |
-| `componentLabels` | The labels the site gives Konzilo's components, and the texts of their reasons | [Konzilo's components](../content-format.md#konzilos-components) |
+| `components` | The site's own components, each by a name that begins with `site-`, with what an editor reads for each of them, for its settings, `label`, and for their values, `valueLabels` | [A site's own components](../content-format.md#a-sites-own-components), [ADR 0060](adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md) |
+| `componentLabels` | The labels the site gives Konzilo's components, their settings and their settings' values, and the texts of their reasons | [Konzilo's components](../content-format.md#konzilos-components) |
 | `componentChecks` | The module of the site's own files that checks what its own components hold | [What a component's check gives](../content-format.md#what-a-components-check-gives) |
 
 ### The kinds of field
