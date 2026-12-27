@@ -334,6 +334,17 @@ describe('konzilo-intake', () => {
     assert.deepEqual(listing(site.content), ['.post-ids.json']);
   });
 
+  test('refuses a file whose reading breaks alone, and says which it was and why where the log reads it', () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'articles/bbbbbbbbbbbb.md': post('second', {}, 'This breaks.') });
+    // A fault of Konzilo's own, which nothing a file holds is known to bring about.
+    const breaks = 'const { replace } = String.prototype; String.prototype.replace = function (...given) { if (this.includes("This breaks.")) throw new TypeError("a reading broke"); return replace.apply(this, given); };';
+    const { status, stderr, report } = intake({ ...site, env: { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(breaks)}` } });
+    assert.equal(status, 0);
+    assert.deepEqual(report.refusals.map(({ file, name }) => [file, name]), [['articles/bbbbbbbbbbbb.md', 'refusal.source-broke']]);
+    assert.deepEqual(listing(site.content).filter((path) => path.startsWith('articles/')), ['articles/first.md']);
+    assert.match(stderr, /articles\/bbbbbbbbbbbb\.md could not be read, and is refused alone: TypeError: a reading broke\n\s+at /);
+  });
+
   test('exits 1 for a site description the checker refuses', () => {
     const site = newSite();
     writeFileSync(join(site.root, 'site-description.json'), '{ "types": {} }');

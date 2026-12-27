@@ -93,6 +93,18 @@ test('reads a file with no front matter as a body alone, and one with a text tha
   assert.deepEqual(format.fromFile('---\ntitle: Only a title\n---'), { 'group-name': { title: 'Only a title' }, body: undefined });
 });
 
+test('a post nobody could write is told as one that cannot be read, in a moment', () => {
+  const heavy = {
+    'refusal.source-deep': `x: ${'['.repeat(500)}${']'.repeat(500)}`,
+    'refusal.source-yaml': `a: &a [${'x, '.repeat(50_000)}]\nb: [${'*a, '.repeat(1000)}]`,
+    'refusal.source-key': 'x: { toString: 1 }',
+  };
+  for (const [name, head] of Object.entries(heavy)) assert.throws(() => format.fromFile(`---\ntitle: A\n${head}\n---\n`), new RegExp(name.replace('.', '\\.')));
+  const from = performance.now();
+  format.fromFile(`---\ntitle: A\n${Array.from({ length: 50_000 }, (_, at) => `k${at}: 1`).join('\n')}\n---\n`);
+  assert.ok(performance.now() - from < 5000);
+});
+
 test('shows the rest of the editor a post\'s values flat, as they are now', () => {
   const data = format.fromFile(SOURCE);
   data['group-name'] = { title: 'Calm harbours', breadcrumb: '', slug: 'calm-harbours' };

@@ -1,16 +1,19 @@
 // The body check: a post's body as its source file holds it, read through the
 // site's reader, against the rule data, and written in the exact form of the
 // content format, block by block, until the reader reads the written body as it
-// read the source. It imports nothing but acts.js, focal-point.js and internal-link.js, which
-// import nothing either, and is handed its reader and the rule data, so that the field can run this
-// same implementation in the browser and give one verdict in one wording. Exact bytes are its job, not the editor's: table padding,
-// bullet characters or a bare address in angle brackets make no difference.
+// read the source. It imports nothing but acts.js, focal-point.js, internal-link.js and
+// reading-limits.js, which import nothing either, and is handed its reader and the rule
+// data, so that the field can run this same implementation in the browser and give one
+// verdict in one wording. Exact bytes are its job, not the editor's: table padding,
+// bullet characters or a bare address in angle brackets make no difference. It takes a
+// time in proportion to the body, or says that a body is past a limit.
 //
 // What it is handed:
 //
 //   reader     { tree(markdown, { math }) }: Sätteri's Markdown tree, with positions, its
 //              formulas read by the rule of formula-reading.js; `math` false where a `$`
-//              is text, `display` where `$$` alone opens a formula, true where both do
+//              is text, `display` where `$$` alone opens a formula, true where both do.
+//              It throws a BodyBeyondReading for a body past a limit (reading-limits.js)
 //   rules      the rule data (rules.json)
 //   elements   the names of the body elements the post's type takes
 //   embedOf    (address, rules) gives the embed, or { reason } (embeds.js)
@@ -71,6 +74,7 @@
 import { actsAt, MARKS as UNMARKABLE, nearestLevel, onLevel, settingActs, unmarked } from './acts.js';
 import { focalPointIn, focalPointText } from './focal-point.js';
 import { internalAddress, isInternal } from './internal-link.js';
+import { BodyBeyondReading, DEEPEST, MOST_COLUMNS, MOST_READ_AGAIN, tooDeep } from './reading-limits.js';
 
 const ALNUM = /[\p{L}\p{N}]/u;
 // A directive's name: a letter or a digit, then letters, digits, `_` and `-`.
@@ -113,14 +117,39 @@ function at(node, where) {
 
 // A body as its model: { blocks, problems, warnings }, each block { node, path,
 // name, line }, with its footnotes after the other blocks, numbered by the order
-// of their marks.
+// of their marks. One past a limit of what is read (reading-limits.js) has no blocks
+// and that one problem, on the block that is past it.
 export function readBody(source, hands) {
+  let children = [];
+  let reading = null;
+  try {
+    children = hands.reader.tree(source, { math: formulasIn(hands.elements) }).children ?? [];
+    return modelOf(children, source, hands, (child) => { reading = child; });
+  } catch (error) {
+    if (!(error instanceof BodyBeyondReading)) throw error;
+    return { blocks: [], problems: [beyondReading(error.reason, error.block ?? reading, error.blocks ?? children, hands.rules)], warnings: [] };
+  }
+}
+
+// The problem of a body past a limit, on `block`, the one of its `blocks` in the reader's tree that is
+// past it.
+function beyondReading(reason, block, blocks, rules) {
+  const line = lineOf(block);
+  if (block?.type === 'footnoteDefinition') return entryAt(rules, `footnote ${block.identifier}`, 'footnotes', line, reason);
+  const element = /Directive$/.test(block?.type) ? directiveIn(rules, block.name)?.[0] : { blockquote: 'quote', math: 'block-math', html: 'table' }[block?.type] ?? block?.type;
+  const path = blocks.filter(({ type }) => type !== 'footnoteDefinition').indexOf(block) + 1;
+  return entryAt(rules, String(path), element ?? 'paragraph', line, reason);
+}
+
+const directiveIn = (rules, name) => Object.entries(rules.elements).find(([, rule]) => rule.directive?.name === name);
+
+function modelOf(children, source, hands, reading) {
   const { rules } = hands;
-  const scope = { ...hands, source, written: false, problems: [], warnings: [], anchors: new Map(), marks: [], definitions: [], places: new WeakMap() };
+  const scope = { ...hands, source, written: false, problems: [], warnings: [], anchors: new Map(), marks: [], definitions: [], places: new WeakMap(), references: new Map() };
   const blocks = [];
   let path = 0;
-  const children = hands.reader.tree(source, { math: formulasIn(hands.elements) }).children ?? [];
   for (const [at, child] of children.entries()) {
+    reading(child);
     if (child.type === 'footnoteDefinition') {
       scope.definitions.push(child);
       continue;
@@ -236,11 +265,17 @@ function constructWords(type) {
 }
 
 // Inline content as the model's inline nodes. `allowed` names the inline elements
-// of what holds it. A raw tag is read with what follows up to its end tag.
-function inlineOf(children, allowed, scope, element, inLink = false) {
+// of what holds it, and `around` is how many marks it stands within. A raw tag is
+// read with what follows up to its end tag.
+function inlineOf(children, allowed, scope, element, inLink = false, around = 0) {
   const root = [];
   const stack = [{ tag: null, children: root }];
   const push = (node) => stack.at(-1).children.push(node);
+  const open = (tag) => {
+    if (around + stack.length > DEEPEST) throw tooDeep();
+    stack.push(tag);
+  };
+  const within = (nodes, linkedIn) => inlineOf(nodes, allowed, scope, element, linkedIn, around + stack.length);
   const linked = () => inLink || stack.some(({ tag }) => tag === 'a');
   // A mark the block does not take is put right by taking it out, where its words stay.
   const check = (name, node) => {
@@ -254,13 +289,13 @@ function inlineOf(children, allowed, scope, element, inLink = false) {
         push({ type: 'text', value: node.value });
         break;
       case 'strong':
-        if (check('strong', node)) push({ type: 'strong', children: inlineOf(node.children, allowed, scope, element, inLink) });
+        if (check('strong', node)) push({ type: 'strong', children: within(node.children, inLink) });
         break;
       case 'emphasis':
-        if (check('em', node)) push({ type: 'em', children: inlineOf(node.children, allowed, scope, element, inLink) });
+        if (check('em', node)) push({ type: 'em', children: within(node.children, inLink) });
         break;
       case 'delete':
-        if (check('s', node)) push({ type: 's', children: inlineOf(node.children, allowed, scope, element, inLink) });
+        if (check('s', node)) push({ type: 's', children: within(node.children, inLink) });
         break;
       case 'inlineCode':
         if (check('code', node)) push({ type: 'code', value: node.value.replace(/\n/g, ' ') });
@@ -291,14 +326,14 @@ function inlineOf(children, allowed, scope, element, inLink = false) {
           // GFM reads an address inside a raw link as a link of its own. In a source
           // that is the raw link's text; in a written body it is a misreading.
           if (scope.written) push({ type: 'unreadable' });
-          else push(...inlineOf(node.children, allowed, scope, element, true));
+          else push(...within(node.children, true));
           break;
         }
         if (!check('a', node)) break;
         if (node.title) refuse(scope, node, element, 'link-title');
         const address = linkProblem(node.url, scope);
         if (address) refuse(scope, node, element, address.key, address.values);
-        push(at({ type: 'link', href: node.url, target: null, rel: null, children: inlineOf(node.children, allowed, scope, element, true) }, { path: scope.path, line: lineOf(node), element }));
+        push(at({ type: 'link', href: node.url, target: null, rel: null, children: within(node.children, true) }, { path: scope.path, line: lineOf(node), element }));
         break;
       }
       case 'image':
@@ -315,7 +350,7 @@ function inlineOf(children, allowed, scope, element, inLink = false) {
         break;
       }
       case 'html':
-        rawInline(node, { push, stack, check, allowed, scope, element, inLink });
+        rawInline(node, { push, open, stack, check, allowed, scope, element, inLink });
         break;
       default:
         scope.problems.push(problemAt(scope, node, element, constructWords(node.type)));
@@ -356,7 +391,7 @@ function literalDirective(node, scope) {
 
 const RAW_MARKS = { strong: 'strong', em: 'em', del: 's', sup: 'sup', sub: 'sub' };
 
-function rawInline(node, { push, stack, check, allowed, scope, element, inLink }) {
+function rawInline(node, { push, open: begin, stack, check, allowed, scope, element, inLink }) {
   const value = node.value.trim();
   if (value === '<!-- -->' || value === '<!---->') {
     push({ type: 'comment' });
@@ -380,11 +415,11 @@ function rawInline(node, { push, stack, check, allowed, scope, element, inLink }
     if (rest.trim() !== '') return fail();
     if (!check(RAW_MARKS[name], node)) {
       // Keeps reading what it holds, so that each problem is named once.
-      stack.push({ tag: name, children: [], open: { type: 'comment' } });
+      begin({ tag: name, children: [], open: { type: 'comment' } });
       return undefined;
     }
     const open = { type: RAW_MARKS[name], children: [] };
-    stack.push({ tag: name, children: open.children, open });
+    begin({ tag: name, children: open.children, open });
     return undefined;
   }
   if (name === 'a') {
@@ -394,19 +429,19 @@ function rawInline(node, { push, stack, check, allowed, scope, element, inLink }
     if (Object.keys(attributes).join() === 'id') {
       if (scope.written) push({ type: 'unreadable' });
       else refuse(scope, node, element, 'anchor-place');
-      stack.push({ tag: name, children: [], open: { type: 'comment' } });
+      begin({ tag: name, children: [], open: { type: 'comment' } });
       return undefined;
     }
     if (!check('a', node)) {
-      stack.push({ tag: name, children: [], open: { type: 'comment' } });
+      begin({ tag: name, children: [], open: { type: 'comment' } });
       return undefined;
     }
     const open = rawLink(attributes, node, scope, element);
     if (open === null) {
-      stack.push({ tag: name, children: [], open: { type: 'comment' } });
+      begin({ tag: name, children: [], open: { type: 'comment' } });
       return undefined;
     }
-    stack.push({ tag: name, children: open.children, open });
+    begin({ tag: name, children: open.children, open });
     return undefined;
   }
   return fail();
@@ -493,11 +528,18 @@ function decode(text, scope) {
   return decodedReferences(text, (whole) => (whole.startsWith('&#') ? whole : readsAsReference(whole, scope) ?? whole));
 }
 
+// `get()`'s answer for `key`, asked once in a reading or a writing, `scope.references`.
+function onceFor(scope, key, get) {
+  if (!scope.references) return get();
+  if (!scope.references.has(key)) scope.references.set(key, get());
+  return scope.references.get(key);
+}
+
 // What the reader reads a character reference as, or null when it reads it as text.
-function readsAsReference(reference, scope) {
+const readsAsReference = (reference, scope) => onceFor(scope, reference, () => {
   const read = scope.reader.tree(reference).children?.[0]?.children?.[0];
   return read?.type === 'text' && read.value !== reference ? read.value : null;
-}
+});
 
 // Why a link's address cannot be published, or null: `http://`, `https://`,
 // `mailto:`, `tel:`, a path on the site or a reference by ID, and never the admin
@@ -952,6 +994,10 @@ function tableOf(node, scope) {
   if (!taken(scope, node, element)) return [];
   const allowed = scope.rules.elements[element].inline;
   const columns = node.align.length;
+  if (columns > MOST_COLUMNS) {
+    refuse(scope, node, element, 'table-columns', columnsBeyond(columns));
+    return [];
+  }
   const cellOf = (cell, row, column) => ({
     children: trimmed(tidy(inlineOf(cell.children, allowed, { ...scope, path: `${scope.path}.${row + 1}.${column + 1}`, cell: true, marks: null }, element))),
   });
@@ -964,6 +1010,8 @@ function tableOf(node, scope) {
   if (!scope.written && rows[0].every((cell) => cell.children.length === 0)) refuse(scope, node, element, 'table-no-header');
   return [{ type: 'table', caption: null, note: null, align: node.align.map((one) => one ?? null), head: rows[0], body: rows.slice(1), foot: [] }];
 }
+
+const columnsBeyond = (columns) => ({ columns: { number: columns }, most: { number: MOST_COLUMNS } });
 
 // Raw HTML as a block: a structured table of its one fixed shape, alone or in the figure
 // that holds it and its note, an empty comment that shows nothing, and nothing else: an
@@ -1065,6 +1113,10 @@ function structuredOf(node, html, scope, inFigure = false) {
   const inlineUntil = (name, from) => {
     const root = [];
     const stack = [{ tag: name, children: root }];
+    const begin = (within) => {
+      if (stack.length > DEEPEST) throw tooDeep();
+      stack.push(within);
+    };
     for (let next = from; next < tokens.length; next += 1) {
       const token = tokens[next];
       if (token.text !== undefined) {
@@ -1082,14 +1134,14 @@ function structuredOf(node, html, scope, inFigure = false) {
       if (!inner || !allowed.includes(inner) || stack.at(-1).tag === 'code') return { problem: token.raw };
       if (token.name === 'code') {
         const open = { type: 'code', value: '' };
-        stack.push({ tag: 'code', children: { push: (child) => { open.value += child.value; } }, open });
+        begin({ tag: 'code', children: { push: (child) => { open.value += child.value; } }, open });
       } else if (token.name === 'a') {
         const link = rawLink(token.attributes, { value: token.raw, position: node.position }, scope, element);
         if (link === null) return { problem: null };
-        stack.push({ tag: 'a', children: link.children, open: link });
+        begin({ tag: 'a', children: link.children, open: link });
       } else {
         const open = { type: CELL_MARKS[token.name], children: [] };
-        stack.push({ tag: token.name, children: open.children, open });
+        begin({ tag: token.name, children: open.children, open });
       }
     }
     return { problem: `<${name}>` };
@@ -1200,6 +1252,7 @@ function tableShape({ sections }) {
   if (thead[0].some((cell) => !cell.header)) return { key: 'table-header-plain' };
   if ([...tbody, ...tfoot].some((row) => row.some((cell) => cell.header))) return { key: 'table-header-outside' };
   const columns = thead[0].reduce((sum, cell) => sum + cell.colspan, 0);
+  if (columns > MOST_COLUMNS) return { key: 'table-columns', values: columnsBeyond(columns) };
   const align = Array.from({ length: columns }, () => undefined);
   for (const rows of [thead, tbody, tfoot]) {
     const below = Array.from({ length: columns }, () => 0);
@@ -1228,7 +1281,7 @@ function tableShape({ sections }) {
 // it was written as, and anything else is refused.
 function directiveOf(node, scope) {
   const { rules } = scope;
-  const found = Object.entries(rules.elements).find(([, rule]) => rule.directive?.name === node.name);
+  const found = directiveIn(rules, node.name);
   const mark = node.type === 'leafDirective' ? '::' : ':::';
   if (!found) {
     if (scope.written) return [{ type: 'unreadable' }];
@@ -1671,23 +1724,27 @@ function escapedText(value, context) {
   const chars = [...value];
   const dollars = escapedDollars(chars, level, context.before, context.after);
   const atStart = context.lineStart;
+  const closing = closingIn(value);
+  // Where in `value` the character after `c` begins.
+  let next = 0;
   for (let i = 0; i < chars.length; i += 1) {
     const c = chars[i];
+    next += c.length;
     const before = i > 0 ? chars[i - 1] : context.before;
     const after = i + 1 < chars.length ? chars[i + 1] : context.after;
-    const rest = () => chars.slice(i + 1).join('');
     if (c === '\\' || c === '*' || c === '`') out += `\\${c}`;
     else if (c === '_') out += ALNUM.test(before ?? '') && ALNUM.test(after ?? '') ? c : `\\${c}`;
-    else if (c === '&') out += readsAsEntity(`${c}${rest()}`, context) ? `\\${c}` : c;
-    else if (c === '<') out += readsAsTag(rest(), atStart && i === 0) ? `\\${c}` : c;
-    else if (c === ':') out += beginsDirective(rest(), before, atStart && i === 0, level) || (context.afterMark && i === 0) ? `\\${c}` : c;
+    else if (c === '&') out += readsAsEntity(value, next, context.scope) ? `\\${c}` : c;
+    else if (c === '<') out += readsAsTag(value, next, atStart && i === 0, closing) ? `\\${c}` : c;
+    else if (c === ':') out += beginsDirective(value, next, before, atStart && i === 0, level) || (context.afterMark && i === 0) ? `\\${c}` : c;
     else if (c === '$') out += dollars.has(i) ? '\\$' : c;
     else if (c === '|' && (cell || level >= 2)) out += `\\${c}`;
     else if (level >= 2 && (c === '[' || c === ']' || c === '!' || c === '~')) out += `\\${c}`;
-    else if (atStart && i === 0 && startsLine(c, rest(), level)) out += `\\${c}`;
-    else if (atStart && /^\d$/.test(c) && i < 9 && /^[.)]$/.test(after ?? '') && chars.slice(0, i + 1).every((one) => /^\d$/.test(one)) && /^(?:[ \t]|$)/.test(chars.slice(i + 2).join(''))) {
+    else if (atStart && i === 0 && startsLine(c, value.slice(next), level)) out += `\\${c}`;
+    else if (atStart && /^\d$/.test(c) && i < 9 && /^[.)]$/.test(after ?? '') && chars.slice(0, i + 1).every((one) => /^\d$/.test(one)) && /^(?:[ \t]|$)/.test(chars.slice(i + 2, i + 3).join(''))) {
       out += `${c}\\${after}`;
       i += 1;
+      next += after.length;
     } else out += c;
   }
   if (level >= 1 && (!context.inLink || context.loneSelf)) out = splitAutolinks(out);
@@ -1701,7 +1758,8 @@ const SPACE = /\s/u;
 // formula that stands with the next `$`, or with a formula's right after the text, `after`, one
 // at a time, since a `\$` ends a formula opened before it as well as a `$` does. Strictly, all.
 function escapedDollars(chars, level, before, after) {
-  const dollars = chars.flatMap((c, i) => (c === '$' ? [i] : []));
+  const dollars = [];
+  for (const [i, c] of chars.entries()) if (c === '$') dollars.push(i);
   if (dollars.length === 0 || level >= 2) return new Set(dollars);
   const escaped = new Set(dollars.filter((i) => chars[i + 1] === '$' || (i === 0 ? before : chars[i - 1]) === '$'));
   const opens = (i, k) => {
@@ -1711,11 +1769,14 @@ function escapedDollars(chars, level, before, after) {
     if (!escaped.has(j) && SPACE.test(chars[j - 1])) return false;
     return j === chars.length || !/^\d/.test(chars[j + 1] ?? after ?? '');
   };
-  for (;;) {
-    const opener = dollars.find(opens);
-    if (opener === undefined) return escaped;
-    escaped.add(opener);
+  for (let k = 0; k < dollars.length;) {
+    if (opens(dollars[k], k)) {
+      escaped.add(dollars[k]);
+      // The one before it may open a formula now.
+      k = Math.max(0, k - 1);
+    } else k += 1;
   }
+  return escaped;
 }
 
 // What GFM would make a link of itself, split by an empty comment. The reader takes a
@@ -1724,7 +1785,7 @@ export function splitAutolinks(text) {
   return text
     .replace(/(?<![\p{L}\p{N}])www\./giu, (found) => `${found.slice(0, 3)}${COMMENT}.`)
     .replace(/(https?|ftp):\/\//giu, (_, scheme) => `${scheme}${COMMENT}://`)
-    .replace(/([\p{L}\p{N}._+-]+)@(?=[\p{L}\p{N}-]+\.[\p{L}\p{N}.-]*[\p{L}\p{N}])/gu, `$1${COMMENT}@`);
+    .replace(/(?<![\p{L}\p{N}._+-])([\p{L}\p{N}._+-]+)@(?=[\p{L}\p{N}-]+\.[\p{L}\p{N}.-]*[\p{L}\p{N}])/gu, `$1${COMMENT}@`);
 }
 
 // What Markdown reads as more at the start of a line.
@@ -1735,98 +1796,113 @@ function startsLine(c, rest, level) {
   return level >= 2 && c === '=';
 }
 
-// Whether a colon begins a directive: before a name no colon follows, unless a colon
-// comes right before it, and at a line's start before more colons. Strictly, every
-// colon before a letter or a digit.
-function beginsDirective(rest, before, lineStart, level) {
-  if (lineStart && rest.startsWith(':')) return true;
-  const name = NAME_START.exec(rest)?.[0];
+// Whether a colon begins a directive, `at` where in the text what follows it begins: before a name
+// no colon follows, unless a colon comes right before it, and at a line's start before more
+// colons. Strictly, every colon before a letter or a digit.
+function beginsDirective(text, at, before, lineStart, level) {
+  if (lineStart && text[at] === ':') return true;
+  const name = matchAt(NAME_AT, text, at)?.[0];
   if (!name) return false;
   if (level >= 2) return true;
   if (before === ':') return false;
-  return rest[name.length] !== ':';
+  return text[at + name.length] !== ':';
 }
 
-function readsAsEntity(text, context) {
-  const match = /^&(#\d{1,7};|#[xX][0-9a-fA-F]{1,6};|[a-zA-Z][a-zA-Z0-9]*;)/.exec(text);
-  if (!match) return false;
-  if (match[1].startsWith('#')) return true;
-  return readsAsReference(`&${match[1]}`, context.scope) !== null;
+// What a pattern of the flag `y` matches in a text at a place, or null.
+function matchAt(pattern, text, at) {
+  pattern.lastIndex = at;
+  return pattern.exec(text);
+}
+const NAME_AT = new RegExp(DIRECTIVE_NAME.source, 'uy');
+const ENTITY_AT = /(?:#\d{1,7};|#[xX][0-9a-fA-F]{1,6};|[a-zA-Z][a-zA-Z0-9]*;)/y;
+
+// Whether an `&` begins a character reference, `at` where in the text what follows it begins.
+function readsAsEntity(text, at, scope) {
+  const name = matchAt(ENTITY_AT, text, at)?.[0];
+  if (!name) return false;
+  if (name.startsWith('#')) return true;
+  return readsAsReference(`&${name}`, scope) !== null;
 }
 
-// Whether a `<` opens what the reader reads as a tag, a comment, or a bare address; at
-// a line's start, what could open an HTML block at all.
-function readsAsTag(rest, lineStart) {
-  if (lineStart && /^[a-zA-Z/!?]/.test(rest)) return true;
-  return /^(?:[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][-\w:.]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>|\/[a-zA-Z][a-zA-Z0-9-]*\s*>|!--.*?-->|\?.*?\?>|![a-zA-Z][^>]*>|!\[CDATA\[.*?\]\]>|[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*>|[^\s<>@]+@[^\s<>]+>)/s.test(rest);
+// Where in a text the last of each mark begins that closes what a `<` opens, whatever stands
+// between them: each what it opens as, what closes it, and where that stands last, found once.
+const CLOSED = [[/!--/y, '-->'], [/\?/y, '?>'], [/![a-zA-Z]/y, '>'], [/!\[CDATA\[/y, ']]>']];
+function closingIn(text) {
+  let last = null;
+  return () => (last ??= CLOSED.map(([opens, closes]) => ({ opens, last: text.lastIndexOf(closes) })));
+}
+const TAG_AT = /(?:[a-zA-Z][a-zA-Z0-9-]*(?:\s+[a-zA-Z_:][-\w:.]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>|\/[a-zA-Z][a-zA-Z0-9-]*\s*>|[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*>|[^\s<>@]+@[^\s<>]+>)/y;
+
+// Whether a `<` opens what the reader reads as a tag, a comment, or a bare address, `at` where in
+// the text what follows it begins; at a line's start, what could open an HTML block at all.
+// `closing`: closingIn() of the text.
+function readsAsTag(text, at, lineStart, closing) {
+  if (lineStart && /^[a-zA-Z/!?]/.test(text.slice(at, at + 1))) return true;
+  if (matchAt(TAG_AT, text, at) !== null) return true;
+  return /[!?]/.test(text[at] ?? '') && closing().some(({ opens, last }) => last >= at + (matchAt(opens, text, at)?.[0].length ?? Infinity));
 }
 
 const firstChar = (node) => {
   if (node === undefined) return undefined;
   if (node.type === 'math') return '$';
-  return node.type === 'text' ? [...node.value][0] : '*';
+  return node.type === 'text' ? /^./su.exec(node.value)?.[0] : '*';
 };
+const lastChar = (text) => /.$/su.exec(text.slice(-2))?.[0];
 
 // Inline nodes in the exact form. `context` holds the block's level, whether a line
 // starts here, and what stands around.
 function inlineText(nodes, context) {
-  let out = '';
+  const written = [];
+  let { before } = context;
   nodes.forEach((node, index) => {
-    const before = out === '' ? context.before : [...out].at(-1);
     const after = firstChar(nodes[index + 1]) ?? context.after;
-    const lineStart = context.state.lineStart;
-    const afterMark = nodes[index - 1]?.type === 'footnote' && context.state.markAtStart;
-    context.state.markAtStart = false;
-    if (node.type !== 'text' && node.type !== 'break') context.state.lineStart = false;
-    switch (node.type) {
-      case 'text':
-        out += escapedText(node.value, { ...context, before, after, lineStart, afterMark });
-        context.state.lineStart = false;
-        break;
-      case 'break':
-        out += '\\\n';
-        context.state.lineStart = true;
-        break;
-      case 'code':
-        out += inlineCode(node.value, context);
-        break;
-      case 'math':
-        // A formula's closing `$` that a digit or another formula follows closes none: the first
-        // fallback ends it with the empty comment.
-        out += formulaText(node.value, { cell: context.cell, after, fallback: context.level >= 1 });
-        break;
-      case 'footnote':
-        out += `[^${node.n}]`;
-        context.state.markAtStart = lineStart;
-        break;
-      case 'strong':
-        out += wrapped(node.children, context, context.level >= 3 ? ['<strong>', '</strong>'] : ['**', '**'], before, after);
-        break;
-      case 'em': {
-        const mark = ALNUM.test(before ?? '') || ALNUM.test(after ?? '') ? '*' : '_';
-        out += wrapped(node.children, context, context.level >= 3 ? ['<em>', '</em>'] : [mark, mark], before, after);
-        break;
-      }
-      case 's':
-        out += wrapped(node.children, context, context.level >= 3 ? ['<del>', '</del>'] : ['~~', '~~'], before, after);
-        break;
-      case 'sup':
-        out += wrapped(node.children, context, ['<sup>', '</sup>'], before, after);
-        break;
-      case 'sub':
-        out += wrapped(node.children, context, ['<sub>', '</sub>'], before, after);
-        break;
-      case 'link':
-        out += linkText(node, context);
-        break;
-      case 'image':
-        out += `![${altText(node.alt, context.level, context.scope)}](${linkAddress(node.src, context)})`;
-        break;
-      default:
-        throw new Error(`the body check cannot write an inline ${node.type}`);
-    }
+    const text = inlineNode(node, context, { before, after, afterMark: nodes[index - 1]?.type === 'footnote' && context.state.markAtStart });
+    if (text === '') return;
+    written.push(text);
+    before = lastChar(text);
   });
-  return out;
+  return written.join('');
+}
+
+function inlineNode(node, context, { before, after, afterMark }) {
+  const { lineStart } = context.state;
+  context.state.markAtStart = false;
+  if (node.type !== 'text' && node.type !== 'break') context.state.lineStart = false;
+  switch (node.type) {
+    case 'text':
+      context.state.lineStart = false;
+      return escapedText(node.value, { ...context, before, after, lineStart, afterMark });
+    case 'break':
+      context.state.lineStart = true;
+      return '\\\n';
+    case 'code':
+      return inlineCode(node.value, context);
+    case 'math':
+      // A formula's closing `$` that a digit or another formula follows closes none: the first
+      // fallback ends it with the empty comment.
+      return formulaText(node.value, { cell: context.cell, after, fallback: context.level >= 1 });
+    case 'footnote':
+      context.state.markAtStart = lineStart;
+      return `[^${node.n}]`;
+    case 'strong':
+      return wrapped(node.children, context, context.level >= 3 ? ['<strong>', '</strong>'] : ['**', '**'], before, after);
+    case 'em': {
+      const mark = ALNUM.test(before ?? '') || ALNUM.test(after ?? '') ? '*' : '_';
+      return wrapped(node.children, context, context.level >= 3 ? ['<em>', '</em>'] : [mark, mark], before, after);
+    }
+    case 's':
+      return wrapped(node.children, context, context.level >= 3 ? ['<del>', '</del>'] : ['~~', '~~'], before, after);
+    case 'sup':
+      return wrapped(node.children, context, ['<sup>', '</sup>'], before, after);
+    case 'sub':
+      return wrapped(node.children, context, ['<sub>', '</sub>'], before, after);
+    case 'link':
+      return linkText(node, context);
+    case 'image':
+      return `![${altText(node.alt, context.level, context.scope)}](${linkAddress(node.src, context)})`;
+    default:
+      throw new Error(`the body check cannot write an inline ${node.type}`);
+  }
 }
 
 const wrapped = (children, context, [open, close], before, after) => `${open}${inlineText(children, { ...context, before: [...open].at(-1) ?? before, after: close[0] ?? after })}${close}`;
@@ -1910,8 +1986,11 @@ function quoteText(node, level, scope) {
   return parts.join('\n\n').split('\n').map((line) => (line === '' ? '>' : `> ${line}`)).join('\n');
 }
 
+// How long the longest of some texts is, at least `least`.
+const longestOf = (texts, least) => texts.reduce((longest, text) => Math.max(longest, text.length), least);
+
 function codeText(value) {
-  const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map((run) => run.length));
+  const longest = longestOf(value.match(/`+/g) ?? [], 0);
   const fence = '`'.repeat(Math.max(3, longest + 1));
   return `${fence}\n${value}\n${fence}`;
 }
@@ -1994,16 +2073,18 @@ function spannedRows(rows, align, tag) {
 function altText(alt, level, scope) {
   const chars = [...alt];
   const dollars = escapedDollars(chars, level, undefined, undefined);
+  const closing = closingIn(alt);
   let out = '';
+  let next = 0;
   for (let i = 0; i < chars.length; i += 1) {
     const c = chars[i];
-    const rest = () => chars.slice(i + 1).join('');
+    next += c.length;
     if ('\\*`[]'.includes(c)) out += `\\${c}`;
     else if (c === '$') out += dollars.has(i) ? '\\$' : c;
     else if (c === '_') out += ALNUM.test(chars[i - 1] ?? '') && ALNUM.test(chars[i + 1] ?? '') ? c : `\\${c}`;
-    else if (c === '&') out += readsAsEntity(`${c}${rest()}`, { scope }) ? `\\${c}` : c;
-    else if (c === '<') out += readsAsTag(rest(), false) ? `\\${c}` : c;
-    else if (c === ':') out += beginsDirective(rest(), chars[i - 1], false, level) ? `\\${c}` : c;
+    else if (c === '&') out += readsAsEntity(alt, next, scope) ? `\\${c}` : c;
+    else if (c === '<') out += readsAsTag(alt, next, false, closing) ? `\\${c}` : c;
+    else if (c === ':') out += beginsDirective(alt, next, chars[i - 1], false, level) ? `\\${c}` : c;
     else if (level >= 2 && (c === '!' || c === '~')) out += `\\${c}`;
     else out += c;
   }
@@ -2040,7 +2121,7 @@ export function directiveValueIn(written) {
 // line after its opening fence and before its closing one, and around nothing, its closing fence
 // on the next line.
 export function containerText(head, inner) {
-  const longest = Math.max(2, ...[...inner.matchAll(/^ *(:{3,})/gm)].map(([, fence]) => fence.length));
+  const longest = longestOf([...inner.matchAll(/^ *(:{3,})/gm)].map(([, fence]) => fence), 2);
   const fence = ':'.repeat(longest + 1);
   return inner === '' ? `${fence}${head}\n${fence}` : `${fence}${head}\n\n${inner}\n\n${fence}`;
 }
@@ -2118,43 +2199,78 @@ function readWritten(nodes, text, scope) {
 
 const MOST = 3;
 
+// The nodes of the written body's tree by the block each begins in, `lines` the line each block
+// begins on.
+function groupsOf(tree, lines) {
+  const groups = lines.map(() => []);
+  for (const node of tree.children ?? []) {
+    const start = node.position.start.line;
+    let [low, high] = [0, lines.length - 1];
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (lines[middle] <= start) low = middle;
+      else high = middle - 1;
+    }
+    groups[low]?.push(node);
+  }
+  return groups;
+}
+
+// Whether every block of the written body is read by its own text alone, wherever it stands: the body
+// holds no definition but the footnotes', each where it was written, by which the others are read.
+function readApart(blocks, groups) {
+  const holdsDefinition = (node) => node.type === 'definition' || node.type === 'footnoteDefinition' || (node.children ?? []).some(holdsDefinition);
+  return blocks.every(({ node }, index) => {
+    const [first, ...rest] = groups[index];
+    if (node.type !== 'definition') return !groups[index].some(holdsDefinition);
+    return first?.type === 'footnoteDefinition' && first.identifier === String(node.n) && ![...first.children, ...rest].some(holdsDefinition);
+  });
+}
+
 // The model written, each block at the first level the reader reads back as the
-// source. A block still read wrong at the last level is refused. One block's level is
-// raised at a time, the first read wrong, as what one block is taken for can change
-// how a later one reads.
+// source. A block still read wrong at the last level is refused. The first block read
+// wrong has its level raised, and so has each after it whose own text is why: one that
+// begins as a block of its own, after the last has ended, where every block is read apart
+// (readApart()). Any other may be read wrong for what one before it is taken for, and is
+// read again once that is right. A body read more often than one may be is refused at the
+// block it has come to.
 export function writeBody(model, hands) {
-  const scope = { ...hands, problems: [], warnings: [] };
+  const scope = { ...hands, problems: [], warnings: [], references: new Map() };
   const { blocks } = model;
   for (const block of blocks) resolveBlock(block.node, scope, block.path);
   if (scope.problems.length > 0) return { body: null, problems: sorted(scope.problems), warnings: sorted(scope.warnings), embeds: [] };
   const expected = blocks.map(({ node }) => JSON.stringify([node]));
   const levels = blocks.map(() => 0);
   const failed = new Set();
+  let again = 0;
+  const raise = (index) => {
+    if (levels[index] === MOST || again > MOST_READ_AGAIN) {
+      failed.add(index);
+      const { path, name, line } = blocks[index];
+      scope.problems.push(entryAt(hands.rules, path, name, line, said('refusal.read-back', { element: labelOf(hands.rules, name) })));
+      return;
+    }
+    // A level that writes the same bytes as the one below reads no better.
+    const was = blockText(blocks[index].node, levels[index], scope);
+    do levels[index] += 1;
+    while (levels[index] < MOST && blockText(blocks[index].node, levels[index], scope) === was);
+  };
   for (;;) {
     const { lines, text } = bodyText(blocks, levels, scope);
-    const tree = hands.reader.tree(text);
-    const groups = blocks.map(() => []);
-    for (const node of tree.children ?? []) {
-      const start = node.position.start.line;
-      let index = lines.findIndex((line, i) => start >= line && (i + 1 === lines.length || start < lines[i + 1]));
-      if (index === -1) index = 0;
-      groups[index]?.push(node);
-    }
-    const wrong = blocks.findIndex((_, index) => !failed.has(index) && JSON.stringify(readWritten(groups[index], text, scope)) !== expected[index]);
-    if (wrong === -1) {
+    const groups = groupsOf(hands.reader.tree(text), lines);
+    const wrong = blocks.flatMap((_, index) => (!failed.has(index) && JSON.stringify(readWritten(groups[index], text, scope)) !== expected[index] ? [index] : []));
+    if (wrong.length === 0 || (again > MOST_READ_AGAIN && failed.size > 0)) {
       const body = failed.size > 0 ? null : text;
       return { body, problems: sorted(scope.problems), warnings: sorted(scope.warnings), embeds: embedsOf(blocks, hands) };
     }
-    if (levels[wrong] === MOST) {
-      failed.add(wrong);
-      const { path, name, line } = blocks[wrong];
-      scope.problems.push(entryAt(hands.rules, path, name, line, said('refusal.read-back', { element: labelOf(hands.rules, name) })));
-      continue;
+    const apart = wrong.length > 1 && readApart(blocks, groups);
+    let ended = 0;
+    let from = 0;
+    for (const index of wrong) {
+      for (; from < index; from += 1) ended = Math.max(ended, groups[from].at(-1)?.position.end.line ?? 0);
+      if (index === wrong[0] || (apart && ended < lines[index] && groups[index][0]?.position.start.line === lines[index])) raise(index);
     }
-    // A level that writes the same bytes as the one below reads no better.
-    const was = blockText(blocks[wrong].node, levels[wrong], scope);
-    do levels[wrong] += 1;
-    while (levels[wrong] < MOST && blockText(blocks[wrong].node, levels[wrong], scope) === was);
+    again += text.length;
   }
 }
 

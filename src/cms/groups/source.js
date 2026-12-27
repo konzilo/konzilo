@@ -9,23 +9,24 @@
 // form of a format (config.js), so a file is read alike whatever collection it is of, which the
 // format is not told.
 
-import { parse } from 'yaml';
-
 import { FEED_ITEM } from '../../format/feed-post.js';
 import { SOURCE_ITEM } from '../../format/source-post.js';
 import { PUBLISHED_WITH } from '../../format/publishing-sets.js';
+import { fieldsIn } from '../../format/source-file.js';
 
 const FRONT_MATTER = /^---[ \t]*\n(?:(?<head>[\s\S]*?)\n)?---[ \t]*(?:\n(?<body>[\s\S]*))?$/s;
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isEmpty = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
 
-// The file as Sveltia reads YAML front matter: what it holds, with the text below as `body`.
+// The file as Sveltia reads YAML front matter: what it holds, with the text below as `body`. One whose
+// fields the site does not read throws, which Sveltia tells of, by the file's name, and goes on.
 export function frontMatterOf(text) {
   const found = FRONT_MATTER.exec(text.replace(/\r\n?/g, '\n').trim());
   if (!found) return { body: text };
   const { head = '', body } = found.groups;
-  const read = parse(head);
+  const { value: read, reason } = fieldsIn(head);
+  if (reason) throw new Error(`${reason.name} ${JSON.stringify(reason.values)}`);
   const fields = isObject(read) ? read : {};
   return Object.hasOwn(fields, 'body') ? fields : { ...fields, body: body?.replace(/^\n/, '') };
 }

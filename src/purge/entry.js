@@ -19,14 +19,13 @@
 
 import { createHash } from 'node:crypto';
 
-import { parse as parseYaml } from 'yaml';
-
 import { termSlug } from '../format/addresses.js';
 import { comingFolder, VERSION_OF, versionKeyOf } from '../format/coming-version.js';
 import { documentAddress, documentEntryFiles, documentFile, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_TYPES, DOCUMENTS_FOLDER, documentOfAddress, entrySlug, factsFile, ORIGINAL_FOLDERS } from '../format/documents.js';
 import { lfsObject } from '../format/lfs.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER, mediaOriginal } from '../format/masters.js';
 import { keyOf, REDIRECTS_FILE } from '../format/redirects.js';
+import { fieldsIn } from '../format/source-file.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { blobsOf, BRANCH, gitText, purgeHistories, PurgeRefusal } from './histories.js';
 
@@ -83,12 +82,8 @@ const exists = async (git, object) => {
 // be read.
 function frontMatterOf(bytes) {
   const [, head] = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(Buffer.from(bytes).toString('utf8')) ?? [];
-  try {
-    const read = parseYaml(head ?? '');
-    return read !== null && typeof read === 'object' ? read : {};
-  } catch {
-    return {};
-  }
+  const { value } = fieldsIn(head ?? '');
+  return value !== null && typeof value === 'object' ? value : {};
 }
 
 // The addresses a post's own file gives it beside its own, `otherAddresses`.

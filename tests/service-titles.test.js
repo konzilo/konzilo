@@ -158,6 +158,31 @@ describe('the list of titles', () => {
       ],
     });
   }));
+  // One file never keeps the list from every editor, however deep, long or broken it is.
+  const MENUS = siteDescription({ language: 'en_GB', images: IMAGES, types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading'], fields: {} } }, taxonomies: { topics: { address: '/topics/{slug}/' } }, menus: { main: { label: 'Main menu' } } });
+  const deep = (depth) => `${'['.repeat(depth)}${']'.repeat(depth)}`;
+  test('lists every other post and term beside files nobody could write', withService({
+    site: MENUS,
+    files: {
+      ...SOURCE,
+      'articles/iiiiiiiiiiii.md': post({ title: 'Deep quotes', status: 'published' }, `${'> '.repeat(5000)}Deep\n`),
+      'articles/jjjjjjjjjjjj.md': post({ title: 'Deep fields', status: 'published', x: deep(5000) }),
+      'articles/kkkkkkkkkkkk.md': post({ title: '*Unknown', status: 'published' }),
+      'articles/llllllllllll.md': post({ title: '{ toString: 1 }', status: '{ toString: 1 }', otherAddresses: '[{ address: { toString: 1 }, answer: { toString: 1 } }]' }),
+      'articles/mmmmmmmmmmmm.md': `---\n${Array.from({ length: 100_000 }, (_, at) => `k${at}: 1`).join('\n')}\n---\n`,
+      'topics/nnnnnnnnnnnn.json': `{ "name": ${deep(20_000)} }`,
+      'document-library/d0c000000002.json': `{ "title": ${deep(20_000)}, "slug": ${deep(20_000)}, "file": ${deep(20_000)} }`,
+      'menus/main.json': `{ "items": [${'{ "title": "A", "post": { "toString": 1 }, "items": ['.repeat(5000)}${']}'.repeat(5000)}] }`,
+    },
+  }, async ({ titles }) => {
+    const from = performance.now();
+    const answer = await titles('ebba', 'GET', '?posts=every');
+    assert.equal(answer.status, 200);
+    assert.ok(performance.now() - from < 5000);
+    for (const id of ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'eeeeeeeeeeee', 'd0c000000001']) assert.ok(answer.body.titles.some((one) => one.id === id && one.title), id);
+    assert.equal(answer.body.titles.find(({ id }) => id === 'iiiiiiiiiiii').title, 'Deep quotes');
+  }));
+
   // A coming version is no post of its own (ADR 0098): no link and no chosen post may name it.
   test('lists no coming version, whatever its status, also where every post is asked for', withService({
     files: { ...SOURCE, 'articles-coming/hhhhhhhhhhhh.md': post({ title: 'The harbour, rebuilt', status: 'scheduled', moment: '2026-12-24T08:00:00Z', versionOf: 'aaaaaaaaaaaa' }), 'notes-coming/iiiiiiiiiiii.md': post({ title: 'A note, corrected', status: 'published', versionOf: 'dddddddddddd' }) },

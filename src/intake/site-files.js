@@ -13,7 +13,7 @@ import { menuItems } from './menus.js';
 import { fileText, writtenBody } from './post-file.js';
 import { insertOf, leadsTo } from './resolve.js';
 import { ruleForFile } from './rules-file.js';
-import { inBody, refuse } from './run.js';
+import { about, aboutEach, inBody, readFrom, refuse } from './run.js';
 import { settingsFor, undeclaredSettings } from './settings.js';
 import { sha256 } from './source.js';
 import { termLedgerKey } from './terms.js';
@@ -33,7 +33,7 @@ export function notFoundFiles(run, files) {
   if (!usable.some((post) => post.tag === main)) {
     run.warnings.push(named({ file: 'settings.json', setting: 'notFound.page', reason: say('warning.not-found-none') }));
   }
-  for (const post of usable) {
+  aboutEach(usable, readFrom, (post) => {
     const path = post.tag === main || !post.tag ? 'not-found.md' : `not-found/${post.tag}.md`;
     const from = climb(path);
     post.masters = new Map();
@@ -42,7 +42,7 @@ export function notFoundFiles(run, files) {
     const { body, problems, warnings, embeds } = writtenBody(post, hands);
     if (problems.length > 0) {
       for (const problem of problems) refuse(run, post, inBody(problem, post));
-      continue;
+      return;
     }
     files.set(path, fileText([['title', JSON.stringify(post.title)]], body));
     post.written = {
@@ -58,7 +58,7 @@ export function notFoundFiles(run, files) {
       documents: post.documents,
       notFound: true,
     };
-  }
+  });
 }
 
 // Whether the publisher's postal address, in any language's settings of `results`, has a part but
@@ -132,10 +132,10 @@ export function menuFiles(run, files) {
       if (run.gated.has(path)) continue;
       const source = run.source.menus.get(name);
       if (source?.refused) continue;
-      const read = menuItems(source?.value ?? { items: [] }, (id) => {
+      const read = about(path, () => menuItems(source?.value ?? { items: [] }, (id) => {
         const target = leadsTo(run, id, language);
         return target.reason ? target : target.none !== undefined ? { none: target.none ?? '' } : target;
-      });
+      }));
       if (read.problems.length > 0) {
         for (const { entry, reason } of read.problems) run.refusals.push(named({ file: path, entry, reason }));
         continue;

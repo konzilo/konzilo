@@ -260,6 +260,7 @@ const cases = {
   'math-unreadable': [() => inArticle('A formula, $\\foo + 1$, here'), inBlock('paragraph')],
   'math-unfinished': [() => inArticle('A formula, $\\frac{1}{$, here'), inBlock('paragraph')],
   'code-language': [() => inArticle('```js\nlet x;\n```'), inBlock('code'), 'warning'],
+  'table-columns': [() => inArticle(table('<thead>\n<tr><th colspan="1001">A</th></tr>\n</thead>')), inBlock('table')],
   'table-row': [() => inArticle('| A |\n| --- |\n| 1 | 2 |'), inBlock('table')],
   'table-no-header': [() => inArticle('|  |\n| --- |\n| 1 |'), inBlock('table')],
   'table-header-rows': [() => inArticle(table('<thead>\n<tr><th>A</th></tr>\n<tr><th>B</th></tr>\n</thead>')), inBlock('table')],
@@ -341,9 +342,16 @@ const cases = {
     }, 'Hello world');
   }, inBlock('paragraph')],
 
+  'body-deep': [() => inArticle(`${'> '.repeat(200)}Deep`), inBlock('quote')],
+  'body-marks': [() => inArticle('a:b '.repeat(100_000)), inBlock('paragraph')],
+
   'source-frontmatter': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': 'No frontmatter at all' }), { line: 1 }],
   'source-yaml': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': '---\ntitle: "x\nstatus: [\n---\n\nBody\n' }), { line: true }],
   'source-json': [() => withFiles({ 'menus/main.json': '{ not json' }), { file: 'menus/main.json' }],
+  'source-deep': [() => withFiles({ 'menus/main.json': `${'['.repeat(200)}${']'.repeat(200)}` }), { file: 'menus/main.json' }],
+  'source-key': [() => withFiles({ 'menus/main.json': '{ "toString": 1 }' }), { file: 'menus/main.json' }],
+  'source-large': [() => onePost({}, 'Words. '.repeat(300_000)), { line: 1 }],
+  'source-broke': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({}, 'Words.') }, { reader: { ...reader, tree: () => { throw new Error('broke'); } } }), { file: 'articles/aaaaaaaaaaaa.md' }],
   status: [() => onePost({ status: 'perhaps' }), { field: 'status' }],
   'scheduled-date': [() => onePost({ status: 'scheduled' }), { field: 'status' }],
   'scheduled-passed': [() => onePost({ status: 'scheduled', date: '2026-01-01T00:00:00Z' }), { post: true, field: 'date' }, 'warning'],
@@ -1131,9 +1139,14 @@ test('a refused post leaves the rest of the site as it is', () => {
   assert.ok(!files.some(({ path }) => path === 'articles/an-article.md'));
 });
 
-test('fails closed: a check that breaks writes nothing', () => {
-  const broken = { tree: () => { throw new Error('the reader broke'); } };
-  assert.throws(() => run({ 'articles/aaaaaaaaaaaa.md': article({}, 'Text.'), 'settings.json': settled }, site, { reader: broken }), /the reader broke/);
+test('a reader that breaks at every post writes none anew, and leaves the site each as it was', () => {
+  const files = { 'articles/aaaaaaaaaaaa.md': article({}, 'Text.'), 'settings.json': settled };
+  const { ledger } = run(files, site);
+  const { refusals, files: written, keep, broken } = run({ ...files, 'articles/aaaaaaaaaaaa.md': article({}, 'New text.') }, site, { ledger, reader: { tree: () => { throw new Error('the reader broke'); } } });
+  assert.deepEqual(refusals.map(({ file, name }) => [file, name]), [['articles/aaaaaaaaaaaa.md', 'refusal.source-broke']]);
+  assert.ok(!written.some(({ path }) => path.startsWith('articles/')));
+  assert.deepEqual(keep, ['articles/an-article.md']);
+  assert.deepEqual(broken.map(({ file, error }) => [file, error.message]), [['articles/aaaaaaaaaaaa.md', 'the reader broke']]);
 });
 
 test('a non-Admin may change a post, and an Admin what is an Admin\'s', () => {

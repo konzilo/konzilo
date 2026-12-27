@@ -4,8 +4,9 @@
 // so it checks across them, and a post, its image and its terms move together.
 //
 // A refused post gets no new file and keeps the one it was last published with, by the
-// ledger, even after its slug has changed; other posts are unaffected. When the check
-// itself breaks it throws, and nothing is written.
+// ledger, even after its slug has changed; other posts are unaffected. So is a file whose
+// reading breaks, with what broke it told in the log. When the check itself breaks, about
+// no file of its own, it throws, and nothing is written.
 
 import { isObject, MARKUP } from '../checks.js';
 import { canonicalAddress } from '../format/addresses.js';
@@ -33,7 +34,7 @@ import { bodyProblems, fieldsOf, fileText, momentOf, otherAddressesIn, published
 import { heldByOf, holdSets, readPublishingSets, reckonWholes, refusedInSets, translationSetOf, wentOut } from './publishing-sets.js';
 import { reader as siteReader } from './reader.js';
 import { readRules, undeclaredRules } from './rules-file.js';
-import { aboutPost, groupBy, inBody, ofPost, ownOf, refuse, stateOf } from './run.js';
+import { about, aboutEach, aboutPost, FilesBroke, groupBy, inBody, ofPost, ownOf, readFrom, refuse, stateOf } from './run.js';
 import { chosenIn } from './settings.js';
 import { consentFile, menuFiles, notFoundFiles, redirectsFile, settingsFiles } from './site-files.js';
 import { readSource, sha256 } from './source.js';
@@ -99,7 +100,7 @@ const STATUSES = new Set(POST_STATUSES);
 // its post is refused alone: the run is made again without it, so that its post is written from the
 // coming version before it, or from the post's own file.
 //
-// Returns { files, refusals, warnings, keep, ledger, posts, termPages, next }: `keep`, the
+// Returns { files, refusals, warnings, keep, ledger, posts, termPages, next, broken }: `keep`, the
 // paths of the content files that stay though no file here writes them, a refused post's own
 // and what it names, and what a refused settings file names; `posts`, what became of each
 // source file of a post, `state` being `live`, `refused`, `waiting` for its moment `at`, or
@@ -112,7 +113,8 @@ const STATUSES = new Set(POST_STATUSES);
 // `terms`, `assumed` where its moment `at` takes what the timeline knows nothing of as
 // happening on time, and `untimed` where nothing known tells when they will hold, which a live
 // preview shows as it shows a draft. `posts` holds each coming version's file too, after the posts',
-// as versionReports() gives it, told from a post's by its `versionOf`.
+// as versionReports() gives it, told from a post's by its `versionOf`. `broken`, each source file whose
+// reading broke, { file, error }, for the log: it is among the refusals, and nothing else is.
 //
 // A post a trigger counted as published that is refused, or held back by its publishing set, in the
 // end published nothing: the run is made again without it, until every post that went out by its
@@ -139,30 +141,45 @@ export function intake(options) {
   let facesTried = 0;
   // The datasets stand apart from the posts, so they are read once, whatever the runs below make.
   const datasets = readDatasets(options.files, site, { now: clock, ledger: normalLedger(options.ledger ?? null), changes, preview: options.preview, datasetFiles: options.datasetFiles });
-  for (;;) {
-    const run = intakeOnce({ ...options, changes, site, now: clock }, excluded, refusedBefore, failed, faces);
+  // Each source file whose reading broke, by its path, with what was thrown: the run is made again
+  // with it refused, and only a fault about no one file stops the run.
+  const broken = new Map();
+  // One run, and its result where nothing it found makes another.
+  const attempt = () => {
+    const run = intakeOnce({ ...options, changes, site, now: clock }, { excluded, refusedBefore, failed, faces, broken });
     const refusedAsPosts = failedVersions(run);
     if (refusedAsPosts.length > 0) {
       for (const [path, refusals] of refusedAsPosts) failed.set(path, refusals);
-      continue;
+      return null;
     }
     const found = facesOf(run);
     if (!sameFaces(found, faces) && facesTried <= run.source.versions.length) {
       faces = found;
       facesTried += 1;
-      continue;
+      return null;
     }
     const unpublished = [...run.counted].filter((key) => (run.refused.has(key) || run.posts.get(key)?.heldBack) && !excluded.has(key));
     const holding = refusedInSets(run).filter((key) => !refusedBefore.has(key));
     if (unpublished.length === 0 && holding.length === 0) return unconfirmedApart(assemble(run, datasets));
     for (const key of unpublished) excluded.add(key);
     for (const key of holding) refusedBefore.set(key, run.refused.get(key));
+    return null;
+  };
+  for (;;) {
+    try {
+      const result = attempt();
+      if (result !== null) return { ...result, broken: [...datasets.broken, ...[...broken].map(([file, error]) => ({ file, error }))] };
+    } catch (error) {
+      const faults = error instanceof FilesBroke ? error.faults.filter(({ file }) => !broken.has(file)) : [];
+      if (faults.length === 0) throw error;
+      for (const fault of faults) broken.set(fault.file, fault.error);
+    }
   }
 }
 
 const sameFaces = (a, b) => JSON.stringify([...a].sort(([one], [other]) => (one < other ? -1 : 1))) === JSON.stringify([...b].sort(([one], [other]) => (one < other ? -1 : 1)));
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, design = null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES, granted = NOTHING_GRANTED }, excluded, refusedBefore, failedVersionsBefore, faces) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, design = null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES, granted = NOTHING_GRANTED }, { excluded, refusedBefore, failed, faces, broken }) {
   const run = {
     site,
     now: clock,
@@ -186,12 +203,12 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     assume,
     excluded,
     refusedBefore,
-    failedVersions: failedVersionsBefore,
+    failedVersions: failed,
     faces,
     refused: new Map(),
     warnings: [],
     refusals: [],
-    source: readSource(files, site),
+    source: readSource(files, site, broken),
   };
   // An original a source's account changed where it may not is none the site takes either.
   const originals = run.documents;
@@ -208,7 +225,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   alignTranslations(run);
   run.posts = new Map(run.source.posts.map((post) => [post.key, post]));
   run.postsById = groupBy(run.source.posts, (post) => post.id);
-  for (const post of run.source.posts) ownStateOf(post, run);
+  aboutEach(run.source.posts, readFrom, (post) => ownStateOf(post, run));
   for (const post of run.source.posts) keepRefusedBefore(post, run);
   readVersions(run);
   reckonWholes(run);
@@ -219,7 +236,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
   takeVersionsOut(run);
   alignReplaced(run);
   chooseStartPage(run);
-  for (const post of run.source.posts) if (post.on) checkPost(post, run);
+  aboutEach(run.source.posts.filter((post) => post.on), readFrom, (post) => checkPost(post, run));
   copiedOthers(run);
   settle(run);
   // The posts whose publishing released another, which must be published themselves.
@@ -284,10 +301,10 @@ function readAdminFiles(run) {
   const unusable = source.settings?.refused || run.gated.has('settings.json') || !isObject(run.settingsSource);
   if (source.settings && !source.settings.refused && !isObject(run.settingsSource)) run.refusals.push(named({ file: 'settings.json', reason: say('refusal.setting-shape') }));
   run.settingsRefused = Boolean(unusable);
-  run.chosen = unusable ? run.ledger.chosen : chosenIn(run.settingsSource);
+  run.chosen = unusable ? run.ledger.chosen : about('settings.json', () => chosenIn(run.settingsSource));
   // A file an Admin has not accepted says nothing here: the rules go on as they were.
   const rulesUsable = source.redirects && !source.redirects.refused && !run.gated.has('redirects.json');
-  const read = readRules(rulesUsable ? source.redirects.value : { rules: [] }, { adminPaths: adminPaths(run.site) });
+  const read = about(REDIRECTS_FILE, () => readRules(rulesUsable ? source.redirects.value : { rules: [] }, { adminPaths: adminPaths(run.site) }));
   run.rules = read;
   run.rulesRefused = Boolean(source.redirects?.refused || run.gated.has('redirects.json') || read.problems.length > 0);
   for (const { setting, entry, reason } of read.problems) run.refusals.push(named({ file: REDIRECTS_FILE, setting, entry, reason }));
@@ -701,9 +718,7 @@ function settle(run) {
     if (holdAddresses(run)) continue;
     if (run.several && checkSets(run)) continue;
     const before = run.refused.size;
-    for (const post of run.source.posts) {
-      if (run.live.has(post.key)) writePost(post, run);
-    }
+    aboutEach(run.source.posts.filter((post) => run.live.has(post.key)), readFrom, (post) => writePost(post, run));
     if (run.refused.size !== before) continue;
     break;
   }
@@ -746,14 +761,14 @@ function assemble(run, datasets) {
   }
   termFiles(run, files);
   let settings = { refused: true, masters: new Map(), values: null };
-  if (!run.settingsRefused) settings = settingsFiles(run, files);
+  if (!run.settingsRefused) settings = about('settings.json', () => settingsFiles(run, files));
   for (const [path, contents] of settings.masters) masters.set(path, contents);
   if (settings.refused) for (const path of ledger.settingsMedia) keep.add(path);
   const design = designFiles(run, files, (path, hash) => adminProblem(run, path, { hash, accepted: run.ledger.design.hashes[path] }));
   for (const path of design.keep) keep.add(path);
   menuFiles(run, files);
-  redirectsFile(run, files);
-  consentFile(run, files, settings, embeds);
+  about(REDIRECTS_FILE, () => redirectsFile(run, files));
+  about('services.json', () => consentFile(run, files, settings, embeds));
   // Warnings of a post that is live, in the order of its blocks.
   for (const post of source.posts) {
     if (run.refused.has(post.key) || !post.written) continue;

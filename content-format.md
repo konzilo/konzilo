@@ -1026,7 +1026,7 @@ In the editor, the structure field tells such a refusal in the form of the block
 
 A place is counted among `blocks` as the check is handed them. A block the core has refused already, such as a heading on a level the type does not take, is not among them, and neither is an empty comment. The core gives each place as the body's own path, which counts those too, so a check needs to know nothing of them.
 
-Anything else breaks the build, with an error that names the component and says what is wrong:
+Anything else is a fault in the check: the site refuses the post, or the page, whose body holds the component, alone, and the log of the build, and of the live preview, names the file and the component and says what is wrong:
 
 - a list that holds anything but texts and such objects, a reason with no name, and a key that is none of the five;
 - a reason by a name the component declares no texts for, and a text of its three, in any language it is given in, with a `{key}` the reason's `values` have no value for;

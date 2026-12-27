@@ -29,13 +29,18 @@ export function versionHead(text) {
  * The coming versions in `folder` of the source, a type's, or a language's of them on a site in
  * several, as `reader` reads it (source.js, sourceReader()): each { id, ...versionHead() }, in the
  * order of their files' names, none where the source holds no such folder, and without a file that
- * went as it was read.
+ * went as it was read, or whose fields cannot be read, which the site refuses.
  */
 export async function versionsIn(reader, folder) {
   const names = (await reader.names(folder) ?? []).filter((name) => !name.startsWith('.') && name.endsWith('.md')).sort();
   const read = await Promise.all(names.map(async (name) => {
     const text = await reader.text(`${folder}/${name}`);
-    return text === null ? null : { id: name.slice(0, -'.md'.length), ...versionHead(text) };
+    if (text === null) return null;
+    try {
+      return { id: name.slice(0, -'.md'.length), ...versionHead(text) };
+    } catch {
+      return null;
+    }
   }));
   return read.filter(Boolean);
 }

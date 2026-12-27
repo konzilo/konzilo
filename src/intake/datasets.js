@@ -47,9 +47,10 @@ import { named, say } from './words.js';
 // ledger. `ledger`: the ledger before it, normalised. `changes`: who last changed what, as intake()
 // takes it. `preview`: the paths of the source files a live preview shows, as intake() takes it.
 // `datasetFiles`: the datasets' content files the content folder holds now, each { path, contents },
-// as intake() takes them.
+// as intake() takes them. `broken`, each dataset's file whose reading broke, { file, error }, which is
+// refused alone.
 export function readDatasets(files, site, { now = new Date(), ledger = { datasets: {} }, changes = {}, preview = [], datasetFiles = [] } = {}) {
-  const result = { files: [], keep: [], refusals: [], warnings: [], next: null, ledger: {}, datasets: [] };
+  const result = { files: [], keep: [], refusals: [], warnings: [], next: null, ledger: {}, datasets: [], broken: [] };
   const sources = new Map(files.map((file) => [file.path, file]).filter(([path]) => datasetNameOf(path) !== null));
   const shown = new Set(preview);
   const contentFiles = new Map(datasetFiles.map((file) => [file.path, asText(file.contents)]));
@@ -74,7 +75,14 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
       refuse([held]);
       continue;
     }
-    const read = sourceRows(text, dataset, site.languages);
+    let read;
+    try {
+      read = sourceRows(text, dataset, site.languages);
+    } catch (error) {
+      result.broken.push({ file: path, error });
+      refuse([{ reason: say('refusal.source-broke') }]);
+      continue;
+    }
     if (read.problems) {
       refuse(read.problems.map((problem) => ({ ...problem, reason: say(problem.reason.name, problem.reason.values) })));
       continue;

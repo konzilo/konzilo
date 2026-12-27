@@ -16,7 +16,7 @@
 import { NO_POST, POST_UNPUBLISHED } from '../format/coming-version.js';
 import { momentOf } from '../format/moment.js';
 import { PUBLISHING_SETS_FILE, readSets, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
-import { dueFrom, groupBy, isLive, isVersion, ownOf } from './run.js';
+import { about, dueFrom, groupBy, isLive, isVersion, ownOf } from './run.js';
 import { heldChange, heldReason } from './source-accounts.js';
 import { named, say } from './words.js';
 
@@ -46,7 +46,7 @@ export function readPublishingSets(run) {
   };
   let read = { sets: [] };
   if (file?.refusal) return refused(file.refusal.reason === undefined ? say('refusal.publishing-sets') : { name: file.refusal.name, values: file.refusal.values });
-  if (file) read = readSets(file.value);
+  if (file) read = about(PUBLISHING_SETS_FILE, () => readSets(file.value));
   if (read.problem) return refused(say('refusal.publishing-sets'));
   const change = run.changes?.[PUBLISHING_SETS_FILE];
   if (heldChange(change) && !same(read.sets, kept)) return refused(heldReason(change, PUBLISHING_SETS_FILE));
