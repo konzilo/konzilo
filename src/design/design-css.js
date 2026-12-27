@@ -30,7 +30,8 @@ function typefaceRules({ family, weight, stretch, slant, upright, italic }, fold
  * @param {{ values: object, settings: object, assets: object }} design A whole design, as
  *   siteDesign() and wholeDesign() give it.
  * @param {string} [folder] The address the design's files are served below, from the root of the host,
- *   which each address in the stylesheet then begins with, a typeface's and a value's own. Most
+ *   with a slash at its end or none, which each address in the stylesheet then begins with, a typeface's
+ *   and a value's own. Most
  *   browsers read an address in a custom property from the stylesheet that uses the property, not from
  *   the one that has it, so a path from this one would lead astray.
  * @returns {string} The stylesheet. Without `folder`, each address in it is a path from the design's
@@ -38,7 +39,8 @@ function typefaceRules({ family, weight, stretch, slant, upright, italic }, fold
  */
 export function designCss(design, folder = '') {
   const { settings, assets } = design;
-  const values = folder === '' ? design.values : Object.fromEntries(Object.entries(design.values).map(([name, value]) => [name, withAddresses(value, (path) => `${folder}${path}`) ?? value]));
+  const below = folder === '' || folder.endsWith('/') ? folder : `${folder}/`;
+  const values = below === '' ? design.values : Object.fromEntries(Object.entries(design.values).map(([name, value]) => [name, withAddresses(value, (path) => `${below}${path}`) ?? value]));
   // A text style whose features come first from a window of some width has none on the root itself.
   const staged = new Map(TEXT_STYLES.map((style) => [`--kz-type-${style}-features`, settings.type[style]['features-from']]).filter(([, from]) => from !== '0'));
   const root = [
@@ -58,7 +60,7 @@ export function designCss(design, folder = '') {
   const lines = (list) => list.map((line) => `  ${line}`).join('\n');
   return `${[
     '/* The design of the site, as Konzilo writes it from the design\'s file. */',
-    ...assets.typefaces.flatMap((typeface) => typefaceRules(typeface, folder)),
+    ...assets.typefaces.flatMap((typeface) => typefaceRules(typeface, below)),
     '@layer kz-design, kz-base, kz-components, kz-core;',
     '@layer kz-design.values, kz-design.surfaces;',
     '@layer kz-design.values {',

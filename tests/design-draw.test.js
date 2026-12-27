@@ -141,6 +141,7 @@ test('the styles lead to the design\'s files below the folder they are served fr
   const { css } = await draw(own, { body: 'Words.' }, { title: 'T', folder: 'https://tool.example/look/' });
   assert.equal(css, designStyles(own, 'https://tool.example/look/'));
   assert.ok(led(designStyles(own)).includes('pictures/line.svg'), 'as the design has them where no folder is given');
+  assert.equal(designStyles(own, '/look'), designStyles(own, '/look/'), 'a folder is one with no slash at its end too');
 });
 
 test('what cannot be drawn is refused in words that say what to give', async () => {
