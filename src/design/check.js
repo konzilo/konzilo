@@ -8,10 +8,10 @@ import { quoted } from '../refusals.js';
 import { readValue } from './css-value.js';
 import { DESIGN_SCHEMA, ruleOf, SETTINGS, VALUE_NAMES } from './format.js';
 import { dividesByLength } from './lengths.js';
+import { refusal } from './refused.js';
 import { wholeDesign } from './whole.js';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const refusal = (name, values = {}) => ({ name, values });
 const shown = (value) => (typeof value === 'string' ? value : JSON.stringify(value) ?? String(value));
 
 const parts = DESIGN_SCHEMA.properties;

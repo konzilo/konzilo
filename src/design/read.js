@@ -12,21 +12,11 @@ import { quoted } from '../refusals.js';
 import { checkDesign } from './check.js';
 import { readValue } from './css-value.js';
 import { DESIGN_FILE, filesNamed, picturesIn, SITE_IMAGES } from './files.js';
+import { refusal, Refused, refuse } from './refused.js';
 import { broughtForward, DESIGN_STEPS, isNewer, namesRelease, runningRelease } from './steps.js';
-import { isZip, MOST_UNPACKED, unzip, ZipRefusal } from './zip.js';
+import { isZip, MOST_UNPACKED, unzip } from './zip.js';
 
-const refusal = (name, values = {}) => ({ name, values });
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-
-class Refused extends Error {
-  constructor(refusals) {
-    super(refusals.map(({ name }) => name).join(', '));
-    this.refusals = refusals;
-  }
-}
-const refuse = (...given) => {
-  throw new Refused([refusal(...given)]);
-};
 
 // The path of the design's file in a zip: the one nearest the top, since a zip may hold the design's
 // folder rather than what is in it.
@@ -165,7 +155,6 @@ export async function readDesign(bytes, options) {
   try {
     given = opened(bytes);
   } catch (error) {
-    if (error instanceof ZipRefusal) return { refusals: [error.refusal] };
     if (error instanceof Refused) return { refusals: error.refusals };
     throw error;
   }
