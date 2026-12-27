@@ -173,7 +173,7 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.equal(stateOf().destinations[0].failing, null);
     snapshot = done.snapshot;
     assert.match(snapshot, /^[0-9a-f]{64}$/);
-    assert.match(inBackup('restic', '--repo', '/destination/restic', '--password-file', '/run/secrets/backup-key', '--no-cache', 'check'), /no errors were found/);
+    assert.match(inBackup('restic', '--repo', '/destination/restic', '--password-file', '/run/secrets/backup-key', '--no-cache', '--retry-lock', '1m', 'check'), /no errors were found/);
   }, { timeout: 900_000 });
 
   test('reads its snapshot back whole: its databases open, its repositories pass git fsck, its LFS objects match their digests', async () => {
@@ -212,7 +212,7 @@ describe('a backup taken from within the project, and a restore that makes every
       import { spawn } from 'node:child_process';
       import { readdirSync, rmSync, writeFileSync } from 'node:fs';
       const RUN = "import { resticOf } from '/konzilo/src/backup/restic.js'; const [repository] = process.argv.slice(1);"
-        + "process.stdout.write(await resticOf({ repository, key: '/backup-work/made-at-once-key', cache: '/backup-work/cache', home: '/tmp', site: 'twice' }).ready());";
+        + "process.stdout.write(await resticOf({ repository, key: '/backup-work/made-at-once-key', cache: '/backup-work/cache', home: '/tmp', site: 'twice', settles: 0 }).ready());";
       const run = (repository) => new Promise((resolve) => {
         const child = spawn(process.execPath, ['--input-type=module', '-e', RUN, repository], { stdio: ['ignore', 'pipe', 'inherit'] });
         let said = '';
