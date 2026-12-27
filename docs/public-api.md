@@ -226,8 +226,8 @@ Each is `@konzilo/core/astro/<name>`, with the props the comment at its top give
 | `components/AsideBlock.astro` | What stands beside the text | [AsideBlock.astro](../src/astro/components/AsideBlock.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `components/Figure.astro` | A figure of a template's own | [Figure.astro](../src/astro/components/Figure.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `components/KeyFigures.astro` | Figures, each with its words | [KeyFigures.astro](../src/astro/components/KeyFigures.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
-| `components/Callout.astro` | A notice | [Callout.astro](../src/astro/components/Callout.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
-| `components/Sidenote.astro` | A note beside the text | [Sidenote.astro](../src/astro/components/Sidenote.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/Callout.astro` | A callout, by its `status`, its `style` and its `heading` with a `level`, drawn as an editor's is | [Callout.astro](../src/astro/components/Callout.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/Sidenote.astro` | A sidenote, by its `heading` with a `level`, drawn as an editor's is | [Sidenote.astro](../src/astro/components/Sidenote.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `components/VideoPlayer.astro` | A film the site serves itself | [VideoPlayer.astro](../src/astro/components/VideoPlayer.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `components/Icon.astro` | An icon of Konzilo's, by its name | [Icon.astro](../src/astro/components/Icon.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/ArticleOpening.astro` | An article's opening | [ArticleOpening.astro](../src/astro/page-parts/ArticleOpening.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
