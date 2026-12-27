@@ -3,14 +3,14 @@
 // PNG for sharing or an icon, which it would draw only at the SVG's own size,
 // and only with `image.dangerouslyProcessSVG`. Here sharp draws the SVG at the
 // size asked for (format/draw-svg.js), and Astro's service makes the raster
-// from that drawing as from any picture, so the option stays off. An SVG shown as an SVG passes
-// through Astro's service unchanged. And a picture asked for at a width and a
-// height to fill (`fit: 'cover'`), as a sharing image is, is
-// enlarged where it is smaller, which Astro's service never does, so that
+// from that drawing as from any picture, so the option stays off. An SVG
+// shown as an SVG passes through Astro's service unchanged. And a picture
+// asked for at a width and a height to fill (`fit: 'cover'`), as a sharing
+// image is, is enlarged where it is smaller, which Astro's service never does, so that
 // the image has the size the page says it has.
 //
 // Drawing an SVG with sharp is safe on a Konzilo site only because every SVG
-// master has passed the intake's check (node/src/format/svg.js); a site's
+// master has passed the intake's check (intake/svg.js); a site's
 // own SVGs are its developers'.
 //
 // A picture asked for in widths (image-versions.js) is made in each of them up
