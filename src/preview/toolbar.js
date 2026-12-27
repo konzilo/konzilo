@@ -26,6 +26,7 @@ import { heldWords, holderWords } from '../cms/publishing/held.js';
 import { isComingFolder } from '../format/coming-version.js';
 import { DRAFT, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { waitedFor } from '../trigger-words.js';
+import { lastInBody, pageScript } from './last-in-body.js';
 
 // A post's status as the toolbar says it, by its text's name.
 const STATUSES = Object.freeze({
@@ -182,18 +183,11 @@ function apart(versions, language) {
 // groups a number, `Key figures (1,250 rows)`.
 const rowsGoingOut = ({ label, rows }, language) => text(language, new Intl.PluralRules(interfaceLanguageTag(language)).select(rows) === 'one' ? 'previewTab.toolbar.rowsOne' : 'previewTab.toolbar.rows', { dataset: labelIn(label, language), rows: new Intl.NumberFormat(interfaceLanguageTag(language)).format(rows) });
 
-// The script that draws the toolbar `given`, as toolbarOf() gives it, which holds all it needs,
-// and nothing in it can end the element it stands in. Its texts are ASCII, every other character
-// escaped, so that they read alike in a page whatever the encoding it is read in.
-const escaped = (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`;
-export const toolbarScript = (given) => `(${previewToolbar})(${JSON.stringify(given).replace(/[<\u0080-\uffff]/g, escaped)});`;
+// The script that draws the toolbar `given`, as toolbarOf() gives it.
+export const toolbarScript = (given) => pageScript(previewToolbar, given);
 
 // A page of the site with the toolbar `given` in it, last in its body.
-export function withToolbar(html, given) {
-  const script = `<script>${toolbarScript(given)}</script>`;
-  const at = html.toLowerCase().lastIndexOf('</body');
-  return at === -1 ? `${html}${script}` : `${html.slice(0, at)}${script}${html.slice(at)}`;
-}
+export const withToolbar = (html, given) => lastInBody(html, toolbarScript(given));
 
 // The toolbar itself, run in the page, in a shadow tree of its own, which the site's styles do not
 // reach. It does nothing in a frame, which is the pane's.

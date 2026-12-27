@@ -61,6 +61,11 @@ export const DRAWN_MESSAGE = 'konzilo-preview-drawn';
 // then lets the dev server's reloads be until it has gone, since a page that replaced itself on the
 // way out would cut off the way there, and the frame would keep it (preview-redraw.js).
 export const LEAVING_MESSAGE = 'konzilo-preview-leaving';
+// What the pane tells the page in its frame of the last draft answered, with each answer and when the
+// page says it is there: `to`, the address the frame is sent to, and which files the preview showed
+// as it answered, `version`, and when, `turn`, a number that is higher the later. A page at that
+// address drawn from other files before then has itself drawn again (preview/page-behind.js).
+export const LATEST_MESSAGE = 'konzilo-preview-latest';
 // What an address names the moment of the site's timeline it is shown at by, null being now: the
 // pane's frame's, at the moment the post being edited goes out, and a tab's opened at it.
 export const MOMENT_PARAMETER = 'konzilo-moment';

@@ -36,13 +36,17 @@ const SLOW_DRAW = 600;
 const DOWN = 'code-while-down';
 // A page of the site, as the dev server answers it, and what shows that it is there.
 const A_PAGE = '<!doctype html><html lang="en"><head><title>A page</title></head><body><p>a page</p></body></html>';
-// A page as the gate answers a frame with it, without what marks its refused blocks, which every
-// page in a frame has, last in its body.
+// A page as the gate answers a frame with it, without what marks its refused blocks and what has it
+// drawn again where it is behind, which every page in a frame has, last in its body.
 const MARKS_SCRIPT = /<script>\(function refusedMarks\(given\)[\s\S]*<\/script>(?=<\/body>)/;
+const BEHIND_SCRIPT = /<script>\(function pageBehind\([\s\S]*?\)\((\{[^\n]*\})\);<\/script>/;
 const withoutMarks = (html) => {
   assert.match(html, MARKS_SCRIPT);
-  return html.replace(MARKS_SCRIPT, '');
+  assert.match(html, BEHIND_SCRIPT);
+  return html.replace(BEHIND_SCRIPT, '').replace(MARKS_SCRIPT, '');
 };
+// What a page in a frame is told it is of.
+const ofPage = (html) => JSON.parse(BEHIND_SCRIPT.exec(html)[1]).of;
 const showsThePage = (html) => html.includes('<p>a page</p>');
 // A document, as the dev server serves it.
 const A_PDF = Buffer.from('%PDF-1.7\nthe annual report\n%%EOF\n');
@@ -111,6 +115,8 @@ describe('the preview\'s gate', () => {
   let panes;
   let onlyAt;
   let beforeShown;
+  // What happens once a moment is found shown, before anything is drawn of it, or null.
+  let takenMeanwhile;
   const sceneOf = (moment, coming, staying = null) => `${moment ?? 'now'}${coming === null ? '' : ` with ${coming}`}${staying === null ? '' : ` where ${staying} stays`}`;
   // What every moment's version is where `versions` names none: one of each test's own, since a
   // page drawn at a version is kept across tests.
@@ -251,7 +257,11 @@ describe('the preview\'s gate', () => {
         coming: (file) => (sourceFiles.includes(`${file}.md`) ? `${file}.md` : null),
         prepare: async (moment) => versions[moment ?? 'now'] ?? base,
         version: (moment) => versions[moment ?? 'now'] ?? base,
-        shows: (moment, coming = null, staying = null) => held === `${sceneOf(moment, coming, staying)}@${versions[moment ?? 'now'] ?? base}`,
+        shows: (moment, coming = null, staying = null) => {
+          const shows = held === `${sceneOf(moment, coming, staying)}@${versions[moment ?? 'now'] ?? base}`;
+          if (shows) takenMeanwhile?.();
+          return shows;
+        },
         pane: async (path, moment, file = null) => {
           if (panes === null) throw new Error('the runner broke');
           return panes[`${path} at ${sceneOf(moment, file)}`] ?? null;
@@ -338,6 +348,7 @@ describe('the preview\'s gate', () => {
     panes = {};
     onlyAt = {};
     beforeShown = null;
+    takenMeanwhile = null;
   });
 
   const session = (authorization = WRITER, from = ADMIN) => fetch(`${origin}${SESSION_PATH}`, { method: 'POST', headers: { origin: from, authorization } });
@@ -1318,7 +1329,9 @@ describe('the preview\'s gate', () => {
     const answer = await draft(given);
     assert.equal(answer.status, 200);
     assert.equal(answer.headers.get('access-control-allow-origin'), ADMIN);
-    assert.deepEqual(await answer.json(), { address: '/a-page/', refusals: [], moment: null });
+    const { of, ...shown } = await answer.json();
+    assert.deepEqual(shown, { address: '/a-page/', refusals: [], moment: null });
+    assert.equal(of.version, base, 'and which files the preview showed as it answered');
     assert.deepEqual(taken, [given]);
   });
 
@@ -1328,7 +1341,8 @@ describe('the preview\'s gate', () => {
     await signedIn();
     draftAt = '2099-01-01T00:00:00Z';
     const answer = await draft({ path: 'pages/a.md', fields: { title: 'A' } });
-    assert.deepEqual(await answer.json(), { address: '/a-page/', refusals: [], moment: '2099-01-01T00:00:00Z' });
+    const { of: _of, ...shown } = await answer.json();
+    assert.deepEqual(shown, { address: '/a-page/', refusals: [], moment: '2099-01-01T00:00:00Z' });
     assert.deepEqual(shownAt, ['2099-01-01T00:00:00Z']);
   });
 
@@ -1337,7 +1351,8 @@ describe('the preview\'s gate', () => {
     draftAt = '2099-01-01T00:00:00Z';
     draftStays = { due: null };
     const answer = await draft({ path: 'pages/a.md', fields: { title: 'A' } });
-    assert.deepEqual(await answer.json(), { address: '/a-page/', refusals: [], moment: '2099-01-01T00:00:00Z', due: null });
+    const { of: _of, ...shown } = await answer.json();
+    assert.deepEqual(shown, { address: '/a-page/', refusals: [], moment: '2099-01-01T00:00:00Z', due: null });
     assert.deepEqual(shownAt, [['2099-01-01T00:00:00Z', null, 'pages/a.md']]);
   });
 
@@ -1387,6 +1402,54 @@ describe('the preview\'s gate', () => {
       assert.equal(withoutMarks(html), A_PAGE);
       assert.ok(html.includes('"marks":[["1",2,true],["2.0",1,false]],"language":"sv"'), html);
       assert.ok((await (await asked_as('/elsewhere/', 'iframe')).text()).includes('"marks":[],"language":"sv"'), 'and no other page');
+    });
+
+    // The pane tells the page of the last draft answered, and a page of other files, drawn before
+    // that, has itself drawn again (preview/page-behind.js).
+    test('is told which files it is of, and when it was drawn, in turn with the answers to drafts', async () => {
+      await signedIn();
+      const given = { path: 'pages/a.md', fields: { title: 'A' } };
+      const drawnNow = async (path = '/a-page/') => ofPage(await (await asked_as(path, 'iframe')).text());
+      const answered = async () => (await (await draft(given)).json()).of;
+      const page = await drawnNow();
+      versions.now = `${base} changed`;
+      const draftAfter = await answered();
+      const pageAfter = await drawnNow();
+      assert.deepEqual([page.version, draftAfter.version, pageAfter.version], [base, `${base} changed`, `${base} changed`]);
+      assert.ok(page.turn < draftAfter.turn && draftAfter.turn < pageAfter.turn, JSON.stringify([page, draftAfter, pageAfter]));
+      const later = await answered();
+      assert.ok(later.turn > pageAfter.turn, 'though nothing has changed and no time has gone by');
+      clock += 60_000;
+      assert.ok((await drawnNow()).turn >= clock, 'and higher than any before, also where the preview has started again meanwhile');
+    });
+
+    // A draft taken just as the page is to be drawn makes a newer version, which the dev server is yet
+    // to be shown.
+    test('is told what it is drawn from also where a draft is taken just as it is to be drawn', async () => {
+      await signedIn();
+      takenMeanwhile = () => queueMicrotask(() => {
+        takenMeanwhile = null;
+        versions.now = `${base} changed`;
+      });
+      for (const drawnFrom of [base, `${base} changed`]) {
+        const html = await (await asked_as('/moment/', 'iframe')).text();
+        assert.equal(/<p>at now@([^<]*)<\/p>/.exec(html)[1], drawnFrom);
+        assert.equal(ofPage(html).version, drawnFrom);
+      }
+    });
+
+    test('is told so of a page answered as it was drawn before, by when it is answered', async () => {
+      await signedIn();
+      timeline = [{ at: '2099-01-01T00:00:00Z', posts: [] }];
+      const now = () => asked_as('/a-page/', 'iframe').then((answer) => answer.text()).then(ofPage);
+      const first = await now();
+      // The dev server is made to show another moment, and the page is answered as it was drawn.
+      await asked_as('/a-page/?konzilo-moment=2099-01-01T00%3A00%3A00Z', 'iframe');
+      const count = asked.length;
+      const again = await now();
+      assert.equal(asked.length, count, 'not drawn anew');
+      assert.equal(again.version, first.version);
+      assert.ok(again.turn > first.turn);
     });
 
     test('is the only one kept from a redirect: a tab and a page\'s own requests follow theirs', async () => {
@@ -1707,7 +1770,8 @@ describe('the preview\'s gate', () => {
       sourceFiles = [VERSION];
       draftAddress = `/a-page/?${NAMED}`;
       const answer = await draft({ path: VERSION, fields: { title: 'A' } });
-      assert.deepEqual(await answer.json(), { address: `/a-page/?${NAMED}`, refusals: [], moment: null });
+      const { of: _of, ...shown } = await answer.json();
+      assert.deepEqual(shown, { address: `/a-page/?${NAMED}`, refusals: [], moment: null });
       assert.deepEqual(shownAt, [[null, VERSION]]);
     });
 

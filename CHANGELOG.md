@@ -27,6 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An Admin's yes to a data source's run that takes most of a dataset's rows, or most of the source's posts, off the site holds for that removal alone. Rows that the source gave back and then removed again before a build had run went with nobody asked. (ADR 0028)
 - An Admin is not asked about new posts with a date to come that a data source withdraws while a build is under way, since they were never on the site. (ADR 0028)
 - For a developer: `konzilo dev` goes on answering while `konzilo run` or `konzilo build` works beside it. Its server started again at each of them, and gave no answer for up to two seconds. (ADR 0011)
+- The live preview beside the form shows the last thing you wrote on a slow connection too. A page still on its way when you wrote on could stay one change behind until you wrote again. (ADR 0032)
+- Two open forms whose posts have the same address and go out at the same time each show their own page in the live preview. Where one of them could not be published as it stood, both showed the post you had last written in. (ADR 0032)
+- The live preview no longer refuses a post the address of one whose date you have just cleared in another open form. It did where a third post goes out at the same time. (ADR 0032)
 
 ## [0.45.0] – 2026-12-27
 
