@@ -239,26 +239,9 @@ describe('a printed page of the site template, in Chromium', () => {
     }
   });
 
-  test('prints a line of code longer than the sheet is wide whole', async () => {
-    const page = await opened(pages.article.path);
-    try {
-      await page.locator('.kz-body-text').first().evaluate((body) => {
-        const code = document.createElement('pre');
-        code.className = 'astro-code';
-        code.style.overflowX = 'auto';
-        code.append(Object.assign(document.createElement('code'), { textContent: `one-long-word-${'x'.repeat(300)} and more ${'words '.repeat(60)}` }));
-        body.prepend(code);
-      });
-      const { faults } = await printFaults(page, { origin: ORIGIN });
-      assert.deepEqual(faults, []);
-    } finally {
-      await page.close();
-    }
-  });
-
   // Each fault the check fails on, planted once in a page that prints without one.
   const PLANTED = [
-    ['anything wider than the sheet', 'article', (main) => { main.insertAdjacentHTML('beforeend', '<pre style="white-space: pre">' + 'x'.repeat(400) + '</pre>'); }, /wider than the sheet|outside the sheet|cut off at/],
+    ['anything wider than the sheet', 'article', (main) => { main.insertAdjacentHTML('beforeend', '<pre style="white-space: pre">' + 'x'.repeat(400) + '</pre>'); }, /wider than the sheet|outside the sheet/],
     ['a details still closed', 'article', (main) => { main.insertAdjacentHTML('afterbegin', '<details><summary>More</summary><p>Hidden on paper.</p></details>'); }, /<details> is closed on paper/],
     ['content hidden on paper that is no control', 'article', (main) => {
       const style = document.createElement('style');

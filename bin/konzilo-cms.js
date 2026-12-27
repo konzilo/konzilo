@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Write Sveltia's configuration for a site, from its description and where this
-// copy of it runs, on a local start and at deploy. It is never committed, so
+// copy of it runs, on a local start, at deploy and after a build in another
+// design (src/build/editor-files.js). It is never committed, so
 // nothing can drift (ADR 0029). The file is in the site's interface language, and
 // beside it, `config.<language>.json` for a file `config.json`, is one in each
 // language the interface comes in, which the editor takes for an editor who has
@@ -18,7 +19,7 @@
 // (src/field-body-styles.js), and takes away from there for a site that names none. The last of the
 // site's migration steps goes with it (ADR 0091).
 
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { siteAstroConfig } from '../src/astro/site-config.js';
@@ -78,11 +79,16 @@ const place = {
   bodyStyles: bodyStyles && { stylesheet: BODY_STYLES, bodyClass: bodyStyles.bodyClass },
   steps: lastStepOfSite(),
 };
-const write = (file, config) => writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+// Each file is put in place whole, since an editor may load it meanwhile.
+const inPlace = (file, text) => {
+  writeFileSync(`${file}.new`, text);
+  renameSync(`${file}.new`, file);
+};
+const write = (file, config) => inPlace(file, `${JSON.stringify(config, null, 2)}\n`);
 
 mkdirSync(dirname(resolve(out)), { recursive: true });
 const stylesheet = join(dirname(resolve(out)), BODY_STYLES);
-if (bodyStyles) writeFileSync(stylesheet, bodyStyles.css);
+if (bodyStyles) inPlace(stylesheet, bodyStyles.css);
 else rmSync(stylesheet, { force: true });
 write(out, cmsConfig(description, place));
 for (const language of INTERFACE_LANGUAGES) write(out.replace(/(\.json)?$/, `.${language}.json`), cmsConfig(description, { ...place, language }));

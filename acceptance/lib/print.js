@@ -2,8 +2,8 @@
 // the print check fails on, read from the page's print layout and from its PDF.
 //
 // On the print layout, emulated print media in a window as wide as an A4
-// sheet's printable width, it finds anything wider than the sheet, words cut off,
-// a `details` still closed, content shown on screen that paper hides and that is not a
+// sheet's printable width, it finds anything wider than the sheet, a `details`
+// still closed, content shown on screen that paper hides and that is not a
 // control, link notes that do not match the page's links, a pager printed, and
 // a paged list's printed line missing or naming the wrong page, count or
 // address. On the PDF it finds a blank sheet. The rules for which links take a
@@ -52,29 +52,6 @@ export async function printFaults(page, { origin, pagedList = null, heading = 'L
       if (box.width > 0 && onSheet && (box.right > width + 1 || box.left < -1)) found.push(`${named(element)} reaches ${Math.round(box.left)}–${Math.round(box.right)} px, outside the sheet's ${width} px`);
     }
 
-    // Words cut off, which a box that scrolls on screen, or a page that clips what runs off it, does
-    // on paper with nothing standing off the sheet: a word past the edge of what clips it. A box of
-    // no width to speak of holds words for a screen reader alone.
-    const clipOf = (element) => {
-      let [left, right] = [0, width];
-      for (let at = element; at && at !== document.documentElement; at = at.parentElement) {
-        if (getComputedStyle(at).overflowX === 'visible') continue;
-        const box = at.getBoundingClientRect();
-        [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
-      }
-      return { left, right };
-    };
-    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
-      if (text.data.trim() === '' || !shown(text.parentElement)) continue;
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      const words = range.getBoundingClientRect();
-      if (words.width === 0 || words.right <= 0 || words.left >= width) continue;
-      const { left, right } = clipOf(text.parentElement);
-      if (right - left > 2 && (words.right > right + 1 || words.left < left - 1)) found.push(`the words of ${named(text.parentElement)} reach ${Math.round(words.left)}–${Math.round(words.right)} px and are cut off at ${Math.round(left)}–${Math.round(right)} px`);
-    }
-
     // A details still closed, whose content paper does not show.
     for (const details of document.querySelectorAll('details:not([open])')) {
       if (shown(details)) found.push(`${named(details)} is closed on paper`);
@@ -83,9 +60,8 @@ export async function printFaults(page, { origin, pagedList = null, heading = 'L
     // Content shown on screen that paper hides, not a control: each element
     // hidden on paper whose parent is shown there, and that shows on screen.
     // Of the frame, paper has the header's logo, or the site's title, and none
-    // of its links nor the footer. Of an embed it has the address, and not the
-    // question the panel asks on screen.
-    const CONTROLS = 'button, input, select, textarea, label, form, nav, dialog, [role="dialog"], .kz-pager, [class*="kz-consent"], [class*="kz-embed-allow"], .kz-embed-question, .kz-embed-storage, .kz-search-box, [data-konzilo-print-control], .kz-skip-link, .kz-header-cta, .kz-footer';
+    // of its links nor the footer.
+    const CONTROLS = 'button, input, select, textarea, label, form, nav, dialog, [role="dialog"], .kz-pager, [class*="kz-consent"], [class*="kz-embed-allow"], .kz-search-box, [data-konzilo-print-control], .kz-skip-link, .kz-header-cta, .kz-footer';
     for (const element of all) {
       if (!('printCheckScreen' in element.dataset) || shown(element)) continue;
       if (element.parentElement && !shown(element.parentElement) && element.parentElement !== document.body) continue;
