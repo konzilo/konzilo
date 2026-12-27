@@ -132,7 +132,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
           await ebba.page.evaluate(() => {
             window.location.hash = '#/pages/design';
           });
-          await ebba.page.waitForTimeout(1500);
+          await ebba.page.getByText('Page not found.', { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
           assert.equal(await ebba.page.locator('.kz-design').count(), 0);
           const credential = await credentialOf(ebba.page);
           for (const [path, given] of [[''], ['/export'], ['/import?file=a.zip', { body: BROKEN }], ['/previous', { body: '{"from":null}', type: 'application/json' }]]) {
@@ -147,10 +147,11 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
         try {
           await signIn(rut, site, seeded(site, 'rut'));
           await rut.page.getByText(/This account reads the site’s live preview only/).waitFor({ timeout: 60_000 });
-          await rut.page.evaluate(() => {
-            window.location.hash = '#/pages/design';
-          });
-          await rut.page.waitForTimeout(1500);
+          // The address of the page, once the editor has heard of it and drawn what it shows there.
+          await rut.page.evaluate((to) => new Promise((shown) => {
+            window.addEventListener('hashchange', () => requestAnimationFrame(() => requestAnimationFrame(shown)), { once: true });
+            window.location.hash = to;
+          }), '#/pages/design');
           assert.equal(await rut.page.locator('.kz-design').count(), 0);
           assert.equal(await rut.page.getByRole('radio', { name: 'Design', exact: true }).count(), 0);
         } finally {
