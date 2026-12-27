@@ -280,14 +280,16 @@ describe('whom the site\'s design is from', () => {
       assert.deepEqual(await site.stands(), ['plum.zip', 'teal.zip', true]);
     });
 
-    test('that an Admin makes of an Editor\'s work does not make the Editor\'s files the Admin\'s', async () => {
-      const site = await drawnSite();
-      const theirs = site.commit({ [FONT_PATH]: OTHER_FONT }, { on: site.head() });
-      site.pushers[theirs] = 'ebba';
-      site.save('ada', { 'articles/aaaaaaaaaaaa.md': site.post('Ada\'s.') });
-      site.push('ada', site.commit({ [FONT_PATH]: OTHER_FONT }, { on: [site.head(), theirs] }));
-      assert.deepEqual([site.build(), site.drawn()], [REFUSED(FONT_PATH), TEAL]);
-      assert.deepEqual(await site.stands(), ['teal.zip', 'standard', true]);
+    test('that an Admin makes of an Editor\'s work does not make the Editor\'s files the Admin\'s, whatever mark it has', async () => {
+      for (const mark of [() => ({}), (site) => wholeOn(site.head())]) {
+        const site = await drawnSite();
+        const theirs = site.commit({ [FONT_PATH]: OTHER_FONT, ...wholeOn('theirs') });
+        site.pushers[theirs] = 'ebba';
+        site.save('ada', { 'articles/aaaaaaaaaaaa.md': site.post('Ada\'s.') });
+        site.push('ada', site.commit({ [FONT_PATH]: OTHER_FONT, ...mark(site) }, { on: [site.head(), theirs] }));
+        assert.deepEqual([site.build(), site.drawn()], [REFUSED(FONT_PATH), TEAL]);
+        assert.deepEqual(await site.stands(), ['teal.zip', 'standard', true]);
+      }
     });
   });
 
@@ -341,6 +343,23 @@ describe('whom the site\'s design is from', () => {
       const { now, inUse } = await site.store().standingDesign();
       assert.deepEqual([now.commit, inUse], [theirs, true]);
     }
+  });
+
+  test('an older design of somebody who is an Admin no more is not the site\'s again by their own hand', async () => {
+    const site = await drawnSite();
+    const whole = (color, font) => ({ 'design/design.json': fileOf(color), [FONT_PATH]: font, ...wholeOn(site.head()) });
+    const theirs = whole('crimson', OTHER_FONT);
+    site.save('bo', theirs, { message: 'Import the design crimson.zip' });
+    assert.deepEqual([site.build(), site.drawn()], [TAKEN, { color: 'crimson', font: 'theirs' }]);
+    await site.store().importDesign(zipOf('plum', FONT), { file: 'plum.zip' });
+    assert.deepEqual(site.build(), TAKEN);
+    site.admins.splice(site.admins.indexOf('bo'), 1);
+    assert.deepEqual(await site.stands(), ['plum.zip', 'crimson.zip', true]);
+    site.save('bo', { ...theirs, ...wholeOn(site.head()) }, { message: 'Import the design crimson.zip' });
+    assert.equal(site.drawn().color, 'plum');
+    assert.deepEqual(await site.stands(), ['plum.zip', 'crimson.zip', true], 'before a build has read it');
+    assert.deepEqual([site.build().refused.map(([path]) => path).includes('design/design.json'), site.drawn()], [true, { color: 'plum', font: 'ours' }]);
+    assert.deepEqual(await site.stands(), ['plum.zip', 'crimson.zip', true]);
   });
 
   test('a design one Admin imports and another changes by Git is the other\'s, and is the one the site is drawn in', async () => {
