@@ -614,6 +614,22 @@ describe('the body field, alone', () => {
       }
     });
 
+    // A handle over a control takes the click meant for it.
+    test('the controls that add a table\'s caption and its note stand clear of the table\'s own handles, with the site\'s body styles and without', async () => {
+      for (const bodyStyles of [null, BODY_STYLES]) {
+        await call('open', '| Item | Price |\n| --- | ---: |\n| Tent | 120 |', { bodyStyles });
+        await intoCell(page, page.locator('.ProseMirror td').first());
+        const handle = page.locator('.milkdown-table-block [data-role="col-drag-handle"][data-show="true"]');
+        await handle.waitFor();
+        await drawn(page);
+        const column = await handle.boundingBox();
+        for (const name of ['Add a caption', 'Add a note']) {
+          const control = await page.getByRole('button', { name }).boundingBox();
+          assert.ok(control.y + control.height <= column.y || control.y >= column.y + column.height, `${name}: from ${control.y} to ${control.y + control.height}, the handle from ${column.y} to ${column.y + column.height}, ${bodyStyles?.bodyClass}`);
+        }
+      }
+    });
+
     test('grows with a long body rather than scrolling within it', async () => {
       const body = Array.from({ length: 40 }, (_, index) => `Paragraph ${index + 1}`).join('\n\n');
       await call('open', body, { bodyStyles: BODY_STYLES });
