@@ -2,7 +2,9 @@
 // need, as a gallery, a presentation or a tool that makes designs asks for them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { readdirSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { JSDOM } from 'jsdom';
 import { designStyles, draw } from '../src/design/draw.js';
 import { designCss } from '../src/design/index.js';
@@ -137,4 +139,15 @@ test('what cannot be drawn is refused in words that say what to give', async () 
   await assert.rejects(draw(design, { body: 'Words.\n\n:::section{surface="loud"}\n\nWords.\n\n:::' }, { title: 'T' }), /line 3 of the body: .*loud/);
   await assert.rejects(draw(design, { body: 'Words.' }, { title: 'T', components: { 'Not a name': {} } }), /the components a body is drawn with/);
   await assert.rejects(draw(design, { list: { presentation: 'carousel', posts: [] } }), /no presentation/);
+});
+
+// Whatever shows a design with no site, as a tool that makes one, has none of Astro, a site's builder.
+test('a body is drawn where there is no Astro', async () => {
+  const without = `import { registerHooks } from 'node:module';
+registerHooks({ resolve(name, context, next) { if (/^astro(?:[/:]|$)/.test(name)) throw new Error(name + ' is not here'); return next(name, context); } });`;
+  const drawing = `import { draw } from ${JSON.stringify(new URL('../src/design/draw.js', import.meta.url).href)};
+import { wholeDesign } from ${JSON.stringify(new URL('../src/design/whole.js', import.meta.url).href)};
+process.stdout.write((await draw(wholeDesign({}), { body: '## A *heading*' }, { title: 'A page' })).html);`;
+  const { stdout } = await promisify(execFile)(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(without)}`, '--input-type=module', '-e', drawing]);
+  assert.equal(read(stdout).querySelector('#a-heading').textContent, 'A heading');
 });
