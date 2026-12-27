@@ -9,6 +9,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sourcePost } from './lib/intake.js';
+import { checkoutHistory } from '../src/intake/checkout-history.js';
 import { sharp } from './lib/images.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -403,6 +404,22 @@ describe('konzilo-intake', () => {
     const { report } = intake(site, '--admins', admins);
     assert.equal(report.refusals[0].file, 'settings.json');
     assert.match(report.refusals[0].reason, /^editor is no Admin/);
+  });
+
+  // Git writes such a path between quotation marks, with its letters as numbers, unless it is asked not to.
+  test('a file is whoever changed it\'s whatever letters and marks its path has', () => {
+    const picture = (color) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="${color}"/></svg>`;
+    const paths = ['media/båten.svg', 'media/the "boat".svg', 'media/the\tboat\nagain.svg'];
+    const site = newSite({ 'settings.json': JSON.stringify({ logo: { src: `/${paths[0]}`, alt: 'A logo' } }), ...Object.fromEntries(paths.map((path) => [path, picture('navy')])), 'articles/aaaaaaaaaaaa.md': post('first') });
+    const { admins, commit } = inGit(site);
+    commit('admin');
+    assert.deepEqual(intake(site, '--admins', admins).report.refusals, []);
+    put(site.checkout, Object.fromEntries(paths.map((path) => [path, picture('crimson')])));
+    commit('reviewer');
+    const { report } = intake(site, '--admins', admins);
+    assert.match(report.refusals.map(({ reason }) => reason).join('\n'), /reviewer is a Reviewer/);
+    const history = checkoutHistory(site.checkout);
+    for (const path of paths) assert.deepEqual(history.from(history.commits[0].sha, [path]).get(path), [history.commits[0].sha], path);
   });
 
   test('a legal page a non-Admin deleted stays on the site, in Git\'s own words', () => {

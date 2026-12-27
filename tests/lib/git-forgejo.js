@@ -4,7 +4,7 @@
 // merges and commits somebody crafted among them.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 
@@ -12,7 +12,8 @@ import { text } from 'node:stream/consumers';
  * @param {string} folder An empty folder, which becomes the repository's checkout.
  * @returns A stand-in: `get`, in the place of fetch, whose saves are Ada's; `commit(changes, about)`, a
  *   commit that no branch has yet, `null` for a file removed, on `about.on`, one commit or a merge's
- *   several, with the first's files, main by default, and its ID; `push(login, commit)`, which brings main
+ *   several, with the files of `about.as`, the first of them by default, and main where neither is said,
+ *   and its ID; `push(login, commit)`, which brings main
  *   there, so that each commit new to the repository is the account's, or nobody's yet, for null;
  *   `save(login, changes, about)`, both; `head()`; `git(...args)`; `pushers`, who pushed each commit;
  *   `named(commit, login)`, the feed's late word of one; `before(act)`, which acts as the next save has been
@@ -21,25 +22,32 @@ import { text } from 'node:stream/consumers';
 export function gitForgejo(folder) {
   mkdirSync(folder, { recursive: true });
   const base = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_AUTHOR_NAME: 'Someone', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'Someone', GIT_COMMITTER_EMAIL: 'a@example.com' };
-  const run = (args, { input, env = {}, encoding = 'utf8' } = {}) => execFileSync('git', args, { cwd: folder, stdio: ['pipe', 'pipe', 'ignore'], input: input ?? '', env: { ...base, ...env }, encoding, maxBuffer: 64 * 1024 * 1024 });
+  // Git is given no input: on a Mac, a synchronous child has been seen to wait for the end of it for ever.
+  const run = (args, { env = {}, encoding = 'utf8' } = {}) => execFileSync('git', args, { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'], env: { ...base, ...env }, encoding, maxBuffer: 64 * 1024 * 1024 });
   const git = (...args) => run(args).trim();
   git('init', '--quiet', '--initial-branch=main');
   const index = { GIT_INDEX_FILE: join(folder, '.git', 'index-of-a-commit') };
+  const written = join(folder, '.git', 'file-of-a-commit');
+  const objectOf = (content) => {
+    writeFileSync(written, content);
+    return git('hash-object', '-w', '--no-filters', written);
+  };
   const pushers = {};
   let clock = Date.parse('2027-03-01T08:00:00Z');
   let between = null;
 
-  const commit = (changes, { on = [head()], message = 'A save', at } = {}) => {
+  const commit = (changes, { on = [head()], as = null, message = 'A save', at } = {}) => {
     clock += 60_000;
     const parents = [on].flat().filter((one) => one !== null);
-    run(parents.length === 0 ? ['read-tree', '--empty'] : ['read-tree', parents[0]], { env: index });
+    const files = as ?? parents[0];
+    run(['read-tree', files ?? '--empty'], { env: index });
     for (const [path, content] of Object.entries(changes)) {
       if (content === null) run(['update-index', '--force-remove', path], { env: index });
-      else run(['update-index', '--add', '--cacheinfo', `100644,${run(['hash-object', '-w', '--stdin'], { input: content }).trim()},${path}`], { env: index });
+      else run(['update-index', '--add', '--cacheinfo', `100644,${objectOf(content)},${path}`], { env: index });
     }
     const tree = run(['write-tree'], { env: index }).trim();
     const date = new Date(at ?? clock).toISOString();
-    return run(['commit-tree', tree, ...parents.flatMap((one) => ['-p', one])], { input: message, env: { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }).trim();
+    return run(['commit-tree', tree, ...parents.flatMap((one) => ['-p', one]), '-m', message], { env: { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }).trim();
   };
   function head() {
     try {

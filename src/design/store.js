@@ -269,8 +269,11 @@ export function designStore({ forgejo, repository, token, known, images: widths 
     const older = [...new Set(listed.flatMap(({ parents }) => parents))].filter((sha) => !shas.has(sha) && sha !== before?.at);
     const all = [...listed, ...(before === null ? [] : [{ sha: before.at, parents: older }]), ...older.map((sha) => ({ sha, parents: [] }))];
 
-    // The version of each file of the design's folder, and of the settings, at each commit.
+    // The version of each file of the design's folder, and of the settings, at each commit, and how large
+    // the design's own is.
+    const sizes = new Map();
     const folders = new Map();
+    const held = new Map();
     const at = new Map();
     for (let from = 0; from < all.length; from += AT_ONCE) {
       await Promise.all(all.slice(from, from + AT_ONCE).map(async ({ sha }) => {
@@ -278,9 +281,13 @@ export function designStore({ forgejo, repository, token, known, images: widths 
         const id = (path, type) => tree.find((one) => one.path === path && one.type === type)?.sha ?? null;
         const folder = id(DESIGN_FOLDER, 'tree');
         if (!folders.has(folder)) folders.set(folder, folder === null ? [] : filesAt(there, folder));
-        const versions = new Map((await folders.get(folder)).map(({ path, version }) => [`${DESIGN_FOLDER}/${path}`, version]));
+        const files = await folders.get(folder);
         const settings = id(SETTINGS_PATH, 'blob');
-        at.set(sha, settings === null ? versions : new Map([...versions, [SETTINGS_PATH, settings]]));
+        // One map for all the commits that hold the same, since a long history has many of them.
+        const both = `${folder} ${settings}`;
+        if (!held.has(both)) held.set(both, new Map([...files.map(({ path, version }) => [`${DESIGN_FOLDER}/${path}`, version]), ...(settings === null ? [] : [[SETTINGS_PATH, settings]])]));
+        at.set(sha, held.get(both));
+        sizes.set(sha, files.find(({ path }) => path === DESIGN_FILE)?.size ?? 0);
       }));
     }
     const versionsAt = (sha) => at.get(sha) ?? new Map();
@@ -312,6 +319,7 @@ export function designStore({ forgejo, repository, token, known, images: widths 
         reading: { passes: (sha) => by(sha) === MIGRATOR, covers: (commit) => (commit.sha === before?.at ? [DESIGN_PATH, ...every, SETTINGS_PATH] : whole(commit)) },
       },
       versionsAt,
+      sizeAt: (sha) => sizes.get(sha) ?? 0,
     };
   };
   // Read once for each commit, which never changes, while the last build is the same.
@@ -326,13 +334,13 @@ export function designStore({ forgejo, repository, token, known, images: widths 
   // whether the source as `head` left it holds the newest: `{ saves, stands }`. Each save is `{ commit, ref,
   // parent, at, login, file, by }`, `ref` the commit to read it at.
   const designsOf = async (head, most) => {
-    const { history, before, options, versionsAt } = await historyAt(head);
+    const { history, before, options, versionsAt, sizeAt } = await historyAt(head);
     const takes = (path) => before.files.includes(path) || (path !== DESIGN_PATH && !versionsAt(before.at).has(path));
     const { stands, saves } = await designSaves(history, {
       ...options,
       most,
       versionsAt: async (sha) => new Map([...versionsAt(sha)].filter(([path]) => inDesign(path))),
-      textAt: async (sha) => ((await standing(sha)).size > MOST_BYTES ? '' : (await bytesAt(DESIGN_PATH, sha)).toString('utf8')),
+      textAt: async (sha) => (sizeAt(sha) > MOST_BYTES ? '' : (await bytesAt(DESIGN_PATH, sha)).toString('utf8')),
       taken: known.built()?.taken ?? [],
       known: before === null ? null : { ...before.design, at: before.at, takes },
     });
@@ -552,12 +560,14 @@ export function designStore({ forgejo, repository, token, known, images: widths 
      *   the commit of the design that stood as they were asked, so that no other is replaced.
      * @returns {Promise<{ saved: object } | { refusals: { name: string, values: object }[] }>}
      *   `saved` is as importDesign() gives it, with the design that came back as standingDesign() says it,
-     *   and `left`, the images the site keeps because the ones from before are gone.
+     *   `left`, the images the site keeps because the ones from before are gone, and `kept`, the logo it
+     *   keeps beside another that is, so that the two match.
      */
     previousDesign: ({ by, from } = {}) => answered(async () => {
       let leaving = from;
       let back;
       let left;
+      let kept;
       const done = await saved(async (source) => {
         const { saves: [now, before] } = await designsOf(source.ref, 2);
         if (now === undefined) refuse('refusal.design-first');
@@ -578,11 +588,11 @@ export function designStore({ forgejo, repository, token, known, images: widths 
         const settings = changed.length === 0 ? {} : await ownSettings(source);
         const moved = changed.filter((name) => srcOf(settings, name) === srcOf(put, name));
         const { gone, originals } = await broughtFor(moved.map((name) => srcOf(had, name)), { from: now.parent, to: source.ref });
-        const lost = moved.filter((name) => gone.has(srcOf(had, name)));
-        left = moved.filter((name) => lost.includes(name) || (MARKS.includes(name) && lost.some((one) => MARKS.includes(one))));
+        left = moved.filter((name) => gone.has(srcOf(had, name)));
+        kept = left.some((name) => MARKS.includes(name)) ? moved.filter((name) => MARKS.includes(name) && !left.includes(name)) : [];
         return {
           files,
-          images: Object.fromEntries(moved.filter((name) => !left.includes(name)).map((name) => [name, srcOf(had, name)])),
+          images: Object.fromEntries(moved.filter((name) => ![...left, ...kept].includes(name)).map((name) => [name, srcOf(had, name)])),
           originals,
           before: had,
           // The design before may be the one that stands but for an image that somebody has chosen since.
@@ -590,7 +600,7 @@ export function designStore({ forgejo, repository, token, known, images: widths 
           about: message(design === null ? STANDARD : back.file === null ? 'Bring back the design before' : BROUGHT_BACK, { file: back.file, by }, 'Brought back'),
         };
       });
-      return { saved: { ...done, left, ...back } };
+      return { saved: { ...done, left, kept, ...back } };
     }),
   };
 }

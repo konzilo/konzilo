@@ -80,7 +80,7 @@ describe('whom the site\'s design is from', () => {
         forgejo.checkout();
         const files = { admins, pushers: Object.fromEntries(Object.entries(forgejo.pushers).filter(([, login]) => login !== null)), unconfirmed: waiting };
         for (const [name, value] of Object.entries(files)) writeFileSync(join(root, `${name}.json`), JSON.stringify(value));
-        const { status, stdout, stderr } = spawnSync(process.execPath, [command, join(root, 'source'), ...['admins', 'reviewers', 'pushers', 'unconfirmed'].flatMap((name) => [`--${name}`, join(root, `${name}.json`)])], { cwd: root, encoding: 'utf8', env: { ...process.env, KONZILO_CONTENT: '' || undefined, KONZILO_VIDEO_SERVICES: 'off' } });
+        const { status, stdout, stderr } = spawnSync(process.execPath, [command, join(root, 'source'), ...['admins', 'reviewers', 'pushers', 'unconfirmed'].flatMap((name) => [`--${name}`, join(root, `${name}.json`)])], { cwd: root, encoding: 'utf8', env: { ...process.env, KONZILO_VIDEO_SERVICES: 'off' } });
         assert.equal(status, 0, stderr);
         const report = JSON.parse(stdout);
         record = { source: forgejo.head(), design: report.design };
@@ -246,9 +246,7 @@ describe('whom the site\'s design is from', () => {
       // Of either side first, with commits dated as the Editor likes.
       const main = site.head();
       const mine = site.commit({ 'articles/aaaaaaaaaaaa.md': site.post('Mine.') }, { on: old, at: '2037-01-01T00:00:00Z' });
-      const files = Object.fromEntries(['design/design.json', FONT_PATH, 'design/saved.json', 'settings.json'].map((path) => [path, site.git('cat-file', 'blob', `${old}:${path}`)]));
-      const bytes = { ...files, [FONT_PATH]: FONT, 'design/design.json': `${files['design/design.json']}\n`, 'design/saved.json': `${files['design/saved.json']}\n`, 'settings.json': `${files['settings.json']}\n` };
-      for (const merge of [site.commit(bytes, { on: [main, mine] }), site.commit({}, { on: [mine, main] })]) {
+      for (const merge of [site.commit({}, { on: [main, mine], as: old }), site.commit({}, { on: [mine, main] })]) {
         assert.equal(site.git('rev-parse', `${merge}:design`), site.git('rev-parse', `${old}:design`));
         site.push('ebba', merge);
         assert.deepEqual([site.build().refused.map(([path]) => path).sort(), site.drawn(), site.title()], [['settings.json', 'design/design.json'].sort(), { color: 'plum', font: 'theirs' }, 'The New Harbour']);
@@ -271,13 +269,12 @@ describe('whom the site\'s design is from', () => {
 
     test('of an Editor\'s own work with what an Admin saved meanwhile leaves the Admin\'s files the Admin\'s', async () => {
       const site = await drawnSite();
-      const mine = site.commit({ 'articles/aaaaaaaaaaaa.md': site.post('Mine.') }, { on: site.head() });
+      const words = { 'articles/aaaaaaaaaaaa.md': site.post('Mine.') };
+      const mine = site.commit(words);
       await site.store().importDesign(zipOf('plum', OTHER_FONT), { file: 'plum.zip' });
       site.save('ada', { 'settings.json': '{"title":"The New Harbour"}\n' });
-      const files = Object.fromEntries(site.git('ls-tree', '-r', '--name-only', 'main').split('\n').filter((path) => !path.startsWith('articles/')).map((path) => [path, null]));
       // As `git pull` makes it: the Editor's own commit first.
-      site.push('ebba', site.commit({}, { on: [site.commit({ 'articles/aaaaaaaaaaaa.md': site.post('Mine.') }, { on: site.head() }), mine] }));
-      assert.ok(Object.keys(files).includes('design/design.json'));
+      site.push('ebba', site.commit(words, { on: [mine, site.head()], as: site.head() }));
       assert.deepEqual(await site.stands(), ['plum.zip', 'teal.zip', false], 'before it is built too');
       assert.deepEqual([site.build(), site.drawn(), site.title()], [TAKEN, { color: 'plum', font: 'theirs' }, 'The New Harbour']);
       assert.deepEqual(await site.stands(), ['plum.zip', 'teal.zip', true]);
@@ -331,6 +328,19 @@ describe('whom the site\'s design is from', () => {
       site.named(lost, 'ada');
       assert.deepEqual(await site.stands(), ['plum.zip', 'teal.zip', false]);
     });
+  });
+
+  test('a design somebody changed and put back is still the one the site is drawn in, and whose it was', async () => {
+    const site = await drawnSite();
+    const theirs = site.save('bo', { 'design/design.json': fileOf('plum') });
+    assert.deepEqual([site.build(), site.drawn()], [TAKEN, { color: 'plum', font: 'ours' }]);
+    site.save('ebba', { 'design/design.json': fileOf('crimson') });
+    site.save('ebba', { 'design/design.json': fileOf('plum') });
+    for (const built of [false, true]) {
+      if (built) assert.deepEqual([site.build(), site.drawn()], [TAKEN, { color: 'plum', font: 'ours' }]);
+      const { now, inUse } = await site.store().standingDesign();
+      assert.deepEqual([now.commit, inUse], [theirs, true]);
+    }
   });
 
   test('a design one Admin imports and another changes by Git is the other\'s, and is the one the site is drawn in', async () => {

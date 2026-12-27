@@ -14,14 +14,21 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
  * @throws Where the checkout is a shallow clone, which would name its one commit for every file.
  */
 export function checkoutHistory(checkout) {
-  const git = (args, input = '') => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd: checkout, encoding: 'utf8', input, maxBuffer: 1024 * 1024 * 256 });
+  const git = (args, given = { stdio: ['ignore', 'pipe', 'inherit'] }) => execFileSync('git', args, { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 256, ...given });
   if (git(['rev-parse', '--is-shallow-repository']).trim() !== 'false') throw new Error('a shallow clone cannot say who last changed a file; give the intake the whole history');
-  // Without renames, or moving a file away would name only where it went.
-  const log = git(['log', '--topo-order', '--no-renames', '--no-diff-merges', '--format=%x00%H %T %P', '--name-only']).split('\0').slice(1).map((commit) => {
-    const [ids, ...paths] = commit.split('\n');
-    const [sha, tree, ...parents] = ids.trim().split(' ');
-    return { sha, tree, parents, changed: paths.filter((path) => path !== '') };
-  });
+  // Without renames, or moving a file away would name only where it went, and with each path as it is, since
+  // Git else writes one with other letters than a to z in another way. A commit's own line begins as no path
+  // can, and the first of its paths with the line break after that line.
+  const log = [];
+  for (const said of git(['log', '-z', '--topo-order', '--no-renames', '--no-diff-merges', '--format=//%H %T %P', '--name-only']).split('\0')) {
+    if (said.startsWith('//')) {
+      const [sha, tree, ...parents] = said.slice(2).trim().split(' ');
+      log.push({ sha, tree, parents, changed: [] });
+    } else if (said !== '') {
+      const { changed } = log.at(-1);
+      changed.push(changed.length === 0 ? said.slice(1) : said);
+    }
+  }
   const trees = new Map(log.map(({ sha, tree }) => [sha, tree]));
 
   // Of all the pairs in one run of Git's. Each pair's answer begins with its two trees, and each file's with
@@ -29,7 +36,7 @@ export function checkoutHistory(checkout) {
   const differences = (pairs) => {
     if (pairs.length === 0) return [];
     const asked = pairs.map((pair) => pair.map((sha) => (sha === null ? EMPTY_TREE : trees.get(sha))).join(' '));
-    const said = git(['diff-tree', '--stdin', '-r', '--no-renames', '--raw', '-z'], `${asked.join('\n')}\n`);
+    const said = git(['diff-tree', '--stdin', '-r', '--no-renames', '--raw', '-z'], { input: `${asked.join('\n')}\n` });
     let at = 0;
     return asked.map((trees) => {
       if (!said.startsWith(`${trees}\n`, at)) throw new Error('Git did not say in which files two commits differ');

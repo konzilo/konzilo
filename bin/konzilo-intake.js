@@ -138,33 +138,30 @@ const checkout = resolve(given);
 const siteFolder = resolve(parsed.values.site ?? '.');
 const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 'content');
 
-// Who last changed each of the paths: whoever pushed the commit it is from (src/file-history.js). A
-// commit no one is known to have pushed is no Admin's, no Reviewer's and not the feed reader's. A Reviewer is one whatever else their account is
-// (ADR 0008), and the feed reader is the one account that changes a post made from a feed
-// (ADR 0079), until it releases the post by a commit that takes away what marks it, as a feed
-// removed does: a path whose newest commit of the feed reader's left it without that is
-// `released`, whoever changed it after. The feed reader never writes a post again once it
-// released it, so that release came after the version a build last accepted wherever that
-// version was still the feed's. A migration step's save is no change of its own (ADR 0091): what it
-// changed counts as changed by whoever changed it before, and only a file nobody else ever changed
-// counts as the migrator's, as an Admin's. An Admin's save of a design whole counts for each file of
-// its folder, those it left as they were among them (src/design/whose.js), and so does one whose
-// pusher is not named yet. The version writer's save of a post's file, which brings
-// a coming version that went out into it (ADR 0098), counts as a save by the account that saved the
-// coming version last, which the save's message names: what that account could not have saved
-// gains nothing by it, and no message counts but one the version writer pushed. Such a file is as
-// the save wrote it while no migration step has saved it since, and then names the coming version's
-// file it was brought in from, `versionFile`, by which what the videos' services said of the coming
-// version is the post's (src/intake/videos.js). A path whose last change no one is known to have
-// pushed names its commit, `commit`, and one whose pusher the host has not named yet as
-// `unconfirmed` too. `age` is how many commits are newer. A path from two commits, alike on both
-// sides of a merge, is told by the one the site takes the least of. A feed's post, as `ledger` has
-// it, changed after a release from its feed
-// that no one is known to have pushed names the release, `release`, { commit, waits }, `waits`
-// whether the host may still name who did. One an Admin changed after such a release, or after a
-// deletion of a feed's or a data source's post that no one is known to have pushed, which the host
-// can no longer be waited for to name, is `letGo`: the feed or the source writes the post no more,
-// and would else hold it for good (ADR 0008).
+// Who last changed each of the paths: whoever pushed the commit it is from (src/file-history.js). A commit no
+// one is known to have pushed is no Admin's, no Reviewer's and not the feed reader's. A Reviewer is one
+// whatever else their account is (ADR 0008), and the feed reader is the one account that changes a post made
+// from a feed (ADR 0079), until it releases the post by a commit that takes away what marks it, as a feed
+// removed does: a path whose newest commit of the feed reader's left it without that is `released`, whoever
+// changed it after. The feed reader never writes a post again once it released it, so that release came after
+// the version a build last accepted wherever that version was still the feed's. A migration step's save is no
+// change of its own (ADR 0091): what it changed counts as changed by whoever changed it before, and only a file
+// nobody else ever changed counts as the migrator's, as an Admin's. An Admin's save of a design whole counts
+// for each file of its folder, those it left as they were among them (src/design/whose.js), and so does one
+// whose pusher is not named yet. The version writer's save of a post's file, which brings a coming version that
+// went out into it (ADR 0098), counts as a save by the account that saved the coming version last, which the
+// save's message names: what that account could not have saved gains nothing by it, and no message counts but
+// one the version writer pushed. Such a file is as the save wrote it while no migration step has saved it
+// since, and then names the coming version's file it was brought in from, `versionFile`, by which what the
+// videos' services said of the coming version is the post's (src/intake/videos.js). A path whose last change no
+// one is known to have pushed names its commit, `commit`, and one whose pusher the host has not named yet as
+// `unconfirmed` too. `age` is how many commits are newer. A path from two commits, alike on both sides of a
+// merge, is told by the one the site takes the least of. A feed's post, as `ledger` has it, changed after a
+// release from its feed that no one is known to have pushed names the release, `release`, { commit, waits },
+// `waits` whether the host may still name who did. One an Admin changed after such a release, or after a
+// deletion of a feed's or a data source's post that no one is known to have pushed, which the host can no
+// longer be waited for to name, is `letGo`: the feed or the source writes the post no more, and would else hold
+// it for good (ADR 0008).
 function lastChanges(history, { paths, reading, changeBy, by: pushedBy, waits, ledger = null }) {
   const changes = {};
   // The paths a migration step's save changed that no one else has changed since it.
