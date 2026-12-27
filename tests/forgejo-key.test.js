@@ -26,14 +26,14 @@ describe('the key Forgejo seals what it holds by', () => {
 
   const database = () => join(folder, 'data/gitea.db');
   // Forgejo's data of a site whose people, each by their name, have a second factor sealed by `key`, or
-  // by the public one where Forgejo's settings hold none.
-  const site = ({ key = '', people = { anna: PUBLIC_KEY, erik: PUBLIC_KEY } } = {}) => {
+  // by the public one where Forgejo's settings hold none, its database's journal kept as `journal`.
+  const site = ({ key = '', people = { anna: PUBLIC_KEY, erik: PUBLIC_KEY }, journal = 'WAL' } = {}) => {
     folder = mkdtempSync(join(root, 'site-'));
     conf = join(folder, 'custom/conf');
     for (const one of ['data', 'custom/conf']) mkdirSync(join(folder, one), { recursive: true });
     writeFileSync(join(conf, 'app.ini'), settings(key), { mode: 0o600 });
     const made = new DatabaseSync(database());
-    made.exec('PRAGMA journal_mode = WAL; CREATE TABLE user (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE two_factor (id INTEGER PRIMARY KEY, uid INTEGER, secret BLOB); CREATE TABLE forgejo_migration (id TEXT PRIMARY KEY NOT NULL, created_unix INTEGER)');
+    made.exec(`PRAGMA journal_mode = ${journal}; CREATE TABLE user (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE two_factor (id INTEGER PRIMARY KEY, uid INTEGER, secret BLOB); CREATE TABLE forgejo_migration (id TEXT PRIMARY KEY NOT NULL, created_unix INTEGER)`);
     made.exec("INSERT INTO forgejo_migration VALUES ('v14a_migrate_task_secrets', 1)");
     for (const [at, [name, by]] of Object.entries(people).entries()) {
       made.prepare('INSERT INTO user VALUES (?, ?)').run(at + 1, name);
@@ -79,6 +79,88 @@ describe('the key Forgejo seals what it holds by', () => {
     assert.match(said[0], /key of this site's own/);
     // Nor is it left where a copy of the file would hold it.
     for (const file of readdirSync(join(folder, 'data'))) for (const one of before) assert.equal(readFileSync(join(folder, 'data', file)).includes(one), false, file);
+  });
+
+  // The files Forgejo's database is in, its own and any beside it, as a copy of them has them.
+  const files = () => readdirSync(join(folder, 'data')).map((file) => readFileSync(join(folder, 'data', file)));
+  // Whether 32 bytes in a row of `value` are in any of them: a long value is spread over several pages.
+  const isLeft = (value) => files().some((bytes) => {
+    for (let at = 0; at + 32 <= value.length; at += 32) if (bytes.includes(value.subarray(at, at + 32))) return true;
+    return false;
+  });
+  // Has the site's database hold what one in use does: beside people's second factors, tasks whose JSON
+  // is of every length, the longest over several pages; and, in pages and parts of pages no row is in,
+  // what rows that were taken away or written anew held. Gives each value the public key opens, as it
+  // stands in the file: { held, gone }.
+  const used = () => {
+    const by = (name, id, plain, context) => sealed(Buffer.from(plain), { key: PUBLIC_KEY, context, bound: Buffer.concat([Buffer.from(`${name}:`), Buffer.from([0, 0, 0, 0, 0, 0, 0, id])]) });
+    const opened = new DatabaseSync(database());
+    opened.exec(`PRAGMA secure_delete = OFF; CREATE TABLE task (id INTEGER PRIMARY KEY, payload_content TEXT); CREATE TABLE filler (id INTEGER PRIMARY KEY, words TEXT)`);
+    const held = opened.prepare('SELECT secret FROM two_factor').all().map(({ secret }) => Buffer.from(secret));
+    const gone = [];
+    opened.exec('BEGIN');
+    for (let id = 10; id < 60; id += 1) {
+      const token = by('payload_content:auth_token_encrypted', id, 'x'.repeat((id * 37) % 600 + (id % 10 === 0 ? 9000 : 0)), 'migrate_repo_task').toString('base64').replace(/=+$/, '');
+      opened.prepare('INSERT INTO task VALUES (?, ?)').run(id, JSON.stringify({ repo_name: 'r'.repeat(id), auth_token_encrypted: token }));
+      const factor = by('secret', id, `an earlier key of ${id}`.repeat(id % 7 + 1), 'totp');
+      opened.prepare('INSERT INTO two_factor VALUES (?, 1, ?)').run(id, factor);
+      opened.prepare('INSERT INTO filler VALUES (?, ?)').run(id, 'words '.repeat(id * 20));
+      (id % 3 === 0 ? gone : held).push(Buffer.from(token));
+      gone.push(factor);
+    }
+    opened.exec("COMMIT; DELETE FROM task WHERE id % 3 = 0; DELETE FROM two_factor WHERE id >= 10 AND id % 2 = 0; UPDATE two_factor SET secret = '' WHERE id >= 10; DELETE FROM filler WHERE id % 4 = 0");
+    opened.close();
+    return { held, gone };
+  };
+
+  for (const journal of ['WAL', 'DELETE']) {
+    test(`leaves nothing the public one opens in the database's file or beside it, whatever rows held it before, with its journal as ${journal}`, async () => {
+      site({ journal });
+      const { held, gone } = used();
+      assert.equal(held.filter(isLeft).length, held.length, 'each value held is found there before');
+      assert.ok(gone.filter(isLeft).length > 20, 'and so is what is held no longer');
+      const words = opensBy(PUBLIC_KEY);
+      await settle();
+      assert.deepEqual([held.filter(isLeft).length, gone.filter(isLeft).length], [0, 0], 'none is found there after');
+      settledWith(words);
+      const [{ journal_mode: kept }] = read((opened) => opened.prepare('PRAGMA journal_mode').all());
+      assert.equal(kept, journal.toLowerCase());
+      assert.deepEqual(read((opened) => opened.prepare('PRAGMA integrity_check').all().map((one) => one.integrity_check)), ['ok']);
+      assert.equal(read((opened) => opened.prepare('SELECT COUNT(*) AS count FROM filler').get().count), 38, 'every other row is there');
+    });
+
+    // The last it does is to say so, with the database still open.
+    test(`nor where it is killed as it ends, with its journal as ${journal}`, () => {
+      site({ journal });
+      const { held, gone } = used();
+      const run = spawnSync(process.execPath, ['--input-type=module', '-e', `import { settleKey } from ${JSON.stringify(KEY_MODULE)}; await settleKey({ folder: ${JSON.stringify(folder)}, log: () => process.kill(process.pid, 'SIGKILL') });`], { encoding: 'utf8' });
+      assert.equal(run.signal, 'SIGKILL', run.stderr);
+      assert.deepEqual([held.filter(isLeft).length, gone.filter(isLeft).length], [0, 0]);
+    });
+  }
+
+  test('leaves nothing the public one opens there either where the site has a key of its own', async () => {
+    site({ key: 'a'.repeat(64) });
+    const { held, gone } = used();
+    await settle();
+    assert.deepEqual([held.filter(isLeft).length, gone.filter(isLeft).length], [0, 0]);
+  });
+
+  // The database written anew takes as much room again for a while. The limit on a file's size stands in
+  // for a full disk.
+  test('stays none where there is no room to write the database anew, and the site starts as it was', async () => {
+    site();
+    used();
+    const words = opensBy(PUBLIC_KEY);
+    const run = spawnSync('sh', ['-c', 'ulimit -f 64 && exec "$0" --input-type=module -e "$1"', process.execPath, `import { settleKey } from ${JSON.stringify(KEY_MODULE)}; await settleKey({ folder: ${JSON.stringify(folder)}, log: (line) => console.log(line) });`], { encoding: 'utf8', env: { ...process.env, SQLITE_TMPDIR: join(folder, 'data') } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /^Forgejo could not be given a key of its own: .+\. Nothing is changed, and the site starts as it was\./);
+    assert.equal(keyNow(), '');
+    assert.deepEqual(readdirSync(conf), ['app.ini']);
+    assert.deepEqual(opensBy(PUBLIC_KEY), words);
+    assert.deepEqual(migrations(), ['v14a_migrate_task_secrets']);
+    await settle();
+    settledWith(words);
   });
 
   test('is another on each site, and stays as it is from then on', async () => {
@@ -156,12 +238,13 @@ describe('the key Forgejo seals what it holds by', () => {
   });
 
   // Killed as a machine that loses its power stops a program, once at each point it says it is at.
-  test('holds through a stop at any point: what it locks is never without a key that opens it, and the next start goes on', async () => {
+  for (const journal of ['WAL', 'DELETE']) test(`holds through a stop at any point: what it locks is never without a key that opens it, and the next start goes on, with its journal as ${journal}`, async () => {
     const killedAt = (point) => spawnSync(process.execPath, ['--input-type=module', '-e', `import { settleKey } from ${JSON.stringify(KEY_MODULE)}; let at = 0; await settleKey({ folder: ${JSON.stringify(folder)}, at: () => { at += 1; if (at === ${point}) process.kill(process.pid, 'SIGKILL'); } });`], { encoding: 'utf8' });
     const seen = new Set();
     let point = 1;
     for (; ; point += 1) {
-      site();
+      site({ journal });
+      const locked = read((opened) => opened.prepare('SELECT secret FROM two_factor').all().map(({ secret }) => Buffer.from(secret)));
       const run = killedAt(point);
       if (run.signal !== 'SIGKILL') {
         assert.equal(run.status, 0, run.stderr);
@@ -173,9 +256,11 @@ describe('the key Forgejo seals what it holds by', () => {
       // Any Forgejo that starts either opens everything, or refuses a database with a step it does not know.
       assert.ok(opensAll(key || PUBLIC_KEY) || unfinished, `stopped at ${point}`);
       if (unfinished) assert.ok(waiting, `stopped at ${point}`);
+      if (!unfinished && key !== '') assert.equal(locked.filter(isLeft).length, 0, `stopped at ${point}`);
       if (unfinished && key === '') assert.ok(opensAll(readFileSync(join(conf, KEY_ON_ITS_WAY), 'utf8').trim()), `stopped at ${point}`);
       await settle();
       settledWith();
+      assert.equal(locked.filter(isLeft).length, 0, `stopped at ${point}, and gone on with`);
     }
     assert.ok(point > 5, `stopped at ${point - 1} points`);
     assert.deepEqual([...seen].sort(), ['a key, unfinished', 'a key, whole', 'no key, unfinished', 'no key, whole']);
