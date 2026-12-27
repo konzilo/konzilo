@@ -34,6 +34,7 @@ import { lockOnceFree } from '../file-lock.js';
 import { Unreadable } from './diagnostics.js';
 import { forgetArguments } from './levels.js';
 import { purgeMade, recordWith } from './purges.js';
+import { asVariables } from './rclone.js';
 import { REASON } from './reasons.js';
 
 // The tags a destination's snapshots go by: the archives, and each purge of the record of purges.
@@ -125,15 +126,16 @@ export function resticCalls() {
 // repository, or for another run that makes one, for how long at the most, in ms. `command`: the
 // program run as restic.
 export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, command = 'restic' }) {
+  const given = asVariables(repository, variables);
   const environment = {
     PATH: process.env.PATH,
     HOME: home,
-    RESTIC_REPOSITORY: repository,
+    RESTIC_REPOSITORY: given.repository,
     RESTIC_PASSWORD_FILE: key,
     RESTIC_CACHE_DIR: cache,
     // The time zone restic reads a snapshot's `--time` in.
     TZ: 'UTC',
-    ...variables,
+    ...given.variables,
     // rclone reads its remotes from the access file alone, never from a file of its own, whatever
     // the access file says.
     RCLONE_CONFIG: '/dev/null',

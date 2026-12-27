@@ -192,7 +192,7 @@ function siteIn(at, named, message = 'Make the site acme with konzilo new-site')
 async function archiveOf(at, file, { core: made = inUse } = {}) {
   const work = mkdtempSync(join(folder, 'archive-'));
   const database = new DatabaseSync(join(work, 'forgejo.db'));
-  database.exec('CREATE TABLE user (name TEXT, lower_name TEXT, type INTEGER); CREATE TABLE repository (owner_name TEXT, lower_name TEXT, default_branch TEXT)');
+  database.exec('CREATE TABLE user (name TEXT, lower_name TEXT, type INTEGER, passwd TEXT, passwd_hash_algo TEXT, salt TEXT, must_change_password INTEGER); CREATE TABLE repository (owner_name TEXT, lower_name TEXT, default_branch TEXT)');
   database.close();
   git(at, 'bundle', 'create', '--quiet', join(work, 'site.bundle'), '--all');
   await writeArchive(file, {

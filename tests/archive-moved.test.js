@@ -55,9 +55,9 @@ async function archiveOfAcme(at, { service = 'acme\'s own', site = 'acme', hosts
   const parts = join(work, `parts-${(made += 1)}`);
   mkdirSync(parts);
   const database = new DatabaseSync(join(parts, 'forgejo.db'));
-  database.exec(`CREATE TABLE user (name TEXT, lower_name TEXT, type INTEGER);
+  database.exec(`CREATE TABLE user (name TEXT, lower_name TEXT, type INTEGER, passwd TEXT, passwd_hash_algo TEXT, salt TEXT, must_change_password INTEGER);
     CREATE TABLE repository (owner_name TEXT, lower_name TEXT, default_branch TEXT);
-    INSERT INTO user VALUES ('acme', 'acme', 1), ('anna', 'anna', 0);
+    INSERT INTO user (name, lower_name, type) VALUES ('acme', 'acme', 1), ('anna', 'anna', 0);
     INSERT INTO repository VALUES ('acme', 'source', 'main')`);
   database.close();
   git(at, 'bundle', 'create', '--quiet', join(parts, 'site.bundle'), '--all');
