@@ -34,8 +34,8 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { lockOnceFree } from '../file-lock.js';
-import { Unreadable } from './diagnostics.js';
 import { momentOf } from '../format/moment.js';
+import { Unreadable } from './diagnostics.js';
 import { clearUnreadable, isUnreadable, keysIn, MADE_WITHIN, MAKING_ENDS_WITHIN, opensKey, rightKey, unreadableIn, whyKept, wrongKeyIn, wrongKeys } from './keys.js';
 import { forgetArguments } from './levels.js';
 import { PlaceFailure, placeOf } from './place.js';
@@ -318,12 +318,9 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
     }
   };
   // Takes the file `path` of the repository's away, which another run may have done first.
-  const removeFile = async (path) => {
-    const [type, id] = path.split('/');
-    await files.remove(path).catch(async (error) => {
-      if (!(error instanceof PlaceFailure) || (await files.files()).includes(`${type}/${id}`)) throw error;
-    });
-  };
+  const removeFile = (path) => files.remove(path).catch(async (error) => {
+    if (!(error instanceof PlaceFailure) || (await files.files()).includes(path)) throw error;
+  });
 
   // Makes the repository where there is none; leaves it to another that makes it at the same time; and
   // where one was stopped as it did, so that keys are all it holds, takes them away and makes it anew.

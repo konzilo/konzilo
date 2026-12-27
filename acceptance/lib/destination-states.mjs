@@ -242,11 +242,9 @@ const STATES = {
     await readySsh({ home: folder, sshKey: place('ssh-client'), knownHosts: place('known-hosts') });
     // One for each kind that two made at once, with a snapshot nothing reads: made before the servers
     // start, since rclone's keep what a folder held as they first listed it.
-    const twice = {};
-    for (const path of ['rest', 'bucket/site', 'sftp', 'rclone', 'own-remote']) {
-      const root = join(served, `${path}-twice`);
-      twice[path] = anHourOld(root, await madeTwice(root, () => archived(root, 'the first archive')), { wrongFirst: false }).wrong;
-    }
+    const twice = place('twice');
+    const { wrong } = anHourOld(twice, await madeTwice(twice, () => archived(twice, 'the first archive')), { wrongFirst: false });
+    for (const path of ['rest', 'bucket/site', 'sftp', 'rclone', 'own-remote']) cpSync(twice, join(served, `${path}-twice`), { recursive: true, preserveTimestamps: true });
     const serve = (...args) => spawn('rclone', ['serve', ...args, served], { stdio: 'ignore', env: { PATH: process.env.PATH, HOME: folder, RCLONE_CONFIG: '/dev/null' } });
     const servers = [
       serve('restic', '--addr', '127.0.0.1:8101'),
@@ -289,7 +287,7 @@ const STATES = {
         const at = repository.replace(/\/$/, '');
         const told = [];
         const refused = await failed(ownOf(`${at}-twice`, { variables, told }).ready());
-        mended[kind] = { refused: refused?.reason ?? null, why: /cannot be told from here/.test(refused?.message), wrong: held(join(served, `${path}-twice`), 'keys').includes(twice[path]), lost: told.filter((one) => one.lost).length };
+        mended[kind] = { refused: refused?.reason ?? null, why: /cannot be told from here/.test(refused?.message), wrong: held(join(served, `${path}-twice`), 'keys').includes(wrong), lost: told.filter((one) => one.lost).length };
       }
       const file = place('archive');
       const [repository] = kinds.rest;
