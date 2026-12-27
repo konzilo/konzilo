@@ -94,13 +94,15 @@
   /* Column B's text at the end, where the design says so: in a box of column B, which stands at the column's end,
      every line ends at the box's end, and a row of links or icons wraps from the end. A row of links then carries
      its separators after each link and overhangs the box's end by one, so that no line ends with one, as at the
-     start it overhangs the start. On a narrow screen, where every box stands at the start, its text does too. */
+     start it overhangs the start. The hair it is wider by lies past the box's start with no margin that takes it back,
+     since the box, as wide as its rows with their margins, would then be a hair too narrow for them. On a narrow
+     screen, where every box stands at the start, its text does too. */
   @container (inline-size > 37.5rem) {
     .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-box { justify-items: end; text-align: end; }
     .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-social { justify-content: flex-end; }
     .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-links {
       justify-content: flex-end;
-      margin-inline: -0.0625rem calc(-1 * var(--kz-footer-separator));
+      margin-inline: 0 calc(-1 * var(--kz-footer-separator));
       clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem);
     }
     .kz-footer[data-konzilo-b-align="end"] .kz-footer-cell[data-konzilo-column="B"] .kz-footer-links:dir(rtl) { clip-path: inset(-0.25rem -0.25rem -0.25rem calc(var(--kz-footer-separator) - 0.25rem)); }

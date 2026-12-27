@@ -59,6 +59,24 @@ test('names what a red test leaves too', () => {
   assert.match(stderr, /left behind .*: a-site\/$/m);
 });
 
+test('runs, where it is given no file, every file straight below tests/, and none of a folder there, whose drawn tests start browsers', () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-test-command-')));
+  try {
+    mkdirSync(join(folder, 'tests/design'), { recursive: true });
+    mkdirSync(join(folder, 'tmp'));
+    writeFileSync(join(folder, 'package.json'), '{ "type": "module" }');
+    for (const [file, name] of [['tests/one.test.js', 'a unit'], ['tests/two.test.js', 'another unit'], ['tests/design/three.test.js', 'a drawn one']]) {
+      writeFileSync(join(folder, file), `import { test } from 'node:test'; test('${name}', () => {});`);
+    }
+    const { NODE_TEST_CONTEXT, ...env } = process.env;
+    const { status, stdout } = spawnSync(process.execPath, [COMMAND], { cwd: folder, env: { ...env, TMPDIR: join(folder, 'tmp') }, encoding: 'utf8' });
+    assert.equal(status, 0, stdout);
+    assert.deepEqual(stdout.match(/a unit|another unit|a drawn one/g).sort(), ['a unit', 'another unit']);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 for (const signal of ['SIGTERM', 'SIGHUP']) {
   test(`takes its folder away, and ends its tests, where a ${signal} stops it`, async (t) => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-test-command-')));

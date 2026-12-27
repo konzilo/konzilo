@@ -288,9 +288,13 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Directive**: A component written in a content file, a leaf (`::name{…}`) or a container (`:::name{…}` around blocks), registered with its attributes and body rule; data, never code. _Avoid_: shortcode, MDX component.
 
-**Component**: A body element that the site renders with its own Astro component, written as a directive.
+**Component**: A body element written as a directive and drawn by an Astro component: one of Konzilo's, which every site has, such as the hero and the section, or a site component. A site may draw one of Konzilo's by a component of its own; what it may hold stays Konzilo's.
 
-**Site component**: A component a site declares in its site description, or takes from a package its description names, such as the design system's, beside the core's own post list and form, with its label, form, body and attributes, and checked for what it holds by the module its description names, whose reasons it may give by name, each with texts by language that the component declares. _Avoid_: custom block, widget.
+**Site component**: A component a site declares in its site description, by a name that begins with `site-`, beside Konzilo's components, with its label, form, body and attributes, and checked for what it holds by the module of the site's own its description names, whose reasons it may give by name, each with texts by language that the component declares. _Avoid_: custom block, widget.
+
+**Callout**: A component that puts what a reader must not miss in a box of its own, with a status, information, success, a warning or an error, told by its colour, an icon and a word; in Swedish *meddelanderuta*. _Avoid_: alert (which a screen reader is told of at once), notice, admonition.
+
+**Sidenote**: A component of a few lines on what stands right before it, beside the text where the page has room there and else in it, as a fact box does; in Swedish *marginalnot*. It is not a footnote, which a mark in the text leads to and which stands last. _Avoid_: aside (for this), margin note.
 
 **Plain rendering**: The HTML the core gives a directive where the site gives it no component. _Avoid_: fallback.
 
@@ -539,6 +543,8 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 **Live run**: The part of the acceptance suite run against a live copy, in the server test at each release and, by `npm run server -- --focus live`, on a change to what a site on a server stands on; what needs the machine the site runs on is left out, saying why (ADR 0014). _Avoid_: live test, smoke test, end-to-end test.
 
 **Exit test**: The test that a site can leave the server it runs on, in the server test at each release and, by `npm run server -- --focus exit`, on a change to the archive's code or to what a site on a server stands on: the site is exported scrubbed there, and imported on another machine by somebody with no login of any kind, who lets its Admin in, saves and publishes (ADR 0014). _Avoid_: export test, migration test, restore test (a restore is from a backup).
+
+**Drawn test**: A test that has browsers draw a page of its own, in Konzilo's components and stylesheets, and reads what they made of it, with no site and no container: the files of `tests/design/`, which run together as one file of the acceptance suite, `acceptance/drawn.test.js`, and each alone by `node --test` (ADR 0014). _Avoid_: visual test, component test, snapshot test (none compares with a kept picture).
 
 **Installed browsers**: Google Chrome, Firefox and Safari as people have them on a Mac, in each of which `npm run browsers` signs in, saves and publishes at a release (ADR 0014); not the engines the acceptance suite runs in, which are Playwright's own builds of Chromium, Firefox and WebKit. One that is not installed, or that a person has not yet allowed to be driven, waits, and has not passed; so does Safari while the person's own runs, or without their leave for that run. _Avoid_: real browsers, system browsers.
 

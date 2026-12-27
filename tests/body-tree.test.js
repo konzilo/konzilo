@@ -26,11 +26,10 @@ const site = {
   language: 'en_GB',
   images: { smallestWidth: 400, displayWidth: 1280 },
   components: {
-    aside: { label: 'Fact box', form: 'container', body: 'blocks', attributes: { anchor: { type: 'string', label: 'Anchor' } } },
-    panel: { label: 'Panel', form: 'container', body: 'blocks' },
+    'site-panel': { label: 'Panel', form: 'container', body: 'blocks' },
   },
   types: {
-    post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading', 'image', 'post-list', 'aside', 'panel', 'table'], fields: {} },
+    post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading', 'image', 'post-list', 'aside', 'site-panel', 'table'], fields: {} },
   },
   presentations: { list: { label: 'List' } },
 };
@@ -54,7 +53,7 @@ const components = {
   ].join('\n'),
 };
 const options = {
-  directives: { aside: './src/components/Aside.astro', panel: './src/components/Panel.astro' },
+  directives: { aside: './src/components/Aside.astro', 'site-panel': './src/components/Panel.astro' },
   presentations: { list: './src/components/List.astro' },
 };
 
@@ -91,7 +90,7 @@ const content = {
     '### Facts',
     'Words',
     ':::',
-    ':::panel',
+    ':::site-panel',
     '## Inside',
     '![A barn](../media/barn.webp)',
     ':::',
@@ -164,7 +163,7 @@ describe("a post's body as a tree, from its entry", () => {
       'h2#start',
       'h3#getting-there',
       'div[dataDirective=aside][dataAnchor=in-short]',
-      'div[dataDirective=panel]',
+      'div[dataDirective=site-panel]',
       'div[dataDirective=post-list]',
       'figure.kz-table-figure',
     ]);
@@ -185,7 +184,7 @@ describe("a post's body as a tree, from its entry", () => {
 
   test("is, for a component's part, the tree the component is given as its `content`", () => {
     assert.equal(published.status, 0, published.output);
-    const panel = elements(published.json('tree')).find(({ properties }) => properties.dataDirective === 'panel');
+    const panel = elements(published.json('tree')).find(({ properties }) => properties.dataDirective === 'site-panel');
     const [content] = published.contents();
     assert.equal(content.type, 'root');
     assert.deepEqual(panel.children, content.children);
@@ -205,7 +204,7 @@ describe("a post's body as a tree, from its entry", () => {
       'h2#start[dataKonziloBlock=1]',
       'h3#getting-there[dataKonziloBlock=2]',
       'div[dataDirective=aside][dataAnchor=in-short][dataKonziloBlock=3]',
-      'div[dataDirective=panel][dataKonziloBlock=4]',
+      'div[dataDirective=site-panel][dataKonziloBlock=4]',
       'div[dataDirective=post-list][dataKonziloBlock=5]',
       'figure.kz-table-figure[dataKonziloBlock=6]',
     ]);
@@ -272,7 +271,7 @@ describe("the live preview's dev server", () => {
       'h2#start[dataKonziloBlock=1]',
       'h3#getting-there[dataKonziloBlock=2]',
       'div[dataDirective=aside][dataAnchor=in-short][dataKonziloBlock=3]',
-      'div[dataDirective=panel][dataKonziloBlock=4]',
+      'div[dataDirective=site-panel][dataKonziloBlock=4]',
       'div[dataDirective=post-list][dataKonziloBlock=5]',
       'figure.kz-table-figure[dataKonziloBlock=6]',
     ]);

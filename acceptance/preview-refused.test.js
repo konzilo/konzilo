@@ -23,23 +23,25 @@ import { ENGINES, openNew, reported } from './lib/editor.js';
 import { framesWhile, isBlank } from './lib/frames.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 
 const ON_THE_PAGE = 60_000;
 // How many times a test that watches a redraw makes it, where the page gave no answer through one.
 const REDRAWS = 4;
 
 // A section and a card, each with one setting of two values, which a design draws with a class
-// of its own; the section places its block's mark itself, and the card leaves it to the core.
+// of its own; the section is a band across the page, `kz-band`, and places its block's mark itself,
+// and the card leaves it to the core.
 const COMPONENTS = {
-  section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } },
-  card: { label: 'Card', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'], default: 'calm' } } },
+  'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } },
+  'site-card': { label: 'Card', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'], default: 'calm' } } },
 };
-const SECTION = '<section class="site-section" data-surface={Astro.props.surface} data-konzilo-block={Astro.props["data-konzilo-block"]}><slot /></section>\n';
+const SECTION = '<section class="kz-band site-section" data-surface={Astro.props.surface} data-konzilo-block={Astro.props["data-konzilo-block"]}><slot /></section>\n';
 const CARD = '<div class="site-card" data-tone={Astro.props.tone}><slot /></div>\n';
 // The site's own check: a section holds something.
-const CHECKS = "export function componentProblems(name, attributes, blocks) {\n  return name === 'section' && blocks.length === 0 ? ['a section needs something in it'] : [];\n}\n";
+const CHECKS = "export function componentProblems(name, attributes, blocks) {\n  return name === 'site-section' && blocks.length === 0 ? ['a section needs something in it'] : [];\n}\n";
 
-const section = (words, setting = '') => `:::section${setting}\n\n${words}\n\n:::`;
+const section = (words, setting = '') => `:::site-section${setting}\n\n${words}\n\n:::`;
 // A canvas of two sections the site takes. Its first section, then, as it is written refused, for
 // a setting, for a setting it does not have too, and holding a refused card alone, which leaves
 // it nothing the site takes, so that the site's own check refuses it as well; its second section
@@ -49,7 +51,7 @@ const SECOND = section('Second words.');
 const TAKEN = [FIRST, SECOND].join('\n\n');
 const FIRST_REFUSED = section('First words, written on.', '{surface="dark"}');
 const FIRST_REFUSED_TWICE = section('First words, written on.', '{surface="dark" mood="odd"}');
-const FIRST_NESTED = '::::section{surface="raised"}\n\n:::card{tone="odd"}\n\nCard words.\n\n:::\n\n::::';
+const FIRST_NESTED = '::::site-section{surface="raised"}\n\n:::site-card{tone="odd"}\n\nCard words.\n\n:::\n\n::::';
 const LINES = Array.from({ length: 160 }, (_, at) => `Line ${at + 1}.`);
 const SECOND_CHANGED = section(['Second words, changed.', ...LINES].join('\n\n'));
 const THIRD_REFUSED = section('Third words.', '{surface="dim"}');
@@ -66,17 +68,13 @@ describe('a refused block in the live preview', () => {
     description.componentChecks = 'component-checks.mjs';
     // A canvas is written in the structure field, and an article in the body field; both take a
     // section.
-    description.types.canvas = { ...description.types.canvas, editor: 'structure', elements: [...description.types.canvas.elements, 'section', 'card'] };
-    description.types.article = { ...description.types.article, elements: [...description.types.article.elements, 'section'] };
+    description.types.canvas = { ...description.types.canvas, editor: 'structure', elements: [...description.types.canvas.elements, 'site-section', 'site-card'] };
+    description.types.article = { ...description.types.article, elements: [...description.types.article.elements, 'site-section'] };
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     writeFileSync(join(site.directory, 'component-checks.mjs'), CHECKS);
     writeFileSync(join(site.directory, 'src/components/Section.astro'), SECTION);
     writeFileSync(join(site.directory, 'src/components/Card.astro'), CARD);
-    const configured = join(site.directory, 'astro.config.mjs');
-    const config = readFileSync(configured, 'utf8');
-    const directives = "directives: { form: './src/components/Form.astro' }";
-    assert.ok(config.includes(directives), 'the template gives its form component through directives');
-    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', section: './src/components/Section.astro', card: './src/components/Card.astro' }"));
+    drawItself(site.directory, { 'site-section': './src/components/Section.astro', 'site-card': './src/components/Card.astro' });
     site.up('--build');
   }, { timeout: 900_000 });
 
@@ -289,7 +287,7 @@ describe('a refused block in the live preview', () => {
       test('a click on a marked component selects its block in the field, and its line is whole while that block or one within it is selected', async () => {
         const marks = frameOf(page).locator('konzilo-preview-marks .layer');
         await clickOn(marks.first());
-        await until(async () => assert.deepEqual([await selectedRow().getAttribute('data-name'), await tree().locator('.kz-tree-tree > li').first().getAttribute('data-selected')], ['section', 'true']));
+        await until(async () => assert.deepEqual([await selectedRow().getAttribute('data-name'), await tree().locator('.kz-tree-tree > li').first().getAttribute('data-selected')], ['site-section', 'true']));
         await marked(frameOf(page), [mark('0', '1 problem', true, 'solid'), mark('2', '1 problem', false)]);
         assert.equal(await page.evaluate(() => document.activeElement?.matches('iframe.preview') ?? false), true, 'the focus stays in the preview');
         // A block within it.

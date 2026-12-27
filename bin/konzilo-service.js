@@ -76,7 +76,7 @@ import { violationsDuty } from '../src/service/violations.js';
 import { visitorsService } from '../src/service/visitors.js';
 import { shareServerSettings } from '../src/share-settings.js';
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
-import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
+import { readSiteDescription } from '../src/site-description.js';
 import { SEARCH_FILE } from '../src/typesense.js';
 
 // In the site's folder, which Compose mounts whole, so that a description replaced is seen, or the
@@ -144,7 +144,7 @@ function editors(store) {
   const PORT = 4100;
   const { KONZILO_REPOSITORY: repository } = process.env;
 
-  const site = readSiteDescriptionWithoutTakenComponents(DESCRIPTION());
+  const site = readSiteDescription(DESCRIPTION());
   const collections = Object.values(site.types).map(({ collection }) => collection);
   const described = liveDescription(DESCRIPTION);
 

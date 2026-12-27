@@ -117,6 +117,35 @@ test('the brand is the logo, the name or both as the design says, the name where
   assert.deepEqual(shows('logo', { name: 'Name', logo: { dark: '/one.svg' } })[0], { light: '/one.svg', dark: '/one.svg' });
 });
 
+// A site need not have a title, and one in several languages may have it in some of them alone.
+test('the header and the footer show the same brand: with no name the logo, whatever the design says, named by its text alternative or else the start page\'s word', () => {
+  const OWN = { light: '/own.svg', dark: '/own.svg' };
+  const shown = (part, identity, site) => {
+    const design = testDesign({ header: { identity } });
+    const page = read(part === 'header' ? headerHtml(headerProps(design.settings.header, { homeWord: 'Home', ...site })) : footerBrand(design, { homeWord: 'Home', ...site }));
+    const brand = page.querySelector('.kz-brand');
+    const [image] = brand.querySelectorAll('img');
+    // What the header's link is called, or, of the footer's brand, which is no link, what its picture says or its name.
+    const called = part === 'header' ? page.querySelector('.kz-header-identity').getAttribute('aria-label') : image?.getAttribute('alt') || brand.textContent;
+    return [image?.getAttribute('src') ?? null, image?.getAttribute('alt') ?? null, brand.querySelector('.kz-brand-name')?.textContent ?? null, called];
+  };
+  const NAMED = { ...OWN, alt: 'The mark' };
+  const PLACED = { ...OWN, placeholder: true };
+  for (const part of ['header', 'footer']) {
+    const all = (site) => ['logo', 'name', 'both'].map((identity) => shown(part, identity, site));
+    assert.deepEqual(all({ logo: NAMED }), Array(3).fill(['/own.svg', 'The mark', null, 'The mark']), `${part}: no name, a logo with words of its own`);
+    assert.deepEqual(all({ logo: OWN }), Array(3).fill(['/own.svg', 'Home', null, 'Home']), `${part}: no name, a logo with none`);
+    assert.deepEqual(all({ logo: PLACED }), Array(3).fill(['/own.svg', 'Home', null, 'Home']), `${part}: no name, a placeholder`);
+    const beside = ['/own.svg', '', 'Name', 'Name'];
+    const alone = [null, null, 'Name', 'Name'];
+    assert.deepEqual(all({ name: 'Name', logo: NAMED }), [['/own.svg', 'The mark', null, 'The mark'], alone, beside], `${part}: a name and a logo`);
+    assert.deepEqual(all({ name: 'Name', logo: OWN }), [['/own.svg', 'Name', null, 'Name'], alone, beside], `${part}: a name and a logo with no words`);
+    assert.deepEqual(all({ name: 'Name', logo: PLACED }), [beside, alone, beside], `${part}: a name and a placeholder`);
+    assert.deepEqual(all({ name: 'Name' }), Array(3).fill(alone), `${part}: a name alone`);
+  }
+  assert.equal(footerBrand(testDesign(), { homeWord: 'Home' }), '', 'and nothing where there is neither');
+});
+
 test('the brand in a cell of the footer has the logo its Surface takes: the dark one on a dark Surface, and both where it follows the mode', () => {
   const logos = (surface, site, band = 'upper') => {
     const design = testDesign({ header: { identity: 'logo' }, footer: { [band]: { ...testDesign().settings.footer[band], surface } } });
@@ -132,13 +161,13 @@ test('the brand in a cell of the footer has the logo its Surface takes: the dark
   assert.equal(named.querySelector('img'), null);
 });
 
-test('the trail begins at the site\'s name, a word or a house, and a design whose trail is off has none', () => {
+test('the breadcrumbs begin at the site\'s name, a word or a house, and a design whose breadcrumbs are off has none', () => {
   const crumbs = (settings, content) => breadcrumbProps(testDesign({ breadcrumbs: settings }).settings.breadcrumbs, 'Name', { homeWord: 'Home', ...content });
-  const trail = [{ label: 'Services', href: '/services/' }, { label: 'Here' }];
-  assert.deepEqual(crumbs({ home: 'name' }, { trail, home: '/start/' }).items, [{ label: 'Name', href: '/start/' }, ...trail]);
+  const levels = [{ label: 'Services', href: '/services/' }, { label: 'Here' }];
+  assert.deepEqual(crumbs({ home: 'name' }, { levels, home: '/start/' }).items, [{ label: 'Name', href: '/start/' }, ...levels]);
   assert.deepEqual([crumbs({ home: 'word' }, {}).items[0].label, crumbs({ home: 'word' }, {}).home], ['Home', 'word']);
   assert.deepEqual([crumbs({ home: 'icon' }, {}).items[0].label, crumbs({ home: 'icon' }, {}).home], ['Home', 'icon']);
-  assert.deepEqual(crumbs({ show: false }, { trail }).items, []);
+  assert.deepEqual(crumbs({ show: false }, { levels }).items, []);
 });
 
 test('the page holds the header, a main the header\'s first link skips to and the footer, and its component writes the same', async () => {
@@ -148,6 +177,25 @@ test('the page holds the header, a main the header\'s first link skips to and th
   const same = (written) => { const page = read(written).querySelector('.kz-page'); return page.outerHTML.replace(/>\s+</g, '><'); };
   assert.equal(same(await render('components/Page', props, { header: '<header></header>', default: '<p>Words.</p>', footer: '<footer></footer>' })), same(html));
   assert.doesNotMatch(pageHtml(pageProps({ shadow: false, 'edge-line': false })), /shadow|edge-line/);
+});
+
+test('a text with an aside beside it, an aside with a heading and an icon take a template\'s own attributes and words', async () => {
+  const area = async (props, slots = { default: '<p>Words.</p>', aside: '<p>Beside.</p>' }) => read(await render('components/ReadingArea', props, slots)).querySelector('.kz-reading-area');
+  const first = await area({ side: 'start', class: 'own', id: 'text' });
+  assert.deepEqual([first.className, first.id, first.dataset.konziloSide, first.dataset.konziloStack], ['kz-reading-area own', 'text', 'start', 'before']);
+  assert.deepEqual([...first.children].map((one) => [one.className, one.textContent]), [['kz-reading-area-aside', 'Beside.'], ['kz-reading-area-flow', 'Words.']]);
+  assert.deepEqual([...(await area({ stack: 'after' })).children].map((one) => one.textContent), ['Words.', 'Beside.']);
+  assert.deepEqual([...(await area({}, { default: '<p>Words.</p>' })).children].map((one) => one.className), ['kz-reading-area-flow'], 'nothing beside it');
+
+  const aside = read(await render('components/AsideBlock', { heading: 'Soil & sand', level: 3, sticky: true, surface: 'tint', 'data-own': 'yes' }, { default: '<p>Words.</p>' })).querySelector('aside');
+  assert.deepEqual([aside.className, aside.dataset.konziloSticky, aside.dataset.konziloSurface, aside.dataset.own], ['kz-aside-block', 'true', 'tint', 'yes']);
+  assert.deepEqual([...aside.children].map((one) => [one.localName, one.textContent]), [['h3', 'Soil & sand'], ['p', 'Words.']]);
+
+  const icon = async (props) => read(await render('components/Icon', props)).querySelector('svg.kz-icon');
+  const [plain, named] = [await icon({ name: 'info' }), await icon({ name: 'info', label: 'Good "to" know', class: 'own', id: 'mark' })];
+  assert.deepEqual([plain.getAttribute('aria-hidden'), plain.getAttribute('role'), plain.children.length > 0], ['true', null, true]);
+  assert.deepEqual([named.getAttribute('aria-hidden'), named.getAttribute('role'), named.getAttribute('aria-label'), named.id, named.classList.contains('own')], [null, 'img', 'Good "to" know', 'mark', true]);
+  await assert.rejects(icon({ name: 'no-such-icon' }), /Unknown icon/);
 });
 
 test('a callout names what it is by an icon with words in the page\'s language, and is a live region only on request', async () => {

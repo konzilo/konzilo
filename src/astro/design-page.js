@@ -23,7 +23,7 @@ import { contextIfAny, designPage as pageContext } from '../design/render/contex
 import { escapeText, tag } from '../design/render/html.js';
 import { headerWords } from '../design/words.js';
 import { breadcrumbTexts } from './breadcrumb-levels.js';
-import { breadcrumbs } from './breadcrumbs.js';
+import { breadcrumbs as breadcrumbsOf } from './breadcrumbs.js';
 import { builtInType, legalPages, oneLine, postalAddress } from './helpers.js';
 import { describedSite } from './languages.js';
 import { publicSite } from './public-site.js';
@@ -43,11 +43,11 @@ const based = (address) => (address.startsWith('/') && !address.startsWith('//')
  * @param {object} [options.entry] The entry the page shows, a post or a term, as Astro gives it.
  * @param {string} [options.title] The page's heading, which a hero or the title band draws: the
  *   entry's title, or a term's name, by default.
- * @param {boolean | { name: string, href: string, hidden?: boolean }[]} [options.trail] The page's
- *   breadcrumbs: those of its entry or its title by default, none where it is false, or the levels
- *   themselves.
+ * @param {boolean | { name: string, href: string, hidden?: boolean }[]} [options.breadcrumbs] The
+ *   page's breadcrumbs: those of its entry or its title by default, none where it is false, or the
+ *   levels themselves.
  */
-export async function designPage(Astro, { entry = null, title = entry?.data?.title ?? entry?.data?.name, trail = true } = {}) {
+export async function designPage(Astro, { entry = null, title = entry?.data?.title ?? entry?.data?.name, breadcrumbs = true } = {}) {
   const { locale, languageTag, timeZone } = publicSite(Astro.url);
   const site = describedSite();
   const settings = await siteSettings(Astro.url);
@@ -55,7 +55,7 @@ export async function designPage(Astro, { entry = null, title = entry?.data?.tit
   return pageContext(Astro, {
     design,
     title,
-    breadcrumbs: Array.isArray(trail) ? trail : trail ? await breadcrumbs(entry, Astro.url, { title }) : [],
+    breadcrumbs: Array.isArray(breadcrumbs) ? breadcrumbs : breadcrumbs ? await breadcrumbsOf(entry, Astro.url, { title }) : [],
     siteName: settings?.title,
     search: search ? based(search.address) : undefined,
     types: Object.fromEntries(Object.values(site.types).map((type) => [type.collection, { name: type.name, label: labelIn(type.label, locale), plural: labelIn(type.plural, locale) }])),
@@ -178,7 +178,8 @@ export async function siteFrame(url, entry = null) {
   const texts = pageTexts(url);
   const language = pageLanguage(url);
   const search = searchPage(url);
-  const site = { name: settings.title || undefined, slogan: settings.slogan, logo };
+  // A site need not have a title, or not in every language, and its logo then stands alone.
+  const site = { name: settings.title || undefined, slogan: settings.slogan, logo, homeWord: breadcrumbTexts(publicSite(url).locale).home };
   const menu = menuProps(main, { current: url.pathname, base: import.meta.env.BASE_URL });
   const { headerActionLabel: action, headerActionPage: to } = settings;
   const header = headerProps(design.settings.header, site, {
@@ -189,12 +190,10 @@ export async function siteFrame(url, entry = null) {
     home: startPage(language),
     words: headerWords(texts, publicSite(url).languageTag),
   });
-  // A site with no title yet has a placeholder alone in its header, which leads to its start page.
-  header.identity.label ??= breadcrumbTexts(publicSite(url).locale).home;
 
   const footer = footerSettings(design.settings.footer);
   const content = {
-    'upper-a1': { content: site.name || !logo.placeholder ? footerBrand(design, site) : '' },
+    'upper-a1': { content: footerBrand(design, site) },
     'upper-b1': { content: socialRow(social) },
     'upper-a2': { content: lines(settings.footerText) },
     'upper-b2': { links: menu.filter(({ href }) => href).map(({ label, href, current }) => ({ label, href, current })) },

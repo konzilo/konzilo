@@ -28,7 +28,7 @@ const COLOURED = ['tint', 'brand', 'accent'].flatMap((kind) => [kind, `${kind}-s
 // not stand out, and the plate it then takes.
 const PLATES = [
   { grounds: ['raised', ...COLOURED], written: 'raised', taken: 'page', parts: ['.kz-card:has(> .kz-card-heading .kz-card-link)', '.kz-choice-answer', '.kz-choice-panel'] },
-  { grounds: ['tint'], written: 'tint', taken: 'raised', parts: ['.kz-card:has(.kz-actions)', '.kz-fact-box'] },
+  { grounds: ['tint'], written: 'tint', taken: 'raised', parts: ['.kz-card:has(.kz-actions)', '.kz-fact-box', '.kz-sidenote'] },
 ];
 
 const block = (selector, lines) => `${selector} {\n${lines.map((line) => `  ${line}`).join('\n')}\n}`;
@@ -88,9 +88,9 @@ export function written() {
    stylesheet designCss() writes (src/design/design-css.js), and the two may be loaded in either order.
 
    Written by scripts/surfaces-css.js. Change that, and run it. */
-@layer kz-core, kz-base, kz-components, kz-konzilo;
-@layer kz-core.values, kz-core.surfaces;
-@layer kz-core.surfaces {
+@layer kz-design, kz-base, kz-components, kz-core;
+@layer kz-design.values, kz-design.surfaces;
+@layer kz-design.surfaces {
 /* The mode, light until an element says otherwise. Of the two switches, the one of the mode is \`initial\`, so that
    var() takes its fallback, and the other is empty, so that var() gives nothing. */
 ${block(':root', LIGHT_MODE)}

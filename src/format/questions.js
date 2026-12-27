@@ -1,34 +1,32 @@
 // Questions and answers in a body (ADR 0090): the blocks of a site's component whose declaration
 // says that it holds them (`questions: true`, format/components.js), read by the two rules
-// Konzilo Design draws its accordion by, kept here and nowhere else in the core:
+// Konzilo's accordion is drawn by too:
 //
 // - **Its items:** every heading at the level of the component's first heading begins an item,
 //   and the blocks after it, up to the next such heading, are its own; what stands before the
-//   first heading belongs to no item.
+//   first heading belongs to no item (seriesItems() of konzilo-components/items.js).
 // - **A question:** a text that ends in a question mark, the Latin one, the full-width one of
 //   Chinese and Japanese, or the Arabic one, which Persian and Urdu share.
 //
 // A component holds questions where it has items and every item's heading is one; each is then
 // { name, answer }, its heading's plain text and its blocks' as the answer. It reads a body as
-// Sätteri's Markdown tree (mdast), and imports nothing, so that anything that has the tree may ask.
+// Sätteri's Markdown tree (mdast), and imports nothing of Node's, so that anything that has the
+// tree may ask.
+
+import { seriesItems } from './konzilo-components/items.js';
 
 const QUESTION = /[?？؟]$/u;
 
 // Whether a text, trimmed, is a question.
 export const isQuestion = (text) => QUESTION.test(String(text ?? '').trim());
 
+// Whether a component's items are questions, by the texts of their headings: there is one at least,
+// and every one is a question. An accordion they hold for says so in its markup,
+// `data-konzilo-all-questions` (src/design/render/render.js).
+export const allQuestions = (headings) => headings.length > 0 && headings.every(isQuestion);
+
 // The items of a component's blocks: { intro, items }, each item { heading, blocks }.
-export function itemsOf(blocks) {
-  const first = blocks.findIndex((block) => block.type === 'heading');
-  if (first < 0) return { intro: [...blocks], items: [] };
-  const level = blocks[first].depth;
-  const items = [];
-  for (const block of blocks.slice(first)) {
-    if (block.type === 'heading' && block.depth === level) items.push({ heading: block, blocks: [] });
-    else items.at(-1).blocks.push(block);
-  }
-  return { intro: blocks.slice(0, first), items };
-}
+const itemsOf = (blocks) => seriesItems(blocks, { levelOf: (block) => (block.type === 'heading' ? block.depth : null) });
 
 // The questions and answers of a body's tree, `tree`, in order: those of each component named in
 // `names` that holds them, at any depth of the body, in one list. One such component within
@@ -40,7 +38,7 @@ export function questionsIn(tree, names) {
     if (node.type === 'containerDirective' && wanted.has(node.name)) {
       const { items } = itemsOf(node.children ?? []);
       const asked = items.map(({ heading, blocks }) => ({ name: mdastPlainText(heading), answer: blocks.map(mdastPlainText).filter(Boolean).join('\n\n') }));
-      if (asked.length > 0 && asked.every(({ name }) => isQuestion(name))) {
+      if (allQuestions(asked.map(({ name }) => name))) {
         found.push(...asked);
         return;
       }

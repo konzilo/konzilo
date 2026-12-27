@@ -50,14 +50,20 @@ const WEB_PAGE_KINDS = Object.freeze(rules.structuredDataTypes.filter((one) => !
 // kinds are not among them.
 export const EVERY_STRUCTURED_DATA_TYPE = Object.freeze([...WEB_PAGE_KINDS, ...ARTICLE_KINDS]);
 
-// Each built-in type: its label and plural, by their names in the catalogues; whether
-// a site may make it hierarchical; the built-in taxonomies it brings; the structured data
-// types its posts may have, its default first; and its fields, by the names its content
-// file gives them, in the order it holds them, each as a site would declare it.
+// Konzilo's components (konzilo-components.js), by their elements in the rule data: a page and a canvas
+// may hold them all, and an article those that stand in a column of text.
+const KONZILO_ELEMENTS = ['hero', 'section', 'aside', 'callout', 'sidenote', 'list-directive', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs'];
+
+// Each built-in type: its label and plural, by their names in the catalogues; the elements its
+// posts' bodies may hold where a site names none; whether a site may make it hierarchical; the
+// built-in taxonomies it brings; the structured data types its posts may have, its default first;
+// and its fields, by the names its content file gives them, in the order it holds them, each as a
+// site would declare it.
 export const BUILT_IN_TYPES = Object.freeze({
   [CANVAS]: Object.freeze({
     label: 'form.canvas',
     plural: 'form.canvases',
+    elements: Object.freeze(['paragraph', 'heading', 'list', 'embed', 'image', 'gallery', 'post-list', 'form', ...KONZILO_ELEMENTS]),
     hierarchical: true,
     taxonomies: Object.freeze([]),
     structuredDataTypes: EVERY_STRUCTURED_DATA_TYPE,
@@ -66,6 +72,7 @@ export const BUILT_IN_TYPES = Object.freeze({
   [PAGE]: Object.freeze({
     label: 'form.page',
     plural: 'form.pages',
+    elements: Object.freeze(['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'embed', 'image', 'gallery', 'post-list', 'form', 'consent-objection', ...KONZILO_ELEMENTS]),
     hierarchical: true,
     taxonomies: Object.freeze([]),
     structuredDataTypes: EVERY_STRUCTURED_DATA_TYPE,
@@ -74,6 +81,7 @@ export const BUILT_IN_TYPES = Object.freeze({
   [ARTICLE]: Object.freeze({
     label: 'form.article',
     plural: 'form.articles',
+    elements: Object.freeze(['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'footnotes', 'embed', 'image', 'gallery', 'aside', 'callout', 'sidenote', 'eyebrow', 'list-directive']),
     hierarchical: false,
     taxonomies: Object.freeze([AUTHORS, CATEGORY, TOPICS]),
     structuredDataTypes: ARTICLE_KINDS,

@@ -167,7 +167,8 @@ test('every suggested privacy text speaks of the site, never as we', () => {
 
 test('the source is written in British English, not American', () => {
   const american = /\b(?:colors?|centers?|behaviors?|favorites?|gray|catalogs?|canceled|canceling|organizations?|organize[ds]?|recognize[ds]?|customize[ds]?|optimize[ds]?|analyze[ds]?|labeled|labeling|modeled|traveled)\b/i;
-  for (const [name, value] of Object.entries(source)) assert.doesNotMatch(value, american, name);
+  // A setting's value, quoted, is written as a file has it, as CSS does its own: ‘center’.
+  for (const [name, value] of Object.entries(source)) assert.doesNotMatch(value.replace(/‘[a-z-]+’/g, ''), american, name);
 });
 
 // Swedish has two words for download, ladda ner and ladda ned; the interface says one, ladda ner.

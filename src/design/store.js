@@ -22,6 +22,7 @@ import { kindOf } from '../format/originals.js';
 import { MIGRATOR } from '../migrations/migrator.js';
 import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, designText, filesNamed, inOrder, keptDesign, SAVED_PATH, SITE_IMAGES, storedFiles } from './files.js';
 import { checkedDesign, readDesign } from './read.js';
+import { Refused, refuse } from './refused.js';
 import { savedCommit } from './saved-commit.js';
 import { broughtForward, DESIGN_STEPS, runningRelease } from './steps.js';
 import { DEFAULT_DESIGN } from './whole.js';
@@ -42,22 +43,11 @@ const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 const SETTINGS = Object.freeze({ logo: 'logo', 'logo-dark': 'logoDark', icon: 'icon' });
 const IDENTITY = ['title', ...Object.values(SETTINGS)];
 
-const refusal = (name, values = {}) => ({ name, values });
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const encodedPath = (path) => path.split('/').map(encodeURIComponent).join('/');
 const textOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
 // The version Git gives a file, by its bytes.
 const versionOf = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-
-class Refused extends Error {
-  constructor(refusals) {
-    super(refusals.map(({ name }) => name).join(', '));
-    this.refusals = refusals;
-  }
-}
-const refuse = (name, values) => {
-  throw new Refused([refusal(name, values)]);
-};
 
 // ---------- What a save says of itself ----------
 

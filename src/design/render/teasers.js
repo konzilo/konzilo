@@ -7,6 +7,8 @@
 // Nothing here imports Astro: the presentation's component hands it Astro's getEntry() and getImage()
 // (../../astro/presentations/), and what draws a list without a site its own.
 import { isPlace, masterWidths, ratioFrom, teaserPictures } from '../images.js';
+import { ownSummary } from '../../format/article-parts.js';
+import { BUILT_IN_TAXONOMIES } from '../../format/built-in-types.js';
 import presentations from '../../format/konzilo-components/presentations.json' with { type: 'json' };
 import { iconHtml } from '../directives/icons.js';
 import { surfaceOf } from '../directives/surfaces.js';
@@ -19,15 +21,6 @@ import { withMark } from './render.js';
 // The presentations Konzilo draws, by their names.
 export const PRESENTATIONS = Object.freeze(Object.keys(presentations));
 
-// A post's own words for a teaser, as ownSummary() reads them: its excerpt, else its teaser's text, else its
-// standfirst, its white space collapsed.
-export function ownSummary(data = {}) {
-  const found = [data.excerpt, data.teaser?.text, data.standfirst].find((one) => typeof one === 'string' && one.trim() !== '');
-  return (found ?? '').replace(/\s+/g, ' ').trim();
-}
-
-// The collections of the core's built-in taxonomies, by their names.
-const COLLECTIONS = Object.freeze({ category: 'categories', topics: 'topics', authors: 'authors' });
 const isReference = (value) => !!value && typeof value === 'object' && typeof value.id === 'string' && typeof value.collection === 'string';
 
 /**
@@ -39,7 +32,7 @@ const isReference = (value) => !!value && typeof value === 'object' && typeof va
 export function termsOf(entry, taxonomy) {
   const own = entry?.data?.[taxonomy];
   if (Array.isArray(own) && own.length > 0 && own.every(isReference)) return own;
-  const collection = COLLECTIONS[taxonomy] ?? taxonomy;
+  const collection = Object.hasOwn(BUILT_IN_TAXONOMIES, taxonomy) ? BUILT_IN_TAXONOMIES[taxonomy].collection : taxonomy;
   return Object.values(entry?.data ?? {}).filter(Array.isArray).flat().filter((value) => isReference(value) && value.collection === collection);
 }
 
@@ -132,8 +125,8 @@ export async function teaserOf({ entry, url, documents }, { list, getEntry, getI
 /**
  * The documents a post names, as a row draws them: from what the core hands with each post in a list, `documents`, each
  * as its documentOf() gives it, in its order, each `{ href, title, type, size }`, its address, its title, the core's
- * word for its type and its size as a visitor reads it, `sizeText`. None where the core hands none, as a core before
- * Konzilo's documents, or a post that names none.
+ * word for its type and its size as a visitor reads it, `sizeText`. None where a template hands posts without them, or
+ * for a post that names none.
  * @param {{ address: string, title: string, type: string, sizeText: string }[] | undefined} documents
  */
 export function rowDocuments(documents) {
@@ -268,7 +261,7 @@ export function yearsTogether(dates, timeZone = 'UTC') {
 const asksForPictures = (options) => options?.pictures === true || options?.pictures === 'true';
 
 /**
- * The core's pager from its data, as its Pager.astro writes it: nothing for a list of one page.
+ * The core's pager from its data, which Pager.astro draws too: nothing for a list of one page.
  * @param {{ label: string, items: object[], previous: object | null, next: object | null } | null} pager
  */
 export function pagerHtml(pager) {

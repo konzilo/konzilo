@@ -96,6 +96,14 @@ function withReader(tree, source = 'x') {
 
 const inBlock = (name) => ({ block: name });
 
+// A setting of one of Konzilo's components on a value it does not take, each with a reason of its
+// own (konzilo-components.json), and the block that is refused.
+const ofSetting = (component, attribute, value) => {
+  const element = component === 'list' ? 'list-directive' : component;
+  const body = `:::${component}{${attribute}="${value}"}\n\n## One\n\n- Two\n\n:::`;
+  return [() => run({ 'notes/aaaaaaaaaaaa.md': sourcePost({ title: 'Settings', status: 'published' }, body) }, { language: 'en_GB', types: { note: { ...note, elements: ['paragraph', 'heading', 'list', element] } } }), inBlock(element)];
+};
+
 // A redirect rule of the site's, and a pattern with a target.
 const withRule = (rule) => withFiles({ 'redirects.json': { rules: [rule] } });
 const withPattern = (pattern) => withRule({ pattern, to: '/x/$1', status: 301 });
@@ -724,7 +732,27 @@ const cases = {
   'row-status': [() => withStates('2026-11-03,12,,Low,perhaps,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: '_status' }, values: { status: 'perhaps' } })],
   'row-scheduled-date': [() => withStates('2026-11-03,12,,Low,scheduled,'), ofDataset({ row: '2026-11-03', line: 2, column: { name: '_date' } })],
   'row-scheduled-passed': [() => withStates('2026-11-03,12,,Low,scheduled,2026-01-01T00:00:00Z'), ofDataset({ row: '2026-11-03', column: { name: '_date' }, values: { moment: { moment: '2026-01-01T00:00:00Z' } } }), 'warning'],
-  'dataset-name': [() => run({ 'notes/aaaaaaaaaaaa.md': sourcePost({ title: 'Prices', status: 'published' }, '::chart{dataset="price"}') }, { language: 'en_GB', types: { note: { ...note, elements: ['paragraph', 'chart'] } }, components: { chart: { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } }, datasets: { prices: pricesDataset } }), inBlock('chart')],
+  'dataset-name': [() => run({ 'notes/aaaaaaaaaaaa.md': sourcePost({ title: 'Prices', status: 'published' }, '::site-chart{dataset="price"}') }, { language: 'en_GB', types: { note: { ...note, elements: ['paragraph', 'site-chart'] } }, components: { 'site-chart': { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } }, datasets: { prices: pricesDataset } }), inBlock('site-chart')],
+  'component-hero-surface': ofSetting('hero', 'surface', 'plaid'),
+  'component-hero-height': ofSetting('hero', 'height', 'tall'),
+  'component-hero-logo-colors': ofSetting('hero', 'logoColors', 'two'),
+  'component-section-surface': ofSetting('section', 'surface', 'plaid'),
+  'component-section-anchor': ofSetting('section', 'anchor', 'Opening Hours'),
+  'component-section-body': ofSetting('section', 'body', 'rows'),
+  'component-section-align': ofSetting('section', 'align', 'middle'),
+  'component-section-type': ofSetting('section', 'type', 'banner'),
+  'component-aside-anchor': ofSetting('aside', 'anchor', 'In Short'),
+  'component-callout-status': ofSetting('callout', 'status', 'danger'),
+  'component-callout-style': ofSetting('callout', 'style', 'dashed'),
+  'component-list-type': ofSetting('list', 'type', 'numbers'),
+  'component-list-markers': ofSetting('list', 'markers', 'stars'),
+  'component-list-colors': ofSetting('list', 'colors', 'two'),
+  'component-cards-type': ofSetting('cards', 'type', 'team'),
+  'component-cards-markers': ofSetting('cards', 'markers', 'years'),
+  'component-cards-picture': ofSetting('cards', 'picture', 'above'),
+  'component-cards-symbol': ofSetting('cards', 'symbol', 'corner'),
+  'component-accordion-first': ofSetting('accordion', 'first', 'ajar'),
+  'component-accordion-expand': ofSetting('accordion', 'expand', 'three'),
   'dataset-no-status': [() => run({ [DATASET]: 'date,close,at,note\n2026-11-03,12,,Low\n' }, { language: 'en_GB', types: { note }, datasets: { prices: pricesDataset } }), ofDataset({}), 'warning'],
   'dataset-undeclared': [() => run({ 'datasets/other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/other.csv', values: { dataset: 'other' } }, 'warning'],
   'dataset-file-name': [() => run({ 'datasets/Other.csv': 'a\n1\n' }, { language: 'en_GB', types: { note } }), { file: 'datasets/Other.csv', values: { dataset: 'Other' } }, 'warning'],

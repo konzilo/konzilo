@@ -3,7 +3,9 @@
 // what Konzilo makes of the values and draws with, and then the site's own styles.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -81,7 +83,7 @@ describe('a site with no design of its own, built', () => {
     repository = siteRepository(undefined);
     build(repository);
     dist = join(repository, 'dist');
-    address = linkedIn(dist, 'first/index.html').find((href) => readFileSync(join(dist, href), 'utf8').includes('@layer kz-core.values {'));
+    address = linkedIn(dist, 'first/index.html').find((href) => readFileSync(join(dist, href), 'utf8').includes('@layer kz-design.values {'));
     css = address && readFileSync(join(dist, address), 'utf8');
   });
 
@@ -129,7 +131,7 @@ describe('a site whose own configuration adds to its design', () => {
     };
     // What Konzilo makes of the values and the components' styles stand in cascade layers, so which of
     // the two a stylesheet holds first says nothing.
-    for (const drawing of ['kz-core.surfaces{', '.kz-footer-social']) {
+    for (const drawing of ['kz-design.surfaces{', '.kz-footer-social']) {
       const places = [at('--kz-theme-primary: #0F5C4D;'), at(drawing), at('--own:')];
       for (const [sheet] of places) assert.notEqual(sheet, -1, JSON.stringify({ drawing, sheets, places }));
       assert.deepEqual([...places].sort(([a, b], [c, d]) => a - c || b - d), places, drawing);
@@ -139,5 +141,92 @@ describe('a site whose own configuration adds to its design', () => {
   test('takes the theme colour its tokens name from its own property, and the one they leave out from the design', () => {
     const page = readFileSync(join(dist, 'first/index.html'), 'utf8');
     assert.match(page, /<meta name="theme-color" content="#123456"/);
+  });
+});
+
+// Whatever `check` gives once it gives something, and a failure if it never does.
+async function until(check, timeout = 90_000) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const found = await Promise.resolve().then(check).catch(() => null);
+    if (found) return found;
+    if (Date.now() > deadline) throw new Error('It never came.');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+const freePort = () => new Promise((resolve, reject) => {
+  const server = createServer();
+  server.on('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+    const { port } = server.address();
+    server.close(() => resolve(port));
+  });
+});
+
+// The live preview's dev server has its content in a folder of its own, outside the site's files,
+// where the intake puts the design with the rest.
+describe('a dev server whose content gets a design of its own', () => {
+  let repository;
+  let content;
+  let server;
+  let origin;
+
+  before(async () => {
+    repository = siteRepository(undefined);
+    content = mkdtempSync(join(tmpdir(), 'konzilo-drawn-content-'));
+    cpSync(join(repository, 'content'), content, { recursive: true });
+    const port = await freePort();
+    origin = `http://127.0.0.1:${port}`;
+    // In the foreground, which Astro leaves for the background when it finds itself run by an agent,
+    // unless told to ignore its lock file.
+    const args = [astro, 'dev', '--host', '127.0.0.1', '--port', String(port), '--ignore-lock'];
+    server = spawn(process.execPath, args, { cwd: repository, env: { ...astroEnvironment, KONZILO_CONTENT: content }, stdio: 'ignore', detached: true });
+    await until(async () => (await fetch(`${origin}/first/`)).ok);
+  });
+
+  after(() => {
+    // The dev server and what it started, as one process group.
+    try {
+      process.kill(-server.pid);
+    } catch {
+      // It has ended already.
+    }
+    rmSync(repository, { recursive: true, force: true });
+    rmSync(content, { recursive: true, force: true });
+  });
+
+  const pageAt = async (path) => (await fetch(`${origin}${path}`)).text();
+  // The value of the design's primary theme colour on the page, which holds the design's stylesheet.
+  const primary = async () => /--kz-theme-primary: ([^;]+);/.exec(await pageAt('/first/'))?.[1] ?? null;
+  const drawnWith = (colour) => until(async () => (await primary()) === colour);
+
+  // A stylesheet a page asks for holds its first drawing, and WebKit shows an empty frame meanwhile
+  // each time the live preview draws the page again.
+  test('gives a page the design\'s stylesheet within it, for the page to ask for none, its typefaces where they answer', async () => {
+    const page = await pageAt('/first/');
+    assert.doesNotMatch(page, /<link[^>]*rel="stylesheet"/);
+    for (const [name, value] of Object.entries(DEFAULT_DESIGN.values)) assert.ok(page.includes(`${name}: ${value};`) || page.includes(`{ ${name}: ${value}; }`), name);
+    const typefaces = [...page.matchAll(/@font-face \{[^}]*url\("([^"]+)"\)/g)].map(([, address]) => address);
+    assert.ok(typefaces.length > 0);
+    for (const address of typefaces) {
+      assert.match(address, /^\//);
+      const answer = await fetch(`${origin}${address}`);
+      assert.deepEqual([answer.status, answer.headers.get('content-type')], [200, 'font/woff2'], address);
+      // A page drawn again asks whether the typeface it has is still the one, and is not sent it again.
+      const again = await fetch(`${origin}${address}`, { headers: { 'If-None-Match': answer.headers.get('etag') ?? '' } });
+      assert.deepEqual([again.status, (await again.arrayBuffer()).byteLength], [304, 0], address);
+    }
+  });
+
+  test('draws its pages in each design as it comes, with no restart by hand', async () => {
+    const standing = DEFAULT_DESIGN.values['--kz-theme-primary'];
+    await drawnWith(standing);
+    for (const colour of ['#123456', 'oklch(40% 0.1 250)']) {
+      write(content, 'design/design.json', JSON.stringify({ konzilo: DEFAULT_DESIGN.konzilo, values: { '--kz-theme-primary': colour } }));
+      await drawnWith(colour);
+    }
+    rmSync(join(content, 'design/design.json'));
+    await drawnWith(standing);
   });
 });

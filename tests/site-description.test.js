@@ -102,7 +102,7 @@ describe('a site\'s own label', () => {
     presentations: { list: { label: { en: 'List', sv: 'Lista' }, options: { date: { label: { en: 'Date', sv: 'Datum' }, type: 'boolean', control: 'toggle' } } } },
     menus: { main: { label: { en: 'Main menu', sv: 'Huvudmeny' } } },
     settings: { footer: { label: { en: 'Footer', sv: 'Sidfot' }, type: 'string', control: 'text' } },
-    components: { card: { label: { en: 'Card', sv: 'Kort' }, form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: { en: 'Tone', sv: 'Ton' } } } } },
+    components: { 'site-card': { label: { en: 'Card', sv: 'Kort' }, form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: { en: 'Tone', sv: 'Ton' } } } } },
   });
 
   test('is one text for every language, or a text by interface language, British English among them', () => {
@@ -115,8 +115,8 @@ describe('a site\'s own label', () => {
     assert.deepEqual(read.presentations.list.options[0].label, { en: 'Date', sv: 'Datum' });
     assert.deepEqual(read.menus.main.label, { en: 'Main menu', sv: 'Huvudmeny' });
     assert.deepEqual(read.settings[0].label, { en: 'Footer', sv: 'Sidfot' });
-    assert.deepEqual(read.components.card.label, { en: 'Card', sv: 'Kort' });
-    assert.deepEqual(read.components.card.attributes.tone.label, { en: 'Tone', sv: 'Ton' });
+    assert.deepEqual(read.components['site-card'].label, { en: 'Card', sv: 'Kort' });
+    assert.deepEqual(read.components['site-card'].attributes.tone.label, { en: 'Tone', sv: 'Ton' });
     assert.deepEqual(siteDescription(declared({ en: 'Article' })).types.story.label, { en: 'Article' });
   });
 
@@ -135,10 +135,10 @@ describe('a site\'s own label', () => {
 
   test('of a component is refused as any other, by its path', () => {
     const given = declared('Artikel');
-    given.components.card.label = { sv: 'Kort' };
-    given.components.card.attributes.tone.label = { en: 'Tone', fi: 'Sävy' };
-    assert.throws(() => siteDescription(given), (error) => error.message.includes('components.card.label: gives no en')
-      && error.message.includes('components.card.attributes.tone.label.fi: fi is not a language Konzilo\'s interface comes in'));
+    given.components['site-card'].label = { sv: 'Kort' };
+    given.components['site-card'].attributes.tone.label = { en: 'Tone', fi: 'Sävy' };
+    assert.throws(() => siteDescription(given), (error) => error.message.includes('components.site-card.label: gives no en')
+      && error.message.includes('components.site-card.attributes.tone.label.fi: fi is not a language Konzilo\'s interface comes in'));
   });
 });
 
@@ -288,6 +288,20 @@ describe('the built-in types', () => {
     const event = (fields) => site({ event: article({ label: 'Event', plural: 'Events', collection: 'events', address: '/events/{slug}/', fields }) });
     refused(event({ status: own }), 'types.event.fields.status: a post\'s status is kept under this name; it is not declared');
     refused(event({ slug: own }), 'types.event.fields.slug: a post\'s slug is kept under this name; it is not declared');
+  });
+
+  // Konzilo's components as a body stands: in bands on a page and a canvas, in a column of text in
+  // an article.
+  test('take their body elements by default, Konzilo\'s components among them, where the site names none', () => {
+    const type = (collection) => ({ collection, address: `/${collection}/{slug}/` });
+    const { types } = siteDescription(site({ page: type('pages'), canvas: type('canvases'), article: type('articles') }));
+    const konzilos = ['hero', 'section', 'aside', 'callout', 'sidenote', 'list-directive', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs'];
+    assert.deepEqual(types.page.elements, ['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'embed', 'image', 'gallery', 'post-list', 'form', 'consent-objection', ...konzilos]);
+    assert.deepEqual(types.canvas.elements, ['paragraph', 'heading', 'list', 'embed', 'image', 'gallery', 'post-list', 'form', ...konzilos]);
+    assert.deepEqual(types.article.elements, ['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'footnotes', 'embed', 'image', 'gallery', 'aside', 'callout', 'sidenote', 'eyebrow', 'list-directive']);
+    assert.deepEqual(siteDescription(site({ page: { ...type('pages'), elements: ['paragraph', 'hero'] } })).types.page.elements, ['paragraph', 'hero'], 'a site that names them has those alone');
+    assert.throws(() => siteDescription(site({ note: { ...type('notes'), label: 'Note', plural: 'Notes' } })), /types\.note\.elements: must list the elements the type takes, by name/);
+    assert.throws(() => siteDescription(site({ page: { ...type('pages'), elements: null } })), /types\.page\.elements: must list the elements the type takes, by name/);
   });
 });
 

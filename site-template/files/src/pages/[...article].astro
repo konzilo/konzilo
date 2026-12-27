@@ -4,8 +4,8 @@
 //
 // ArticleOpening draws its headline in up to three parts, its standfirst, its meta line by the format an
 // Admin sets for articles, its topics and its main image; ArticleBody its body, with a menu of its
-// headings beside it; and ReadMore up to three articles that share its topics or its category, and
-// nothing where none does. The cookie declaration follows the body of the article chosen as the cookie
+// headings beside it; and RecommendedReading up to three articles that share its topics or
+// its category, and nothing where none does. The cookie declaration follows the body of the article chosen as the cookie
 // policy, if one is, and of no other.
 //
 // The route takes a rest parameter, the article's whole address, so that an article whose post list has
@@ -18,7 +18,7 @@ import { designPage } from '@konzilo/core/astro/design';
 import { entryPages } from '@konzilo/core/astro/languages';
 import ArticleBody from '@konzilo/core/astro/page-parts/ArticleBody.astro';
 import ArticleOpening from '@konzilo/core/astro/page-parts/ArticleOpening.astro';
-import ReadMore from '@konzilo/core/astro/page-parts/ReadMore.astro';
+import RecommendedReading from '@konzilo/core/astro/page-parts/RecommendedReading.astro';
 import { relatedPosts } from '@konzilo/core/astro/post-lists';
 import { render } from 'astro:content';
 import Site from '../layouts/Site.astro';
@@ -37,5 +37,5 @@ await designPage(Astro, { entry: article, title: article.data.headline });
     <Body post={article} page={page}><Content /></Body>
     <CookieDeclaration />
   </ArticleBody>
-  <ReadMore posts={await relatedPosts(article)} surface="raised" />
+  <RecommendedReading posts={await relatedPosts(article)} surface="raised" />
 </Site>

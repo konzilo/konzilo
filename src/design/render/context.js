@@ -1,6 +1,6 @@
 // The page's context, which the components, the presentations and the page's parts read: what a component is not
 // handed with its attributes, its body and Astro's globals, such as the site's design, the post's title and the page's
-// trail. A page has one, made in its template's frontmatter before anything on it renders:
+// breadcrumbs. A page has one, made in its template's frontmatter before anything on it renders:
 //
 //   designPage(Astro, { design, title: entry.data.title, breadcrumbs: await breadcrumbs(entry, Astro.url) });
 //
@@ -9,25 +9,19 @@
 // Nothing here is Astro's own, so that a design is drawn without a site too (../draw.js).
 
 import { interfaceLanguageTag, SOURCE_LANGUAGE } from '../../catalogues.js';
+import { longDateIn } from '../../format/time-zone.js';
 import { componentWords } from '../words.js';
 
 const KEY = Symbol.for('konzilo-page');
-
-// A long date in the language of the tag `language`, its day in the time zone `timeZone`, as longDate() writes
-// a post's date: "5 October 2026" in en-GB, "5 oktober 2026" in sv-SE.
-function dateIn(language, timeZone) {
-  const format = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone });
-  return (date) => format.format(date);
-}
 
 /**
  * A page's context, as designPage() keeps it.
  * @param {object} options
  * @param {object} options.design The site's design, whole, `{ values, settings, assets }`, as siteDesign() gives it.
- * @param {string} [options.title] The post's title, which a hero draws as the page's H1.
+ * @param {string} [options.title] The post's title, which a hero draws as its heading, the page's H1 in the first.
  * @param {{ name: string, href: string, hidden?: boolean }[]} [options.breadcrumbs] The page's levels, as the core's
  *   breadcrumbs(entry, Astro.url) gives them: the start page first and the page itself last; none on the start page.
- * @param {string} [options.siteName] The site's name, the trail's first step where the design has it there.
+ * @param {string} [options.siteName] The site's name, the breadcrumbs' first step where the design has it there.
  * @param {string} [options.search] The site's search page, where a filtered list's search row sends its form.
  * @param {Record<string, { name: string, label: string, plural: string }>} [options.types] Each post type by its
  *   collection, for a filtered list where the core does not say what type it lists: its name, which a search sends, and
@@ -53,9 +47,9 @@ export function pageContext({ design, title, breadcrumbs = [], siteName, search,
       throw new TypeError(`A page's context takes the page's language as a language tag, such as sv-SE, not ${JSON.stringify(language)}.`);
     }
   }
-  let date;
+  const date = (value) => longDateIn(value, language ?? interfaceLanguageTag(SOURCE_LANGUAGE), timeZone);
   try {
-    date = dateIn(language ?? interfaceLanguageTag(SOURCE_LANGUAGE), timeZone);
+    date(0);
   } catch {
     throw new TypeError(`A page's context takes the site's time zone by its IANA name, such as Europe/Stockholm, not ${JSON.stringify(timeZone)}.`);
   }
@@ -72,7 +66,7 @@ export function pageContext({ design, title, breadcrumbs = [], siteName, search,
     // The zone a row's date and its year are reckoned in.
     timeZone,
     words: { ...words, taxonomies: { ...taxonomies, ...words.taxonomies } },
-    // A date as a visitor reads it.
+    // A date as a visitor reads it, as the core writes every long date.
     date,
     // The Surface of the band around a part, for a part drawn from a tree within it; the page's at the top.
     ground: undefined,
@@ -100,7 +94,7 @@ export function designPage(Astro, options) {
 
 /**
  * The page's context, for a component on it. Throws where the page's template gave none, since a part drawn without it
- * would lack the post's title and the trail unseen.
+ * would lack the post's title and the breadcrumbs unseen.
  * @param {object} Astro The component's Astro global.
  */
 export function contextOf(Astro) {

@@ -8,8 +8,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { headTags } from '../src/astro/search-and-sharing.js';
-import { ownSummary, summary } from '../src/astro/summary.js';
-import { fitLength, fitWidth, SEARCH_DESCRIPTION, SEARCH_TITLE, searchDescriptionOf, searchTitleOf, slugFrom, socialDescriptionOf, socialTitleOf, teaserHeadlineOf, teaserImageOf, teaserTextOf, textWidth } from '../src/format/article-parts.js';
+import { summary } from '../src/astro/summary.js';
+import { fitLength, fitWidth, ownSummary, SEARCH_DESCRIPTION, SEARCH_TITLE, searchDescriptionOf, searchTitleOf, slugFrom, socialDescriptionOf, socialTitleOf, teaserHeadlineOf, teaserImageOf, teaserTextOf, textWidth } from '../src/format/article-parts.js';
 import { siteDescription } from '../src/site-description.js';
 import { run, sourcePost, written } from './lib/intake.js';
 
@@ -230,6 +230,7 @@ describe('what shows an article, and a post of the site\'s own type that has a t
     assert.equal(summary(entry), 'Kameran ser, men inte allt.');
     assert.equal(ownSummary({ ...entry.data, teaser: { text: 'Puffen' } }), 'Puffen');
     assert.equal(ownSummary({ excerpt: 'Utdraget', teaser: { text: 'Puffen' } }), 'Utdraget');
+    assert.equal(ownSummary({ excerpt: '  ', teaser: { text: 'Puffen\n på två  rader' }, standfirst: 'Ingressen' }), 'Puffen på två rader', 'an empty one gives way, and its lines are one');
     assert.equal(ownSummary({}), '');
   });
 });

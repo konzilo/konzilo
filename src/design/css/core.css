@@ -4,7 +4,7 @@
    list of results stands in body text, whose rules are as strong as these and may come later, since a site's
    stylesheets do not reach the page in a set order. What the reader of a body writes with no class stands with the
    components, below any rule with a class. */
-@layer kz-core, kz-base, kz-components, kz-konzilo;
+@layer kz-design, kz-base, kz-components, kz-core;
 @layer kz-components {
   /* An image and a gallery in a body. It is a bare figure. These stay below any rule with a class, so a component's
      figure keeps its look and the lightbox's dialog can have the last word. A table's figure, which holds a table and
@@ -47,10 +47,10 @@
   /* The footnotes' heading is for a screen reader alone. */
   .sr-only { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  /* A formula: the MathML the core writes into a body, made by Temml 0.14.0 (docs/site-design.md, Formulas in a
-     body). Every design draws it in STIX Two Math, which the fonts command copies into a site's fonts folder and a
-     browser fetches only for a page that holds a formula. It takes the size and the colour of the text round it, and
-     none of the main typeface's weight, spacing, features or axes. */
+  /* A formula: the MathML the core writes into a body, made by Temml 0.14.0 (docs/site-design.md, Formulas in a body).
+     Every design draws it in STIX Two Math, which comes with the design and a browser fetches only for a page that
+     holds a formula. It takes the size and the colour of the text round it, and none of the main typeface's weight,
+     spacing, features or axes. */
   math {
     font-family: "STIX Two Math", math;
     font-style: normal;
@@ -185,7 +185,7 @@
     :where(math) .tml-left { text-align: -webkit-left; }
   }
 }
-@layer kz-konzilo {
+@layer kz-core {
   /* The lightbox's dark overlay is the same in both modes, so these are colours, not roles of the page. A photograph
      wants nothing of the design around it. */
   :root {
@@ -326,7 +326,7 @@
   /* In column B of a footer whose text stands at the end, they wrap from the end, a separator after each,
      overhanging the box's end, as the cell's own links do. */
   @container (inline-size > 37.5rem) {
-    .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons) { justify-content: flex-end; margin-inline: -0.0625rem calc(-1 * var(--kz-footer-separator)); clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem); }
+    .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons) { justify-content: flex-end; margin-inline: 0 calc(-1 * var(--kz-footer-separator)); clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem); }
     .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons):dir(rtl) { clip-path: inset(-0.25rem -0.25rem -0.25rem calc(var(--kz-footer-separator) - 0.25rem)); }
     .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies li, .kz-consent-secondary)::before { content: none; }
     .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies li, .kz-consent-secondary)::after { content: "•"; display: inline-block; inline-size: var(--kz-footer-separator); text-align: center; color: var(--kz-text-muted); }

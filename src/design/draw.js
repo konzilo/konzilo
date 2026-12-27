@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 
 import { bodyParts } from '../astro/directives.js';
 import { withLightboxes } from '../astro/lightbox.js';
+import { textsOf } from '../catalogues.js';
 import { KONZILO_COMPONENTS, KONZILO_PRESENTATIONS } from '../format/konzilo-components.js';
 import { designCss } from './design-css.js';
 import { footerFromDesign, headerProps, languageProps, menuProps, pageProps } from './frame/design-props.js';
@@ -68,8 +69,9 @@ async function drawnBody(markdown, ctx, { components = {}, picture, posts, other
 // ---------- The frame ----------
 
 function drawnFrame(frame, design, main, { language, texts }) {
-  const { site, home = '/', current, base, menu = [], linkMenu, languages, search, cta, above, below, footer = {}, slots, scripts = {} } = frame;
+  const { site: given, home = '/', current, base, menu = [], linkMenu, languages, search, cta, above, below, footer = {}, slots, scripts = {} } = frame;
   const { settings } = design;
+  const site = { homeWord: textsOf(language, 'site.breadcrumbs.').home, ...given };
   const header = headerHtml(headerProps(settings.header, site, {
     menu: menuProps(menu, { current, base, linkMenu }), languages: languageProps(languages), search, cta, home, words: headerWords(texts, language),
   }), { above, below, fit: fileOf('./frame/header-fit.js'), scrollTimeline: scripts.scrollTimeline, scrollState: scripts.scrollState });
@@ -105,7 +107,8 @@ export const designStyles = (design) => [designCss(design), fileOf('./css/surfac
  * @param {{ presentation: string, posts: object[], options?: object, empty?: string, pager?: object, list?: object }} [what.list]
  *   A post list: the name of one of Konzilo's presentations, and what the core hands a presentation.
  * @param {object} [what.frame] What the site gives the frame:
- *   - `site`, `{ name, slogan, logo: { light, dark, placeholder } }`; `home`, where its identity leads;
+ *   - `site`, `{ name, slogan, logo: { light, dark, alt, placeholder } }`, a name or a logo at the least; `home`, where
+ *     its identity leads;
  *   - `menu`, entries of `{ title, url, description, items }`; `current`, the page's address, and `base`, the site's;
  *     `linkMenu(entry, index)`, which entries the bar shows, all by default;
  *   - `languages`, `{ links: [{ language, name, url, current }] }`, as languageSwitcher() gives them; `search`,

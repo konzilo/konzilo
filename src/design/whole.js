@@ -11,7 +11,8 @@ export { standard as DEFAULT_DESIGN };
 const FORMULAS = 'STIX Two Math';
 
 // The default design's files stand below this folder among the files of a design that takes some of
-// them, so that none of its own has the same path.
+// them. The check refuses a design whose own files stand there (check.js), so that no two have the
+// same path.
 export const FILLED_IN = 'konzilo-default/';
 
 // A colour of a second or third brand colour, `--kz-tint-secondary-…`, and what comes round the rank.

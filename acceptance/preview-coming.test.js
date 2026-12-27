@@ -21,14 +21,15 @@ import { idOf } from '../src/demo-source.js';
 import { ENGINES, reported } from './lib/editor.js';
 import { askedOfPage, readOfPage } from './lib/pane-page.js';
 import { makeSite, openEditor, seeded, signIn, throughForgejo } from './lib/site.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 
 const ON_THE_PAGE = 60_000;
 const STARTS_WITHIN = 240_000;
 
 // A section with one setting of two values, which the draft coming version writes a third of.
-const COMPONENTS = { section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } };
+const COMPONENTS = { 'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } };
 const SECTION = '<section class="site-section" data-surface={Astro.props.surface} data-konzilo-block={Astro.props["data-konzilo-block"]}><slot /></section>\n';
-const REFUSED_SECTION = ':::section{surface="dim"}\n\nWords in a section.\n\n:::';
+const REFUSED_SECTION = ':::site-section{surface="dim"}\n\nWords in a section.\n\n:::';
 
 // Each engine's own post and its coming versions, so that what one leaves in the preview is no
 // other's: the published post, a post scheduled an hour before the scheduled coming version, that
@@ -95,14 +96,10 @@ describe('a coming version in the live preview', () => {
     const described = join(site.directory, 'site-description.json');
     const description = JSON.parse(readFileSync(described, 'utf8'));
     description.components = COMPONENTS;
-    description.types.article = { ...description.types.article, elements: [...description.types.article.elements, 'section'] };
+    description.types.article = { ...description.types.article, elements: [...description.types.article.elements, 'site-section'] };
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     writeFileSync(join(site.directory, 'src/components/Section.astro'), SECTION);
-    const configured = join(site.directory, 'astro.config.mjs');
-    const config = readFileSync(configured, 'utf8');
-    const directives = "directives: { form: './src/components/Form.astro' }";
-    assert.ok(config.includes(directives), 'the template gives its form component through directives');
-    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', section: './src/components/Section.astro' }"));
+    drawItself(site.directory, { 'site-section': './src/components/Section.astro' });
     site.up('--build');
     token = site.state('instance-token');
 

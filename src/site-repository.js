@@ -1,14 +1,12 @@
-// What a site description names beside itself in the site repository: the components it takes,
-// `componentsFrom`, and the module that checks what they hold, `componentChecks`. Each is a path
-// in the site repository, from its root, or a package specifier, a scoped package's name and the
-// path of a file it exports, such as `@example/design/directives/checks`, which is found as Node
-// finds a `require()` of it from the site repository's root: in the node_modules there, and then
-// in that of each folder above it, a package linked there from elsewhere too, as `new-site` links
-// the core, by the package's `exports`, under `default` or a plain path, since Node resolves an
-// import from another folder only behind a flag. Every reader finds the same file so, whichever
-// copy of the core it runs.
+// What a site description names beside itself in the site repository: the module that checks what the
+// site's own components hold, `componentChecks`, a path in the site repository, from its root; and the
+// module of each data source, `module` under `sources`, such a path or a package specifier, a scoped
+// package's name and the path of a file it exports, such as `@example/sources/exchange`, which is found
+// as Node finds a `require()` of it from the site repository's root: in the node_modules there, and then
+// in that of each folder above it, a package linked there from elsewhere too, by the package's
+// `exports`, under `default` or a plain path, since Node resolves an import from another folder only
+// behind a flag. Every reader finds the same file so, whichever copy of the core it runs.
 
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -44,22 +42,5 @@ export function siteFile(value, folder) {
     const [first] = String(error.message).split('\n');
     const how = error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED' ? '; a package exports the file under "default", or by a plain path' : '';
     throw new Error(`${value} cannot be found in the site repository's packages: ${first}${how}`);
-  }
-}
-
-// The JSON of the file a value names, from the site repository at `folder`. Throws, naming the
-// value, where it cannot be found, read or parsed.
-export function siteJson(value, folder) {
-  const file = siteFile(value, folder);
-  let text;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch (error) {
-    throw new Error(`${value} cannot be read: ${error.message}`);
-  }
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    throw new Error(`${value} is not JSON: ${error.message}`);
   }
 }

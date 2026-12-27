@@ -4,7 +4,7 @@
 // plain text of a page not found, which the site template's 404 page shows
 // where the site settings choose no page of its own; the frame's, which name its
 // menus, its buttons and the publisher's details; the components', such as a
-// trail's name and a filtered list's count; and the heading over the recommended
+// breadcrumbs' name and a filtered list's count; and the heading over the recommended
 // reading under an article. The core
 // gives each in the catalogues (ADR 0066), under `site.`, in the content's
 // language, never the editor's interface language; a site gives its own per

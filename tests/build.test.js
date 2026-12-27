@@ -575,13 +575,13 @@ describe('a build', () => {
     };
     const described = {
       ...description,
-      components: { section: { label: { en: 'Section', sv: 'Sektion' }, form: 'container', body: 'blocks', attributes: { surface: { type: 'string', values: ['page', 'raised'], default: 'page' } }, reasons } },
+      components: { 'site-section': { label: { en: 'Section', sv: 'Sektion' }, form: 'container', body: 'blocks', attributes: { surface: { type: 'string', values: ['page', 'raised'], default: 'page' } }, reasons } },
       componentChecks: 'component-checks.js',
-      types: { story: { ...description.types.story, elements: ['paragraph', 'section'] } },
+      types: { story: { ...description.types.story, elements: ['paragraph', 'site-section'] } },
     };
-    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'Words.\n\n:::section{surface="raised"}\n:::') }, { described });
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first', {}, 'Words.\n\n:::site-section{surface="raised"}\n:::') }, { described });
     writeFileSync(join(site.siteFolder, 'component-checks.js'), `export function componentProblems(name, attributes, blocks) {
-      if (name !== 'section' || attributes.surface !== 'raised' || blocks.length > 0) return [];
+      if (name !== 'site-section' || attributes.surface !== 'raised' || blocks.length > 0) return [];
       return [{ name: 'raised-empty', values: { surface: attributes.surface }, attribute: 'surface', acts: [{ act: 'unset', attribute: 'surface' }] }];
     }\n`);
     await site.build()();
@@ -590,9 +590,9 @@ describe('a build', () => {
     // What the service answers the editor, which has nothing else of the site's.
     const answered = JSON.parse(JSON.stringify({ posts: [status], others: { refusals: [], warnings: [] } }));
     const told = {
-      en: 'block 2 (section): A section on the surface ‘raised’ shows nothing while it is empty. Add a block to the section, or take the surface out.',
+      en: 'block 2 (site-section): A section on the surface ‘raised’ shows nothing while it is empty. Add a block to the section, or take the surface out.',
       // What to do in the source language, since the site gives it in no other.
-      sv: 'block 2 (section): En sektion med ytan ”raised” visar ingenting så länge den är tom. Add a block to the section, or take the surface out.',
+      sv: 'block 2 (site-section): En sektion med ytan ”raised” visar ingenting så länge den är tom. Add a block to the section, or take the surface out.',
     };
     const waits = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
     try {
@@ -1076,9 +1076,9 @@ describe('a build', () => {
   // of the post is built, neither as written nor with anything in the block's place.
   test('a share link\'s build of a post with a refused component has the post refused, as a build has it, and nothing built of it', async () => {
     const section = { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } };
-    const described = { ...description, components: { section }, types: { story: { ...description.types.story, elements: ['paragraph', 'section'] } } };
+    const described = { ...description, components: { 'site-section': section }, types: { story: { ...description.types.story, elements: ['paragraph', 'site-section'] } } };
     const shared = 'articles/bbbbbbbbbbbb.md';
-    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), [shared]: post('shared', { status: 'draft' }, 'Words before.\n\n:::section{surface="dark"}\n\nWords within.\n\n:::\n\nWords after.') }, { described });
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), [shared]: post('shared', { status: 'draft' }, 'Words before.\n\n:::site-section{surface="dark"}\n\nWords within.\n\n:::\n\nWords after.') }, { described });
     await site.build()();
     const everyFile = (folder) => readdirSync(folder, { withFileTypes: true, recursive: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
     let ran;

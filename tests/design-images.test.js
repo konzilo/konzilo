@@ -9,7 +9,7 @@ import { describe, test } from 'node:test';
 
 import { imageContexts as contextsOf } from '../src/astro/image-versions.js';
 import defaultDesign from '../src/design/default/design.json' with { type: 'json' };
-import { bandPictureSizes, heroPictureOf, imageContexts, imageSizes, masterWidths, pictureSizes, portraitPictureOf, seriesPicture, teaserPictures } from '../src/design/images.js';
+import { heroPictureOf, imageContexts, imageSizes, masterWidths, pictureSizes, portraitPictureOf, seriesPicture, teaserPictures } from '../src/design/images.js';
 
 const expected = JSON.parse(readFileSync(new URL('./fixtures/design/image-sizes.json', import.meta.url), 'utf8'));
 
@@ -133,13 +133,23 @@ describe('a picture the core draws', () => {
     assert.equal(seriesPicture(defaultDesign, 3), null);
     assert.deepEqual(teaserPictures(defaultDesign, 'cards', 2, [1.5]).map((picture) => picture === null), [false, true]);
     assert.equal(portraitPictureOf(defaultDesign, 'byline', { ratio: 1.5 }).sizes, '2.25rem');
-    assert.equal(bandPictureSizes({ height: 'full', ratio: 2 }), 'max(100vw, 200vh)');
   });
 
   test('says its sizes by the attributes the core wrote on it, no wider than the display width an editor gave it', () => {
     const image = { srcset: 'a.webp 360w', sizes: '(min-width: 48rem) min(45rem, 400px), min(100vw, 400px)', width: '1500', height: '1000' };
     assert.deepEqual(imageSizes(image, defaultDesign, 'section-body', { layout: 'narrow' }), { sizes: '(min-width: 48.6363rem) min(45rem, 400px), min(calc(94.2858vw - 0.8572rem), 400px)' });
     assert.deepEqual(imageSizes({ width: '40', height: '40' }, defaultDesign, 'badge'), {}, 'an SVG, which has no versions');
+  });
+
+  test('is worked out once for a design, however many times a site draws it', () => {
+    const design = designOf({ '--kz-layout-wide': '71rem' });
+    const timed = (times) => {
+      const from = performance.now();
+      for (let i = 0; i < times; i += 1) for (const options of [{ count: 3, ratio: 1.5 }, { count: 4, ratio: 1.5, within: ['accordion'] }]) pictureSizes(design, 'series', options);
+      return performance.now() - from;
+    };
+    const [once, again] = [timed(1), timed(100)];
+    assert.ok(again < 10 * once, `${again} ms for a hundred times what took ${once} ms`);
   });
 
   test('is asked for in no width within a tenth below its master, the master\'s own in its place', () => {

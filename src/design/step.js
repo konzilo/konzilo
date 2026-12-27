@@ -8,7 +8,7 @@ import { arrangement } from '../arrangement.js';
 import { holderOf, HOLDER, savesHeldIn } from '../backup/marks.js';
 import { buildControl } from '../build/record.js';
 import { siteDescriptionFileOf } from '../built-in-templates.js';
-import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
+import { readSiteDescription } from '../site-description.js';
 import { designStore } from './store.js';
 
 /** What designStore() is given in the seed's container, where the command mounts the marks too. */
@@ -18,7 +18,7 @@ export function storeInProject({ token, environment = process.env }) {
     forgejo: arrangement().forgejo,
     repository: `${environment.KONZILO_SITE}/source`,
     token,
-    images: readSiteDescriptionWithoutTakenComponents(siteDescriptionFileOf('/site')).images,
+    images: readSiteDescription(siteDescriptionFileOf('/site')).images,
     paused: () => holderOf(control.buildsHeldBy()) === HOLDER.purge,
     held: () => savesHeldIn('/backup-control'),
   };

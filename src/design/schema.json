@@ -390,7 +390,7 @@
                 "name",
                 "both"
               ],
-              "description": "What names the site: its logo, its name or both."
+              "description": "What names the site: its logo, its name or both; its logo where it has no name."
             },
             "brand-axis": {
               "type": "string",
@@ -655,11 +655,11 @@
             "narrow": {
               "type": "string",
               "enum": [
-                "trail",
+                "whole",
                 "parent",
                 "fit"
               ],
-              "description": "What a narrow window shows: the whole trail, on several lines where it needs them; the page above alone, parent; or as much as fits on one line."
+              "description": "What a narrow window shows: the whole of the breadcrumbs, on several lines where they need them; the page above alone, parent; or as much as fits on one line."
             }
           },
           "additionalProperties": false
@@ -828,7 +828,7 @@
             "properties": {
               "family": {
                 "type": "string",
-                "pattern": "^[^\"\\\\\\u0000-\\u001f\\u007f]+$",
+                "pattern": "^[^\"\\\\<\\u0000-\\u001f\\u007f]+$",
                 "description": "The family's name, as the values name it."
               },
               "weight": {

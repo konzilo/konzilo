@@ -771,7 +771,7 @@
       "separator": "slash",
       "home": "word",
       "current": true,
-      "narrow": "trail"
+      "narrow": "whole"
     },
     "hero": {
       "picture": "behind",
@@ -966,7 +966,7 @@
         "separator": "slash",
         "home": "word",
         "current": true,
-        "narrow": "trail"
+        "narrow": "whole"
       },
       "hero": {
         "picture": "behind",

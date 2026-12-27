@@ -107,7 +107,7 @@ import { contentFolder } from './collections.js';
 import { consentClient, cookieDeclaration, datawrapperHeights, embedPanels, matomoTracker } from '../consent/client.js';
 import { CONSENT_RECORDS, CONSENT_SCRIPT_HEADERS, consentDomain, devConsentScripts, writeConsentRevision, writeConsentScripts } from './consent.js';
 import { pagesWithBareEmbeds } from './embeds.js';
-import { DESIGN_TOKENS, designModule, devDesign, drawnDesign, DRAWING, servedDesign, writeDesign } from './drawn-design.js';
+import { DESIGN_TOKENS, designModule, devDesign, drawnDesign, DRAWING, heldDesign, servedDesign, writeDesign } from './drawn-design.js';
 import { checkImages, versionsInBody } from './image-versions.js';
 import { lightboxClient } from './lightbox.js';
 import { resolvedColors, tokensOf } from './theme-tokens.js';
@@ -157,7 +157,8 @@ export { contentSecurityPolicy, policyText, releaseCode } from './content-securi
 export { markdownFeatures, markdownHastPlugins, markdownHastPluginsIn, markdownMdastPlugins, readContentFile } from './reader.js';
 export { renderTemplate } from '../metadata-templates.js';
 export { templateValues } from './search-and-sharing.js';
-export { ownSummary, summary } from './summary.js';
+export { ownSummary } from '../format/article-parts.js';
+export { summary } from './summary.js';
 
 // Astro's own image service, which a site has unless it names another, and
 // Konzilo's in its place.
@@ -635,7 +636,7 @@ export default function konzilo(given = {}) {
         for (const locale of Object.keys(ownTexts).filter((given) => !languages.some((one) => one.locale === given))) {
           logger.warn(`konzilo({ texts }) gives texts in ${locale}, which the site description does not declare`);
         }
-        updateConfig({ vite: { plugins: [ownAddresses(), directiveComponents(fileURLToPath(config.root), { ...OWN_DIRECTIVES, ...directives }), postListModule(fileURLToPath(config.root), presentationsOf(described, presentations), described), formsModule(described), textsModule(shown.texts), imagesModule(drawn.images), designModule(drawn, served)] } });
+        updateConfig({ vite: { plugins: [ownAddresses(), directiveComponents(fileURLToPath(config.root), { ...OWN_DIRECTIVES, ...directives }), postListModule(fileURLToPath(config.root), presentationsOf(described, presentations), described), formsModule(described), textsModule(shown.texts), imagesModule(drawn.images), designModule(drawn, served, command === 'dev' ? heldDesign(drawn, served, config.base) : null)] } });
         // A content file links to a page by its path on the site, as the
         // public site has it. A build below a base of its own, as a preview
         // and a share's preview are, leads each such

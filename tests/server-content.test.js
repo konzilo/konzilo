@@ -15,7 +15,7 @@ import sharp from 'sharp';
 
 import { budgetContent } from '../server/lib/content.js';
 import { intake } from '../src/intake/index.js';
-import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
+import { readSiteDescription } from '../src/site-description.js';
 import { namedImages, NOW } from './lib/intake.js';
 
 const site = fileURLToPath(new URL('../site-template/files', import.meta.url));
@@ -67,7 +67,7 @@ test('writes the demo content alone as source files, and with articles of its ow
   assert.equal(readdirSync(join(withArticles, 'image-library')).length, readdirSync(join(demo, 'image-library')).length + 3);
 
   // The intake takes every post, each of the test's own live at its address.
-  const description = readSiteDescriptionWithoutTakenComponents(join(site, 'site-description.json'));
+  const description = readSiteDescription(join(site, 'site-description.json'));
   const result = intake({ files: filesIn(withArticles), site: description, now: NOW, images: namedImages({ width: 1600, height: 1067 }) });
   assert.deepEqual(result.refusals, []);
   for (const { address } of own) assert.ok(result.posts.some((post) => post.address === address && post.state === 'live'), address);

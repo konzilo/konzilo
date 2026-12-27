@@ -29,7 +29,7 @@ export function getStaticPaths() {
 const { language, entry, page } = Astro.props;
 const Content = entry ? (await render(entry)).Content : null;
 const settings = (await siteSettings(Astro.url)) ?? {};
-await designPage(Astro, { entry, title: entry ? entry.data.title : settings.title, trail: false });
+await designPage(Astro, { entry, title: entry ? entry.data.title : settings.title, breadcrumbs: false });
 const articles = entry ? [] : (await entriesIn('articles', language))
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
   .slice(0, ARTICLES)

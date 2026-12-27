@@ -51,6 +51,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync 
 import { join, resolve } from 'node:path';
 import { htmlToHast } from 'satteri';
 import { labelIn } from '../catalogues.js';
+import { VOID_ELEMENTS } from '../design/render/html.js';
 import { unprefixedFeed } from '../format/addresses.js';
 import { startFile } from '../format/start-page.js';
 import { POST_IDS_FILE, postIdsByPath } from '../format/write.js';
@@ -325,8 +326,6 @@ function absolute(address, page) {
   }
 }
 
-const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
-
 // A node of an HTML tree as HTML.
 function serialize(node) {
   if (node.type === 'text') return html(node.value);
@@ -337,7 +336,7 @@ function serialize(node) {
     return [` ${attribute}="${html(Array.isArray(value) ? value.join(' ') : String(value), true)}"`];
   }).join('');
   const open = `<${node.tagName}${attributes}>`;
-  return VOID.has(node.tagName) ? open : `${open}${node.children.map(serialize).join('')}</${node.tagName}>`;
+  return VOID_ELEMENTS.has(node.tagName) ? open : `${open}${node.children.map(serialize).join('')}</${node.tagName}>`;
 }
 
 // An HTML attribute's name, from the name of its property in an HTML tree.

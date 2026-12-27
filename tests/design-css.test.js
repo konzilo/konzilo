@@ -137,7 +137,7 @@ test('every property the two stylesheets are written over is a value or one they
 });
 
 test('the fixed stylesheet ranks above the values, whichever is loaded first', () => {
-  const statement = '@layer kz-core.values, kz-core.surfaces;';
+  const statement = '@layer kz-design.values, kz-design.surfaces;';
   assert.ok(surfaces.includes(statement));
   assert.ok(designCss(siteDesign('/a/site')).includes(statement));
 });

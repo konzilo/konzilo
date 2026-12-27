@@ -113,7 +113,7 @@ function reach(site) {
       for (const [, href] of page.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)) {
         const address = new URL(href, site.origin.site);
         const css = await (await fetch(address)).text();
-        if (css.includes('@layer kz-core.values {')) return { address, css };
+        if (css.includes('@layer kz-design.values {')) return { address, css };
       }
       throw new Error('the start page links no stylesheet of a design');
     },

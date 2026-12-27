@@ -3410,12 +3410,12 @@ describe('the body field, alone', () => {
   });
 
   describe('a component of the site\'s own', () => {
-    // The site of content-format.md's components, with a leaf of each kind beside them, and its
-    // components as the editor's configuration gives them.
+    // A site with a leaf of each kind and a container of its own, and its components as the editor's
+    // configuration gives them.
     const declared = {
       ...everyElement,
       components: {
-        banner: {
+        'site-banner': {
           label: 'Banner',
           form: 'leaf',
           body: 'none',
@@ -3426,10 +3426,10 @@ describe('the body field, alone', () => {
             wide: { type: 'boolean', label: 'Wide', default: false },
           },
         },
-        eyebrow: { label: 'Eyebrow', form: 'leaf', body: 'text' },
-        list: { label: 'Series', form: 'container', body: 'blocks' },
+        'site-eyebrow': { label: 'Eyebrow', form: 'leaf', body: 'text' },
+        'site-list': { label: 'Series', form: 'container', body: 'blocks' },
       },
-      types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'banner', 'eyebrow', 'list-directive'] } },
+      types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'site-banner', 'site-eyebrow', 'site-list'] } },
     };
     const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
     const elements = declared.types.page.elements;
@@ -3449,27 +3449,27 @@ describe('the body field, alone', () => {
     };
 
     test('opens in a frame that names it, with its form and its label in place, and changes nothing', async () => {
-      const body = 'One\n\n::banner{tone="loud" anchor="the-start" width="3" wide="true"}\n\n::eyebrow[Opening _hours_ with **all** `of` [it](/a-guide/)]\n\nTwo';
+      const body = 'One\n\n::site-banner{tone="loud" anchor="the-start" width="3" wide="true"}\n\n::site-eyebrow[Opening _hours_ with **all** `of` [it](/a-guide/)]\n\nTwo';
       assert.equal(intakeOf(body).body, body, 'the exact form');
       assert.equal(await opened(body), 'editor');
       assert.deepEqual(await call('components'), [
-        { name: 'banner', attributes: { tone: 'loud', anchor: 'the-start', width: '3', wide: 'true' }, text: '' },
-        { name: 'eyebrow', attributes: {}, text: 'Opening hours with all of it' },
+        { name: 'site-banner', attributes: { tone: 'loud', anchor: 'the-start', width: '3', wide: 'true' }, text: '' },
+        { name: 'site-eyebrow', attributes: {}, text: 'Opening hours with all of it' },
       ]);
-      assert.equal(await frame('banner').locator('.kz-component-label').textContent(), 'Banner');
-      assert.equal(await frame('eyebrow').locator('.kz-component-label').textContent(), 'Eyebrow');
-      assert.equal(await control('banner', 'Tone').inputValue(), 'loud');
-      assert.equal(await control('banner', 'Anchor').inputValue(), 'the-start');
-      assert.equal(await control('banner', 'Width').inputValue(), '3');
-      assert.equal(await control('banner', 'Wide').isChecked(), true);
+      assert.equal(await frame('site-banner').locator('.kz-component-label').textContent(), 'Banner');
+      assert.equal(await frame('site-eyebrow').locator('.kz-component-label').textContent(), 'Eyebrow');
+      assert.equal(await control('site-banner', 'Tone').inputValue(), 'loud');
+      assert.equal(await control('site-banner', 'Anchor').inputValue(), 'the-start');
+      assert.equal(await control('site-banner', 'Width').inputValue(), '3');
+      assert.equal(await control('site-banner', 'Wide').isChecked(), true);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('written'), body);
     });
 
     test('keeps a leaf written otherwise than the exact form as a kept block, as a form is kept, and writes nothing', async () => {
-      const otherwise = ["::banner{wide=true tone='loud'}", '::banner{width="3" tone="loud"}', '::banner{tone="calm"}', '::eyebrow'];
-      const body = [...otherwise, '::eyebrow[]'].join('\n\n');
+      const otherwise = ["::site-banner{wide=true tone='loud'}", '::site-banner{width="3" tone="loud"}', '::site-banner{tone="calm"}', '::site-eyebrow'];
+      const body = [...otherwise, '::site-eyebrow[]'].join('\n\n');
       assert.equal(await opened(body), 'editor');
       assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept', 'konzilo_kept', 'konzilo_kept', 'konzilo_labelled_leaf']);
       assert.deepEqual((await call('check', body, FORMS, {}, elements)).reasons, [], 'which the intake takes, and evens out');
@@ -3478,27 +3478,27 @@ describe('the body field, alone', () => {
       await call('focusLabel');
       await page.keyboard.type('Hi', { delay: KEY_DELAY });
       await call('flush');
-      assert.equal(await call('value'), `${otherwise.join('\n\n')}\n\n::eyebrow[Hi]`);
+      assert.equal(await call('value'), `${otherwise.join('\n\n')}\n\n::site-eyebrow[Hi]`);
     });
 
     test('from the block menu, a leaf with no body and one with a label, written in the exact form', async () => {
       await opened('One');
       await place('Banner');
       await call('flush');
-      assert.equal(await call('value'), 'One\n\n::banner');
+      assert.equal(await call('value'), 'One\n\n::site-banner');
       await place('Eyebrow');
       await page.keyboard.type('Every day', { delay: KEY_DELAY });
       await page.keyboard.press('Enter');
       await page.keyboard.type('After', { delay: KEY_DELAY });
       await call('flush');
       const value = await call('value');
-      assert.equal(value, 'One\n\n::banner\n\n::eyebrow[Every day]\n\nAfter');
+      assert.equal(value, 'One\n\n::site-banner\n\n::site-eyebrow[Every day]\n\nAfter');
       assert.deepEqual(intakeOf(value), { refusals: [], body: value });
       assert.deepEqual((await call('check', value, FORMS, {}, elements)).reasons, []);
     });
 
     test('offers only the components the type takes, by their labels', async () => {
-      await opened('One', { elements: [...everyElement.types.page.elements, 'eyebrow'] });
+      await opened('One', { elements: [...everyElement.types.page.elements, 'site-eyebrow'] });
       await call('focusEnd');
       await page.keyboard.press('Enter');
       await page.keyboard.type('/', { delay: KEY_DELAY });
@@ -3510,58 +3510,58 @@ describe('the body field, alone', () => {
     });
 
     test('sets each attribute through its control, leaves one at its default out, and writes the declared order', async () => {
-      await opened('::banner');
-      await control('banner', 'Wide').check();
-      await control('banner', 'Width').fill('3');
-      await control('banner', 'Tone').selectOption('loud');
-      await control('banner', 'Anchor').fill('the-start');
+      await opened('::site-banner');
+      await control('site-banner', 'Wide').check();
+      await control('site-banner', 'Width').fill('3');
+      await control('site-banner', 'Tone').selectOption('loud');
+      await control('site-banner', 'Anchor').fill('the-start');
       await call('flush');
-      assert.equal(await call('value'), '::banner{tone="loud" anchor="the-start" width="3" wide="true"}');
-      await control('banner', 'Tone').selectOption('calm');
-      await control('banner', 'Width').fill('1');
-      await control('banner', 'Wide').uncheck();
+      assert.equal(await call('value'), '::site-banner{tone="loud" anchor="the-start" width="3" wide="true"}');
+      await control('site-banner', 'Tone').selectOption('calm');
+      await control('site-banner', 'Width').fill('1');
+      await control('site-banner', 'Wide').uncheck();
       await call('flush');
-      assert.equal(await call('value'), '::banner{anchor="the-start"}');
-      await control('banner', 'Anchor').fill('');
+      assert.equal(await call('value'), '::site-banner{anchor="the-start"}');
+      await control('site-banner', 'Anchor').fill('');
       await call('flush');
-      assert.equal(await call('value'), '::banner');
-      assert.match(await frame('banner').textContent(), /calm \(default\)/);
-      assert.equal(await control('banner', 'Width').getAttribute('placeholder'), '1');
-      assert.match(await frame('banner').textContent(), /Default: off/);
+      assert.equal(await call('value'), '::site-banner');
+      assert.match(await frame('site-banner').textContent(), /calm \(default\)/);
+      assert.equal(await control('site-banner', 'Width').getAttribute('placeholder'), '1');
+      assert.match(await frame('site-banner').textContent(), /Default: off/);
     });
 
     test('takes a change of an attribute as one undo', async () => {
-      await opened('::banner\n\nOne');
-      await control('banner', 'Tone').selectOption('loud');
+      await opened('::site-banner\n\nOne');
+      await control('site-banner', 'Tone').selectOption('loud');
       await call('flush');
-      assert.equal(await call('value'), '::banner{tone="loud"}\n\nOne');
+      assert.equal(await call('value'), '::site-banner{tone="loud"}\n\nOne');
       await call('undoAll');
-      assert.equal(await call('value'), '::banner\n\nOne');
-      assert.equal(await control('banner', 'Tone').inputValue(), 'calm');
+      assert.equal(await call('value'), '::site-banner\n\nOne');
+      assert.equal(await control('site-banner', 'Tone').inputValue(), 'calm');
     });
 
     test('refuses a value it does not take in the site\'s own words, on its frame and at Save', async () => {
-      await opened('::banner');
-      await control('banner', 'Anchor').fill('Not One');
+      await opened('::site-banner');
+      await control('site-banner', 'Anchor').fill('Not One');
       await call('flush');
       const value = await call('value');
-      assert.equal(value, '::banner{anchor="Not One"}');
+      assert.equal(value, '::site-banner{anchor="Not One"}');
       const words = '"Not One" is no anchor; write lowercase letters and hyphens';
-      assert.equal(await frame('banner').locator('.kz-component-refusal:visible').textContent(), words);
+      assert.equal(await frame('site-banner').locator('.kz-component-refusal:visible').textContent(), words);
       assert.ok((await call('check', value, FORMS, {}, elements)).reasons.some((reason) => reason.includes(words)));
       assert.ok(intakeOf(value).refusals.some((reason) => reason.includes(words)));
-      await control('banner', 'Anchor').fill('the-end');
-      assert.equal(await frame('banner').locator('.kz-component-refusal:visible').count(), 0);
+      await control('site-banner', 'Anchor').fill('the-end');
+      assert.equal(await frame('site-banner').locator('.kz-component-refusal:visible').count(), 0);
     });
 
     test('shows a value from the source that it does not take, and refuses it', async () => {
-      assert.equal(await opened('::banner{tone="shrill"}'), 'editor');
-      assert.equal(await control('banner', 'Tone').inputValue(), 'shrill');
-      assert.match(await frame('banner').locator('.kz-component-refusal:visible').textContent(), /shrill/);
+      assert.equal(await opened('::site-banner{tone="shrill"}'), 'editor');
+      assert.equal(await control('site-banner', 'Tone').inputValue(), 'shrill');
+      assert.match(await frame('site-banner').locator('.kz-component-refusal:visible').textContent(), /shrill/);
     });
 
     test('writes a label\'s inline formats as the format gives them', async () => {
-      await opened('::eyebrow[Opening]');
+      await opened('::site-eyebrow[Opening]');
       await call('focusLabel');
       await page.keyboard.type(' hours now [1] x^2 a:b', { delay: KEY_DELAY });
       await call('selectText', 'hours');
@@ -3570,28 +3570,28 @@ describe('the body field, alone', () => {
       await call('runMark', 'strong');
       await call('flush');
       const value = await call('value');
-      assert.equal(value, '::eyebrow[Opening _hours_ **now** \\[1\\] x^2 a\\:b]');
+      assert.equal(value, '::site-eyebrow[Opening _hours_ **now** \\[1\\] x^2 a\\:b]');
       assert.deepEqual(intakeOf(value).refusals, []);
       assert.equal(await opened(value), 'editor');
       assert.deepEqual((await call('components'))[0].text, 'Opening hours now [1] x^2 a:b');
     });
 
     test('has one line of label: a line break is none of its, and Enter leaves it', async () => {
-      await opened('::eyebrow[Opening]');
+      await opened('::site-eyebrow[Opening]');
       await call('focusLabel');
       await page.keyboard.press('Shift+Enter');
       await page.keyboard.press('Enter');
       await page.keyboard.type('Next', { delay: KEY_DELAY });
       await call('flush');
-      assert.equal(await call('value'), '::eyebrow[Opening]\n\nNext');
+      assert.equal(await call('value'), '::site-eyebrow[Opening]\n\nNext');
     });
 
     test('is removed as a whole: chosen by its handle, or emptied of its label', async () => {
-      await opened('One\n\n::banner{tone="loud"}\n\nTwo');
-      await frame('banner').locator('.kz-component-label').hover();
+      await opened('One\n\n::site-banner{tone="loud"}\n\nTwo');
+      await frame('site-banner').locator('.kz-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
-      await handleStill(page, frame('banner'));
+      await handleStill(page, frame('site-banner'));
       const { x, y, width, height } = await handle.nth(1).boundingBox();
       await page.mouse.move(x + width / 2, y + height / 2);
       await page.mouse.down();
@@ -3602,7 +3602,7 @@ describe('the body field, alone', () => {
       await page.keyboard.press('Backspace');
       await call('flush');
       assert.equal(await call('value'), 'One\n\nTwo');
-      await opened('One\n\n::eyebrow[Hi]');
+      await opened('One\n\n::site-eyebrow[Hi]');
       await call('focusLabel');
       for (let left = 3; left > 0; left -= 1) await page.keyboard.press('Backspace');
       await page.keyboard.type('Plain', { delay: KEY_DELAY });
@@ -3611,11 +3611,11 @@ describe('the body field, alone', () => {
     });
 
     test('moves by its handle, whole', async () => {
-      await opened('::eyebrow[Opening _hours_]\n\nOne\n\nTwo');
-      await frame('eyebrow').locator('.kz-component-label').hover();
+      await opened('::site-eyebrow[Opening _hours_]\n\nOne\n\nTwo');
+      await frame('site-eyebrow').locator('.kz-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
-      await handleStill(page, frame('eyebrow'));
+      await handleStill(page, frame('site-eyebrow'));
       const from = await handle.nth(1).boundingBox();
       const to = await page.locator('.milkdown .ProseMirror > p').last().boundingBox();
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -3626,11 +3626,11 @@ describe('the body field, alone', () => {
       // browser's dragend comes after that; neither shows on the value read next.
       await page.waitForTimeout(300);
       await call('flush');
-      assert.equal(await call('value'), 'One\n\nTwo\n\n::eyebrow[Opening _hours_]');
+      assert.equal(await call('value'), 'One\n\nTwo\n\n::site-eyebrow[Opening _hours_]');
     });
 
     test('one the type does not take, or the site no longer declares, stays a kept block and is refused at Save', async () => {
-      const body = '::banner{tone="loud"}\n\n::eyebrow[Hello]';
+      const body = '::site-banner{tone="loud"}\n\n::site-eyebrow[Hello]';
       const without = everyElement.types.page.elements;
       assert.equal(await opened(body, { elements: without }), 'editor');
       assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept']);
@@ -3643,7 +3643,7 @@ describe('the body field, alone', () => {
     });
 
     test('one the field cannot hold stays a kept block, for the check to speak of', async () => {
-      for (const body of ['::banner{colour="red"}', '::banner[A label]', '::eyebrow[Hi]{#an-id}', '::banner{tone="loud"} after']) {
+      for (const body of ['::site-banner{colour="red"}', '::site-banner[A label]', '::site-eyebrow[Hi]{#an-id}', '::site-banner{tone="loud"} after']) {
         assert.equal(await opened(body), 'editor', body);
         assert.deepEqual(await call('topBlocks'), ['konzilo_kept'], body);
       }
@@ -3669,30 +3669,105 @@ describe('the body field, alone', () => {
       }
     });
 
-    test('opens the examples of content-format.md\'s site with components, and changes nothing', async () => {
-      const site = markedExamples(contentFormat()).checked.filter((example) => example.attributes.site === 'components');
-      assert.ok(site.length > 0);
+    test('opens the examples of content-format.md\'s site with components, Konzilo\'s and its own, and changes nothing', async () => {
+      const document = markedExamples(contentFormat());
+      const site = document.checked.filter((example) => example.attributes.site === 'components');
+      assert.ok(site.length > 1);
+      const described = document.sites.components;
+      const given = { components: cmsConfig(siteDescription(described), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo.components, elements: described.types.page.elements };
       for (const example of site) {
         const body = bodyOf(exampleFile(example).contents);
-        assert.equal(await opened(body), 'editor', body);
+        assert.equal(await opened(body, given), 'editor', body);
         await call('poke');
         assert.deepEqual(await call('changes'), [], body);
       }
     });
   });
 
+  describe('Konzilo\'s callout and sidenote', () => {
+    // A site that declares no component, whose page takes the two.
+    const declared = { ...everyElement, types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'callout', 'sidenote'] } } };
+    const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+    const elements = declared.types.page.elements;
+    const opened = (body) => call('open', body, { components, elements });
+    const intakeOf = (body) => {
+      const result = run({ [pagePath]: pageSource(body) }, declared);
+      return { refusals: result.refusals.map((one) => one.message), body: bodyOf(written(result)['pages/hello-world.md'] ?? '') };
+    };
+    const frame = (name) => page.locator(`.kz-component[data-component="${name}"]`);
+    const typed = (text) => page.keyboard.type(text, { delay: KEY_DELAY });
+    const fromMenu = async (label) => {
+      await typed(`/${label}`);
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: label }).waitFor();
+      await page.keyboard.press('Enter');
+    };
+    const BODY = 'One\n\n:::callout{status="warning" style="outlined"}\n\n### Save _first_\n\nAn import replaces [every value](/a-guide/).\n\n- One thing\n- Another\n\n:::\n\n:::sidenote\n\n### Hardening off\n\nA week **outdoors** by day.\n\n:::\n\nTwo';
+
+    test('open in frames that name them, with the settings and the blocks in place, and change nothing; a setting and a text changed are written in the exact form and undone to the bytes', async () => {
+      assert.deepEqual(intakeOf(BODY), { refusals: [], body: BODY }, 'the exact form');
+      assert.equal(await opened(BODY), 'editor');
+      assert.deepEqual(await call('containers'), [
+        { name: 'callout', attributes: { status: 'warning', style: 'outlined' }, blocks: ['heading', 'paragraph', 'bullet_list'] },
+        { name: 'sidenote', attributes: {}, blocks: ['heading', 'paragraph'] },
+      ]);
+      const label = (name) => frame(name).locator('.kz-component-label').textContent();
+      assert.deepEqual([await label('callout'), await label('sidenote')], ['Callout', 'Sidenote']);
+      const status = frame('callout').getByLabel('Status', { exact: true });
+      assert.deepEqual([await status.inputValue(), await status.locator('option').evaluateAll((options) => options.map((option) => option.value))], ['warning', ['info', 'success', 'warning', 'error']]);
+      assert.equal(await frame('callout').getByLabel('Style', { exact: true }).inputValue(), 'outlined');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('written'), BODY);
+
+      // The default of a setting is left out, and so are the braces where nothing is left in them.
+      await status.selectOption('info');
+      await call('flush');
+      assert.equal(await call('value'), BODY.replace('{status="warning" style="outlined"}', '{style="outlined"}'));
+      await call('caretAt', ' by day.', { end: true });
+      await typed(' In again at night.');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, BODY.replace('{status="warning" style="outlined"}', '{style="outlined"}').replace('by day.', 'by day. In again at night.'));
+      assert.deepEqual(intakeOf(value), { refusals: [], body: value });
+      await call('undoAll');
+      assert.equal(await call('value'), BODY);
+    });
+
+    test('from the block menu, with blocks written inside and left by Enter, in the exact form', async () => {
+      await opened('One');
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await fromMenu('Callout');
+      await typed('### Save first');
+      await page.keyboard.press('Enter');
+      await typed('Words.');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await fromMenu('Sidenote');
+      await typed('A week outdoors.');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await typed('After');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, 'One\n\n:::callout\n\n### Save first\n\nWords.\n\n:::\n\n:::sidenote\n\nA week outdoors.\n\n:::\n\nAfter');
+      assert.deepEqual(intakeOf(value), { refusals: [], body: value });
+      assert.deepEqual((await call('check', value, FORMS, {}, elements)).reasons, []);
+    });
+  });
+
   describe('a container of the site\'s own', () => {
-    // The site of content-format.md's components, with a container its page does not take beside
-    // them, and its components as the editor's configuration gives them.
+    // A site with containers of its own, one of which its page does not take, and its components as
+    // the editor's configuration gives them.
     const declared = {
       ...everyElement,
       components: {
-        section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } },
-        eyebrow: { label: 'Eyebrow', form: 'leaf', body: 'text' },
-        list: { label: 'Series', form: 'container', body: 'blocks' },
-        aside: { label: 'Aside', form: 'container', body: 'blocks' },
+        'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } },
+        'site-eyebrow': { label: 'Eyebrow', form: 'leaf', body: 'text' },
+        'site-list': { label: 'Series', form: 'container', body: 'blocks' },
+        'site-aside': { label: 'Aside', form: 'container', body: 'blocks' },
       },
-      types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'section', 'eyebrow', 'list-directive'] } },
+      types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'site-section', 'site-eyebrow', 'site-list'] } },
     };
     const described = siteDescription(declared);
     const { components } = cmsConfig(described, { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
@@ -3709,19 +3784,19 @@ describe('the body field, alone', () => {
       await page.locator('.milkdown-slash-menu li.hover', { hasText: label }).waitFor();
       await page.keyboard.press('Enter');
     };
-    const NESTED = 'One\n\n::::section{surface="raised"}\n\n::eyebrow[Opening _hours_]\n\n## Every day\n\n:::list\n\n- From 10 to 18\n- Closed on midsummer\'s eve\n\n:::\n\n::::\n\nTwo';
+    const NESTED = 'One\n\n::::site-section{surface="raised"}\n\n::site-eyebrow[Opening _hours_]\n\n## Every day\n\n:::site-list\n\n- From 10 to 18\n- Closed on midsummer\'s eve\n\n:::\n\n::::\n\nTwo';
 
     test('opens in a frame with its blocks in place, nested ones too, and changes nothing; an edit inside undoes to the bytes', async () => {
       assert.deepEqual(intakeOf(NESTED), { refusals: [], body: NESTED }, 'the exact form');
       assert.equal(await opened(NESTED), 'editor');
       assert.deepEqual(await call('containers'), [
-        { name: 'section', attributes: { surface: 'raised' }, blocks: ['konzilo_labelled_leaf', 'heading', 'konzilo_container'] },
-        { name: 'list', attributes: {}, blocks: ['bullet_list'] },
+        { name: 'site-section', attributes: { surface: 'raised' }, blocks: ['konzilo_labelled_leaf', 'heading', 'konzilo_container'] },
+        { name: 'site-list', attributes: {}, blocks: ['bullet_list'] },
       ]);
       assert.deepEqual(await call('topBlocks'), ['paragraph', 'konzilo_container', 'paragraph']);
-      assert.equal(await frame('section').locator('.kz-component-label').first().textContent(), 'Section');
-      assert.equal(await frame('section').getByLabel('Surface', { exact: true }).inputValue(), 'raised');
-      assert.equal(await frame('list').locator('.kz-component-label').textContent(), 'Series');
+      assert.equal(await frame('site-section').locator('.kz-component-label').first().textContent(), 'Section');
+      assert.equal(await frame('site-section').getByLabel('Surface', { exact: true }).inputValue(), 'raised');
+      assert.equal(await frame('site-list').locator('.kz-component-label').textContent(), 'Series');
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.equal(await call('written'), NESTED);
@@ -3740,9 +3815,9 @@ describe('the body field, alone', () => {
 
     test('keeps a block inside it that the field cannot hold as a kept block of its own, byte for byte', async () => {
       const footer = '<table>\n<thead>\n<tr><th>Item</th><th>Price</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td><td>120</td></tr>\n</tbody>\n<tfoot>\n<tr><td>Total</td><td>120</td></tr>\n</tfoot>\n</table>';
-      const body = `:::::section\n\nBefore\n\n${footer}\n\n::::aside\n\n:::list\n\nDeep\n\n:::\n\n::::\n\nAfter\n\n:::::`;
+      const body = `:::::site-section\n\nBefore\n\n${footer}\n\n::::site-aside\n\n:::site-list\n\nDeep\n\n:::\n\n::::\n\nAfter\n\n:::::`;
       assert.equal(await opened(body), 'editor');
-      assert.deepEqual(await call('containers'), [{ name: 'section', attributes: {}, blocks: ['paragraph', 'konzilo_kept', 'konzilo_kept', 'paragraph'] }]);
+      assert.deepEqual(await call('containers'), [{ name: 'site-section', attributes: {}, blocks: ['paragraph', 'konzilo_kept', 'konzilo_kept', 'paragraph'] }]);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       await call('caretAt', 'After', { end: true });
@@ -3755,9 +3830,9 @@ describe('the body field, alone', () => {
 
     test('holds a table with its caption inside it, written and found from the preview as at the top', async () => {
       const table = '<table>\n<caption>What to bring</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>';
-      const body = `:::section\n\nBefore\n\n${table}\n\nAfter\n\n:::`;
+      const body = `:::site-section\n\nBefore\n\n${table}\n\nAfter\n\n:::`;
       assert.equal(await opened(body), 'editor');
-      assert.deepEqual(await call('containers'), [{ name: 'section', attributes: {}, blocks: ['paragraph', 'table_caption', 'table', 'paragraph'] }]);
+      assert.deepEqual(await call('containers'), [{ name: 'site-section', attributes: {}, blocks: ['paragraph', 'table_caption', 'table', 'paragraph'] }]);
       await call('poke');
       assert.deepEqual(await call('changes'), []);
       assert.deepEqual(await call('placeFound', { block: 0, path: '0.2', text: 'After' }), { kind: 'paragraph', text: 'After' });
@@ -3770,7 +3845,7 @@ describe('the body field, alone', () => {
       await call('caretAt', 'What to bring along', { end: true });
       for (let left = 'What to bring along'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
       await call('flush');
-      assert.deepEqual(intakeOf(await call('value')), { refusals: [], body: ':::section\n\nBefore\n\n| Item |\n| --- |\n| Tent |\n\nAfter\n\n:::' }, 'a simple table again');
+      assert.deepEqual(intakeOf(await call('value')), { refusals: [], body: ':::site-section\n\nBefore\n\n| Item |\n| --- |\n| Tent |\n\nAfter\n\n:::' }, 'a simple table again');
     });
 
     test('from the block menu, with blocks written inside, a container inside it among them, and left by Enter, in the exact form', async () => {
@@ -3791,13 +3866,13 @@ describe('the body field, alone', () => {
       await typed('After');
       await call('flush');
       const value = await call('value');
-      assert.equal(value, 'One\n\n::::section\n\nInside\n\n:::list\n\nDeep\n\n:::\n\n::eyebrow[Kicker]\n\n::::\n\nAfter');
+      assert.equal(value, 'One\n\n::::site-section\n\nInside\n\n:::site-list\n\nDeep\n\n:::\n\n::site-eyebrow[Kicker]\n\n::::\n\nAfter');
       assert.deepEqual(intakeOf(value), { refusals: [], body: value });
       assert.deepEqual((await call('check', value, FORMS, {}, elements)).reasons, []);
     });
 
     test('offers inside it only the elements the type takes', async () => {
-      await opened(':::section\n\nInside\n\n:::', { elements: ['paragraph', 'heading', 'section', 'eyebrow'] });
+      await opened(':::site-section\n\nInside\n\n:::', { elements: ['paragraph', 'heading', 'site-section', 'site-eyebrow'] });
       await call('caretAt', 'Inside', { end: true });
       await page.keyboard.press('Enter');
       await typed('/');
@@ -3815,12 +3890,12 @@ describe('the body field, alone', () => {
       await fromMenu('Section');
       await call('flush');
       const placed = await call('value');
-      assert.equal(placed, 'One\n\n:::section\n:::');
+      assert.equal(placed, 'One\n\n:::site-section\n:::');
       assert.deepEqual(intakeOf(placed), { refusals: [], body: placed });
       for (const [body, containers] of [
-        [placed, [{ name: 'section', attributes: {}, blocks: ['paragraph'] }]],
-        [':::section{surface="raised"}\n:::\n\nTwo', [{ name: 'section', attributes: { surface: 'raised' }, blocks: ['paragraph'] }]],
-        ['::::section\n\n:::list\n:::\n\n::::', [{ name: 'section', attributes: {}, blocks: ['konzilo_container'] }, { name: 'list', attributes: {}, blocks: ['paragraph'] }]],
+        [placed, [{ name: 'site-section', attributes: {}, blocks: ['paragraph'] }]],
+        [':::site-section{surface="raised"}\n:::\n\nTwo', [{ name: 'site-section', attributes: { surface: 'raised' }, blocks: ['paragraph'] }]],
+        ['::::site-section\n\n:::site-list\n:::\n\n::::', [{ name: 'site-section', attributes: {}, blocks: ['konzilo_container'] }, { name: 'site-list', attributes: {}, blocks: ['paragraph'] }]],
       ]) {
         assert.deepEqual(intakeOf(body), { refusals: [], body }, body);
         assert.equal(await opened(body), 'editor', body);
@@ -3829,37 +3904,37 @@ describe('the body field, alone', () => {
         assert.deepEqual(await call('changes'), [], body);
         assert.equal(await call('written'), body, body);
       }
-      await opened(':::section\n\nInside\n\n:::');
+      await opened(':::site-section\n\nInside\n\n:::');
       await call('caretAt', 'Inside', { end: true });
       for (let left = 'Inside'.length; left > 0; left -= 1) await page.keyboard.press('Backspace');
       await call('flush');
       const emptied = await call('value');
-      assert.equal(emptied, ':::section\n:::');
+      assert.equal(emptied, ':::site-section\n:::');
       assert.equal(await opened(emptied), 'editor');
-      assert.deepEqual(await call('containers'), [{ name: 'section', attributes: {}, blocks: ['paragraph'] }]);
+      assert.deepEqual(await call('containers'), [{ name: 'site-section', attributes: {}, blocks: ['paragraph'] }]);
     });
 
     test('makes an embed of an address the site embeds, pasted alone on an empty line inside it', async () => {
-      await opened(':::section\n\nInside\n\n:::');
+      await opened(':::site-section\n\nInside\n\n:::');
       await call('caretAt', 'Inside', { end: true });
       await page.keyboard.press('Enter');
       await call('paste', { text: 'https://vimeo.com/76979871' });
       await call('flush');
-      assert.deepEqual(await call('containers'), [{ name: 'section', attributes: {}, blocks: ['paragraph', 'konzilo_embed'] }]);
-      assert.equal(await call('value'), ':::section\n\nInside\n\nhttps://vimeo.com/76979871\n\n:::');
+      assert.deepEqual(await call('containers'), [{ name: 'site-section', attributes: {}, blocks: ['paragraph', 'konzilo_embed'] }]);
+      assert.equal(await call('value'), ':::site-section\n\nInside\n\nhttps://vimeo.com/76979871\n\n:::');
     });
 
     test('sets its attributes in the form on its frame, as one undo each', async () => {
-      await opened(':::section\n\nInside\n\n:::');
-      await frame('section').getByLabel('Surface', { exact: true }).selectOption('raised');
+      await opened(':::site-section\n\nInside\n\n:::');
+      await frame('site-section').getByLabel('Surface', { exact: true }).selectOption('raised');
       await call('flush');
-      assert.equal(await call('value'), ':::section{surface="raised"}\n\nInside\n\n:::');
+      assert.equal(await call('value'), ':::site-section{surface="raised"}\n\nInside\n\n:::');
       await call('undoAll');
-      assert.equal(await call('value'), ':::section\n\nInside\n\n:::');
+      assert.equal(await call('value'), ':::site-section\n\nInside\n\n:::');
     });
 
     test('is not merged upward by Backspace at the start of its first block, and goes as a whole when empty', async () => {
-      const body = 'One\n\n:::section\n\nInside\n\n:::';
+      const body = 'One\n\n:::site-section\n\nInside\n\n:::';
       await opened(body);
       await call('caretAt', 'Inside');
       await page.keyboard.press('Backspace');
@@ -3874,11 +3949,11 @@ describe('the body field, alone', () => {
     });
 
     test('moves by its handle with all it holds', async () => {
-      await opened(':::section\n\nInside\n\n## A heading\n\n:::\n\nOne\n\nTwo');
-      await frame('section').locator('.kz-component-label').hover();
+      await opened(':::site-section\n\nInside\n\n## A heading\n\n:::\n\nOne\n\nTwo');
+      await frame('site-section').locator('.kz-component-label').hover();
       const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
       await handle.nth(1).waitFor();
-      await handleStill(page, frame('section'));
+      await handleStill(page, frame('site-section'));
       const from = await handle.nth(1).boundingBox();
       const to = await page.locator('.milkdown .ProseMirror > p').last().boundingBox();
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -3889,11 +3964,11 @@ describe('the body field, alone', () => {
       // browser's dragend comes after that; neither shows on the value read next.
       await page.waitForTimeout(300);
       await call('flush');
-      assert.equal(await call('value'), 'One\n\nTwo\n\n:::section\n\nInside\n\n## A heading\n\n:::');
+      assert.equal(await call('value'), 'One\n\nTwo\n\n:::site-section\n\nInside\n\n## A heading\n\n:::');
     });
 
     test('one the type does not take, the site no longer declares, or the field cannot hold, stays a kept block whole', async () => {
-      const body = ':::section\n\nInside\n\n:::\n\n::::aside\n\n:::list\n\nDeep\n\n:::\n\n::::';
+      const body = ':::site-section\n\nInside\n\n:::\n\n::::site-aside\n\n:::site-list\n\nDeep\n\n:::\n\n::::';
       assert.equal(await opened(body, { elements: everyElement.types.page.elements }), 'editor');
       assert.deepEqual(await call('topBlocks'), ['konzilo_kept', 'konzilo_kept']);
       assert.equal((await call('check', body, FORMS, {}, elements)).reasons.length, 1, 'the aside, which the type does not take');
@@ -3902,7 +3977,7 @@ describe('the body field, alone', () => {
       assert.equal((await call('check', body, FORMS, {}, elements)).reasons.length, 2, 'neither of which the site declares');
       await call('poke');
       assert.deepEqual(await call('changes'), []);
-      for (const one of [':::section{colour="red"}\n\nHi\n\n:::', ':::section[A label]\n\nHi\n\n:::', ':::section{surface="raised"} after\n\nHi\n\n:::', ':::section{surface="page"}\n\nHi\n\n:::', ":::section{surface='raised'}\n\nHi\n\n:::", ':::section\nmore of its line\n\nHi\n\n:::']) {
+      for (const one of [':::site-section{colour="red"}\n\nHi\n\n:::', ':::site-section[A label]\n\nHi\n\n:::', ':::site-section{surface="raised"} after\n\nHi\n\n:::', ':::site-section{surface="page"}\n\nHi\n\n:::', ":::site-section{surface='raised'}\n\nHi\n\n:::", ':::site-section\nmore of its line\n\nHi\n\n:::']) {
         assert.equal(await opened(one), 'editor', one);
         assert.deepEqual(await call('topBlocks'), ['konzilo_kept'], one);
       }
@@ -4398,7 +4473,7 @@ describe('the structure field\'s form, in every engine', () => {
   const declared = {
     ...everyElement,
     components: {
-      section: {
+      'site-section': {
         label: 'Section',
         form: 'container',
         body: 'blocks',
@@ -4409,7 +4484,7 @@ describe('the structure field\'s form, in every engine', () => {
         },
       },
     },
-    types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'section'] } },
+    types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'site-section'] } },
   };
   const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
   const elements = declared.types.page.elements;
@@ -4443,16 +4518,16 @@ describe('the structure field\'s form, in every engine', () => {
       });
 
       test('empties the menu of a setting that need not be set, which leaves the directive without it, and offers no empty choice of one that must be', async () => {
-        await open(':::section{surface="raised" tone="loud"}\n\nA paragraph\n\n:::');
+        await open(':::site-section{surface="raised" tone="loud"}\n\nA paragraph\n\n:::');
         await nameOf(section()).click();
         const surface = menu(section(), 'Surface');
         assert.deepEqual(await choices(surface), [['', '(none)', false], ['page', 'page', false], ['raised', 'raised', false]]);
         assert.equal(await surface.inputValue(), 'raised');
         await surface.selectOption('');
-        assert.equal(await value(), ':::section{tone="loud"}\n\nA paragraph\n\n:::');
+        assert.equal(await value(), ':::site-section{tone="loud"}\n\nA paragraph\n\n:::');
         await surface.selectOption('page');
         // The tree writes the settings in the order they were given, and the intake in the declared.
-        assert.equal(await value(), ':::section{tone="loud" surface="page"}\n\nA paragraph\n\n:::', 'and takes a value again');
+        assert.equal(await value(), ':::site-section{tone="loud" surface="page"}\n\nA paragraph\n\n:::', 'and takes a value again');
 
         // One that must be set, and one with a value by default, which stands for none given.
         assert.deepEqual(await choices(menu(section(), 'Tone')), [['calm', 'calm', false], ['loud', 'loud', false]]);
@@ -4460,12 +4535,12 @@ describe('the structure field\'s form, in every engine', () => {
         const width = menu(section(), 'Width');
         assert.deepEqual(await choices(width), [['narrow', 'narrow', false], ['wide', 'wide', false]]);
         await width.selectOption('wide');
-        assert.equal(await value(), ':::section{tone="loud" surface="page" width="wide"}\n\nA paragraph\n\n:::');
+        assert.equal(await value(), ':::site-section{tone="loud" surface="page" width="wide"}\n\nA paragraph\n\n:::');
         await width.selectOption('narrow');
-        assert.equal(await value(), ':::section{tone="loud" surface="page"}\n\nA paragraph\n\n:::');
+        assert.equal(await value(), ':::site-section{tone="loud" surface="page"}\n\nA paragraph\n\n:::');
 
         // One that must be set and is not yet says so, as no choice to make.
-        await open(':::section\n\nA paragraph\n\n:::');
+        await open(':::site-section\n\nA paragraph\n\n:::');
         await nameOf(section()).click();
         assert.deepEqual(await choices(menu(section(), 'Tone')), [['', 'Choose…', true], ['calm', 'calm', false], ['loud', 'loud', false]]);
         assert.equal(await menu(section(), 'Tone').inputValue(), '');
@@ -4474,7 +4549,7 @@ describe('the structure field\'s form, in every engine', () => {
       });
 
       test('changes a heading\'s level in its form, among the levels a heading takes, and makes a new heading on the third', async () => {
-        await open(':::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
+        await open(':::site-section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
         await nameOf(section()).click();
         const heading = () => section().locator('li[data-kind="heading"]');
         await nameOf(heading()).click();
@@ -4482,16 +4557,16 @@ describe('the structure field\'s form, in every engine', () => {
         assert.deepEqual(await choices(level), [['2', '2', false], ['3', '3', false], ['4', '4', false], ['5', '5', false], ['6', '6', false]], 'the levels of the rule data, and no first');
         assert.equal(await level.inputValue(), '2');
         await level.selectOption('4');
-        assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::');
+        assert.equal(await value(), ':::site-section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::');
         assert.equal(await heading().locator('> .kz-tree-form textarea').inputValue(), 'A heading', 'with its text as it was');
 
         await page.locator('.kz-tree > div > .kz-tree-add select').selectOption('heading');
-        assert.equal(await value(), ':::section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::\n\n### New heading');
+        assert.equal(await value(), ':::site-section{tone="loud"}\n\n#### A heading\n\nA paragraph\n\n:::\n\n### New heading');
         assert.equal(await menu(page.locator('.kz-tree-tree > li[data-kind="heading"]'), 'Level').inputValue(), '3');
       });
 
       test('folds a selected block to its row alone, and opens it again with its form', async () => {
-        await open(':::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::\n\nAfter');
+        await open(':::site-section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::\n\nAfter');
         await nameOf(section()).click();
         const caret = () => section().locator('> .kz-tree-row .kz-tree-caret');
         // What the block shows: its row, its form, what it holds, and where to add to it.
@@ -4522,7 +4597,7 @@ describe('the structure field\'s form, in every engine', () => {
         // Moved while folded, it stays folded.
         await caret().click();
         await section().locator('> .kz-tree-row').getByRole('button', { name: 'Move down', exact: true }).click();
-        assert.equal(await value(), 'After\n\n:::section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
+        assert.equal(await value(), 'After\n\n:::site-section{tone="loud"}\n\n## A heading\n\nA paragraph\n\n:::');
         assert.deepEqual(await parts(), ['kz-tree-row']);
         assert.equal(await section().getAttribute('data-selected'), 'true');
       });
@@ -4542,7 +4617,7 @@ describe('the structure field\'s form, in every engine', () => {
       const RED = 'rgb(197, 48, 48)';
 
       test('marks a refused block where it stands, inwards as its levels are opened, tells each refusal at its setting with its buttons, and a button puts it right', async () => {
-        await open('::::section{tone="loud"}\n\n## A heading\n\n:::section{tone="odd" colour="red"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter', { checked: true });
+        await open('::::site-section{tone="loud"}\n\n## A heading\n\n:::site-section{tone="odd" colour="red"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter', { checked: true });
         const outer = section();
         const inner = outer.locator('li[data-kind="container"]');
         // Folded away, the line and the mark stand on the level that is in sight.
@@ -4573,7 +4648,7 @@ describe('the structure field\'s form, in every engine', () => {
         // Its form tells each refusal: the one about a setting it has no control for at its top,
         // and the one about its tone under that setting's label, whose menu stays.
         assert.deepEqual(await toldIn(inner), [
-          { at: 'top', parts: ['No setting ‘colour’', 'The directive section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Remove the setting colour'] },
+          { at: 'top', parts: ['No setting ‘colour’', 'The directive site-section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Remove the setting colour'] },
           { at: 'tone', parts: ['The setting ‘tone’ cannot be ‘odd’', 'The site cannot publish the setting ‘tone’ with the value ‘odd’.', 'What to do: Choose another value for the setting.'], buttons: ['Change Tone to calm', 'Change Tone to loud'] },
         ]);
         const tone = menu(inner, 'Tone');
@@ -4587,7 +4662,7 @@ describe('the structure field\'s form, in every engine', () => {
         // control that stood next after it in the form.
         const asked = await page.evaluate(() => globalThis.structurePage.asked());
         await act(inner, 'Change Tone to calm').click();
-        assert.equal(await value(), '::::section{tone="loud"}\n\n## A heading\n\n:::section{tone="calm" colour="red"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter');
+        assert.equal(await value(), '::::site-section{tone="loud"}\n\n## A heading\n\n:::site-section{tone="calm" colour="red"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter');
         assert.equal(await page.evaluate(() => globalThis.structurePage.asked()), asked + 1);
         await markOf(inner).filter({ hasText: 'No setting ‘colour’' }).waitFor();
         assert.equal(await markOf(inner).getAttribute('title'), 'No setting ‘colour’');
@@ -4599,7 +4674,7 @@ describe('the structure field\'s form, in every engine', () => {
 
         // The last one put right, the mark and the line go, and the selected block has its blue.
         await act(inner, 'Remove the setting colour').click();
-        assert.equal(await value(), '::::section{tone="loud"}\n\n## A heading\n\n:::section{tone="calm"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter');
+        assert.equal(await value(), '::::site-section{tone="loud"}\n\n## A heading\n\n:::site-section{tone="calm"}\n\nA paragraph\n\n:::\n\n::::\n\nAfter');
         await markOf(inner).waitFor({ state: 'detached' });
         assert.deepEqual((await lineOf(inner)).slice(0, 2), [null, 'none']);
         assert.equal(await inner.evaluate((one) => getComputedStyle(one).borderTopColor), 'rgb(21, 101, 192)');
@@ -4610,7 +4685,7 @@ describe('the structure field\'s form, in every engine', () => {
       });
 
       inChromium('gives each box of refusals and each mark an id of its own in a document that holds two structure fields', async () => {
-        await open(':::section{tone="odd"}\n\nA paragraph\n\n:::', { checked: true, beside: true });
+        await open(':::site-section{tone="odd"}\n\nA paragraph\n\n:::', { checked: true, beside: true });
         const fields = page.locator('.kz-tree');
         assert.equal(await fields.count(), 2);
         for (const at of [0, 1]) {
@@ -4630,7 +4705,7 @@ describe('the structure field\'s form, in every engine', () => {
       });
 
       test('marks a heading within a component and the component, with no level between, and puts the heading on a level by its button', async () => {
-        await open('::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n# A title\n\nA paragraph\n\n:::\n\n::::', { checked: true });
+        await open('::::site-section{tone="loud"}\n\n:::site-section{tone="calm"}\n\n# A title\n\nA paragraph\n\n:::\n\n::::', { checked: true });
         const outer = section();
         await markOf(outer).waitFor();
         await outer.locator('> .kz-tree-row .kz-tree-caret').click();
@@ -4647,7 +4722,7 @@ describe('the structure field\'s form, in every engine', () => {
         assert.deepEqual([(await lineOf(inner))[0], (await lineOf(title))[0]], ['dashed', 'whole']);
         assert.deepEqual((await toldIn(title)).map((told) => [told.at, told.parts[0], told.buttons]), [['top', 'Heading on level 1', ['Put the heading on level 2']]]);
         await act(title, 'Put the heading on level 2').click();
-        assert.equal(await value(), '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n## A title\n\nA paragraph\n\n:::\n\n::::');
+        assert.equal(await value(), '::::site-section{tone="loud"}\n\n:::site-section{tone="calm"}\n\n## A title\n\nA paragraph\n\n:::\n\n::::');
         await page.locator('.kz-tree-mark').waitFor({ state: 'detached' });
         assert.equal(await title.getAttribute('data-kind'), 'heading');
         assert.equal(await title.getAttribute('data-selected'), 'true', 'the block stays selected');
@@ -4656,12 +4731,12 @@ describe('the structure field\'s form, in every engine', () => {
       });
 
       test('tells what a live preview answers, a site\'s reason by name in the interface language and one given as a text as written, on the component the page marks, and adds a block and takes a mark out by their buttons', async () => {
-        await open('::::section{tone="loud"}\n\n:::section{tone="calm"}\n\nA **bold** paragraph\n\n:::\n\n::::', { checked: true, language: 'sv' });
+        await open('::::site-section{tone="loud"}\n\n:::site-section{tone="calm"}\n\nA **bold** paragraph\n\n:::\n\n::::', { checked: true, language: 'sv' });
         const texts = (short, what, how) => ({ short: { en: short[0], sv: short[1] }, what: { en: what[0], sv: what[1] }, how: { en: how } });
         await page.evaluate((given) => globalThis.structurePage.answer(given), {
           refusals: [
-            { field: null, block: { path: '1.1', name: 'section' }, line: 3, reason: 'A section of ours wants a list.' },
-            { field: null, block: { path: '1.1', name: 'section' }, line: 3, acts: [{ act: 'add', path: '1.1', block: 'list', at: 'start' }], name: 'no-list', values: { n: 1 }, texts: texts(['No list', 'Ingen lista'], ['The section holds {n} block and no list.', 'Sektionen har {n} block och ingen lista.'], 'Add a list.'), reason: 'The section holds 1 block and no list. Add a list.' },
+            { field: null, block: { path: '1.1', name: 'site-section' }, line: 3, reason: 'A section of ours wants a list.' },
+            { field: null, block: { path: '1.1', name: 'site-section' }, line: 3, acts: [{ act: 'add', path: '1.1', block: 'list', at: 'start' }], name: 'no-list', values: { n: 1 }, texts: texts(['No list', 'Ingen lista'], ['The section holds {n} block and no list.', 'Sektionen har {n} block och ingen lista.'], 'Add a list.'), reason: 'The section holds 1 block and no list. Add a list.' },
             { field: null, block: { path: '1.1.1', name: 'paragraph' }, line: 5, acts: [{ act: 'unmark', path: '1.1.1', mark: 'strong' }], name: 'bold-here', values: {}, texts: texts(['Bold in a section', 'Fetstil i en sektion'], ['Bold is not drawn here.', 'Fetstil ritas inte här.'], 'Take it out.'), reason: 'Bold is not drawn here. Take it out.' },
           ],
           // The page marks the outer section, as where the site refuses what stands in for the inner.
@@ -4684,7 +4759,7 @@ describe('the structure field\'s form, in every engine', () => {
           { at: 'top', parts: ['Ingen lista', 'Sektionen har 1 block och ingen lista.', 'Gör så här: Add a list.'], buttons: ['Lägg till en lista'] },
         ]);
         await act(inner, 'Lägg till en lista').click();
-        const added = '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n- Ny punkt\n\nA **bold** paragraph\n\n:::\n\n::::';
+        const added = '::::site-section{tone="loud"}\n\n:::site-section{tone="calm"}\n\n- Ny punkt\n\nA **bold** paragraph\n\n:::\n\n::::';
         assert.equal(await value(), added);
         assert.equal(await inner.getAttribute('data-selected'), 'true', 'the block stays selected');
         // The act is done once: until the preview has answered the body as it now stands, the
@@ -4706,7 +4781,7 @@ describe('the structure field\'s form, in every engine', () => {
         await nameOf(bold).click();
         assert.deepEqual((await toldIn(bold)).map((told) => told.buttons), [['Ta bort fetstilen']]);
         await act(bold, 'Ta bort fetstilen').click();
-        assert.equal(await value(), '::::section{tone="loud"}\n\n:::section{tone="calm"}\n\n- Ny punkt\n\nA bold paragraph\n\n:::\n\n::::');
+        assert.equal(await value(), '::::site-section{tone="loud"}\n\n:::site-section{tone="calm"}\n\n- Ny punkt\n\nA bold paragraph\n\n:::\n\n::::');
       });
     });
   }
@@ -5101,8 +5176,8 @@ describe('a container of the site\'s own in Sveltia', () => {
   for (const [name, engine] of Object.entries(ENGINES)) {
     test(`is written, moved with what it holds and saved, and tells the preview its blocks, in ${name}`, async () => {
       const declared = JSON.parse(readFileSync(join(core, 'site-template/files/site-description.json'), 'utf8'));
-      declared.components = { section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } };
-      declared.types.page.elements = [...declared.types.page.elements, 'section'];
+      declared.components = { 'site-section': { label: 'Panel', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } };
+      declared.types.page.elements = [...declared.types.page.elements, 'site-section'];
       const config = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' });
       const site = await openFieldPage({ engine, config: { ...config, backend: { name: 'test-repo' } } });
       try {
@@ -5117,8 +5192,8 @@ describe('a container of the site\'s own in Sveltia', () => {
         await editor.click();
         await typed('One');
         await page.keyboard.press('Enter');
-        await typed('/Section');
-        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Section' }).waitFor();
+        await typed('/Panel');
+        await page.locator('.milkdown-slash-menu li.hover', { hasText: 'Panel' }).waitFor();
         await page.keyboard.press('Enter');
         await typed('Inside');
         await page.keyboard.press('Enter');
@@ -5126,13 +5201,13 @@ describe('a container of the site\'s own in Sveltia', () => {
         await page.keyboard.press('Enter');
         await page.keyboard.press('Enter');
         await typed('After');
-        const frame = page.locator('.kz-component[data-component="section"]');
+        const frame = page.locator('.kz-component[data-component="site-section"]');
         await frame.getByLabel('Surface', { exact: true }).selectOption('raised');
 
         // Its handle, by its label, and down below the last block, both in sight, as Firefox
         // drops nothing out of it.
         const last = editor.locator('> p', { hasText: 'After' });
-        await page.evaluate(() => document.querySelector('.kz-component[data-component="section"]').scrollIntoView({ block: 'center' }));
+        await page.evaluate(() => document.querySelector('.kz-component[data-component="site-section"]').scrollIntoView({ block: 'center' }));
         await frame.locator('.kz-component-label').hover();
         const handle = page.locator('.milkdown-block-handle[data-show="true"] .operation-item');
         await handle.nth(1).waitFor();
@@ -5153,7 +5228,7 @@ describe('a container of the site\'s own in Sveltia', () => {
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.waitForFunction(() => /\/entries\//.test(window.location.hash));
         await page.getByRole('button', { name: 'Show Markdown' }).click();
-        assert.equal(await page.locator('.kz-body-source').inputValue(), 'One\n\nAfter\n\n:::section{surface="raised"}\n\nInside\n\n## A heading\n\n:::');
+        assert.equal(await page.locator('.kz-body-source').inputValue(), 'One\n\nAfter\n\n:::site-section{surface="raised"}\n\nInside\n\n## A heading\n\n:::');
         await page.getByRole('button', { name: 'Show the editor' }).click();
 
         // The page finds a block by its text where a block the field holds and the page does not,

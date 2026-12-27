@@ -53,9 +53,9 @@ export function designCss(design) {
   return `${[
     '/* The design of the site, as Konzilo writes it from the design\'s file. */',
     ...assets.typefaces.flatMap(typefaceRules),
-    '@layer kz-core, kz-base, kz-components, kz-konzilo;',
-    '@layer kz-core.values, kz-core.surfaces;',
-    '@layer kz-core.values {',
+    '@layer kz-design, kz-base, kz-components, kz-core;',
+    '@layer kz-design.values, kz-design.surfaces;',
+    '@layer kz-design.values {',
     `:root {\n${lines(root)}\n}`,
     `:root,\n[data-konzilo-surface],\n[data-konzilo-mode] {\n${lines(surface)}\n}`,
     ...[...staged].map(([name, from]) => `@media (min-width: ${from}) {\n  :root { ${name}: ${values[name]}; }\n}`),

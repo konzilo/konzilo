@@ -20,10 +20,11 @@
 // holds.
 //
 // A reason stands for what would otherwise be dropped or drawn wrong, and its texts say which: a setting the component
-// has no use for, and a block or a part of one it would leave out or draw elsewhere than written. Three go beyond that: a
-// form with no heading and a styled list with no list, which draw nothing of themselves, and a section in columns that
-// holds anything but the one pair they draw. What is merely unusual, a heading in an opening, a call to action with no
-// actions, a list of figures whose figure has no value, is drawn as written and has no reason.
+// has no use for, and a block or a part of one it would leave out or draw elsewhere than written. Three go beyond that:
+// a form with no heading and a styled list with no list, which draw nothing of themselves, and a section in columns
+// that holds anything but the one pair they draw. What is merely unusual, a heading in an opening, an opening that does
+// not open the body or is not its first, a call to action with no actions, a list of figures whose figure has no value,
+// is drawn as written and has no reason.
 //
 // A list under a value or a description of a styled list is drawn there, under the value's or the description's own
 // words, so it has no reason.
@@ -69,8 +70,7 @@ const drawnAsParagraph = (block) => block.type === 'paragraph' || isDirective(bl
 // the section cannot be centred, by its name; none where the parts stack. The stylesheet reads the same from the HTML,
 // and keeps a side-by-side layout at the start edge where the attribute reaches it all the same, so the alignment would
 // be dropped. The two cannot share one statement of it: this reads the editor's tree before anything is drawn, the
-// stylesheet the drawn HTML, by selectors. directive-checks.test.js and directives-section.test.js hold them to the
-// same sections.
+// stylesheet the drawn HTML, by selectors. design-checks.test.js holds them to the same sections.
 function besideReason(attributes, parts, blocks) {
   const head = parts.head.map((at) => blocks[at]);
   const body = parts.body.map((at) => blocks[at]);
@@ -261,8 +261,8 @@ function cards(attributes, blocks, items) {
   return reasons;
 }
 
-// People's cards are Card's person variant: a portrait above the name, and no number, mark or symbol, so each of those
-// settings would be dropped. A link in a name is drawn as a link in the heading.
+// People's cards have a portrait above the name, and no number, mark or symbol, so each of those settings would be
+// dropped. A link in a name is drawn as a link in the heading.
 function people(attributes) {
   const reasons = [];
   if (attributes.markers !== undefined) reasons.push(about('people-markers', 'markers', unset('markers')));
@@ -271,11 +271,17 @@ function people(attributes) {
   return reasons;
 }
 
+// A sidenote is text: paragraphs, and a heading where it begins with one. It may stand in a column a few words wide, where
+// a picture, a table, a list or a component would be drawn too narrow to read.
+const sidenote = (blocks) => blocks.flatMap((block, index) => (block.type === 'paragraph' || (index === 0 && isHeading(block))
+  ? [] : [{ name: 'beyond-text', block: placeOf(blocks, block) }]));
+
 // The reasons a directive is given, each with every act that would put it right, before any act is tried.
 function reasonsOf(name, attributes, blocks) {
   switch (name) {
     case 'section': return section(attributes, blocks);
     case 'list': return list(attributes, blocks);
+    case 'sidenote': return sidenote(blocks);
     case 'cards':
     case 'accordion':
     case 'tabs':

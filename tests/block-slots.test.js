@@ -25,14 +25,14 @@ const site = {
   language: 'en_GB',
   images: { smallestWidth: 400, displayWidth: 1280 },
   components: {
-    items: { label: 'Items', form: 'container', body: 'blocks' },
-    note: { label: 'Note', form: 'container', body: 'blocks' },
-    lead: { label: 'Lead', form: 'container', body: 'blocks' },
-    turned: { label: 'Turned', form: 'container', body: 'blocks' },
+    'site-items': { label: 'Items', form: 'container', body: 'blocks' },
+    'site-note': { label: 'Note', form: 'container', body: 'blocks' },
+    'site-lead': { label: 'Lead', form: 'container', body: 'blocks' },
+    'site-turned': { label: 'Turned', form: 'container', body: 'blocks' },
   },
   types: {
     post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: {} },
-    sheet: { label: 'Sheet', plural: 'Sheets', collection: 'sheets', address: '/sheets/{slug}/', elements: ['paragraph', 'heading', 'image', 'post-list', 'items', 'note', 'lead', 'turned'], fields: {} },
+    sheet: { label: 'Sheet', plural: 'Sheets', collection: 'sheets', address: '/sheets/{slug}/', elements: ['paragraph', 'heading', 'image', 'post-list', 'site-items', 'site-note', 'site-lead', 'site-turned'], fields: {} },
   },
   presentations: { list: { label: 'List' } },
 };
@@ -70,7 +70,7 @@ const components = {
   'src/components/List.astro': '---\nconst { posts } = Astro.props;\n---\n<ul class="list">{posts.map(({ entry }) => <li>{entry.data.title}</li>)}</ul>\n',
 };
 const options = {
-  directives: { items: './src/components/Items.astro', note: './src/components/Note.astro', lead: './src/components/Lead.astro', turned: './src/components/Turned.astro' },
+  directives: { 'site-items': './src/components/Items.astro', 'site-note': './src/components/Note.astro', 'site-lead': './src/components/Lead.astro', 'site-turned': './src/components/Turned.astro' },
   presentations: { list: './src/components/List.astro' },
 };
 
@@ -96,12 +96,12 @@ const content = {
   'content/articles/bravo.md': post('Bravo', 'B.'),
   'content/articles/charlie.md': post('Charlie', 'C.'),
   'content/articles/delta.md': post('Delta', 'D.'),
-  // Three items: a note, an image and a list; then a list and an image below the items.
+  // Three 'site-items': a note, an image and a list; then a list and an image below the items.
   'content/sheets/items.md': post('Items', [
     'Before',
-    '::::items',
+    '::::site-items',
     '## Note',
-    ':::note',
+    ':::site-note',
     'Inside the note',
     ':::',
     '## Picture',
@@ -113,11 +113,11 @@ const content = {
     '![A lake](../media/lake.webp)',
   ].join('\n\n')),
   // A lead whose list and image are in blocks it never draws, and a list below it.
-  'content/sheets/lead.md': post('Lead', [':::lead', 'The lead', list(1), '![A barn](../media/barn.webp)', ':::', list(1)].join('\n\n')),
+  'content/sheets/lead.md': post('Lead', [':::site-lead', 'The lead', list(1), '![A barn](../media/barn.webp)', ':::', list(1)].join('\n\n')),
   // The same blocks drawn whole, as a note draws them, with a note within, and an image below.
-  'content/sheets/whole.md': post('Whole', ['::::note', 'The lead', list(1), '![A barn](../media/barn.webp)', ':::note', 'Within', ':::', '::::', list(1), '![A lake](../media/lake.webp)'].join('\n\n')),
+  'content/sheets/whole.md': post('Whole', ['::::site-note', 'The lead', list(1), '![A barn](../media/barn.webp)', ':::site-note', 'Within', ':::', '::::', list(1), '![A lake](../media/lake.webp)'].join('\n\n')),
   // An image and a list drawn twice, the second time the list first, and a list below them.
-  'content/sheets/turned.md': post('Turned', [':::turned', '![A barn](../media/barn.webp)', list(1), ':::', list(1)].join('\n\n')),
+  'content/sheets/turned.md': post('Turned', [':::site-turned', '![A barn](../media/barn.webp)', list(1), ':::', list(1)].join('\n\n')),
 };
 
 // A page of the site's own that gives Body HTML of its own for a post, with an end tag no element
@@ -129,7 +129,7 @@ const own = [
   `import Body from ${JSON.stringify(join(core, 'src/astro/Body.astro'))};`,
   "const entry = await getEntry('articles', 'alpha');",
   '---',
-  '<html><head><title>Own</title></head><body><main><Body post={entry}><Fragment set:html={\'<div data-directive="items"><h2>One</h2><p>Loose</p></p></div>\'} /></Body></main></body></html>',
+  '<html><head><title>Own</title></head><body><main><Body post={entry}><Fragment set:html={\'<div data-directive="site-items"><h2>One</h2><p>Loose</p></p></div>\'} /></Body></main></body></html>',
   '',
 ].join('\n');
 
@@ -238,7 +238,7 @@ describe('a component whose body\'s HTML reads otherwise at the top than its tre
     assert.equal(published.status, 0, published.output);
     const warnings = published.output.split('\n').filter((line) => line.includes('no slot for each block'));
     assert.equal(warnings.length, 1, published.output);
-    assert.match(warnings[0], /the post articles\/alpha, at \/own\/: the component items is given no slot for each block/);
+    assert.match(warnings[0], /the post articles\/alpha, at \/own\/: the component site-items is given no slot for each block/);
     assert.equal(item(published.main('own'), 'One'), '', 'its item holds none of its blocks');
   });
 });
@@ -274,7 +274,7 @@ describe('a component that renders no slot of a block', () => {
 // in the tree.
 describe('the slot of each block', () => {
   const known = registryOf(siteDescription(site));
-  const read = (body) => bodyParts(`<div data-directive="note">${body}</div>`, ['note', 'items'], known)[0];
+  const read = (body) => bodyParts(`<div data-directive="site-note">${body}</div>`, ['site-note', 'site-items'], known)[0];
   const slots = (part) => Object.fromEntries(part.blocks.map(({ slot, parts }) => [slot, parts]));
 
   test('is named by the block\'s index among the nodes at the top of the tree, which text of whitespace alone and a comment take and have no slot of', () => {
@@ -284,23 +284,23 @@ describe('the slot of each block', () => {
   });
 
   test('holds a component within as the same part the body holds, read once', () => {
-    const part = read('<p>Before</p>\n<div data-directive="items"><h2 id="b">B</h2></div>\n<blockquote><div data-directive="items"><p>Deep</p></div></blockquote>');
+    const part = read('<p>Before</p>\n<div data-directive="site-items"><h2 id="b">B</h2></div>\n<blockquote><div data-directive="site-items"><p>Deep</p></div></blockquote>');
     const [, within, , deep] = part.parts;
     assert.deepEqual(slots(part), { 'block-0': ['<p>Before</p>'], 'block-2': [within], 'block-4': ['<blockquote>', deep, '</blockquote>'] });
-    assert.equal(within.name, 'items');
+    assert.equal(within.name, 'site-items');
     assert.deepEqual(slots(within), { 'block-0': ['<h2 id="b">B</h2>'] });
   });
 
   test('is none for a leaf, whose label holds no blocks, and for a body whose top the tree reads otherwise', () => {
-    const leaf = { ...site, components: { ...site.components, kicker: { label: 'Kicker', form: 'leaf', body: 'text' } } };
-    const [kicker] = bodyParts('<div data-directive="kicker">A <em>kicker</em></div>', ['kicker'], registryOf(siteDescription(leaf)));
+    const leaf = { ...site, components: { ...site.components, 'site-kicker': { label: 'Kicker', form: 'leaf', body: 'text' } } };
+    const [kicker] = bodyParts('<div data-directive="site-kicker">A <em>kicker</em></div>', ['site-kicker'], registryOf(siteDescription(leaf)));
     assert.deepEqual(kicker.blocks, []);
     assert.deepEqual(read('<p>One</p></p>').blocks, []);
   });
 
   test('is withheld where the tree reads the body otherwise, said by the name of each component it is withheld from', () => {
     const withheld = [];
-    bodyParts('<div data-directive="note"><p>Fine</p><div data-directive="items"><p>One</p></p></div></div>', ['note', 'items'], known, { withheld: (name) => withheld.push(name) });
-    assert.deepEqual(withheld, ['items']);
+    bodyParts('<div data-directive="site-note"><p>Fine</p><div data-directive="site-items"><p>One</p></p></div></div>', ['site-note', 'site-items'], known, { withheld: (name) => withheld.push(name) });
+    assert.deepEqual(withheld, ['site-items']);
   });
 });
