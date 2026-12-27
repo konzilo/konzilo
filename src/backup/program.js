@@ -67,8 +67,8 @@ const triesOf = ({ last = null, failing = null, waiting = null }) => (WAITED_FOR
 // `archive()`: collects the parts and writes the archive, giving { file, at, done() }, `at` when
 // its parts were collected, which dates each snapshot, and `done()` taking it away; it throws a
 // CollectRefusal where it is not made. `resticFor(destination, { onKeys })`: restic for a destination,
-// as restic.js gives it, telling `onKeys` of its keys. `handedOver`: the folder the purge's program hands each purge made over in,
-// a file each. `collectingSince()`: when the earliest archive any run of the program has collected,
+// as restic.js gives it, telling `onKeys` of its keys. `handedOver`: the folder the purge's program
+// hands each purge made over in, a file each. `collectingSince()`: when the earliest archive any run of the program has collected,
 // or is collecting, and not yet sent to every destination due began to be collected, or null.
 // `writeState(state)`: says how each destination stands. `recall()`: the state last
 // written, by this program or another run of it, or null. `sweep()`: takes away what a collection
@@ -81,9 +81,9 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
   // `since`: when the destination was first told of at its level's times; `trying`: since when a
   // backup to it runs, or null; `waiting`: why the last try since the last backup or failure only
   // waited, as a failure is said, or null; `mended`: when a wrong key was last taken away there, or
-  // what it wrote, { at, key, lost }, `lost` how many snapshots went with it, or null; `killed`: whether the program was killed in the middle of
-  // the last try, which it makes up for once; `again`: whether `next` is no time of the level's, but
-  // such a one, or another try.
+  // what it wrote, { at, key, lost }, `lost` how many snapshots went with it, or null; `killed`:
+  // whether the program was killed in the middle of the last try, which it makes up for once;
+  // `again`: whether `next` is no time of the level's, but such a one, or another try.
   const standing = new Map(destinations.map((destination) => [destination.number, { since: now().toISOString(), next: nextTime(destination.level.times, now(), timeZone), trying: null, last: null, failing: null, waiting: null, mended: null, killed: false, again: false }]));
   // What `state`, as recall() gives it, says of `destination`, where it is the same place, and whether
   // that is at the same times.
@@ -170,18 +170,19 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
   } });
   // Looks at each destination, so that a wrong key goes before a backup or a restore meets it, and
   // says of one that nothing opens that it has failed, without a try of a backup. Whatever else keeps
-  // one from being looked at, the next backup meets.
+  // one from being looked at, the next backup meets. All at once, since restic tries one out of reach
+  // for a quarter of an hour.
   const lookAtEach = async () => {
-    for (const destination of destinations) {
+    await Promise.all(destinations.map(async (destination) => {
       try {
         await resticAt(destination).look();
       } catch (error) {
         warn(`warning: the destination ${destination.setting}, ${destination.repository}, could not be looked at as the backup started: ${error.message}`);
-        if (error.reason !== REASON.damaged) continue;
+        if (error.reason !== REASON.damaged) return;
         const own = standing.get(destination.number);
         own.failing = { ...(own.failing ?? { at: now().toISOString(), untried: true }), reason: error.reason, message: error.message };
       }
-    }
+    }));
     told();
   };
 

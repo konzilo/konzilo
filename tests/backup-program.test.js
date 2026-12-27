@@ -180,6 +180,33 @@ test('writes every line of a diagnostic after the program\'s name, as GNU writes
 // A wrong key, as restic.js tells of one, made at three in the morning of the first of December.
 const WRONG = { key: '4f3a21bc'.repeat(8), created: Date.parse('2026-12-01T03:00:01Z') };
 
+test('looks at the destinations side by side as it starts, so that one out of reach holds up no other', async () => {
+  const { destinations } = backupDestinations({ KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key', KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' });
+  const looked = [];
+  let answer;
+  const answered = new Promise((go) => (answer = go));
+  let rounds = 0;
+  await backupProgram({
+    destinations,
+    timeZone: 'UTC',
+    // The first answers only once the second has been looked at.
+    resticFor: ({ number }) => ({ async look() {
+      looked.push(number);
+      if (number === 1) await answered;
+      else answer();
+      return true;
+    } }),
+    handedOver: join(folder, 'none'),
+    writeState: () => {},
+    now: () => new Date('2026-12-17T02:00:00Z'),
+    sleep: async () => {},
+    going: () => (rounds += 1) <= 1,
+    log: () => {},
+    warn: () => {},
+  }).run();
+  assert.deepEqual(looked, [1, 2]);
+});
+
 test('looks at each destination as it starts, and says of a wrong key it takes away what was lost with it, in its log, in the state and to an Admin for a week', async () => {
   const restic = { 1: standIn({ keys: [{ ...WRONG, lost: 'a1b2c3d4' }, { ...WRONG, lost: 'b2c3d4e5' }, { ...WRONG, removed: true }] }), 2: standIn() };
   const { program, said, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 0 });
