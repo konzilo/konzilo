@@ -279,7 +279,7 @@ describe('sites on servers of their own, raised from the release before', { skip
     for (const line of [...summaryOf(timer.marks), lookupsLine(lookups.marks)].filter(Boolean)) say(line);
     if (failed) throw failed;
     assert.deepEqual(left, [], 'nothing of the run left in the lab');
-    say(`removed the servers and their names; not looked at: ${UNREAD.join(', ')}, and, on the built-in templates, a dataset`);
+    say(`removed the servers and their names; not looked at: ${UNREAD.join(', ')}, and, on the built-in templates, a dataset and a component of the site's own`);
   }, { timeout: 600_000 });
 
   for (const design of DESIGNS) {

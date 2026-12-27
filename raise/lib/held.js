@@ -15,7 +15,7 @@ const bytesOf = async (answer) => Buffer.from(await answer.arrayBuffer());
 
 // What a site can hold that heldBy() reads nothing of, for the last line of a raise, so that nobody
 // takes it for kept.
-export const UNREAD = Object.freeze(['incoming feeds', 'data sources', 'a site in several languages', 'personal share links', 'services an Admin declared', 'violation reports', 'counts of addresses not found and of searches without results', 'migration steps of the site\'s own']);
+export const UNREAD = Object.freeze(['incoming feeds', 'data sources', 'a site in several languages', 'personal share links', 'services an Admin declared', 'violation reports', 'counts of addresses not found and of searches without results', 'migration steps of the site\'s own that it had run before']);
 
 // What a raise says `held`, as heldBy() gives it with the site's backup and files, holds of each kind.
 export function countOf(held) {
