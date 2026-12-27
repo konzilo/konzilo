@@ -390,7 +390,8 @@
     :root:has(.kz-page > .kz-header[data-konzilo-attachment="sticky"]) { scroll-padding-block-start: 0; }
     .kz-header[data-konzilo-attachment][data-konzilo-start] { position: static; margin-block-end: 0; translate: none; }
     .kz-header[data-konzilo-attachment] > .kz-header-bar { background: var(--kz-background); box-shadow: none; backdrop-filter: none; }
-    .kz-header :is(.kz-header-panel, .kz-header-control, .kz-header-link-menu, .kz-header-cta), .kz-skip-link { display: none; }
+    /* Whatever has given way in the bar, and so shows the menu button there. */
+    .kz-header :is(.kz-header-panel, .kz-header-control, .kz-header-link-menu, .kz-header-cta), .kz-skip-link { display: none !important; }
     .kz-page:has(> .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"]) > .kz-page-main > .kz-band:first-child { padding-block-start: var(--kz-space-band); }
     /* A header the page starts under takes its first band's colours (surfaces.css), and where that band's picture
        prints above its text in the page's colours (band.css), the header takes the page's too: everything a Surface
