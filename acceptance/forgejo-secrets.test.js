@@ -159,6 +159,8 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
   before(async () => {
     site = await makeSite({ name, people: 'anna:admin,ebba:editor', templates: 'built-in' });
     writeFileSync(join(site.directory, 'local-secrets/instance-password'), `${instancePassword}\n`);
+    // An export asks that the site's folder has no change no commit holds.
+    execFileSync('git', ['-c', 'user.name=Konzilo acceptance', '-c', 'user.email=acceptance@konzilo.invalid', 'commit', '--quiet', '--all', '--message', 'Give the site its people and a password of its own'], { cwd: site.directory, stdio: 'pipe' });
     buildImages(site);
   }, { timeout: 900_000 });
 
