@@ -12,12 +12,12 @@ export const basicOf = ({ user, token }) => `Basic ${Buffer.from(`${user}:${toke
 // credential is for `to` alone, a repository's address or Forgejo's own, and goes to no other host,
 // whoever names it: Git and Git LFS send it only with what is asked at `to` or below it, and Git
 // goes nowhere else than where it is told to, whatever an answer says, nor to a submodule.
-// `settings`: more settings of Git's, by their names. Where
-// `environment`, the program's, names the CA's roots in KONZILO_CERTIFICATE_ROOTS, as a server
-// whose CA no system trusts does, those roots beside the system's own, which Git and Git LFS check
-// Forgejo's certificate against where an LFS answer leads to its public address, and any other
-// host's: Git takes the file in place of the system's bundle, and the system's folder of roots
-// beside it, while Git LFS adds both to the system's roots by itself.
+// `settings`: more settings of Git's, by their names. Where `environment`, the program's, names the
+// CA's roots in KONZILO_CERTIFICATE_ROOTS, as a server whose CA no system trusts does, those roots
+// beside the system's own, which Git and Git LFS check Forgejo's certificate against where an LFS
+// answer leads to its public address, and any other host's: Git takes the file in place of the
+// system's bundle, and the system's folder of roots beside it, while Git LFS adds both to the
+// system's roots by itself.
 export function gitEnvironment({ user, token, home, to, settings = {} }, environment = process.env) {
   if (!to) throw new Error('Git is given a credential with no address it is for');
   const given = Object.entries({

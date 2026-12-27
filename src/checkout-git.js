@@ -19,10 +19,6 @@ const MOST_SAID = 1024 * 1024 * 256;
 // The folder Git LFS takes for the working tree, below the checkout.
 const APART = join('.git', 'konzilo-lfs');
 
-// Git LFS as the filter of a checkout's files, for a shell Git runs at the checkout's top: it reads
-// what the checkout's own store of objects holds, and asks no one for any other.
-export const LFS_FILTER = `GIT_WORK_TREE="$PWD/${APART}" git-lfs filter-process --skip`;
-
 // What runs Git in the checkout at `folder` of the repository at `remote`, with the credential
 // `access`, { user, token, home }, and Git's `settings` beside the core's own: `(...args)`, which gives
 // what it says as text, and `bytes(...args)`, as bytes, both rejecting where it fails. `command`: what

@@ -65,6 +65,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A picture that takes very much memory to open no longer stops the editor's service when the image library is opened. The library says *Too large to show here* in its place, and the picture can be chosen all the same. (ADR 0055, ADR 0114)
 - One image can no longer keep the whole site from being published, or the live preview from being shown. A file that is not whole, and one that takes too much memory or time to open or to prepare, is refused alone, and the refusal says what to do. The same holds for the design in the site's source. (ADR 0022, ADR 0023, ADR 0100, ADR 0114)
 - An SVG whose style reaches for something outside the file is refused however the style is written. (ADR 0023)
+- Konzilo's own sign-in to Forgejo goes to Forgejo alone, whatever a file in the site's source repository says and wherever an answer leads. That holds for the first start, the builds, the live preview and an Admin's purge. In some cases whoever may save to the source could have had it sent to another host. Once the server has this version, [renew the site's secrets](compose/README.md#renewing-a-sites-secrets) if there is anyone among them, today or earlier, whom you would not trust with it. The *Publishing* page warns of a file that tries. (ADR 0005, ADR 0027)
+- What a file in the source repository says to Git no longer changes how another file is read, or which files are fetched. An Editor who pushes by Git could change how the site's settings were read. An Editor who works in the editor alone could not. (ADR 0027)
+- One file in the source repository no longer stops every build: one whose name no folder can hold, one larger than any the site reads, or an image or a document whose file is missing in Forgejo is refused alone, by its name, and the rest is published. (ADR 0027)
+- No file is taken for another by what its name holds, by a build or by a purge. (ADR 0027, ADR 0078)
 
 ## [0.45.0] – 2026-12-27
 

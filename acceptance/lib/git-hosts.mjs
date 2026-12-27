@@ -12,7 +12,7 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -207,6 +207,8 @@ function heldIn(folder) {
 
 const access = { user: USER, token: TOKEN, home: join(root, 'home') };
 mkdirSync(access.home);
+// Git LFS asks once more for an object that did not come, and not eight times.
+writeFileSync(join(access.home, '.gitconfig'), '[lfs "transfer"]\n\tmaxretries = 1\n');
 const readers = {
   builder: ({ remote, folder }) => {
     const source = sourceRepository({ remote, folder, access });

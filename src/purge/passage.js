@@ -118,8 +118,10 @@ async function versionsOn(git, branch) {
 async function headOn(git, branch) {
   const head = new Map();
   for (const entry of (await git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '-z', branch])).toString('utf8').split('\0').filter(Boolean)) {
-    const [about, path] = entry.split('\t');
-    const [, kind, blob] = about.split(' ');
+    // A path is all that follows the first tab, and may hold others.
+    const tab = entry.indexOf('\t');
+    const path = entry.slice(tab + 1);
+    const [, kind, blob] = entry.slice(0, tab).split(' ');
     if (kind === 'blob' && searched(path)) head.set(path, blob);
   }
   return head;

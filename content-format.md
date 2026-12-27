@@ -2434,6 +2434,8 @@ A post's frontmatter holds `title`; `slug`, made from the title if left empty; `
 
 A key nothing declares is left out with a warning. A key in a post's frontmatter that neither its type's fields nor the core read, such as a misspelt field or one the site description no longer declares, is published without its value, which stays in the source file; `parent` outside a hierarchical type and `search`, `sharing` and `structured` in a type without the search and sharing fields are such keys. So is a key in a term's file but its `name`, `slug`, `description`, `image` and, in a hierarchical taxonomy, `parent`; in a menu's file or one of its entries; in `redirects.json` beside `rules` and `released`, or in a rule; in `services.json` beside `services`; and in `settings.json` at its top, in a group, a group's part, its part per type, a type in it or its part for each form. Each such key gives one warning, `warning.key-undeclared`, naming the file and the key, and the entry or the setting it is in, at every build while the file holds it; the file is not refused for it. A key declared again shows its value at the next build. A file that is refused gives no such warning, since it publishes nothing, and the page for addresses not found, which publishes a post's title and body alone, gives none. `seo` in a post, a service's other key and an entry of `released` with another key are refused.
 
+Each source file is read as it was saved, byte by byte. What a file in the repository says to Git or to Git LFS changes no other file, and nothing of what the site fetches: `.gitattributes`, `.gitmodules` and `.lfsconfig` have no effect on a build or on the live preview. `.gitattributes` alone is of use there, since Forgejo goes by it as it stores a file in Git LFS. A build warns of the other two. A symbolic link and a submodule are not read. ([ADR 0027](docs/adr/0027-let-the-intake-read-source-files-and-write-content-files-or-refusals.md))
+
 ### What a source file may hold
 
 A source file is read alone, and one that is past a limit is refused alone, with what to do. Each limit is far above what anybody writes:
@@ -2442,6 +2444,7 @@ A source file is read alone, and one that is past a limit is refused alone, with
 - At most two million characters in a post, and ten million in a file of JSON, which are some 80,000 redirect rules.
 - At most 30 MB, 30,000,000 bytes, in a dataset's source file, three times what its content file may take ([Datasets](#datasets)).
 - At most 1,000 columns in a table.
+- At most 255 bytes in the name of a file or of a folder, and 1,000 in a whole path. A letter beyond a to z takes two or more. A name is text in UTF-8.
 - Not more marks in one text than the reader goes through in a few seconds. A mark is one the reader looks from to the end of its text, for what would end it: a colon above all, and a `$` that opens no formula, a `_`, a bracket or `www.`. A text is a paragraph, a list's item, or a whole table or quote. A table of 3,000 rows with a time in each is taken, and one of 10,000 is not: divide it, or make it a [dataset](#datasets).
 
 ### A post made from a feed

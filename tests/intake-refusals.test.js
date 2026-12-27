@@ -208,6 +208,10 @@ const sourceNote = () => sourcePost({ title: 'A note', status: 'published', sour
 const pushed = (login) => ({ by: login, admin: false, reviewer: false, feedReader: false });
 const unnamed = pushed(null);
 
+// A run in which the checkout says `name`, with its values, of one file: `kind`, refusals or warnings.
+const AMISS = 'articles/a file';
+const ofCheckout = (kind, name, values) => run({}, site, { amiss: { refusals: [], warnings: [], [kind]: [{ path: AMISS, reason: say(name, values) }] } });
+
 const cases = {
   'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
   'document-entry': [() => withDocument({ entry: documentEntry({ pages: 0 }) }), { field: 'file' }],
@@ -353,6 +357,11 @@ const cases = {
   'source-key': [() => withFiles({ 'menus/main.json': '{ "toString": 1 }' }), { file: 'menus/main.json' }],
   'source-large': [() => onePost({}, 'Words. '.repeat(300_000)), { line: 1 }],
   'file-large': [() => withFiles({ 'menus/main.json': `{"items":[]}${' '.repeat(10_000_000)}` }), { file: 'menus/main.json' }],
+  // What a checkout says of a file it cannot hold, or of Git's settings (source-pushed.test.js).
+  'file-name': [() => ofCheckout('refusals', 'refusal.file-name'), { file: AMISS }],
+  'file-name-long': [() => ofCheckout('refusals', 'refusal.file-name-long', { most: { number: 255 } }), { file: AMISS }],
+  'file-path-long': [() => ofCheckout('refusals', 'refusal.file-path-long', { most: { number: 1000 } }), { file: AMISS }],
+  'git-settings': [() => ofCheckout('warnings', 'warning.git-settings'), { file: AMISS }, 'warning'],
   'source-broke': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({}, 'Words.') }, { reader: { ...reader, tree: () => { throw new Error('broke'); } } }), { file: 'articles/aaaaaaaaaaaa.md' }],
   status: [() => onePost({ status: 'perhaps' }), { field: 'status' }],
   'scheduled-date': [() => onePost({ status: 'scheduled' }), { field: 'status' }],
