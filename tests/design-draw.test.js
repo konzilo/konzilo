@@ -56,9 +56,9 @@ test('a post list in a body takes its posts from who draws it, and a component o
   const asked = [];
   const { html } = await draw(design, { body: `::post-list{type="article" presentation="rows" pictures="true"}
 
-::weather[In Leeds]` }, {
+::site-weather[In Leeds]` }, {
     title: 'News', language: 'sv-SE',
-    components: { weather: { label: 'Weather', form: 'leaf', body: 'text' } },
+    components: { 'site-weather': { label: 'Weather', form: 'leaf', body: 'text' } },
     posts: (attributes) => { asked.push(attributes.presentation); return { posts: [POST] }; },
     other: (name, attributes, { body }) => `<p class="weather">${name}: ${body}</p>`,
   });
@@ -67,7 +67,7 @@ test('a post list in a body takes its posts from who draws it, and a component o
   assert.equal(page.querySelector('.kz-post-list .kz-content-heading').textContent, 'Know your soil');
   assert.equal(page.querySelector('time').textContent, '5 oktober 2026');
   assert.ok(page.querySelector('.kz-content-picture'), 'the presentation\'s options are read by their types');
-  assert.match(page.querySelector('.weather').textContent, /^weather: In Leeds$/);
+  assert.match(page.querySelector('.weather').textContent, /^site-weather: In Leeds$/);
 });
 
 test('a post list is drawn by itself, by the name of its presentation', async () => {
@@ -121,7 +121,7 @@ test('the styles are the design\'s and every fixed one, with nothing left to imp
   const classes = new Set([...css.matchAll(/\.(kz-[\w-]+)/g)].map(([, name]) => name));
   for (const one of new Set([...read(html).querySelectorAll('[class]')].flatMap((node) => [...node.classList]))) assert.ok(classes.has(one), one);
   const folder = new URL('../src/design/css/', import.meta.url);
-  assert.ok(readdirSync(folder).includes('surfaces.css') && css.includes('kz-core.surfaces'));
+  assert.ok(readdirSync(folder).includes('surfaces.css') && css.includes('kz-design.surfaces'));
 });
 
 test('what cannot be drawn is refused in words that say what to give', async () => {

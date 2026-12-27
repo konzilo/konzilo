@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import { sourcePost } from '../tests/lib/intake.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 import { reported } from './lib/editor.js';
 import { keptSignIn, makeSite, sessionAs } from './lib/site.js';
 
@@ -113,8 +114,8 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
     const described = join(site.directory, 'site-description.json');
     const description = JSON.parse(readFileSync(described, 'utf8'));
     description.timeZone = ZONE;
-    description.types.article.elements = [...description.types.article.elements, 'chart'];
-    description.components = { chart: { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } };
+    description.types.article.elements = [...description.types.article.elements, 'site-chart'];
+    description.components = { 'site-chart': { label: 'Chart', form: 'leaf', body: 'none', attributes: { dataset: { type: 'dataset', label: 'Dataset', required: true } } } };
     description.datasets = {
       results: {
         label: 'Quarterly results',
@@ -127,11 +128,7 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
     };
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     writeFileSync(join(site.directory, 'src/components/Chart.astro'), CHART);
-    const configured = join(site.directory, 'astro.config.mjs');
-    const config = readFileSync(configured, 'utf8');
-    const directives = "directives: { form: './src/components/Form.astro' }";
-    assert.ok(config.includes(directives), 'the template gives its form component through directives');
-    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', chart: './src/components/Chart.astro' }"));
+    drawItself(site.directory, { 'site-chart': './src/components/Chart.astro' });
     site.up('--build');
     token = site.state('instance-token');
     ebba = await keptSignIn(site, 'ebba');
@@ -141,7 +138,7 @@ describe('a dataset from an editor\'s rows to a chart\'s page', () => {
 
   test('a post\'s chart shows the rows an Editor took in, and a row the Editor scheduled only from its moment', async () => {
     const category = (await api(`${repository()}/contents/categories`))[0].name.replace(/\.json$/, '');
-    await pushAs('ebba', POST, sourcePost({ title: 'Quarterly results', slug: 'quarterly-results', status: 'published', date: '2026-01-01T10:00:00Z', headline: 'Quarterly results', category: [category] }, 'The quarters in figures.\n\n::chart{dataset="results"}'));
+    await pushAs('ebba', POST, sourcePost({ title: 'Quarterly results', slug: 'quarterly-results', status: 'published', date: '2026-01-01T10:00:00Z', headline: 'Quarterly results', category: [category] }, 'The quarters in figures.\n\n::site-chart{dataset="results"}'));
     // A dataset with no source file yet is its header row alone.
     await rowsBecome([], 180_000);
 

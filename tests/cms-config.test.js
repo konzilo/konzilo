@@ -513,7 +513,7 @@ describe('the interface language', () => {
     given.taxonomies.topics.plural = 'Tags';
     given.menus.main.label = { en: 'Main menu', sv: 'Huvudmeny' };
     given.settings.footerText.label = { en: 'Footer text', sv: 'Sidfotstext' };
-    given.components = { card: { label: { en: 'Card', sv: 'Kort' }, form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: { en: 'Tone', sv: 'Ton' } } } } };
+    given.components = { 'site-card': { label: { en: 'Card', sv: 'Kort' }, form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: { en: 'Tone', sv: 'Ton' } } } } };
     const site = siteDescription(given);
     for (const [language, words] of [
       ['sv', { articles: 'Artiklar', article: 'Artikel', size: 'Storlek', section: 'Avdelning', sections: 'Avdelningar', pages: 'Sidor', menu: 'Huvudmeny', footer: 'Sidfotstext', card: 'Kort', tone: 'Ton' }],
@@ -529,8 +529,8 @@ describe('the interface language', () => {
       assert.equal(one('pages').label, words.pages, language, 'the core\'s, where the site gives none');
       assert.equal(one('menus').files[0].label, words.menu, language);
       assert.equal(field(one('settings').files[0].fields, 'footerText').label, words.footer, language);
-      assert.equal(made.konzilo.components.card.label, words.card, language);
-      assert.equal(made.konzilo.components.card.attributes.tone.label, words.tone, language);
+      assert.equal(made.konzilo.components['site-card'].label, words.card, language);
+      assert.equal(made.konzilo.components['site-card'].attributes.tone.label, words.tone, language);
       // One text is the same in every language.
       assert.equal(one('topics').label, 'Tags', language);
     }

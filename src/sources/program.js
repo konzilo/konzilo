@@ -1,5 +1,5 @@
 // What the container `sources` does with a run the service for editors hands it (ADR 0044): it
-// finds the source in the site's code as it prepared it, its module as `componentChecks` is found
+// finds the source in the site's code as it prepared it, its module as a site description names one
 // (site-repository.js), and runs it in a process of its own (run.js). A run of a source the site's
 // code does not declare, or whose module cannot be found, or of any source where the site's code
 // could not be prepared, it answers with `threw`, saying why, which an Admin then reads.

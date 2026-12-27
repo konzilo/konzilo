@@ -1,7 +1,7 @@
 // A post's body drawn by Konzilo's components in the default design, for the tests of what draws them
 // (src/design/render/), without a site: its Markdown read by the core's own reader, and its parts drawn as
 // Body.astro draws them, with stand-ins for what Astro alone draws, a post list, a form and a component of a site's
-// own, `note`, a leaf with a label.
+// own, `site-note`, a leaf with a label.
 
 import { htmlToHast } from 'satteri';
 
@@ -14,7 +14,7 @@ import { pageContext } from '../../src/design/render/context.js';
 import { blockSlots, renderDirective } from '../../src/design/render/render.js';
 import { KONZILO_COMPONENTS } from '../../src/format/konzilo-components.js';
 
-const KNOWN = registryWith({ note: { label: 'Note', form: 'leaf', body: 'text' } });
+const KNOWN = registryWith({ 'site-note': { label: 'Note', form: 'leaf', body: 'text' } });
 
 // A master, which an editor writes by its address from the post's folder, as a site serves it.
 const served = (address) => {

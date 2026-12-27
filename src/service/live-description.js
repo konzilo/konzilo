@@ -3,20 +3,18 @@
 // which it says. A file replaced, as Git and an editor write one, is a new file, which its inode
 // tells apart from the old one even where its size and its moment are the same; Compose mounts the
 // site's folder for the service rather than the file alone, since a mount of one file holds on to
-// the file it was made with (compose/compose.yaml). The service reads no body, so it reads the
-// description without the components it takes (site-description.js).
+// the file it was made with (compose/compose.yaml).
 
 import { statSync } from 'node:fs';
 
-import { readSiteDescriptionWithoutTakenComponents } from '../site-description.js';
+import { readSiteDescription } from '../site-description.js';
 
 // `file`: the site description's path, or what gives it as it now is, as for a site that runs
 // Konzilo's built-in templates until it has its own (src/built-in-templates.js). `warn`: where it
 // says that it goes on with the last one. Gives a function that gives the description as checked.
 export function liveDescription(file, { warn = console.error } = {}) {
   const pathOf = typeof file === 'function' ? file : () => file;
-  const described = (path) => readSiteDescriptionWithoutTakenComponents(path);
-  let held = { at: null, site: described(pathOf()) };
+  let held = { at: null, site: readSiteDescription(pathOf()) };
   return () => {
     const path = pathOf();
     let at = null;
@@ -28,7 +26,7 @@ export function liveDescription(file, { warn = console.error } = {}) {
     }
     if (at === held.at) return held.site;
     try {
-      held = { at, site: described(path) };
+      held = { at, site: readSiteDescription(path) };
     } catch (error) {
       warn(`The service goes on with the site description it read before: ${error.message}`);
       held = { ...held, at };

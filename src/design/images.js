@@ -358,7 +358,7 @@ const besideCorners = (area, gap) => sum(times(area, 1 / 2), times(gap, -1));
 const inColumns = (area, gap) => switched(area, sum(fixed(2 * SECTION.columns), gap), halfOf(area, gap), area);
 
 // The rows a series stands in at the top of a section's body, by the body's layout: `across` the
-// content area, as "Read more" and a page's loose blocks stand too; `beside` the photo, half the
+// content area, as the recommended reading and a page's loose blocks stand too; `beside` the photo, half the
 // content area less half the column gap from 48rem; `corners`, beside a photo corner to corner,
 // half the content area less the column gap; `form`, after a form beside the heading, three fifths
 // of the content area less the column gap from 48rem; `narrow`, at Narrow, as a centred section's
@@ -391,9 +391,9 @@ function rowAndGap(design, place) {
   return [sum(bodyRow(design, place.accordion), times(body, -padding)), componentGap];
 }
 // The parts a component draws what it holds in, by the names their renderer gives them: an
-// accordion's answer, a tab's panel, a choice's panel, a fact box, a table of contents' flow, a
-// hero's text and a list's intro.
-const PARTS = Object.freeze(['accordion', 'tabs', 'choice', 'aside', 'toc', 'hero', 'list']);
+// accordion's answer, a tab's panel, a choice's panel, a fact box, a callout, a table of contents'
+// flow, a hero's text and a list's intro.
+const PARTS = Object.freeze(['accordion', 'tabs', 'choice', 'aside', 'callout', 'toc', 'hero', 'list']);
 
 // Whether `place` is a place for a post list, as a component hands it on as it renders a block's
 // slot, and the presentation there takes it as the prop `place`: one of SERIES_ROWS but `head`,
@@ -446,8 +446,8 @@ function seriesDrawn(design, count, { list = false, within = [], place } = {}) {
 // How wide a part drawn within others, `within` them from the outermost in, may draw what it holds,
 // at the most: a part stands within the content area; an accordion's answer stands 1.5em in from
 // its edges; a card's, a step's or a reason's words in an item of its series, `{ series: count }`;
-// and a tab, a choice's panel, a fact box, a hero's text, a list's intro and a table of contents'
-// flow in the room they stand in (accordion.css, cards.css).
+// and a tab, a choice's panel, a fact box, a callout, a hero's text, a list's intro and a table of
+// contents' flow in the room they stand in (accordion.css, cards.css).
 function roomOf(design, within = []) {
   const { contentArea, body } = measuresOf(design);
   return within.reduce((room, part, at) => {

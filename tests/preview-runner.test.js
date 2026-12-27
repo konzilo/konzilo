@@ -789,13 +789,13 @@ describe('the runs', () => {
   // block stood in for, so that its page follows the form (ADR 0032).
   describe('a draft refused for blocks of its body alone', () => {
     const section = { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } };
-    const described = { ...site, components: { section }, types: { ...site.types, post: { ...site.types.post, elements: ['paragraph', 'heading', 'section'] } } };
+    const described = { ...site, components: { 'site-section': section }, types: { ...site.types, post: { ...site.types.post, elements: ['paragraph', 'heading', 'site-section'] } } };
     const path = 'pages/new-one.md';
     const bodyOf = (file) => file.split('---\n')[2].trim();
 
     test('is drawn with a stand-in where a refused component stands that never went through, and says which block the page marks', async () => {
       const preview = runner(described);
-      const shown = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::section{surface="dark"}\n\nMore.\n\n:::\n\nLast words.' } });
+      const shown = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::site-section{surface="dark"}\n\nMore.\n\n:::\n\nLast words.' } });
       assert.deepEqual(shown.refusals.map(({ block, line, name }) => [block.path, line, name]), [['2', 3, 'refusal.directive-value']]);
       assert.deepEqual(shown.marked, [{ path: '2', count: 1, before: false }]);
       assert.equal(shown.address, '/pages/new-one/');
@@ -806,25 +806,25 @@ describe('the runs', () => {
 
     test('is drawn with a refused component as it last went through, while the rest of the page follows the form', async () => {
       const preview = runner(described);
-      assert.equal((await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::section{surface="raised"}\n\nMore.\n\n:::' } })).marked, undefined);
-      const shown = await preview.take({ path, fields: { title: 'New one', body: 'Other words.\n\n:::section{surface="dark"}\n\nMore, and more.\n\n:::' } });
+      assert.equal((await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::site-section{surface="raised"}\n\nMore.\n\n:::' } })).marked, undefined);
+      const shown = await preview.take({ path, fields: { title: 'New one', body: 'Other words.\n\n:::site-section{surface="dark"}\n\nMore, and more.\n\n:::' } });
       assert.deepEqual(shown.marked, [{ path: '2', count: 1, before: true }]);
       await preview.show(null);
-      assert.equal(bodyOf(read(path)), 'Other words.\n\n:::section{surface="raised"}\n\nMore.\n\n:::');
+      assert.equal(bodyOf(read(path)), 'Other words.\n\n:::site-section{surface="raised"}\n\nMore.\n\n:::');
       // And still, as the form goes on.
-      const next = await preview.take({ path, fields: { title: 'New one', body: 'Words again.\n\n:::section{surface="dark"}\n\nMore, and more.\n\n:::' } });
+      const next = await preview.take({ path, fields: { title: 'New one', body: 'Words again.\n\n:::site-section{surface="dark"}\n\nMore, and more.\n\n:::' } });
       assert.deepEqual(next.marked, [{ path: '2', count: 1, before: true }]);
       await preview.show(null);
-      assert.equal(bodyOf(read(path)), 'Words again.\n\n:::section{surface="raised"}\n\nMore.\n\n:::');
+      assert.equal(bodyOf(read(path)), 'Words again.\n\n:::site-section{surface="raised"}\n\nMore.\n\n:::');
       // Put right, it is drawn as written, and nothing is marked.
-      const right = await preview.take({ path, fields: { title: 'New one', body: 'Words again.\n\n:::section\n\nMore, and more.\n\n:::' } });
+      const right = await preview.take({ path, fields: { title: 'New one', body: 'Words again.\n\n:::site-section\n\nMore, and more.\n\n:::' } });
       assert.deepEqual([right.refusals, right.marked], [[], undefined]);
       assert.equal(preview.at('/pages/new-one/').marked, undefined);
     });
 
     test('draws each refused component as itself last looked, wherever it is moved while the form is open', async () => {
       const preview = runner(described);
-      const part = (words, surface) => `:::section{surface="${surface}"}\n\n${words}\n\n:::`;
+      const part = (words, surface) => `:::site-section{surface="${surface}"}\n\n${words}\n\n:::`;
       const take = (...parts) => preview.take({ path, fields: { title: 'New one', body: parts.join('\n\n') } });
       await take(part('First.', 'raised'), part('Second.', 'page'));
       await take(part('First.', 'dark'), part('Second.', 'page'));
@@ -834,7 +834,7 @@ describe('the runs', () => {
       assert.deepEqual(swapped.marked, [{ path: '1', count: 1, before: true }, { path: '2', count: 1, before: true }]);
       await preview.show(null);
       // As the content folder holds them, a setting at its default left out.
-      const second = ':::section\n\nSecond.\n\n:::';
+      const second = ':::site-section\n\nSecond.\n\n:::';
       assert.equal(bodyOf(read(path)), [second, part('First.', 'raised')].join('\n\n'));
       // And back, with its last look still.
       assert.deepEqual((await take(part('First.', 'dark'), part('Second.', 'dim'))).marked, [{ path: '1', count: 1, before: true }, { path: '2', count: 1, before: true }]);
@@ -846,7 +846,7 @@ describe('the runs', () => {
     // mark reach the page by the answer too, which the pane tells it.
     test('answers with the blocks to mark where a draft changes only within a marked block, which leaves the content folder as it is', async () => {
       const preview = runner(described);
-      const take = (setting) => preview.take({ path, fields: { title: 'New one', body: `:::section${setting}\n\nMore.\n\n:::\n\nLast words.` } });
+      const take = (setting) => preview.take({ path, fields: { title: 'New one', body: `:::site-section${setting}\n\nMore.\n\n:::\n\nLast words.` } });
       await take('{surface="raised"}');
       await preview.show(null);
       const steps = [];
@@ -861,17 +861,17 @@ describe('the runs', () => {
 
     test('remembers how a component last looked only while its form has been open', async () => {
       const preview = runner(described);
-      await preview.take({ path, fields: { title: 'New one', body: ':::section{surface="raised"}\n\nMore.\n\n:::' } });
-      const again = await preview.take({ path, opened: true, fields: { title: 'New one', body: ':::section{surface="dark"}\n\nMore.\n\n:::' } });
+      await preview.take({ path, fields: { title: 'New one', body: ':::site-section{surface="raised"}\n\nMore.\n\n:::' } });
+      const again = await preview.take({ path, opened: true, fields: { title: 'New one', body: ':::site-section{surface="dark"}\n\nMore.\n\n:::' } });
       assert.deepEqual(again.marked, [{ path: '1', count: 1, before: false }]);
     });
 
     test('marks the component a refused block stands in, and the outer of two', async () => {
       const preview = runner(described);
-      const within = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::section\n\nMore.\n\n# Deep\n\n:::' } });
+      const within = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::site-section\n\nMore.\n\n# Deep\n\n:::' } });
       assert.deepEqual(within.refusals.map(({ block }) => block.path), ['2.2']);
       assert.deepEqual(within.marked, [{ path: '2', count: 1, before: false }]);
-      const both = await preview.take({ path, fields: { title: 'New one', body: '# High\n\n::::section\n\n:::section{surface="dark"}\n:::\n\n# Deep\n\n::::' } });
+      const both = await preview.take({ path, fields: { title: 'New one', body: '# High\n\n::::site-section\n\n:::site-section{surface="dark"}\n:::\n\n# Deep\n\n::::' } });
       assert.deepEqual(both.refusals.map(({ block }) => block.path), ['1', '2.1', '2.2']);
       assert.deepEqual(both.marked, [{ path: '1', count: 1, before: false }, { path: '2', count: 2, before: false }]);
       assert.equal(both.marked.reduce((sum, { count }) => sum + count, 0), both.refusals.length);
@@ -882,7 +882,7 @@ describe('the runs', () => {
       await preview.take({ path, fields: { title: 'New one', body: 'Words.' } });
       await preview.show(null);
       const before = read(path);
-      const shown = await preview.take({ path, fields: { slug: 'new-one', body: 'Words.\n\n:::section{surface="dark"}\n:::' } });
+      const shown = await preview.take({ path, fields: { slug: 'new-one', body: 'Words.\n\n:::site-section{surface="dark"}\n:::' } });
       assert.deepEqual(shown.refusals.map(({ field, block }) => field?.name ?? block.path), ['title', '2']);
       assert.equal(shown.marked, undefined);
       assert.equal(shown.onPage, undefined, 'its last good page marks none');
@@ -910,7 +910,7 @@ describe('the runs', () => {
       await preview.take({ path, fields: { title: 'New one', body: 'Words.' } });
       await preview.show(null);
       const before = read(path);
-      const shown = await preview.take({ path, fields: { title: 'New one', body: '::::section\n\n:::section{surface="dark"}\n:::\n\n::::' } });
+      const shown = await preview.take({ path, fields: { title: 'New one', body: '::::site-section\n\n:::site-section{surface="dark"}\n:::\n\n::::' } });
       assert.deepEqual(shown.refusals.map(({ block }) => block.path), ['1.1']);
       assert.equal(shown.marked, undefined);
       assert.ok(warned.some((message) => /could not draw .* the check broke/.test(message)), JSON.stringify(warned));
@@ -921,7 +921,7 @@ describe('the runs', () => {
     // What stands in for a refused block is the live preview's alone: the build and a share link's
     // build read the source as it is saved, and refuse the post.
     test('is refused by a build of the same source, and by a share link\'s, with nothing stood in for', async () => {
-      const source = { [path]: sourcePost({ title: 'New one', status: 'published' }, 'Words.\n\n:::section{surface="dark"}\n\nMore.\n\n:::') };
+      const source = { [path]: sourcePost({ title: 'New one', status: 'published' }, 'Words.\n\n:::site-section{surface="dark"}\n\nMore.\n\n:::') };
       for (const options of [{}, { share: path }]) {
         const result = run(source, described, options);
         assert.deepEqual(result.posts.map(({ file, state }) => [file, state]), [[path, 'refused']], JSON.stringify(options));
@@ -933,10 +933,10 @@ describe('the runs', () => {
 
     test('keeps the marks of its last good page, one drawn with refused blocks, for as long as that page stands', async () => {
       const preview = runner(described);
-      const drawn = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::section{surface="dark"}\n:::' } });
+      const drawn = await preview.take({ path, fields: { title: 'New one', body: 'Words.\n\n:::site-section{surface="dark"}\n:::' } });
       await preview.show(null);
       const before = read(path);
-      const shown = await preview.take({ path, fields: { slug: 'new-one', body: 'Other words.\n\n:::section{surface="dark"}\n:::' } });
+      const shown = await preview.take({ path, fields: { slug: 'new-one', body: 'Other words.\n\n:::site-section{surface="dark"}\n:::' } });
       assert.equal(shown.marked, undefined, 'the pane is told of none, and says the page is the last good one');
       assert.deepEqual(shown.onPage, drawn.marked, 'and of the blocks the page that stands marks');
       assert.equal(drawn.onPage, undefined, 'which are the draft\'s own where it is drawn');
@@ -951,12 +951,12 @@ describe('the runs', () => {
     });
 
     test('is not drawn where the type takes no stand-in, and its last good page stands', async () => {
-      const strict = { ...described, types: { ...described.types, post: { ...described.types.post, elements: ['heading', 'section'] } } };
+      const strict = { ...described, types: { ...described.types, post: { ...described.types.post, elements: ['heading', 'site-section'] } } };
       const preview = runner(strict);
       await preview.take({ path, fields: { title: 'New one', body: '## A heading' } });
       await preview.show(null);
       const before = read(path);
-      const shown = await preview.take({ path, fields: { title: 'New one', body: '## A heading\n\n:::section{surface="dark"}\n:::' } });
+      const shown = await preview.take({ path, fields: { title: 'New one', body: '## A heading\n\n:::site-section{surface="dark"}\n:::' } });
       assert.deepEqual(shown.refusals.map(({ block }) => block.path), ['2']);
       assert.equal(shown.marked, undefined);
       await preview.show(null);
@@ -969,22 +969,22 @@ describe('the runs', () => {
   // the draft's other fields take of lines, and what would put it right.
   test('a refused draft keeps what the body check gave: its block, its setting with where it is written in the body, and its acts', async () => {
     const section = { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } };
-    const described = { ...site, components: { section }, types: { ...site.types, post: { ...site.types.post, elements: ['paragraph', 'heading', 'section'], fields: { excerpt: {} } } } };
+    const described = { ...site, components: { 'site-section': section }, types: { ...site.types, post: { ...site.types.post, elements: ['paragraph', 'heading', 'site-section'], fields: { excerpt: {} } } } };
     const preview = runner(described);
     const fields = { title: 'New one', excerpt: 'Its excerpt,\non two lines.\n' };
-    const setting = await preview.take({ path: 'pages/new-one.md', fields: { ...fields, body: 'Words.\n\n:::section{surface="dark"}\n\nMore.\n\n:::' } });
+    const setting = await preview.take({ path: 'pages/new-one.md', fields: { ...fields, body: 'Words.\n\n:::site-section{surface="dark"}\n\nMore.\n\n:::' } });
     assert.deepEqual(setting.refusals, [{
       field: null,
-      block: { path: '2', name: 'section' },
+      block: { path: '2', name: 'site-section' },
       line: 3,
       attribute: 'surface',
-      written: { line: 3, column: 12, length: 14 },
+      written: { line: 3, column: 17, length: 14 },
       acts: [{ act: 'set', path: '2', attribute: 'surface', value: 'page' }, { act: 'set', path: '2', attribute: 'surface', value: 'raised' }, { act: 'unset', path: '2', attribute: 'surface' }],
       name: 'refusal.directive-value',
       values: { attribute: 'surface', value: 'dark' },
       reason: 'the site cannot publish the setting ‘surface’ with the value ‘dark’; choose another',
     }]);
-    const within = await preview.take({ path: 'pages/new-one.md', fields: { ...fields, body: 'Words.\n\n:::section\n\nMore.\n\n# Deep\n\n:::' } });
+    const within = await preview.take({ path: 'pages/new-one.md', fields: { ...fields, body: 'Words.\n\n:::site-section\n\nMore.\n\n# Deep\n\n:::' } });
     assert.deepEqual(within.refusals.map(({ block, line, acts, name }) => ({ block, line, acts, name })), [
       { block: { path: '2.2', name: 'heading' }, line: 7, acts: [{ act: 'level', path: '2.2', level: 2 }], name: 'refusal.heading-level' },
     ]);

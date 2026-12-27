@@ -12,7 +12,7 @@ Every page whose head `Head.astro` writes loads, in this order:
 2. Konzilo's own stylesheets, which are the same on every site and take every colour, size and space from those values: they draw the components ([Konzilo's components](#konzilos-components)) and what the core writes in a body.
 3. The site's `bodyStyles`, and what its templates import.
 
-Everything in 1 and 2 stands in the cascade layers `kz-core`, `kz-base`, `kz-components` and `kz-konzilo`, so a rule of the site's own outside a layer wins over them, however simple its selector is. The site takes the design's values as Konzilo does, `color: var(--kz-link)`, `font-family: var(--kz-typeface-heading)`, and then follows the design when it changes. A value of the site's own has a name of its own: a design that is imported writes no `kz-` property but its own.
+Everything in 1 and 2 stands in four cascade layers, in this order: `kz-design`, the design's values and the Surfaces made of them; `kz-base`, the elements themselves and the text styles; `kz-components`, the components; and `kz-core`, what the core writes itself, such as a form and the consent banner. So a rule of the site's own outside a layer wins over them, however simple its selector is. The site takes the design's values as Konzilo does, `color: var(--kz-link)`, `font-family: var(--kz-typeface-heading)`, and then follows the design when it changes. A value of the site's own has a name of its own: a design that is imported writes no `kz-` property but its own.
 
 A template says what page it draws before it draws anything, and the layout asks for the frame:
 
@@ -32,7 +32,7 @@ await designPage(Astro, { entry });
 
 | From `@konzilo/core/astro/design` | What it does |
 |---|---|
-| `await designPage(Astro, { entry, title, trail })` | Tells the components, the presentations and the page's parts what the page shows: `entry`, a post or a term, or null; `title`, the heading of a page without one, or in place of its entry's; `trail`, `true` by default for the breadcrumbs of the entry, `false` for none, or the levels themselves, each `{ name, href }`. Call it before anything is drawn. A page that draws a body alone may leave it out |
+| `await designPage(Astro, { entry, title, breadcrumbs })` | Tells the components, the presentations and the page's parts what the page shows: `entry`, a post or a term, or null; `title`, the heading of a page without one, or in place of its entry's; `breadcrumbs`, `true` by default for those of the entry, `false` for none, or the levels themselves, each `{ name, href }`. Call it before anything is drawn. A page that draws a body alone may leave it out |
 | `await siteFrame(Astro.url, entry)` | The page's frame, `{ page, header, footer }`, each the props of the component of that name, from the site's settings, its menus and the design. `header` and `footer` are null on a canvas. What an Admin has not filled in is left out |
 
 The frame reads these of the site's own settings and menus, where the site description declares them, as the built-in one does: the texts `slogan`, `headerActionLabel`, `footerText` and `footerNote`, the post `headerActionPage`, and the menus `main` and `social`. A site that declares a menu `search` has its links under the header's search box. The button in the header takes both its words and its page. In `footerText` and `footerNote` a line break is kept, and `[words](address)` is a link. Until an Admin has set a logo, the frame shows a placeholder beside the site's title, and nowhere else: the site's structured data and its icons know nothing of it.
@@ -43,7 +43,7 @@ The frame reads these of the site's own settings and menus, where the site descr
 | `components/BodyText.astro` | Running text outside a post's body, in a body's styles |
 | `components/ReadingArea.astro`, `AsideBlock.astro` | Text with something beside it: the text in the default slot, and the slot `aside` |
 | `components/Figure.astro`, `KeyFigures.astro`, `Callout.astro`, `Sidenote.astro`, `VideoPlayer.astro`, `Icon.astro` | One thing each, from its props, which its own first lines describe |
-| `page-parts/ArticleOpening.astro`, `ArticleBody.astro`, `ReadMore.astro` | An article: its opening, its body with the menu that follows it, and the posts to read next |
+| `page-parts/ArticleOpening.astro`, `ArticleBody.astro`, `RecommendedReading.astro` | An article: its opening, its body with the menu that follows it, and the recommended reading under it |
 | `page-parts/PageBody.astro`, `TitleBand.astro` | A page: its body as bands across the page, with the page's title first where the body opens with no hero, and that title alone |
 | `page-parts/TermOpening.astro` | The opening of a term's page |
 | `page-parts/Section.astro`, `Actions.astro`, `ValueList.astro`, `SmallPrint.astro` | What `:::section`, `:::list{type="actions"}`, `:::list{type="values"}` and `::small` draw in a body, from a template |
@@ -65,7 +65,7 @@ The site's logo, its logo for dark backgrounds and its icon are the settings', `
 | `bodyClass` | A class the site's own templates wrap a body in, which its `bodyStyles` are written for, and which the editor's body field puts on its text beside the design's, `kz-body-text`, so that they match there too; it takes `bodyStyles` |
 | `tokens` | `{ colors: { primary, base } }`, a custom property of the site's own that holds a theme colour in place of the design's, `--kz-theme-primary` and `--kz-theme-base`, declared on `:root` or `html` outside any conditional rule, with a colour a build can read: `light-dark()` is not one |
 | `presentations` | A component for each presentation the site description declares, a site's own or one in place of Konzilo's by the same name, each a path from the site's root, or a package's by its name |
-| `directives` | A component for a directive of the site's own, in the same way |
+| `directives` | A component for a directive, in the same way: one of the site's own components, `site-…`, the form, or one of Konzilo's, which the site then draws in its place |
 | `searchPage`, `termPage` | A page of the design, in the same way |
 | `images` | The widths, sizes and aspect ratio in which the site's own templates draw an image, in place of the design's, by context, `body`, `gallery`, `lightbox`, `hero` and `card`, each `{ widths, sizes, ratio }`: its widths whole numbers of pixels up to 2520, its sizes the text of a `sizes` attribute, and its ratio a width and a height with a colon between, `'16:9'`, which the lightbox takes none of; a context, or a part of one, left out keeps the design's |
 | `linkNotes` | Whether a printed page gives the addresses of its main content's links as numbered notes (*Printing*, below): `true` by default, and `false` turns them off in every page, the live preview and share links alike; a paged list's printed line is written either way |
@@ -80,7 +80,20 @@ A post's field of the type `post` chooses other posts of the site, such as a cas
 
 A type's `elements` in `site-description.json` decides what its body may hold, and so what its block menu offers: a row that is missing is an element the type does not take.
 
-A component a site declares, (`content-format.md`, *A site's own components*), is drawn by the component the site gives for its directive through `directives`, with its attributes as props, typed, those not given at their defaults, and its body, if it has one, rendered as its default slot and as a tree in the prop `content`, and a container each block of its body as a slot of its own. Without one, it is the core's plain rendering: a `div` with `data-directive="<name>"` and `data-<attribute>` for each attribute with a value, its name in kebab case, holding its body. Konzilo's own components are drawn by Konzilo, on every site, and take no component of the site's.
+A component a site declares, whose name begins with `site-` (`content-format.md`, *A site's own components*), is drawn by the component the site gives for its directive through `directives`, with its attributes as props, typed, those not given at their defaults, and its body, if it has one, rendered as its default slot and as a tree in the prop `content`, and a container each block of its body as a slot of its own. Without one, it is the core's plain rendering: a `div` with `data-directive="<name>"` and `data-<attribute>` for each attribute with a value, its name in kebab case, holding its body.
+
+Konzilo's components, `hero`, `section` and the rest (`content-format.md`, *Konzilo's components*), are drawn by Konzilo. A site draws one itself by naming it under `directives`, such as `directives: { hero: './src/components/Hero.astro' }`, and its component is given what a site's own is: the same props, the same tree, the same slots, and the same place and mark in the live preview. What the component may hold stays Konzilo's, so every post that holds one is as valid as before, and the component takes no later fix of Konzilo's drawing (ADR 0060, ADR 0100).
+
+A component in the hero's place says that it opens the page by the classes `kz-band` and `kz-hero` on its root. `PageBody` then lets it stand as a band across the page and writes no title band before it, so the component writes the page's `h1` itself, with the page's title from `designedPage()`. Without the classes it stands in the column as any other block, on a page under the title band, which holds the `h1`. The opening of an article, made of the article's fields, is a part of the template's page and not the component.
+
+```astro
+---
+import { designedPage } from '@konzilo/core/astro/design';
+const { content, surface, height, logoColors, ...rest } = Astro.props;
+const { title } = await designedPage(Astro);
+---
+<header class="kz-band kz-hero my-hero" {...rest}><h1>{title}</h1><slot /></header>
+```
 
 The tree is a hast `root` of the body as the core renders it, a container's blocks or a leaf's label, with a component within as its plain rendering, holding its own body. No attribute is called `content`, and each component is given a tree of its own, which it may change. A component that lays itself out by what it holds, such as a list whose items begin at its headings, reads the tree, and a simple one places its slot. What a component draws from the tree it draws itself, a component within as its plain rendering and an image without the lightbox the core adds to the slots, so a design that wants them places the slot, or each block's own slot. A component that passes the props it does not take on to its root leaves the tree out of them, since Astro writes an object it is given there as an attribute, `content="[object Object]"`, on the public site too, and the core cannot stop it:
 
@@ -290,11 +303,13 @@ These stand on elements of every kind:
 | `.kz-portrait` | A person's round portrait | `portrait`: `term` on a term's page, `byline` before a name |
 | `.kz-body-text` | What holds running text: a post's body, in the editor's field too |  |
 | `.kz-fact-box`, `.kz-fact-box-label`, `.kz-fact-box-heading` | An `:::aside`, its eyebrow and its heading |  |
-| `.kz-callout`, `.kz-callout-icon`, `.kz-callout-content`, `.kz-callout-title`, `.kz-callout-heading` | A notice, its icon, its words, and its title or heading | `surface`: a `status-` |
-| `.kz-sidenote` | A note beside the text |  |
+| `.kz-callout`, `.kz-callout-heading`, `.kz-callout-icon`, `.kz-callout-title`, `.kz-callout-content` | A `:::callout`, `[role=note]`; what holds its icon and its title, and an eyebrow over the title in a `.kz-heading-group`; its icon, `[role=img]` named by the status where the callout begins with a heading, and else decoration; its title, the heading it begins with at the level it is written on, or else a `p` with the status in the page's language; and its other blocks, left out where there are none | `variant`: its status, `info`, `success`, `warning` or `error`; `style`: `filled` or `outlined`; `surface`: a `status-` where it is filled |
+| `.kz-sidenote`, `.kz-sidenote-heading` | A `:::sidenote`, `[role=note]`, and the heading it begins with, at the level it is written on | `surface`: its plate, where it stands in the text |
 | `.kz-figure`, `.kz-figure-media`, `.kz-figure-caption` | A figure of a template's own, its picture and its caption |  |
 | `.kz-video`, `.kz-video-poster`, `.kz-video-address` | A film, its picture and its address |  |
 | `.kz-fine-print` | A `::small` |  |
+
+A sidenote stands beside the text only in the reading area `ArticleBody` draws, `@konzilo/core/astro/page-parts/ArticleBody.astro`, as on the template's articles and reports: there it leaves the text's flow, from the block before it, where the reading column lies to one side and the window has room for two columns, and has no plate. Everywhere else it stands in the text on its plate, so a template with another layout for its articles needs to do nothing for it. In an article that holds a sidenote, the contents list beside the text stands at the top and does not follow the reader, since the two share a column ([ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)).
 
 ### Lists drawn in another form
 

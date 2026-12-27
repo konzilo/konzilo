@@ -11,18 +11,18 @@ import { DIRECTIVES, blockSlots, groupEyebrows, raisedHtml, renderDirective, wit
 import { toHtml } from '../src/design/render/html.js';
 import { topElements } from '../src/design/render/scan.js';
 import { iconHtml } from '../src/design/directives/icons.js';
-import { seriesPicture } from '../src/design/images.js';
+import { isPlace, seriesPicture } from '../src/design/images.js';
 import components from '../src/format/konzilo-components.json' with { type: 'json' };
 
 const md = String.raw;
 // The core's levels, the page's own hidden, as a type's setting leaves it by default.
-const TRAIL = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }, { name: 'Planning a garden', href: '/guides/planning/', hidden: true }];
+const LEVELS = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }, { name: 'Planning a garden', href: '/guides/planning/', hidden: true }];
 // HTML without the white space Astro leaves between a body's blocks.
 const tight = (html) => html.replace(/>\s+</g, '><').trim();
 const unmarked = (html) => html.replace(/ data-konzilo-block="[^"]*"/g, '');
 const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
 // A body's Markdown drawn as a page draws it, with the page's context.
-const page = (markdown, options = {}) => renderMarkdown(markdown, { breadcrumbs: TRAIL, ...options });
+const page = (markdown, options = {}) => renderMarkdown(markdown, { breadcrumbs: LEVELS, ...options });
 // A part of the page's HTML, from the first element of a class to its end.
 function part(html, selector) {
   const element = topElementsDeep(html).find((one) => (one.attributes.class ?? '').split(/\s+/).includes(selector));
@@ -36,7 +36,7 @@ function topElementsDeep(html, offset = 0) {
   });
 }
 
-test('the renderer draws the twelve components konzilo-components.json declares, and no other', () => {
+test('the renderer draws the components konzilo-components.json declares, and no other', () => {
   assert.deepEqual([...DIRECTIVES].sort(), Object.keys(components).sort());
   const ctx = pageContext({ design: testDesign(), title: 'A title' });
   assert.throws(() => renderDirective('post-list', {}, { type: 'root', children: [] }, ctx), /draws no component post-list/);
@@ -229,7 +229,7 @@ test('the serialiser writes the core\'s tree as HTML: classes, labels, data and 
   assert.equal(toHtml({ type: 'element', tagName: 'template', properties: {}, children: [], content: { type: 'root', children: [{ type: 'text', value: 'kept' }] } }), '<template>kept</template>');
 });
 
-test('a hero draws the post\'s title, its trail, logo, eyebrow, deck, actions and small print, and its picture by the design', () => {
+test('a hero draws the post\'s title, its breadcrumbs, logo, eyebrow, deck, actions and small print, and its picture by the design', () => {
   const markdown = md`::::hero{surface="tint"}
 
 ::breadcrumbs
@@ -255,7 +255,7 @@ Start small and let the beds **widen** year by year.
   const beside = page(markdown, { design: testDesign({ hero: { picture: 'end', h1: 'hero', type: 'heading-1', height: 'two-thirds', place: 'center', align: 'start' } }) });
   assert.equal(tight(unmarked(beside).replace(iconHtml('house', 'kz-breadcrumbs-house'), '<house>')), [
     '<section class="kz-band kz-hero" data-konzilo-surface="tint" data-konzilo-picture="end" data-konzilo-height="two-thirds"><div class="kz-band-content kz-hero-content"><div class="kz-hero-text">',
-    '<nav class="kz-breadcrumbs" aria-label="Breadcrumbs" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="trail"><ol role="list"><li><a href="/"><house><span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>',
+    '<nav class="kz-breadcrumbs" aria-label="Breadcrumbs" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="whole"><ol role="list"><li><a href="/"><house><span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>',
     '<span class="kz-logo kz-one-color" style="--kz-one-color-shape: url(&quot;/media/logo.svg&quot;)"><img class="kz-hero-logo" src="/media/logo.svg" alt="Example Gardens" loading="eager"></span>',
     '<hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">A guide</p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Planning a garden</h1><p class="kz-heading-group-deck" data-konzilo-type="lead">Start small and let the beds <strong>widen</strong> year by year.</p></hgroup>',
     '<ul class="kz-actions" role="list"><li><a class="kz-action" href="/start/" data-konzilo-main-action>Get started</a></li><li><a class="kz-action" href="/more/">Read more</a></li></ul>',
@@ -632,6 +632,129 @@ Words.
 
 :::::`);
   assert.match(html, /<div class="kz-choice-panel" data-konzilo-surface="raised"><aside class="kz-fact-box" data-konzilo-surface="tint"><h2 class="kz-fact-box-heading" data-konzilo-type="heading-5" id="in-short">In short<\/h2>/);
+});
+
+// ---------- a callout and a sidenote ----------
+
+const calloutOf = (markdown, options) => part(page(markdown, options), 'kz-callout');
+const icon = (name, words) => iconHtml(name, 'kz-callout-icon', words);
+
+test('a callout stands on its status\'s Surface, its first heading its title beside an icon that says the status, and its blocks after', () => {
+  const html = calloutOf(md`:::callout{status="warning"}
+
+### Save _first_
+
+An import replaces every value.
+
+- One
+- Two
+
+:::`);
+  assert.equal(tight(html), [
+    '<div class="kz-callout" role="note" data-konzilo-variant="warning" data-konzilo-style="filled" data-konzilo-surface="status-warning">',
+    `<div class="kz-callout-heading">${tight(icon('triangle-alert', 'Warning'))}<h3 class="kz-callout-title" data-konzilo-type="heading-6" id="save-first">Save <em>first</em></h3></div>`,
+    '<div class="kz-callout-content kz-body-text"><p>An import replaces every value.</p><ul><li>One</li><li>Two</li></ul></div></div>',
+  ].join(''));
+});
+
+test('a callout of each status and style is drawn as itself, in the page\'s language, info and filled where the editor writes neither', () => {
+  const statuses = { info: ['info', 'Information', 'Information'], success: ['circle-check', 'Success', 'Klart'], warning: ['triangle-alert', 'Warning', 'Varning'], error: ['circle-x', 'Error', 'Fel'] };
+  for (const [status, [name, english, swedish]] of Object.entries(statuses)) for (const style of ['filled', 'outlined']) for (const [language, words] of [['en-GB', english], ['sv-SE', swedish]]) {
+    const html = calloutOf(`:::callout{status="${status}" style="${style}"}\n\n### Title\n\nWords.\n\n:::`, { language });
+    const surface = style === 'filled' ? ` data-konzilo-surface="status-${status}"` : '';
+    assert.ok(html.startsWith(`<div class="kz-callout" role="note" data-konzilo-variant="${status}" data-konzilo-style="${style}"${surface}><div class="kz-callout-heading">${icon(name, words)}<h3 `), html);
+  }
+  assert.equal(calloutOf(':::callout\n\nWords.\n\n:::'), calloutOf(':::callout{status="info" style="filled"}\n\nWords.\n\n:::'));
+  // A value the core refuses, which reaches the renderer all the same.
+  const { content } = treeOf(':::callout\n\nWords.\n\n:::');
+  assert.match(renderDirective('callout', { status: 'danger', style: 'boxed' }, content, pageContext({ design: testDesign() })), /data-konzilo-variant="info" data-konzilo-style="filled" data-konzilo-surface="status-info"/);
+});
+
+test('a callout with no title says its status in words where the title stands, and its icon then says nothing more', () => {
+  const html = calloutOf(md`:::callout{status="error"}
+
+The import failed.
+
+### What to do
+
+Try again.
+
+:::`, { language: 'sv' });
+  assert.match(tight(html), /<div class="kz-callout-heading"><svg class="kz-icon kz-callout-icon"[^>]* aria-hidden="true"[^>]*>.*?<\/svg><p class="kz-callout-title" data-konzilo-type="heading-6">Fel<\/p><\/div>/);
+  assert.match(tight(html), /<div class="kz-callout-content kz-body-text"><p>The import failed\.<\/p><h3 id="what-to-do">What to do<\/h3><p>Try again\.<\/p><\/div>/, 'a heading further down stays where it is written');
+});
+
+test('a callout\'s eyebrow stands over its title, and a callout of a title alone has no empty box under it', () => {
+  const html = calloutOf(md`:::callout
+
+::eyebrow[Before you begin]
+
+### Save first
+
+:::`);
+  assert.match(html, /<hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">Before you begin<\/p><h3 class="kz-callout-title" data-konzilo-type="heading-6" id="save-first">Save first<\/h3><\/hgroup><\/div><\/div>$/);
+});
+
+test('what a callout holds is drawn by the core, a form, a picture, a post list and a component in it, on the ground it stands on', () => {
+  const html = calloutOf(md`::::callout{status="success"}
+
+### Thank you
+
+![A bed](../media/bed.webp)
+
+::form{name="contact"}
+
+::post-list{type="article" presentation="rows"}
+
+:::cards
+
+### [One](/one/)
+
+Words.
+
+:::
+
+::note[Hello]
+
+::::`);
+  assert.match(html, /<form class="kz-form" data-name="contact"><\/form>/);
+  assert.match(html, /<dialog[^>]*>/, 'the picture opens in the lightbox');
+  assert.match(html, /<div class="test-post-list" data-presentation="rows"><\/div>/);
+  assert.match(html, /<div class="kz-card-grid kz-cards">/);
+  assert.match(html, /<p class="test-own" data-component="note">/);
+});
+
+test('a post list in a callout is told that it stands in one, which its presentation takes as a place', () => {
+  const places = [];
+  const ctx = pageContext({ design: testDesign(), title: 'T' });
+  renderBody(bodyHtml(':::callout\n\n### Read on\n\n::post-list{type="article" presentation="cards"}\n\n:::'), ctx, { dialogs: 0, postList: (attributes, place) => { places.push(place); return ''; } });
+  assert.deepEqual(places, [{ within: ['callout'] }]);
+  assert.equal(isPlace(places[0]), true);
+});
+
+test('a sidenote is a note after the block before it, its heading small, its paragraphs as written, on a fact box\'s plate', () => {
+  const html = page(md`Tomatoes need warmth.
+
+:::sidenote
+
+### Hardening _off_
+
+A week outdoors by day, [as here](/hardening/).
+
+A **second** line.
+
+:::
+
+They need water too.`);
+  assert.equal(tight(html), '<p>Tomatoes need warmth.</p><aside class="kz-sidenote" role="note" data-konzilo-type="small" data-konzilo-surface="tint"><h3 class="kz-sidenote-heading" data-konzilo-type="heading-6" id="hardening-off">Hardening <em>off</em></h3><p>A week outdoors by day, <a href="/hardening/">as here</a>.</p><p>A <strong>second</strong> line.</p></aside><p>They need water too.</p>');
+  const plain = page(':::sidenote\n\nWords.\n\n:::');
+  assert.equal(tight(plain), '<aside class="kz-sidenote" role="note" data-konzilo-type="small" data-konzilo-surface="tint"><p>Words.</p></aside>');
+});
+
+test('in the live preview a callout and a sidenote hold their block\'s mark, and each block in them its own', () => {
+  const html = page(':::callout\n\n### Title\n\nWords.\n\n:::\n\n:::sidenote\n\n### Note\n\nMore.\n\n:::', { preview: true });
+  const marks = [...html.matchAll(/<(\w+)(?=[^>]*data-konzilo-block="([\d.]+)")(?:[^>]* class="([^"]*)")?/g)].map(([, name, mark, className]) => [mark, name, className]);
+  assert.deepEqual(marks, [['0', 'div', 'kz-callout'], ['0.0', 'h3', 'kz-callout-title'], ['0.1', 'p', undefined], ['1', 'aside', 'kz-sidenote'], ['1.0', 'h3', 'kz-sidenote-heading'], ['1.1', 'p', undefined]]);
 });
 
 test('in a body the core drew, eyebrows right before a heading join it in a heading group, and a list\'s label does not', () => {
@@ -1312,7 +1435,7 @@ In the archive.
 
 ### Notes
 
-::note[A note of the site's own]
+::site-note[A note of the site's own]
 
 ### More
 
@@ -1344,7 +1467,7 @@ Words.
   // A panel of only a form takes no Surface.
   assert.match(html, /<summary class="kz-choice-answer" data-konzilo-surface="raised">Yes<\/summary><div class="kz-choice-panel"><form class="kz-form" data-name="contact"><\/form><\/div>/);
   assert.match(html, /<h3 class="kz-card-heading" data-konzilo-type="heading-5" id="latest">Latest<\/h3><div class="test-post-list" data-presentation="cards"><\/div><\/article>/);
-  assert.match(html, /<summary class="kz-tabs-tab">Notes<\/summary><div class="kz-tabs-panel"><p class="test-own" data-component="note">A note of the site's own<\/p><\/div>/);
+  assert.match(html, /<summary class="kz-tabs-tab">Notes<\/summary><div class="kz-tabs-panel"><p class="test-own" data-component="site-note">A note of the site's own<\/p><\/div>/);
   assert.match(html, /<div class="kz-body-text kz-accordion-content"><figure><button class="kz-lightbox-open"[^>]*><img src="\/media\/bed\.webp" alt="A bed"><\/button><\/figure><dialog class="kz-modal kz-lightbox"/);
   assert.match(html, /<div class="kz-body-text kz-accordion-content"><aside class="kz-fact-box" data-konzilo-surface="tint"><form class="kz-form" data-name="contact"><\/form><\/aside><\/div>/);
   // In the live preview every block keeps its mark, and no element carries two.
@@ -1427,22 +1550,22 @@ test('a part keeps what the core wrote of an image and an embed\'s player in its
   assert.match(html, /<figure class="kz-embed" data-embed="youtube"><a href="https:\/\/www\.youtube\.com\/watch\?v=x">Watch<\/a><template><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/x" title="A film" allowfullscreen><\/iframe><\/template><\/figure>/);
 });
 
-test('the text roles and the trail: an eyebrow alone, small print, and no trail where only the start page is left to show', () => {
+test('the text roles and the breadcrumbs: an eyebrow alone, small print, and no breadcrumbs where only the start page is left to show', () => {
   assert.match(page(md`::eyebrow[A label]
 
 ::small[A note.]`), /<p data-konzilo-type="label">A label<\/p>\n?<p class="kz-fine-print" data-konzilo-type="small">A note\.<\/p>/);
   assert.match(page('::breadcrumbs'), /<nav class="kz-breadcrumbs"/);
-  // The design's `current` says whether the page's own level ends the trail, whatever the core marks hidden by its
-  // setting for the page's type. Left out, a page right under the start page has no trail.
+  // The design's `current` says whether the page's own level is the last of the breadcrumbs, whatever the core marks hidden by its
+  // setting for the page's type. Left out, a page right under the start page has no breadcrumbs.
   const underStart = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/', hidden: true }];
   assert.doesNotMatch(page('::breadcrumbs', { breadcrumbs: underStart, design: testDesign({ breadcrumbs: { current: false } }) }), /kz-breadcrumbs/);
   assert.doesNotMatch(page('::breadcrumbs', { breadcrumbs: underStart.map(({ hidden, ...level }) => level), design: testDesign({ breadcrumbs: { current: false } }) }), /kz-breadcrumbs/);
-  // Shown, the page's own level counts: a trail of two, the core's hidden mark or not.
+  // Shown, the page's own level counts: two levels, the core's hidden mark or not.
   assert.match(page('::breadcrumbs', { breadcrumbs: underStart, design: testDesign({ breadcrumbs: { current: true } }) }), /data-konzilo-current="true".*<span aria-current="page">Guides<\/span>/s);
-  // The site's name as the first step, by the design, and the site's word for the trail.
+  // The site's name as the first step, by the design, and the site's word for the breadcrumbs.
   assert.match(page('::breadcrumbs', { design: testDesign({ breadcrumbs: { home: 'name' } }), language: 'sv-SE' }), /aria-label="Brödsmulor".*<span class="kz-breadcrumbs-label">Example Gardens<\/span>/s);
-  assert.equal(page('::breadcrumbs', { breadcrumbs: [], design: testDesign() }).includes('kz-breadcrumbs'), false, 'the start page has no trail');
-  assert.equal(page('::breadcrumbs', { design: testDesign({ breadcrumbs: { show: false } }) }).includes('kz-breadcrumbs'), false, 'a design with its trail off');
+  assert.equal(page('::breadcrumbs', { breadcrumbs: [], design: testDesign() }).includes('kz-breadcrumbs'), false, 'the start page has no breadcrumbs');
+  assert.equal(page('::breadcrumbs', { design: testDesign({ breadcrumbs: { show: false } }) }).includes('kz-breadcrumbs'), false, 'a design with its breadcrumbs off');
 });
 
 test('the page\'s context: designPage keeps it on Astro.locals, a component without it throws naming the call, and the site\'s own words go before the core\'s', () => {
@@ -1460,7 +1583,7 @@ test('the page\'s context: designPage keeps it on Astro.locals, a component with
 
 test('the components draw what the renderer draws, with the page\'s context from Astro.locals and the mark on their root', async () => {
   const locals = {};
-  designPage({ locals }, { design: testDesign({ hero: { picture: 'end' } }), title: 'Planning a garden', breadcrumbs: TRAIL });
+  designPage({ locals }, { design: testDesign({ hero: { picture: 'end' } }), title: 'Planning a garden', breadcrumbs: LEVELS });
   const { content } = treeOf(md`:::cards
 
 ### One

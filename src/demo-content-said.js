@@ -6,7 +6,7 @@
 import { join } from 'node:path';
 
 import { leadsToLeftOut } from './demo-source.js';
-import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from './site-description.js';
+import { readSiteDescription, SITE_DESCRIPTION_FILE } from './site-description.js';
 
 /**
  * @param {string} site the folder of the site's code, whose site description names its menus
@@ -20,7 +20,7 @@ export function saidOfDemoContent(site, content, { from, scheduled, drafts, vers
   let description = null;
   if (left.length > 0) {
     try {
-      description = readSiteDescriptionWithoutTakenComponents(join(site, SITE_DESCRIPTION_FILE));
+      description = readSiteDescription(join(site, SITE_DESCRIPTION_FILE));
     } catch {
       description = null;
     }

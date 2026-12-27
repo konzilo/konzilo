@@ -1,5 +1,5 @@
-// Questions and answers in a body (ADR 0090): a site's component whose declaration says that it
-// holds them, `questions: true`, gives the page's structured data a Question for each of its items
+// Questions and answers in a body (ADR 0090): a component whose declaration says that it
+// holds them, as Konzilo's accordion does, `questions: true`, gives the page's structured data a Question for each of its items
 // where every item's heading ends in a question mark, the rule Konzilo Design draws them by. Its
 // items are each heading at the level of its first, with the blocks after it up to the next; what
 // stands before the first heading belongs to no item. The page node then is an FAQPage beside
@@ -16,7 +16,7 @@ import { siteDescription } from '../src/site-description.js';
 const ORIGIN = 'https://www.example.com';
 const PAGE = `${ORIGIN}/questions/`;
 
-const accordion = { label: 'Accordion', form: 'container', body: 'blocks', questions: true };
+const answers = { label: 'Answers', form: 'container', body: 'blocks', questions: true };
 const panel = { label: 'Panel', form: 'container', body: 'blocks' };
 const declared = (components) => ({
   language: 'en_GB',
@@ -24,7 +24,7 @@ const declared = (components) => ({
   types: { page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph', 'heading', 'list'] } },
   components,
 });
-const site = siteDescription(declared({ accordion, panel }));
+const site = siteDescription(declared({ 'site-answers': answers, 'site-panel': panel }));
 
 // The page node of a page whose body is `body`, on the site `of`, its structured data type `schema`.
 async function pageNode(body, { of = site, schema = 'WebPage' } = {}) {
@@ -73,12 +73,12 @@ describe('a body\'s questions and answers', () => {
     const statement = twoQuestions.replace('## Who lights them？', '## The keeper');
     assert.equal((await pageNode(statement))['@type'], 'WebPage');
     assert.equal((await pageNode(statement)).mainEntity, undefined);
-    assert.equal((await pageNode(twoQuestions.replaceAll(':::accordion', ':::panel')))['@type'], 'WebPage');
+    assert.equal((await pageNode(twoQuestions.replaceAll(':::accordion', ':::site-panel')))['@type'], 'WebPage');
     assert.equal((await pageNode('## Why?\n\nNo component holds this.\n'))['@type'], 'WebPage');
   });
 
   test('count a declared component inside another, and two on a page give one list', async () => {
-    const nested = ['::::panel', twoQuestions, '::::', '',':::accordion', '## Where?', '', 'On the quay.', ':::'].join('\n');
+    const nested = ['::::site-panel', twoQuestions, '::::', '',':::accordion', '## Where?', '', 'On the quay.', ':::'].join('\n');
     const node = await pageNode(nested);
     assert.deepEqual(node['@type'], ['WebPage', 'FAQPage']);
     assert.deepEqual(node.mainEntity.map(({ name }) => name), ['Why are the lanterns lit?', 'Who lights them？', 'Where?']);
@@ -125,10 +125,11 @@ describe('the graph writer', () => {
 
 describe('a component\'s declaration', () => {
   test('says that it holds questions and answers by questions: true, a container\'s alone', () => {
-    assert.equal(site.components.accordion.questions, true);
-    assert.equal(site.components.panel.questions, undefined);
-    assert.throws(() => siteDescription(declared({ accordion: { ...accordion, questions: 'yes' } })), /components\.accordion\.questions: must be true or false/);
-    assert.throws(() => siteDescription(declared({ label: { label: 'Label', form: 'leaf', body: 'text', questions: true } })), /components\.label\.questions: only a container holds questions and answers/);
+    assert.equal(site.components.accordion.questions, true, 'Konzilo\'s own');
+    assert.equal(site.components['site-answers'].questions, true);
+    assert.equal(site.components['site-panel'].questions, undefined);
+    assert.throws(() => siteDescription(declared({ 'site-answers': { ...answers, questions: 'yes' } })), /components\.site-answers\.questions: must be true or false/);
+    assert.throws(() => siteDescription(declared({ 'site-label': { label: 'Label', form: 'leaf', body: 'text', questions: true } })), /components\.site-label\.questions: only a container holds questions and answers/);
   });
 });
 
