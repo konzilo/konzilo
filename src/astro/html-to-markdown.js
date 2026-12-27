@@ -49,10 +49,12 @@ const propertyName = (attribute) => attribute.replace(/-([a-z])/g, (_, letter) =
 // What the alternate leaves out: an element of LEFT_OUT, the right to object
 // (src/consent/markup.js), `[data-konzilo-consent-objection]`, the whole image a figure
 // holds beside one cropped to its context, the lightbox's, `[data-konzilo-whole]`
-// (image-versions.js), and what the core writes for paper, `[data-konzilo-print]`.
+// (image-versions.js), what the core writes for paper, `[data-konzilo-print]`, and an
+// icon, hidden from a screen reader, whose markup holds space of its own.
 const isLeftOut = (node) => {
   const properties = propertiesOf(node);
-  return LEFT_OUT.has(node.tagName) || LEFT_OUT_MARKS.some((mark) => Object.hasOwn(properties, propertyName(mark)) || Object.hasOwn(properties, mark));
+  const icon = node.tagName === 'svg' && String(properties.ariaHidden ?? properties['aria-hidden']) === 'true';
+  return icon || LEFT_OUT.has(node.tagName) || LEFT_OUT_MARKS.some((mark) => Object.hasOwn(properties, propertyName(mark)) || Object.hasOwn(properties, mark));
 };
 const isMarked = (node) => {
   const properties = propertiesOf(node);

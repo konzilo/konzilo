@@ -18,6 +18,7 @@ import { markdownAlternate, pageOfMarkdown, prefersMarkdown } from '../src/astro
 import { markdownAddress } from '../src/markdown-negotiation.js';
 import { pageMarkdown } from '../src/astro/html-to-markdown.js';
 import { pageContext } from '../src/design/render/context.js';
+import { iconHtml } from '../src/design/directives/icons.js';
 import { articleBody, articleOpening, pageBody } from '../src/design/render/parts.js';
 import { siteDescription } from '../src/site-description.js';
 
@@ -693,6 +694,13 @@ test('leaves out the right to object, wherever the page holds it', () => {
   ].join('');
   const html = `<main><p>We count the visits.</p>${objection}<p>Ask us anything.</p></main>`;
   assert.equal(pageMarkdown({ html, url: 'https://example.com/privacy/', title: 'Privacy' }).markdown, '\n# Privacy\n\nWe count the visits.\n\nAsk us anything.\n');
+});
+
+// An icon beside a link's words, as before a card's email address, is written on several lines.
+test('leaves out an icon, with the space its own markup holds', () => {
+  const html = `<main><h1>Contact</h1><ul><li><a href="mailto:leeds@gardens.example">${iconHtml('mail')}leeds@<wbr>gardens<wbr>.example</a></li></ul></main>`;
+  assert.match(iconHtml('mail'), /\n/);
+  assert.equal(pageMarkdown({ html, url: 'https://example.com/contact/', title: 'Contact' }).markdown, '\n# Contact\n\n- [leeds@gardens.example](mailto:leeds@gardens.example)\n');
 });
 
 // A figure whose image is cropped to its context's ratio holds the whole image beside it, hidden,
