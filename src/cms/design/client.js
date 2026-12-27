@@ -19,9 +19,10 @@ export const readStanding = ({ credential, ask = fetching() }) => askAsAdmin(DES
 });
 
 // What came of a save of a design: { saved }, { commit, images }, `commit` null where the site had that
-// design already; { refusals }, why it was refused; { tooLarge }; { busy } where another is being
-// saved; { held } where the web server answers for an update that holds the saves; { adminOnly }; or null where it cannot
-// be told, which may be after it was saved.
+// design already, and `left` too where the one before came back; { refusals }, why it was refused;
+// { tooLarge }; { busy } where another is being saved; { held } where the web server answers for an
+// update that holds the saves; { adminOnly }; or null where it cannot be told, which may be after it
+// was saved.
 const saveAnswered = async (answer) => {
   if (answer.status === 413) return { tooLarge: true };
   if (answer.status === 409) return { busy: true };
@@ -62,5 +63,8 @@ export function chosenShown({ at, by }, timeZone = browserTimeZone()) {
 }
 
 const IMAGES = { logo: 'design.logo', 'logo-dark': 'design.logoDark', icon: 'design.icon' };
+const imagesShown = (images) => new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(images.map((name) => say(IMAGES[name])));
 // What a design changed of the site's own images, or nothing.
-export const replacedShown = (images) => (images.length === 0 ? '' : say('design.replaced', { images: new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(images.map((name) => say(IMAGES[name]))) }));
+export const replacedShown = (images) => (images.length === 0 ? '' : say('design.replaced', { images: imagesShown(images) }));
+// Those the design before had, and that could not come back with it, or nothing.
+export const leftShown = (images = []) => (images.length === 0 ? '' : say('design.left', { images: imagesShown(images) }));

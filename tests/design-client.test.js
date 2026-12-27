@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 
-import { broughtBack, chosenShown, designNamed, exported, importedDesign, onItsWay, readStanding, replacedShown } from '../src/cms/design/client.js';
+import { broughtBack, chosenShown, designNamed, exported, importedDesign, onItsWay, readStanding, leftShown, replacedShown } from '../src/cms/design/client.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 
 afterEach(() => useInterfaceLanguage('en'));
@@ -78,6 +78,8 @@ describe('in words', () => {
 
   test('names the site\'s images that a design changed', () => {
     assert.equal(replacedShown([]), '');
+    assert.equal(leftShown(), '');
+    assert.equal(leftShown(['icon']), 'The site’s earlier icon could not be brought back, since the file is gone from the site’s history too. The site keeps what it has now.');
     assert.equal(replacedShown(['icon']), 'It changed the site’s icon too.');
     assert.equal(replacedShown(['logo', 'logo-dark', 'icon']), 'It changed the site’s logo, logo for dark backgrounds and icon too.');
     useInterfaceLanguage('sv');

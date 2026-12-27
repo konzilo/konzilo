@@ -1250,6 +1250,7 @@
   "design.broughtBack": "{file} är webbplatsens design igen.",
   "design.notBroughtBack": "Den förra designen togs inte tillbaka, och ingenting ändrades:",
   "design.replaced": "Den ändrade också webbplatsens {images}.",
+  "design.left": "Webbplatsens tidigare {images} kunde inte hämtas tillbaka, eftersom filen är borta även ur webbplatsens historik. Webbplatsen behåller det den har nu.",
   "design.logo": "logotyp",
   "design.logoDark": "logotyp för mörk bakgrund",
   "design.icon": "ikon",

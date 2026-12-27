@@ -1250,6 +1250,7 @@
   "design.broughtBack": "{file} is the site’s design again.",
   "design.notBroughtBack": "The previous design was not brought back, and nothing was changed:",
   "design.replaced": "It changed the site’s {images} too.",
+  "design.left": "The site’s earlier {images} could not be brought back, since the file is gone from the site’s history too. The site keeps what it has now.",
   "design.logo": "logo",
   "design.logoDark": "logo for dark backgrounds",
   "design.icon": "icon",

@@ -230,6 +230,27 @@ test('bringing the design before back leaves an image an Admin has chosen since'
   assert.deepEqual([colorOf(forgejo), shows(forgejo, 'logo'), shows(forgejo, 'icon')], ['plum', mark('navy'), mark('silver')]);
 });
 
+test('a logo comes back with the design before though its file has been deleted from the library since', async () => {
+  const forgejo = siteWith({ 'settings.json': text({ ...SETTINGS, logo: { src: '/media/own.svg' } }), 'media/own.svg': mark('navy') });
+  const store = storeOf(forgejo);
+  await store.importDesign(design('teal'));
+  forgejo.push({ 'media/own.svg': null });
+  const { saved } = await store.previousDesign();
+  assert.deepEqual([saved.images, saved.left], [['logo'], []]);
+  assert.deepEqual([settingsOf(forgejo).logo.src, shows(forgejo, 'logo')], ['/media/own.svg', mark('navy')]);
+});
+
+test('a logo whose file is in no history any more stays away, and the site keeps both logos it has, and is told so', async () => {
+  const forgejo = siteWith({ 'settings.json': text({ ...SETTINGS, logo: { src: '/media/own.svg' }, logoDark: { src: '/media/purged.svg' }, icon: { src: '/media/icon.svg' } }), 'media/own.svg': mark('navy'), 'media/icon.svg': mark('gold') });
+  const store = storeOf(forgejo);
+  const images = { assets: { 'logo-dark': 'dark.svg', icon: 'icon.svg' }, files: { 'dark.svg': mark('white'), 'icon.svg': mark('silver') } };
+  await store.importDesign(design('teal', images));
+  const { saved } = await store.previousDesign();
+  assert.deepEqual([saved.standard, saved.images, saved.left], [true, ['icon'], ['logo', 'logo-dark']]);
+  assert.deepEqual([shows(forgejo, 'logo'), shows(forgejo, 'logoDark'), shows(forgejo, 'icon')], [mark('teal'), mark('white'), mark('gold')]);
+  assert.equal(colorOf(forgejo), null);
+});
+
 test('says which design stands, and which would come back', async () => {
   const forgejo = siteWith();
   const store = storeOf(forgejo);

@@ -99,6 +99,9 @@ async function imagesOf(design, files) {
   return { images, originals };
 }
 
+// The images an import changes together: the logo and the one for dark ground.
+const MARKS = ['logo', 'logo-dark'];
+
 const srcOf = (settings, name) => settings?.[SETTINGS[name]]?.src ?? null;
 
 // The settings with their images as `images` has them, each one's other keys, its alt text among them,
@@ -280,6 +283,22 @@ export function designStore({ forgejo, repository, token, images: widths = null,
     }
   };
 
+  // The original of each image of `sources`, addresses in the settings, that the source at `to` has no
+  // more, as the commit `from` holds it: `originals`, as a save's plan has them, and in `gone` the
+  // addresses of those that commit has not either.
+  const broughtFor = async (sources, { from, to }) => {
+    const originals = new Map();
+    const gone = new Set();
+    for (const src of sources) {
+      const path = mediaOriginal(src);
+      if (path === null || await found(`/contents/${encodedPath(path)}?ref=${encodeURIComponent(to)}`) !== null) continue;
+      const bytes = await bytesAt(path, from, 'media');
+      if (bytes === null || kindOf(bytes) === 'pointer') gone.add(src);
+      else originals.set(path, bytes);
+    }
+    return { gone, originals };
+  };
+
   const answered = async (work) => {
     try {
       return await work();
@@ -366,15 +385,19 @@ export function designStore({ forgejo, repository, token, images: widths = null,
     /**
      * Brings back the design before the one that stands, by a save of its own, so that asking again
      * brings back the one that stood. Each image goes back too, unless another than the one that came
-     * with the design has been chosen since.
+     * with the design has been chosen since. One whose file has been deleted since comes back with its
+     * file, out of the history; where the history has lost it too, as after a purge, the site keeps the
+     * image it has, and both its logos where either is lost.
      * @param {{ by?: string, from?: string }} [about] Who asked for it, as importDesign() has it, and
      *   the commit of the design that stood as they were asked, so that no other is replaced.
      * @returns {Promise<{ saved: object } | { refusals: { name: string, values: object }[] }>}
-     *   `saved` is as importDesign() gives it, with the design that came back as standingDesign() says it.
+     *   `saved` is as importDesign() gives it, with the design that came back as standingDesign() says it,
+     *   and `left`, the images the site keeps because the ones from before are gone.
      */
     previousDesign: ({ by, from } = {}) => answered(async () => {
       let leaving = from;
       let back;
+      let left;
       const done = await saved(async (source) => {
         const [now, before] = await changes(2);
         if (now === undefined) refuse('refusal.design-first');
@@ -391,16 +414,20 @@ export function designStore({ forgejo, repository, token, images: widths = null,
         }
         const [settings, put, had] = [source, came, then].map((one) => (one === null ? {} : settingsIn(one)));
         const moved = SITE_IMAGES.filter((name) => srcOf(put, name) !== srcOf(had, name) && srcOf(settings, name) === srcOf(put, name));
+        const { gone, originals } = await broughtFor(moved.map((name) => srcOf(had, name)), { from: now.parent, to: source.ref });
+        const lost = moved.filter((name) => gone.has(srcOf(had, name)));
+        left = moved.filter((name) => lost.includes(name) || (MARKS.includes(name) && lost.some((one) => MARKS.includes(one))));
         return {
           files,
-          images: Object.fromEntries(moved.map((name) => [name, srcOf(had, name)])),
+          images: Object.fromEntries(moved.filter((name) => !left.includes(name)).map((name) => [name, srcOf(had, name)])),
+          originals,
           before: had,
           // The design before may be the one that stands but for an image that somebody has chosen since.
           even: true,
           about: message(design === null ? STANDARD : back.file === null ? 'Bring back the design before' : BROUGHT_BACK, { file: back.file, by }, 'Brought back'),
         };
       });
-      return { saved: { ...done, ...back } };
+      return { saved: { ...done, left, ...back } };
     }),
   };
 }

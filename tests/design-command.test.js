@@ -102,6 +102,8 @@ test('an export writes the design\'s zip where it is told, or beside the caller 
 test('the design before says which it is', async () => {
   const back = (saved) => asking(docker({ saved: { commit: 'c0ffee', images: [], ...saved } }), { by: 'Ada Lind' }).previous();
   assert.deepEqual(await back({ file: 'harbour.zip', images: ['logo'] }), ['the site has the design before, harbour.zip, from its next build, which begins now, and with it its logo']);
+  assert.deepEqual(await back({ file: null, left: ['logo', 'logo-dark'] }), ['the site has the design before from its next build, which begins now. The site keeps its logo and its logo for dark backgrounds as they are, since those from before are gone, from the site\'s history too']);
+  assert.deepEqual(await back({ file: null, left: ['icon'] }), ['the site has the design before from its next build, which begins now. The site keeps its site icon as it is, since the one from before is gone, from the site\'s history too']);
   assert.deepEqual(await back({ file: null }), ['the site has the design before from its next build, which begins now']);
   assert.deepEqual(await back({ standard: true }), ['the site has Konzilo\'s default design from its next build, which begins now']);
   await refused(asking(docker({ refusals: [{ name: 'refusal.design-first', values: {} }] })).previous(), 'no design is brought back, and nothing is changed:\n  the site has had no other design to bring back');

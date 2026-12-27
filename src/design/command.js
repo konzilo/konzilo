@@ -28,7 +28,9 @@ const refused = (head, refusals) => new DesignRefusal([`${head}:`, ...refusals.m
 const IMAGES = { logo: 'its logo', 'logo-dark': 'its logo for dark backgrounds', icon: 'its site icon' };
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 const FROM_NOW = 'from its next build, which begins now';
-const withImages = (said, images) => (images.length === 0 ? said : `${said}, and with it ${LIST.format(images.map((name) => IMAGES[name]))}`);
+const imagesIn = (images) => LIST.format(images.map((name) => IMAGES[name]));
+const keptImages = (images) => (images.length === 0 ? '' : `. The site keeps ${imagesIn(images)} as ${images.length === 1 ? 'it is, since the one from before is' : 'they are, since those from before are'} gone, from the site's history too`);
+const withImages = (said, images) => (images.length === 0 ? said : `${said}, and with it ${imagesIn(images)}`);
 
 /**
  * The design of the site in `folder`, as the command asks for it.
@@ -98,7 +100,7 @@ export function designOf({ folder, docker = dockerOf({ folder }), by, cwd = proc
       const { saved, refusals } = step('previous', { by });
       if (refusals) throw refused('no design is brought back, and nothing is changed', refusals);
       const which = saved.standard ? 'Konzilo\'s default design ' : saved.file ? `the design before, ${plain(saved.file)}, ` : 'the design before ';
-      return [withImages(`the site has ${which}${FROM_NOW}`, saved.images)];
+      return [`${withImages(`the site has ${which}${FROM_NOW}`, saved.images)}${keptImages(saved.left ?? [])}`];
     },
   };
 }
