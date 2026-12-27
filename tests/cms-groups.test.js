@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { cmsConfig } from '../src/cms/config.js';
 import { formValues, sourceFormat } from '../src/cms/groups/source.js';
 import { siteDescription } from '../src/site-description.js';
+import { working } from './lib/worked.js';
 
 const description = siteDescription(JSON.parse(readFileSync(fileURLToPath(new URL('../site-template/files/site-description.json', import.meta.url)), 'utf8')));
 const { groups: { 'yaml-frontmatter': groups } } = cmsConfig(description, { forgejo: 'http://git', repository: 'a/b', clientId: 'c', site: 'http://site' }).konzilo;
@@ -100,9 +101,9 @@ test('a post nobody could write is told as one that cannot be read, in a moment'
     'refusal.source-key': 'x: { toString: 1 }',
   };
   for (const [name, head] of Object.entries(heavy)) assert.throws(() => format.fromFile(`---\ntitle: A\n${head}\n---\n`), new RegExp(name.replace('.', '\\.')));
-  const from = performance.now();
+  const worked = working();
   format.fromFile(`---\ntitle: A\n${Array.from({ length: 50_000 }, (_, at) => `k${at}: 1`).join('\n')}\n---\n`);
-  assert.ok(performance.now() - from < 5000);
+  assert.ok(worked() < 5000);
 });
 
 test('shows the rest of the editor a post\'s values flat, as they are now', () => {

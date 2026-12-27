@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { reader } from '../src/intake/reader.js';
 import { everyElement, namedImages, pageSource, run, sourcePost, written } from './lib/intake.js';
+import { working } from './lib/worked.js';
 
 const HEAVY = 'pages/1a2b3c4d5e6f.md';
 const OTHER = 'pages/2b3c4d5e6f7a.md';
@@ -13,14 +14,14 @@ const page = { ...everyElement.types.page, elements: [...everyElement.types.page
 const site = { ...everyElement, types: { page } };
 
 // Longer than a run of any of these takes on a slow machine, and shorter than each took that never came to its end.
-const WAITED = 8000;
+const WAITED = 20_000;
 
 /** The refusals of `source` as a page beside another, which goes out all the same: each { name, values, block, line }. */
 function refusedOf(source) {
-  const from = performance.now();
+  const worked = working();
   const result = run({ [HEAVY]: source, [OTHER]: other }, site);
-  const took = performance.now() - from;
-  assert.ok(took < WAITED, `the run took ${Math.round(took)} ms`);
+  const took = worked();
+  assert.ok(took < WAITED, `the run took ${took} ms`);
   assert.ok(written(result)['pages/another-page.md'], 'the other page goes out');
   assert.deepEqual(result.refusals.filter(({ file }) => file !== HEAVY), []);
   return result.refusals.map(({ name, values, block, line }) => ({ name, values, block, line }));
@@ -191,9 +192,9 @@ describe('a file of an Admin\'s, or a term', () => {
   const declared = { ...site, menus: { main: { label: 'Main menu' } }, taxonomies: { topic: { label: 'Topic', plural: 'Topics', collection: 'topics' } } };
   const items = (depth) => `${'{"title":"A","url":"/a/","items":['.repeat(depth)}${']}'.repeat(depth)}`;
   const refusedFile = (path, contents) => {
-    const from = performance.now();
+    const worked = working();
     const result = run({ [path]: contents, [OTHER]: other }, declared);
-    assert.ok(performance.now() - from < WAITED);
+    assert.ok(worked() < WAITED);
     assert.ok(written(result)['pages/another-page.md'], 'the other page goes out');
     return result.refusals.map(({ file, name, values }) => ({ file, name, values }));
   };

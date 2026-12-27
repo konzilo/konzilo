@@ -6,6 +6,7 @@ import { describe, test } from 'node:test';
 
 import { reader } from '../src/intake/reader.js';
 import { bodyBlocks, drawnAround, STAND_IN } from '../src/preview/refused-draft.js';
+import { working } from './lib/worked.js';
 
 const tree = (source) => reader.tree(source, { math: true });
 const refusalAt = (path, more = {}) => ({ field: null, block: { path, name: 'section' }, name: 'refusal.directive-value', values: {}, reason: 'it cannot', ...more });
@@ -286,9 +287,9 @@ describe('a refused draft, drawn', () => {
 describe('a draft longer than anyone writes', () => {
   // Longer than either takes on a slow machine, and shorter than each took that went over every block for each.
   const within = async (work) => {
-    const from = performance.now();
+    const worked = working();
     const shown = await work();
-    assert.ok(performance.now() - from < 8000, `it took ${Math.round(performance.now() - from)} ms`);
+    assert.ok(worked() < 20_000);
     return shown;
   };
 

@@ -14,6 +14,7 @@ import { after, before, describe, test } from 'node:test';
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
 import { siteDescription } from '../src/site-description.js';
+import { working } from './lib/worked.js';
 
 const PEOPLE = {
   'token anna': { login: 'anna', permissions: { push: true, pull: true } },
@@ -175,10 +176,10 @@ describe('the list of titles', () => {
       'menus/main.json': `{ "items": [${'{ "title": "A", "post": { "toString": 1 }, "items": ['.repeat(5000)}${']}'.repeat(5000)}] }`,
     },
   }, async ({ titles }) => {
-    const from = performance.now();
+    const worked = working();
     const answer = await titles('ebba', 'GET', '?posts=every');
     assert.equal(answer.status, 200);
-    assert.ok(performance.now() - from < 5000);
+    assert.ok(worked() < 5000);
     for (const id of ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'eeeeeeeeeeee', 'd0c000000001']) assert.ok(answer.body.titles.some((one) => one.id === id && one.title), id);
     assert.equal(answer.body.titles.find(({ id }) => id === 'iiiiiiiiiiii').title, 'Deep quotes');
   }));
