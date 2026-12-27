@@ -133,27 +133,32 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 # release that changes its rules goes live, Caddy ends every wait of the settings it leaves: a request
 # that waits is an error at once, and so is one that finds no connection to Forgejo. Where nothing of
 # it has been sent to Forgejo, it is handed on to this server itself, by a socket that stays the same
-# as the settings change, and waits on by those in force, asking from the start. One that has waited
-# its time is not handed on, and neither is one that failed in any other way once it was sent, which
-# Forgejo may have taken all the same: no save is made twice. Each is handed on by a connection of its
-# own, since one kept from before may be closed under it as the settings change, and at once again
-# where the server being left still took it, which then closes the connection with nothing done. Its
-# body is held back until it is asked for, as it goes to Forgejo, so that nothing is handed on again
+# as the settings change, and waits on by those in force, asking from the start. As they are left in
+# their turn, that server says so, `X-Konzilo-Again`, and it is handed on anew, from here, so that a
+# request holds two connections however often the settings change. One that has waited its time is not
+# handed on, and neither is one that failed in any other way once it was sent, which Forgejo may have
+# taken all the same: no save is made twice. Each is handed on by a connection of its own, and anew
+# where a server that was just closing took it, which closes the connection with nothing done. Its
+# body is held back until it is asked for, as it goes to Forgejo, so that nothing is handed on anew
 # once any of it has gone there.
-(forgejo_errors) {
+(forgejo_waits_on) {
 	@konzilo_waits_on {
 		not method GET HEAD OPTIONS
 		expression `({vars.konzilo_sent} != "yes" || {err.message}.startsWith("dial ")) && int({time.now.unix}) - int({vars.konzilo_since}) < 90`
 	}
+}
+(forgejo_errors) {
+	import forgejo_waits_on
 	handle @konzilo_waits_on {
 		reverse_proxy unix//tmp/konzilo-saves.sock {
 			header_up -X-Real-IP
 			header_up X-Konzilo-Since {vars.konzilo_since}
 			header_up Expect 100-continue
-			lb_retries 5
+			lb_retries 200
 			lb_retry_match {
 				not method GET HEAD OPTIONS
 			}
+			lb_retry_match expression `{rp.header.X-Konzilo-Again} == "1"`
 			transport http {
 				expect_continue_timeout 2m
 				keepalive off
@@ -178,7 +183,14 @@ http:// {
 	}
 	import forgejo_proxy saves-with-forgejo
 	handle_errors {
-		import forgejo_errors
+		import forgejo_waits_on
+		handle @konzilo_waits_on {
+			header X-Konzilo-Again 1
+			respond 503
+		}
+		handle {
+			error {err.message} {err.status_code}
+		}
 	}
 }
 

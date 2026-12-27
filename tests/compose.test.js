@@ -601,7 +601,7 @@ test('lets a write to Forgejo go on its own question about the hold alone, and o
 
   // A write that waits as the settings are read again is handed on to the server itself.
   const errors = /^\(forgejo_errors\) \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
-  const matcher = /^\t@konzilo_waits_on \{\n([\s\S]*?)\n\t\}$/m.exec(errors)[1].split('\n').map((line) => line.trim());
+  const matcher = /^\(forgejo_waits_on\) \{\n\t@konzilo_waits_on \{\n([\s\S]*?)\n\t\}\n\}$/m.exec(caddyfile)[1].split('\n').map((line) => line.trim());
   assert.deepEqual(matcher, [
     'not method GET HEAD OPTIONS',
     `expression \`({vars.konzilo_sent} != "yes" || {err.message}.startsWith("dial ")) && int({time.now.unix}) - int({vars.konzilo_since}) < ${seconds}\``,
@@ -615,7 +615,11 @@ test('lets a write to Forgejo go on its own question about the hold alone, and o
   assert.ok(inside, 'the server listens on the socket it hands on to');
   assert.match(inside, /^\t\tkonzilo_since \{header\.X-Konzilo-Since\}\n\t\tkonzilo_sent no$/m);
   assert.match(inside, /^\timport forgejo_proxy saves-with-forgejo$/m);
-  assert.match(inside, /^\thandle_errors \{\n\t\timport forgejo_errors\n\t\}$/m, 'and hands on again');
+  assert.match(errors, /^\timport forgejo_waits_on\n\thandle @konzilo_waits_on \{\n\t\treverse_proxy unix/m);
+  // As its settings are left in their turn it says so, and hands on nothing itself, so that a write
+  // holds no more connections the more often they change.
+  assert.match(inside, /^\t\timport forgejo_waits_on\n\t\thandle @konzilo_waits_on \{\n\t\t\theader X-Konzilo-Again 1\n\t\t\trespond 503\n\t\t\}$/m);
+  assert.match(errors, /^\t\t\tlb_retry_match expression `\{rp\.header\.X-Konzilo-Again\} == "1"`$/m);
   assert.match(caddyfile, new RegExp(`^\\tservers ${socket} \\{\\n\\t\\ttrusted_proxies_unix\\n\\t\\}$`, 'm'), 'told whom the request is from');
   assert.match(errors, /^\thandle \{\n\t\terror \{err\.message\} \{err\.status_code\}\n\t\}$/m, 'any other error as it is');
 });
