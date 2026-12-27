@@ -110,8 +110,9 @@ if (parsed.values.foresee && parsed.values.share !== undefined) usage();
 if (Boolean(parsed.values.admins) !== Boolean(parsed.values.pushers) || Boolean(parsed.values.admins) !== Boolean(parsed.values.reviewers)) usage();
 if (parsed.values.unconfirmed !== undefined && !parsed.values.pushers) usage();
 
-// What --granted names, as the guard takes it; a file that cannot be read, or holds no such yes, is
-// a wrong call, so that a yes of another shape never reaches the guard.
+// The yeses that the file --granted names holds, each with the commit it was written for, or none where
+// it is not given; a file that cannot be read, or holds no such list, is a wrong call, so that a yes of
+// another shape never reaches the guard.
 const yesesGiven = () => {
   if (parsed.values.granted === undefined) return [];
   let read = null;

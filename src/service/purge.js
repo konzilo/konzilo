@@ -38,7 +38,7 @@ const LOOK_EVERY = 250;
 // How many purges that have ended are told of.
 const ENDED = 10;
 // How long after it was asked for a purge that waits for forms is taken up by a service that starts
-// again: nobody expects one from longer ago to begin, as one a release that takes none up left.
+// again: nobody expects one from longer ago to begin.
 const TAKEN_UP_WITHIN = 24 * 60 * 60_000;
 
 // `table`: the locks, as locks.js gives them. `control`: what the service shares with the purge's

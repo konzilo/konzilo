@@ -436,33 +436,33 @@ describe('the keeper of a tab\'s lock', () => {
     });
 
     test('says of a form it shuts that a purge waits, then that it is under way, or unfinished, and refuses its save in the same words', async () => {
-      const { keeper, last } = keeping({ shut: 'waiting' });
+      const { keeper, last } = keeping({ shut: { state: 'waiting', waitsFor: null } });
       await keeper.open('articles/aaaaaaaaaaaa');
-      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: 'waiting' });
+      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: { state: 'waiting', waitsFor: null } });
       assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedPurgeWaiting' });
       await keeper.seen({ version: 2, locks: [], purge: { id: 'p1', state: 'running', reload: false } });
-      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: 'running' });
+      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: { state: 'running', waitsFor: null } });
       assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedPurge' });
       await keeper.seen({ version: 3, locks: [], purge: { id: 'p1', state: 'unfinished', reload: false } });
       assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedPurgeUnfinished' });
     });
 
     test('says of a form it shuts that a purge waits for an update, and then that it is under way', async () => {
-      const { keeper, last } = keeping({ shut: 'waiting' });
+      const { keeper, last } = keeping({ shut: { state: 'waiting', waitsFor: null } });
       await keeper.open('articles/aaaaaaaaaaaa');
       await keeper.seen({ version: 2, locks: [], purge: { id: 'p1', state: 'waiting', waitsFor: 'update', reload: false } });
-      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: 'waitingForUpdate' });
+      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: { state: 'waiting', waitsFor: 'update' } });
       assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedPurgeWaiting' });
       await keeper.seen({ version: 3, locks: [], purge: { id: 'p1', state: 'running', reload: false } });
-      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: 'running' });
+      assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: { state: 'running', waitsFor: null } });
     });
 
     test('says of a form it shuts that a purge waits for a backup, an export or a build, and refuses a save as of one that waits', async () => {
-      const { keeper, last } = keeping({ shut: 'waiting' });
+      const { keeper, last } = keeping({ shut: { state: 'waiting', waitsFor: null } });
       await keeper.open('articles/aaaaaaaaaaaa');
-      for (const [waitsFor, purge] of [['backup', 'waitingForBackup'], ['export', 'waitingForExport'], ['build', 'waitingForBuild']]) {
+      for (const waitsFor of ['backup', 'export', 'build']) {
         await keeper.seen({ version: 2, locks: [], purge: { id: 'p1', state: 'waiting', waitsFor, reload: false } });
-        assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge });
+        assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: { state: 'waiting', waitsFor } });
         assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedPurgeWaiting' });
       }
     });

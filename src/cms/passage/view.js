@@ -94,6 +94,7 @@ function passageSubject(passage, service, collections) {
       return purge.reason === 'published' ? h(PublishedFiles, { key: 'paths', paths: purge.paths }) : null;
     },
     doneWords: say('passage.purgeDone'),
+    unknownWords: say('passage.purgeUnknown'),
   };
 }
 

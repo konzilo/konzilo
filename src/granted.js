@@ -1,10 +1,12 @@
 // What a person has said yes to removing in another way than an operator's code, as the build's
 // deletion guard takes it (ADR 0028): an Admin's yes to a data source's run held back, which the
 // service writes, the builder hands the intake, and the intake reports what of it a build removed.
-// One shape for all of them, { posts, dated, rows }: `posts` the posts withdrawn, by the ledger's key
-// for each; `dated` those dated ahead, by the same, which come back by themselves at their date, so
+// What a yes names has one shape, { posts, dated, rows }: `posts` the posts withdrawn, by the ledger's
+// key for each; `dated` those dated ahead, by the same, which come back by themselves at their date, so
 // that a yes to that is none to removing them for good; and `rows` by their dataset's name, each as
-// rowKey() gives it. It reads values, and reaches nothing.
+// rowKey() gives it. The builder hands the intake a list of yeses, each in that shape with the source
+// commit it was written for, [{ commit, posts, dated, rows }], as what it covers goes by what the source
+// has held since (still-granted.js). It reads values, and reaches nothing.
 
 export const NOTHING_GRANTED = Object.freeze({ posts: Object.freeze([]), dated: Object.freeze([]), rows: Object.freeze({}) });
 

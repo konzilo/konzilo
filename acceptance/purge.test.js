@@ -383,7 +383,7 @@ describe('an Admin\'s purge', () => {
             ${does}`);
           holds('if (!control.takeBuilds(mark(Date.now()))) throw new Error("the builds are held already");');
           await go(ebba.page, '#/collections/articles');
-          await anna.page.getByText('A backup of the site is being taken. The purge runs once it is done.').waitFor({ timeout: 60_000 });
+          await anna.page.getByText('A backup of the site is being taken. The purge runs once the backup is done.').waitFor({ timeout: 60_000 });
           await anna.page.getByRole('button', { name: 'Stop waiting' }).waitFor();
           holds('control.releaseBuilds();');
           await purgedOnPage(anna.page, post.title);
