@@ -85,7 +85,7 @@ describe('a source whose files speak to Git', () => {
   test('is built from the real Forgejo with what an Editor saved in it, the one name no folder can hold refused alone', async () => {
     const [article] = (await api('/contents/articles')).filter(({ name }) => name.endsWith('.md'));
     const [, fields] = /^---\n([\s\S]*?)\n---\n/.exec((await fileOf(article.path)).text);
-    const own = fields.split('\n').filter((line) => /^(?:date|author|authors|category|tags): \S/.test(line));
+    const others = fields.split('\n').filter((line) => !/^(?:title|headline|slug|status):/.test(line)).join('\n');
     const post = `articles/${randomBytes(6).toString('hex')}.md`;
     const picture = `media/boat-${randomBytes(5).toString('hex')}.png`;
     const long = `articles/${'n'.repeat(300)}.md`;
@@ -94,7 +94,7 @@ describe('a source whose files speak to Git', () => {
       '.lfsconfig': '[lfs]\n\turl = http://nowhere.invalid/taken\n\tfetchexclude = *\n',
       '.gitattributes': `${attributes.text}articles/** working-tree-encoding=UTF-16\n`,
       [picture]: await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#246' } }).png().toBuffer(),
-      [post]: `---\ntitle: Båten på ön\nslug: baten-pa-on\nstatus: published\n${own.join('\n')}\n---\n\nThe boat lies at the quay.\n\n![A boat at a quay](/${picture})\n`,
+      [post]: `---\ntitle: Båten på ön\nheadline: Båten på ön\nslug: baten-pa-on\nstatus: published\n${others}\n---\n\nThe boat lies at the quay.\n\n![A boat at a quay](/${picture})\n`,
       [long]: 'A post nobody can open.\n',
     };
     const { commit } = await api('/contents?sudo=ebba', {
@@ -102,7 +102,7 @@ describe('a source whose files speak to Git', () => {
       body: JSON.stringify({ message: 'A save', files: Object.entries(saved).map(([path, contents]) => ({ path, content: Buffer.from(contents).toString('base64'), ...(path === '.gitattributes' ? { operation: 'update', sha: attributes.sha } : { operation: 'create' }) })) }),
     });
     const record = await buildOf(commit.sha);
-    assert.equal(record.outcome, 'live');
+    assert.equal(record.reason, null, 'the build itself went through');
     assert.deepEqual(record.posts[post].state, 'live', JSON.stringify(record.posts[post]));
     assert.deepEqual(record.refusals.map(({ file, name }) => [file, name]), [[long, 'refusal.file-name-long']]);
     assert.ok(record.warnings.some(({ file, name }) => file === '.lfsconfig' && name === 'warning.git-settings'));
