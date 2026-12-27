@@ -16,9 +16,8 @@
 import { getImage } from 'astro:assets';
 import { design, folder } from 'virtual:konzilo/design';
 import { labelIn } from '../catalogues.js';
-import { iconHtml } from '../design/directives/icons.js';
-import { serviceOf } from '../design/directives/actions.js';
 import { FRAME_CELLS, footerBrand, footerFromDesign, footerSlot, headerProps, languageProps, menuProps, pageProps } from '../design/frame/design-props.js';
+import { footerLines, socialRow } from '../design/frame/footer-cells.js';
 import { contextIfAny, designPage as pageContext } from '../design/render/context.js';
 import { escapeText, tag } from '../design/render/html.js';
 import { headerWords } from '../design/words.js';
@@ -96,35 +95,6 @@ async function logosOf(settings) {
   return { light: served(design.assets.logo), dark: served(design.assets['logo-dark']), placeholder: true };
 }
 
-// An address a text of the settings may link to.
-const ADDRESS = /^(?:https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i;
-
-// A setting's text as a cell of the footer shows it: its lines kept, and a link written as Markdown
-// writes one, `[Konzilo](https://www.konzilo.com/)`, drawn as a link. Nothing for an empty text.
-function lines(text) {
-  if (typeof text !== 'string' || text.trim() === '') return '';
-  const line = (words) => {
-    let html = '';
-    let at = 0;
-    for (const { index, 0: whole, 1: label, 2: href } of words.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
-      if (!ADDRESS.test(href)) continue;
-      html += escapeText(words.slice(at, index)) + tag('a', { href: based(href) }, escapeText(label));
-      at = index + whole.length;
-    }
-    return html + escapeText(words.slice(at));
-  };
-  return tag('p', { class: 'kz-footer-muted' }, text.trim().split(/\r\n|\r|\n/).map(line).join('<br>'));
-}
-
-// The menu of the social links as a row of icons, each a service's by its address, an envelope for an
-// email address and the sign of a feed for a feed, named by its entry's title.
-function socialRow(entries) {
-  const links = entries.filter(({ url }) => url);
-  if (links.length === 0) return '';
-  const icon = (href) => (href.startsWith('mailto:') ? 'mail' : /\/feed\/?$|\.rss$/.test(href) ? 'rss' : serviceOf(href)?.icon ?? 'external-link');
-  return tag('ul', { class: 'kz-footer-social' }, links.map(({ title, url }) => tag('li', {}, tag('a', { href: based(url), 'aria-label': title }, iconHtml(icon(url))))).join(''));
-}
-
 // The publisher's details, those Sweden's e-handelslagen asks a site that offers services to give,
 // from the publisher of the search and sharing settings: its name, then, where filled, its
 // organisation number, postal address, email, VAT number, trade register and supervisory authority;
@@ -194,10 +164,10 @@ export async function siteFrame(url, entry = null) {
   const footer = footerSettings(design.settings.footer);
   const content = {
     'upper-a1': { content: footerBrand(design, site) },
-    'upper-b1': { content: socialRow(social) },
-    'upper-a2': { content: lines(settings.footerText) },
+    'upper-b1': { content: socialRow(social, based) },
+    'upper-a2': { content: footerLines(settings.footerText, based) },
     'upper-b2': { links: menu.filter(({ href }) => href).map(({ label, href, current }) => ({ label, href, current })) },
-    'lower-b1': { content: lines(settings.footerNote) },
+    'lower-b1': { content: footerLines(settings.footerNote, based) },
     'lower-a2': { links: legalPages(settings).map(({ title, url: address }) => ({ label: title, href: based(address) })) },
   };
   const publisher = footerSlot(footer, FRAME_CELLS.publisher);
