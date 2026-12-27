@@ -215,7 +215,7 @@ test('refuses in plain words, with no stack, outside a site\'s folder', () => {
   try {
     const run = konzilo(['export', '--release-only'], folder);
     assert.equal(run.status, 1, run.stderr);
-    assert.match(run.stderr, /^konzilo: (?:this folder's Compose project cannot be read|Docker is not installed here)/);
+    assert.match(run.stderr, /^konzilo: \S+ holds no site: run konzilo export in a site's folder, which holds its package\.json and \.env$/m);
     assert.doesNotMatch(run.stderr, /\.\n$/, 'no full stop at the end');
     assert.doesNotMatch(run.stderr, /^\s+at /m, 'no stack');
     assert.doesNotMatch(run.stderr, /konzilo: konzilo/);

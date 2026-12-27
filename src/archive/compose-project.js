@@ -13,9 +13,9 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
-import { passwordsMissing } from '../developer/local-passwords.js';
 import { letContainersRead } from '../developer/person-overlay.js';
 import { thisPerson, userOn } from '../developer/person.js';
+import { passwordsMissing } from '../local-copy-files.js';
 import { isLocalName } from '../local-names.js';
 import { recordedFolders, storeOf } from '../launcher/store.js';
 import { heldSite } from '../update/site-hold.js';

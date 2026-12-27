@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { formerStyles } from './former-styles.js';
 import { lineOf } from './json-line.js';
 import { FORMER, PACKAGE } from './launcher/release-package.js';
 
@@ -34,3 +35,7 @@ export function formerPackages(folder) {
       return `${LOCK}:${lineOf(text, 'packages', path)}: warning: the package ${called} is made for ${FORMER}, the former name of ${PACKAGE}, which resolves nowhere now: take a version of it made for ${PACKAGE}, or do without it`;
     });
 }
+
+// What the site in `folder`, whose pages are made, is told that stops nothing, as lines: the former names
+// in its own styles, and the packages made for the core by its former name.
+export const formerNamesTold = (folder) => [...formerStyles(folder), ...formerPackages(folder)];

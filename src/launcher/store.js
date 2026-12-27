@@ -11,7 +11,8 @@
 //     core/                          the Compose files unpacked, which KONZILO_CORE names
 //     cli/node_modules/@konzilo/core/   the package, its dependencies beside it by the release's lock,
 //                                    and @kntnt/konzilo a link to it, where an earlier launcher and
-//                                    an earlier release look for it, and put it themselves
+//                                    an earlier release look for it, and put it themselves: there
+//                                    @konzilo/core becomes the link (nameByBoth())
 //   <store>/sites/<id>.json          what a site's folder runs, { folder, release, before, failed,
 //                                    untried, brought }, as siteRecord() gives it; the id the first
 //                                    16 hex of its path's SHA-256, `outside` outside one
@@ -34,7 +35,7 @@ import { whyUnfetched } from './address.js';
 import { writeWhole } from './files.js';
 import { compareVersions, majorOf, versionOf } from './pick.js';
 import { readableByAll } from './readable.js';
-import { filesTaken, FORMER, PACKAGE, PACKAGE_NAMES } from './release-package.js';
+import { filesTaken, PACKAGE, PACKAGE_NAMES } from './release-package.js';
 import { LauncherRefusal } from './site.js';
 import { checkFile } from './signatures.js';
 
@@ -53,6 +54,34 @@ export const coreOf = (store, version) => join(releaseFolder(store, version), 'c
 export function commandOf(store, version) {
   const commands = PACKAGE_NAMES.map((name) => join(releaseFolder(store, version), 'cli', 'node_modules', name, 'bin', 'konzilo.js'));
   return commands.find((command) => existsSync(command)) ?? commands[0];
+}
+
+// Has the package in `modules`, a node_modules, found by both its names: a link by the one it lacks
+// to the other.
+function linkNames(modules) {
+  const paths = PACKAGE_NAMES.map((name) => join(modules, name));
+  const [there, lacking] = existsSync(paths[0]) ? paths : paths.toReversed();
+  if (!existsSync(there) || existsSync(lacking)) return;
+  mkdirSync(dirname(lacking), { recursive: true });
+  try {
+    symlinkSync(relative(dirname(lacking), there), lacking);
+  } catch (error) {
+    // Another run linked it meanwhile.
+    if (error.code !== 'EEXIST') throw error;
+  }
+}
+
+// Has the package of the release `version`, which an earlier launcher may have laid down by its former
+// name alone, found by both, as a site's own scripts count on (compose/README.md). Its launcher is
+// renewed by a person alone, so that the release's own command does this too, as it starts. Nothing is
+// written in another account's store, and where this one's takes no file, the command runs all the same.
+export function nameByBoth(store, version) {
+  const modules = join(releaseFolder(store, version), 'cli', 'node_modules');
+  try {
+    if (statSync(modules).uid === process.getuid?.()) linkNames(modules);
+  } catch (error) {
+    if (!error.code) throw error;
+  }
 }
 
 // Whether the store holds the release `version` whole.
@@ -389,11 +418,10 @@ export async function fetchRelease({ store, release: { version, files }, key, se
     if (manifest.name !== taken.name || manifest.version !== version) throw new LauncherRefusal(`${taken.pack}, though signed, is not the package of ${taken.name} ${version}`);
     copyFileSync(join(core, 'package-lock.json'), join(cli, 'package-lock.json'));
     installDependencies({ cli, core, server });
-    const [unpacked, former] = [PACKAGE, FORMER].map((name) => join(cli, 'node_modules', name));
+    const unpacked = join(cli, 'node_modules', PACKAGE);
     mkdirSync(unpacked, { recursive: true });
     ran('tar', ['-x', '-z', '-f', pack, '-C', unpacked, '--strip-components=1'], `cannot unpack ${pack}`);
-    mkdirSync(dirname(former), { recursive: true });
-    symlinkSync(relative(dirname(former), unpacked), former);
+    linkNames(join(cli, 'node_modules'));
     writeFileSync(join(work, 'ready'), `${version}\n`);
     const folder = releaseFolder(store, version);
     if (!stored(store, version)) {
