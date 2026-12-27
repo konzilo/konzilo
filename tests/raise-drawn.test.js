@@ -25,6 +25,12 @@ test('names each class and custom property of before on the pages it met and in 
   assert.deepEqual(await formerlyNamed(siteOf({ '/': page('kz-form'), '/hill/': page('site-form'), '/_astro/a.css': ['text/css', '.kz-form { color: red; }'] }), MEETS), []);
 });
 
+test('leaves an animation of the site\'s own its name, which the stylesheet that uses it gives it', async () => {
+  const css = '@keyframes konzilo-late { to { opacity: 1; } } @-webkit-keyframes kn-in { to { opacity: 1; } } .kz-form { animation: konzilo-late 1s; } .konzilo-late { color: red; }';
+  assert.deepEqual(await formerlyNamed(siteOf({ '/': page('kz-form'), '/hill/': page('kz-form'), '/_astro/a.css': ['text/css', css] }), MEETS), ['the stylesheet /_astro/a.css has konzilo-late']);
+  assert.deepEqual(await formerlyNamed(siteOf({ '/': page('kz-form'), '/hill/': page('kz-form'), '/_astro/a.css': ['text/css', css.replace(/ \.konzilo-late .*$/, '')] }), MEETS), []);
+});
+
 test('proves nothing of a site whose pages have no stylesheet', async () => {
   await assert.rejects(formerlyNamed(siteOf({ '/': ['text/html', '<p></p>'] }), MEETS), /no page the site shows has a stylesheet/);
 });
