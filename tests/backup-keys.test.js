@@ -17,7 +17,7 @@ import { opensKey } from '../src/backup/keys.js';
 import { placeOf, rcloneOf } from '../src/backup/place.js';
 import { resticOf } from '../src/backup/restic.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-keys-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-backup-keys-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 const HOUR = 3_600_000;
 
