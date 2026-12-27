@@ -78,9 +78,10 @@ function corePass(files, site, options) {
 // (src/design/steps.js).
 //
 // The core's own steps run first, at every build, over the settings and the design alone where the
-// site's steps have nothing to run, and over the posts too on the built-in templates, and their changes
-// go in the same save; the record of the step reached is the site's steps' alone. What the core's steps could not bring forward the save's message names; the
-// intake warns of what it leaves at every build until an Admin puts it right.
+// site's steps have nothing to run, and over the posts too on the built-in templates, and their
+// changes go in the same save; the record of the step reached is the site's steps' alone. What the
+// core's steps could not bring forward the save's message names; the intake warns of what it leaves at
+// every build until an Admin puts it right.
 //
 // Gives a function of { folder, versions, previous }, the source's checkout, each file's version in
 // it and the last build's record, which gives { ran: false } where there is no step to run,
