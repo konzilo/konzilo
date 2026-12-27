@@ -65,7 +65,14 @@
      without an icon after it: the three are one idea and behave alike, and the card itself answers the pointer. */
   .kz-card-arrow { margin-block-start: auto; color: var(--kz-link); align-self: flex-start; }
   .kz-card:dir(rtl) .kz-card-arrow { transform: scaleX(-1); }
-  .kz-card-contacts { display: grid; gap: 0.5em; list-style: none; padding: 0; }
+  /* A card's contacts, each with the icon of its kind. A number and an address for mail are links; what is no such link by
+     itself, `.kz-card-contact`, such as a postal address, may have several lines, its icon on the first. A note stands
+     under the words of its contact. */
+  .kz-card-contacts { display: grid; gap: 0.5em; list-style: none; padding: 0; color: var(--kz-text-muted); }
+  .kz-card-contacts .kz-card-contact { display: inline-flex; align-items: flex-start; gap: 0.5em; overflow-wrap: anywhere; }
+  .kz-card-contact > .kz-icon { margin-block: calc((1lh - 1em) / 2); }
+  .kz-card-contact > span { min-inline-size: 0; }
+  .kz-card-contact-note { display: block; margin-inline-start: 1.5em; }
   .kz-card-contacts a { display: inline-flex; align-items: center; gap: 0.5em; color: var(--kz-link); text-underline-offset: 0.18em; overflow-wrap: anywhere; }
   /* On paper a card stays on one sheet, and a card on a plate of its own, whose fill and shadow may not print, keeps its
      edge by a hairline. */

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A site's own template can draw its fields as cards, in the design's one look of a card, with no stylesheet of its own. The parts `page-parts/CardGrid.astro` and `page-parts/Card.astro` in `@konzilo/core/astro/` take a picture or none, an eyebrow, a heading with its level, lines of text, contacts, each a telephone number, an email address or a postal address, and actions. A card of the site's and one of a post stand side by side in one grid, and both change when an Admin imports another design. [How they are used](docs/site-design.md#cards-of-a-templates-own).
+
 ## [0.45.0] – 2026-12-27
 
 ### Before you update from 0.44.1

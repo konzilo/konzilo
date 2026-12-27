@@ -237,6 +237,8 @@ Each is `@konzilo/core/astro/<name>`, with the props the comment at its top give
 | `page-parts/TitleBand.astro` | The title of a page without a hero | [TitleBand.astro](../src/astro/page-parts/TitleBand.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/TermOpening.astro` | The opening of a term's page | [TermOpening.astro](../src/astro/page-parts/TermOpening.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/Section.astro` | A section of a template's own | [Section.astro](../src/astro/page-parts/Section.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/CardGrid.astro` | Cards side by side, a template's own and the core's, by the `place` it stands in | [CardGrid.astro](../src/astro/page-parts/CardGrid.astro), [Cards of a template's own](site-design.md#cards-of-a-templates-own) |
+| `page-parts/Card.astro` | A card, by its `image`, `eyebrow`, `heading` with a `level` and a `headingId`, `text`, `contacts`, `actions` and `href`, or by a `post` | [Card.astro](../src/astro/page-parts/Card.astro), [Cards of a template's own](site-design.md#cards-of-a-templates-own) |
 | `page-parts/Actions.astro` | Links as actions | [Actions.astro](../src/astro/page-parts/Actions.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/ValueList.astro` | Values under their labels | [ValueList.astro](../src/astro/page-parts/ValueList.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/SmallPrint.astro` | Small print | [SmallPrint.astro](../src/astro/page-parts/SmallPrint.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |

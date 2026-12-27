@@ -4,7 +4,7 @@
 import { serviceOf } from '../directives/actions.js';
 import { iconHtml } from '../directives/icons.js';
 import { surfaceOf } from '../directives/surfaces.js';
-import { escapeAttribute, escapeText, tag } from './html.js';
+import { escapeAttribute, escapeText, tag, voidTag } from './html.js';
 
 // A piece's own class with those a template gives its component.
 const classed = (own, given) => [own, given].filter(Boolean).join(' ');
@@ -153,3 +153,62 @@ export function sidenote({ heading, level = 3, surface = surfaceOf('sidenote'), 
     heading ? tag(`h${level}`, { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes }, heading) : '',
     html);
 }
+
+// ---------- A card ----------
+
+/**
+ * A series of cards, whose number sets its columns (cards.css).
+ * @param {string | string[]} cards Each card's HTML, or in a list each `<li>`'s.
+ * @param {object} [attributes] Any attribute of the series besides its class.
+ * @param {string} [name] Its element, `ul` where it is a list.
+ */
+export const cardGrid = (cards, { class: className, ...attributes } = {}, name = 'div') => tag(name, { class: classed('kz-card-grid kz-cards', className), ...attributes }, cards);
+
+/**
+ * A card: its picture, its eyebrows, its heading and what it holds under it, those it has.
+ * @param {object} parts
+ * @param {string} [parts.picture] Its `<img class="kz-card-picture">`, or the symbol that stands in its place.
+ * @param {{ html: string, attributes?: object }[]} [parts.eyebrows]
+ * @param {{ name?: string, type?: string, html: string, attributes?: object }} [parts.heading] Its element, its text
+ *   style, its words as HTML, and any attribute besides, such as its id.
+ * @param {string | string[]} [parts.html] What it holds.
+ * @param {boolean} [parts.together] Whether its words stand in a box of their own, as beside a picture.
+ * @param {{ variant?: string, surface?: string, class?: string }} [props] `variant`, what kind of card it is; `surface`,
+ *   its plate; any attribute besides.
+ */
+export function card({ picture = '', eyebrows = [], heading, html = '', together = false }, { variant, surface, class: className, ...attributes } = {}) {
+  const words = [
+    eyebrows.map((eyebrow) => tag('p', { class: 'kz-card-eyebrow', 'data-konzilo-type': 'label', ...eyebrow.attributes }, eyebrow.html)),
+    heading ? tag(heading.name ?? 'h3', { class: 'kz-card-heading', 'data-konzilo-type': heading.type ?? 'heading-5', ...heading.attributes }, heading.html) : '',
+    html,
+  ];
+  return tag('article', { class: classed('kz-card', className), 'data-konzilo-variant': variant, 'data-konzilo-surface': surface, ...attributes },
+    picture, together ? tag('div', { class: 'kz-card-body' }, words) : words);
+}
+
+// A card's picture, from its attributes as an <img>; none for none.
+export const cardPictureLook = () => ({ class: 'kz-card-picture' });
+export const cardPicture = (image) => (image ? voidTag('img', { ...cardPictureLook(), ...image }) : '');
+
+// A card's heading that leads where the whole card then leads.
+export const cardLink = (href, html) => tag('a', { class: 'kz-card-link', href }, html);
+
+// What is written on a paragraph of a card's: on one drawn here, and on one the core drew, which is given it (retagged()).
+export const cardTextLook = () => ({ class: 'kz-card-text', 'data-konzilo-type': 'small' });
+export const cardText = (html, attributes = {}) => tag('p', { ...cardTextLook(), ...attributes }, html);
+
+// The icon of each kind of contact.
+const CONTACT_ICONS = Object.freeze({ phone: 'phone', email: 'mail', address: 'map-pin' });
+
+/**
+ * One of a card's contacts, an item of their list: the icon of its kind and its words, a link where it leads somewhere,
+ * and a note after them.
+ * @param {{ kind: string, html: string, lines?: boolean, link?: object, note?: string }} contact `kind`, one of
+ *   CONTACT_ICONS; `html`, its words; `lines`, whether they are no number or address for mail but lines of text; `link`,
+ *   the link's attributes, left out where it is none; `note`, words of its own, as HTML.
+ * @param {object} [attributes] Any attribute of the item, such as its mark.
+ */
+export const cardContact = ({ kind, html, lines = false, link, note }, attributes = {}) => tag('li', attributes,
+  tag(link ? 'a' : 'span', { ...(lines ? { class: 'kz-card-contact' } : {}), ...link }, iconHtml(CONTACT_ICONS[kind]), lines ? tag('span', {}, html) : html),
+  note ? ` ${tag('span', { class: 'kz-card-contact-note' }, note)}` : '');
+export const cardContacts = (items) => tag('ul', { class: 'kz-card-contacts', 'data-konzilo-type': 'small' }, items);

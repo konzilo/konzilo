@@ -48,9 +48,46 @@ The frame reads these of the site's own settings and menus, where the site descr
 | `page-parts/PageBody.astro`, `TitleBand.astro` | A page: its body as bands across the page, with the page's title first where the body opens with no hero, and that title alone |
 | `page-parts/TermOpening.astro` | The opening of a term's page |
 | `page-parts/Section.astro`, `Actions.astro`, `ValueList.astro`, `SmallPrint.astro` | What `:::section`, `:::list{type="actions"}`, `:::list{type="values"}` and `::small` draw in a body, from a template |
+| `page-parts/CardGrid.astro`, `Card.astro` | Cards of a template's own, beside the core's of a post, in the design's one look of a card ([below](#cards-of-a-templates-own)) |
 | `presentations/Cards.astro`, `Featured.astro`, `Filtered.astro`, `Rows.astro` | A post list, as its presentation of that name draws it, with a presentation's props |
 
 A page has one `<h1>`, its title, which `PageBody` sees to. It is the heading of the hero that opens the body, or, where the design's `hero.h1` is `below`, that of the band under it. Where the body opens with anything else, it stands in the title band. A hero's heading is always the page's title, so any other hero has the same words at the level of its place, with the look of a hero's: an `<h2>` in a band of its own, and within another component one level below the heading it stands under. With `title={false}`, as the built-in templates have it on a canvas, there is no title band, and the first hero has the `<h1>` wherever it stands. `ArticleBody` leaves the `<h1>` to the article's opening. A template that draws `<Body>` in neither has an `<h1>` in each hero. No menu of a page's headings lists a hero's, which has no `id`. A hero does not show the breadcrumbs again either: its `::breadcrumbs` draws nothing where the title band, an article's opening or a hero before it has them.
+
+### Cards of a template's own
+
+`CardGrid` and `Card` draw a template's own fields as the core draws a post in a list of cards. The markup is the same, so the cards follow every setting the design has of one, and take the next design with the rest, without a stylesheet of the site's.
+
+```astro
+---
+import Card from '@konzilo/core/astro/page-parts/Card.astro';
+import CardGrid from '@konzilo/core/astro/page-parts/CardGrid.astro';
+
+const { posts, place } = Astro.props;
+---
+<CardGrid place={place}>
+  {posts.map(({ entry: { data } }) => (
+    <Card
+      image={data.image} eyebrow={data.eyebrow} heading={data.title} text={data.visitors}
+      contacts={[
+        { address: [data.street, `${data.locality} ${data.postalCode}`] },
+        { telephone: data.telephone, note: 'Weekdays 9 to 5' },
+        { email: data.email },
+      ]}
+      actions={[{ label: 'Book a visit', href: data.booking }]}
+    />
+  ))}
+</CardGrid>
+```
+
+- **What is left out or empty is not drawn,** so a card has a picture or none, and a template passes a field without asking whether it is filled in.
+- **`heading`** is an `<h3>`, or of the `level` it is given, and looks the same at each. Its id is made from its words, as in a body, unless `headingId` gives another. An empty `headingId` leaves the id out.
+- **`text`** is a line, or a list of lines, each a paragraph. The slot holds HTML that stands under them.
+- **`contacts`** are each a `telephone`, an `email` or an `address`, the last with its line breaks or as a list of its lines. A telephone number and an email address are links by themselves, and `(0)` after a country code is shown but not called. `href` leads a contact somewhere else: a postal address to a map, or a number written as in its own country to `tel:` and the whole number. `note` stands after the contact.
+- **`href`** makes the whole card lead there, on the ground the design gives such a card. A card that holds another link, such as an action or an email address, cannot: there only the heading leads on.
+- **`post`**, with the `{ entry, url }` a presentation and `relatedPosts()` have, draws the core's own card of that post. Whatever else is given stands in place of the post's own, so `<Card post={post} />` and a site's own cards share a grid.
+- **`place`** on the grid, as a presentation is given it, says where the grid stands, by which its pictures are made in the right widths. Within a `Section` or a `PageBody` it is not needed.
+
+Any other attribute goes on the element, a class among them.
 
 ## The design an Admin imports
 
@@ -328,7 +365,7 @@ A sidenote stands beside the text only in the reading area `ArticleBody` draws, 
 | `.kz-timeline`, `.kz-timeline-item`, `.kz-timeline-heading` | `:::cards` with numbers or times as markers, each step and its heading | `numbering`; `marker` |
 | `.kz-reasons`, `.kz-reason`, `.kz-reason-heading` | `:::cards` with a sign as marker, each reason and its heading | `sign`: `check`, `cross` or `dash` |
 | `.kz-cards`, `.kz-card-grid`, `.kz-cards-intro`, `.kz-cards-label`, `.kz-cards-nav` | `:::cards` and a list of posts as cards, their grid, the words before them, their label, and the `nav` of cards that lead on | `symbol`; `picture`: `behind` |
-| `.kz-card`, `.kz-card-picture`, `.kz-card-symbol`, `.kz-card-body`, `.kz-card-eyebrow`, `.kz-card-heading`, `.kz-card-link`, `.kz-card-text`, `.kz-card-contacts`, `.kz-card-arrow` | A card and its parts | `variant`: `link` or `person`; `surface` |
+| `.kz-card`, `.kz-card-picture`, `.kz-card-symbol`, `.kz-card-body`, `.kz-card-eyebrow`, `.kz-card-heading`, `.kz-card-link`, `.kz-card-text`, `.kz-card-contacts`, `.kz-card-contact`, `.kz-card-contact-note`, `.kz-card-arrow` | A card and its parts, among them its contacts: one that is lines of text, as a postal address is, and the note after one | `variant`: `link` or `person`; `surface` |
 | `.kz-accordion`, `.kz-accordion-item`, `.kz-accordion-summary`, `.kz-accordion-label`, `.kz-accordion-chevron`, `.kz-accordion-content` | An `:::accordion`, each question, what opens it, its words, its arrow and its answer | `accordion-mode`: `single` or `multiple`; `all-questions` |
 | `.kz-tabs`, `.kz-tabs-intro`, `.kz-tabs-label`, `.kz-tabs-item`, `.kz-tabs-tab`, `.kz-tabs-panel`, `.kz-tabs-parts`, `.kz-tabs-text` | `:::tabs`, the words before them, their label, each tab, its button, its panel, and in the panel its parts and its text |  |
 | `.kz-choice`, `.kz-choice-label`, `.kz-choice-item`, `.kz-choice-answer`, `.kz-choice-panel` | A `:::choice`, its question, each answer, its button and what it opens |  |

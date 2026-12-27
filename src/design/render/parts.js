@@ -19,13 +19,14 @@ import { DECK_LINE, headedLayout, sectionLayout, sectionParts } from '../../form
 import { BUILT_IN_TAXONOMIES } from '../../format/built-in-types.js';
 import { heroBand, heroHtml } from './hero.js';
 import { contactOf } from '../directives/cards.js';
+import { surfaceOf } from '../directives/surfaces.js';
 import { escapeText, tag, voidTag } from './html.js';
-import { actionLink, actionsRow, asideBlock, breakable, deckLook, eyebrowLook, grouped, headingGroup, headingLook, headingsMenu, readingArea } from './pieces.js';
-import { breadcrumbsHtml, groupEyebrows, sectionAttributes, sectionPhoto, withBodySizes, withSeriesSizes } from './render.js';
+import { actionLink, actionsRow, asideBlock, breakable, card, cardContact, cardContacts, cardGrid, cardLink, cardPicture, cardText, cardTextLook, deckLook, eyebrowLook, grouped, headingGroup, headingLook, headingsMenu, readingArea } from './pieces.js';
+import { breadcrumbsHtml, groupEyebrows, sectionAttributes, sectionPhoto, withBodySizes, withCardSizes, withSeriesSizes } from './render.js';
 import { allElements, classesOf, hasClass, innerHtml, retagged, textOfHtml, topElements } from './scan.js';
 import { postPicture, ratioOf, teaserCard } from './teasers.js';
 import { withTableRuns } from './table-runs.js';
-import { cornerToCorner, heroPictureOf, imageSizes, portraitPictureOf, seriesPicture } from '../images.js';
+import { cornerToCorner, heroPictureOf, imageSizes, isPlace, portraitPictureOf, seriesPicture } from '../images.js';
 
 const innerOf = innerHtml;
 
@@ -225,6 +226,9 @@ export const looseSection = (html, ctx) => sectionFrom(blocksOfHtml(String(html 
 // spaces hyphens.
 export const headingIdOf = (text) => String(text ?? '').toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 
+// The element of a heading of a level a template gives, `usual` where it gives none.
+const headingName = (level, usual) => `h${Math.min(6, Math.max(1, Number(level) || usual))}`;
+
 /**
  * A section a template writes itself, with the markup a :::section in a body gets: its eyebrows, heading, deck and
  * actions, and its body, read together by the section's rules, so that a deck before a form stands in the body, and
@@ -249,7 +253,7 @@ export function section({ surface, anchor, align, eyebrow, heading, level = 2, h
   if (heading) {
     const own = headingId ?? headingIdOf(heading);
     const id = own && own !== anchor ? own : undefined;
-    const name = `h${Math.min(6, Math.max(1, Number(level) || 2))}`;
+    const name = headingName(level, 2);
     blocks.push({ kind: 'heading', plain: tag(name, { id }, escapeText(heading)), head: () => tag(name, { ...headingLook('heading-2'), id }, escapeText(heading)) });
   }
   if (deck) {
@@ -307,6 +311,98 @@ export function valueList(items = [], { label } = {}) {
 
 // Small print, as ::small draws it: its words, HTML a template has written safe.
 export const smallPrint = (html) => (String(html ?? '').trim() ? tag('p', { class: 'kz-fine-print', 'data-konzilo-type': 'small' }, String(html).trim()) : '');
+
+// ---------- A card ----------
+
+/**
+ * A card a template writes, with the markup the core's own cards have: those of a post list, and of a :::cards in a body.
+ * One with an `href`, and no other link in it, leads there as a whole, on the plate the design gives such a card.
+ * @param {object} options
+ * @param {{ src: string, alt: string } | null} [options.picture] Its picture, as postPicture() makes it.
+ * @param {string | string[]} [options.eyebrow] @param {string} [options.heading]
+ * @param {number} [options.level] The heading's level, 3 by default; its look is a card's heading's whatever it is.
+ * @param {string} [options.headingId] The heading's id, made from its words by default, as a body's heading's is.
+ * @param {string} [options.href] Where the card leads.
+ * @param {string | string[]} [options.text] Its lines of text, each a paragraph.
+ * @param {string} [options.html] HTML that stands under them, as Astro drew the template's slot.
+ * @param {{ telephone?: string, email?: string, address?: string | string[], href?: string, note?: string }[]} [options.contacts]
+ *   Each one of the three, the address with its line breaks or as its lines; `href`, where it leads, for a number or an address for mail made from
+ *   its words by default; and `note`, words after it.
+ * @param {{ label: string, href: string, main?: boolean }[]} [options.actions] As actionsList() takes them.
+ */
+export function siteCard({ picture = null, eyebrow, heading, level = 3, headingId, href, text, html = '', contacts = [], actions = [], ...attributes } = {}) {
+  const words = escapeText(heading ?? '');
+  const met = contacts.map(contactGiven).filter(Boolean);
+  const held = [
+    lines(text).map((line) => cardText(escapeText(line))),
+    cardParagraphs(String(html).trim()),
+    met.length ? cardContacts(met.map((contact) => cardContact(contact))) : '',
+    actionsList(actions),
+  ].flat().join('');
+  // A link in any other part of the card keeps it from being one as a whole.
+  const whole = Boolean(href && heading) && !allElements(held).some((element) => element.name === 'a');
+  return card({
+    picture: cardPicture(picture),
+    eyebrows: lines(eyebrow).map((line) => ({ html: escapeText(line) })),
+    heading: heading ? {
+      name: headingName(level, 3),
+      attributes: { id: (headingId ?? headingIdOf(heading)) || undefined },
+      html: whole ? cardLink(href, words) : href ? tag('a', { href }, words) : words,
+    } : undefined,
+    html: held,
+  }, { surface: whole ? surfaceOf('link-card') : undefined, ...attributes });
+}
+
+/**
+ * A series of cards a template writes, its own and the core's side by side, laid out as every series of the core's, by
+ * their number; nothing where it holds none.
+ * @param {string} html The cards, as Astro drew the template's slot.
+ * @param {object} [ctx] The page's context, by whose design each picture takes the size it is drawn at.
+ * @param {{ place?: unknown }} [options] `place`, where the series stands, as a presentation is told it (isPlace()); any
+ *   attribute besides.
+ */
+export function siteCards(html, ctx, { place, ...attributes } = {}) {
+  const cards = String(html ?? '').trim();
+  if (cards === '') return '';
+  const known = place === undefined || isPlace(place);
+  if (!known) ctx?.warn(`a grid of cards was given the place ${JSON.stringify(place)}, which is none of Konzilo's: it makes its cards' pictures for the widest place a series stands in`);
+  const grid = cardGrid(cards, attributes);
+  return ctx ? withCardSizes(grid, ctx, known ? place : undefined) : grid;
+}
+
+// The HTML a card holds, each paragraph at its top without a class of its own drawn as a card's text.
+const cardParagraphs = (html) => topElements(html).filter((element) => element.name === 'p' && !element.attributes.class)
+  .reduceRight((written, element) => `${written.slice(0, element.start)}${retagged(html, element, { set: cardTextLook() })}${written.slice(element.end)}`, html);
+// A text a template gives, or several, those that hold something.
+const lines = (given) => [].concat(given ?? []).filter((line) => String(line ?? '').trim() !== '');
+
+// The address a telephone number is called at: its digits, after a + without the 0 in parentheses that is dialled only
+// within the country.
+const dialled = (number) => `tel:${number.replace(/^(\s*\+.*?)\(0\)/, '$1').replace(/[^\d+]/g, '')}`;
+const CONTACTS = Object.freeze({
+  telephone: { kind: 'phone', address: dialled },
+  email: { kind: 'email', address: (address) => `mailto:${address.trim()}` },
+  address: { kind: 'address' },
+});
+
+// A contact a template gives a card, as cardContact() takes one: a link to where it says, or, for a number or an address
+// for mail, to itself, and no link where its words are neither; null for one with no words.
+function contactGiven(contact) {
+  const { href: to, note, ...given } = contact;
+  const [name, ...more] = Object.keys(given);
+  if (more.length || !Object.hasOwn(CONTACTS, name ?? '')) throw new TypeError(`A card's contact is one of telephone, email and address, not ${[name, ...more].join(' and ')}: give each of them as a contact of its own.`);
+  const words = lines(given[name]).flatMap((line) => lines(String(line).split(/\r?\n/))).map((line) => line.trim());
+  if (words.length === 0) return null;
+  const { kind, address } = CONTACTS[name];
+  const [text] = words;
+  const itself = address && words.length === 1 && contactOf(address(text), text) === kind ? address(text) : undefined;
+  const href = to || itself;
+  return {
+    kind, lines: !itself, link: href ? { href } : undefined,
+    html: kind === 'email' && itself ? breakable(text) : words.map(escapeText).join('<br>'),
+    note: note ? escapeText(note) : undefined,
+  };
+}
 
 const isBand = (element) => hasClass(element, 'kz-band');
 const isHero = (element) => isBand(element) && hasClass(element, 'kz-hero');
@@ -590,6 +686,6 @@ export function recommendedReading(ctx, { teasers = [], heading = ctx.words.reco
     tag('div', { class: 'kz-band-content' },
       tag('header', { class: 'kz-section-head' }, headingGroup({ heading: { name: 'h2', type: 'heading-2', html: escapeText(heading) } })),
       tag('div', { class: 'kz-section-body kz-body-text' },
-        tag('div', { class: 'kz-card-grid kz-cards' }, teasers.map((teaser) => teaserCard(teaser, { ground }))),
+        cardGrid(teasers.map((teaser) => teaserCard(teaser, { ground }))),
         more ? actionsList([more]) : '')));
 }
