@@ -16,13 +16,13 @@ import components from '../src/format/konzilo-components.json' with { type: 'jso
 
 const md = String.raw;
 // The core's levels, the page's own hidden, as a type's setting leaves it by default.
-const TRAIL = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }, { name: 'Planning a garden', href: '/guides/planning/', hidden: true }];
+const LEVELS = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }, { name: 'Planning a garden', href: '/guides/planning/', hidden: true }];
 // HTML without the white space Astro leaves between a body's blocks.
 const tight = (html) => html.replace(/>\s+</g, '><').trim();
 const unmarked = (html) => html.replace(/ data-konzilo-block="[^"]*"/g, '');
 const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
 // A body's Markdown drawn as a page draws it, with the page's context.
-const page = (markdown, options = {}) => renderMarkdown(markdown, { breadcrumbs: TRAIL, ...options });
+const page = (markdown, options = {}) => renderMarkdown(markdown, { breadcrumbs: LEVELS, ...options });
 // A part of the page's HTML, from the first element of a class to its end.
 function part(html, selector) {
   const element = topElementsDeep(html).find((one) => (one.attributes.class ?? '').split(/\s+/).includes(selector));
@@ -229,7 +229,7 @@ test('the serialiser writes the core\'s tree as HTML: classes, labels, data and 
   assert.equal(toHtml({ type: 'element', tagName: 'template', properties: {}, children: [], content: { type: 'root', children: [{ type: 'text', value: 'kept' }] } }), '<template>kept</template>');
 });
 
-test('a hero draws the post\'s title, its trail, logo, eyebrow, deck, actions and small print, and its picture by the design', () => {
+test('a hero draws the post\'s title, its breadcrumbs, logo, eyebrow, deck, actions and small print, and its picture by the design', () => {
   const markdown = md`::::hero{surface="tint"}
 
 ::breadcrumbs
@@ -255,7 +255,7 @@ Start small and let the beds **widen** year by year.
   const beside = page(markdown, { design: testDesign({ hero: { picture: 'end', h1: 'hero', type: 'heading-1', height: 'two-thirds', place: 'center', align: 'start' } }) });
   assert.equal(tight(unmarked(beside).replace(iconHtml('house', 'kz-breadcrumbs-house'), '<house>')), [
     '<section class="kz-band kz-hero" data-konzilo-surface="tint" data-konzilo-picture="end" data-konzilo-height="two-thirds"><div class="kz-band-content kz-hero-content"><div class="kz-hero-text">',
-    '<nav class="kz-breadcrumbs" aria-label="Breadcrumbs" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="trail"><ol role="list"><li><a href="/"><house><span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>',
+    '<nav class="kz-breadcrumbs" aria-label="Breadcrumbs" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="whole"><ol role="list"><li><a href="/"><house><span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>',
     '<span class="kz-logo kz-one-color" style="--kz-one-color-shape: url(&quot;/media/logo.svg&quot;)"><img class="kz-hero-logo" src="/media/logo.svg" alt="Example Gardens" loading="eager"></span>',
     '<hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">A guide</p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Planning a garden</h1><p class="kz-heading-group-deck" data-konzilo-type="lead">Start small and let the beds <strong>widen</strong> year by year.</p></hgroup>',
     '<ul class="kz-actions" role="list"><li><a class="kz-action" href="/start/" data-konzilo-main-action>Get started</a></li><li><a class="kz-action" href="/more/">Read more</a></li></ul>',
@@ -1427,22 +1427,22 @@ test('a part keeps what the core wrote of an image and an embed\'s player in its
   assert.match(html, /<figure class="kz-embed" data-embed="youtube"><a href="https:\/\/www\.youtube\.com\/watch\?v=x">Watch<\/a><template><iframe src="https:\/\/www\.youtube-nocookie\.com\/embed\/x" title="A film" allowfullscreen><\/iframe><\/template><\/figure>/);
 });
 
-test('the text roles and the trail: an eyebrow alone, small print, and no trail where only the start page is left to show', () => {
+test('the text roles and the breadcrumbs: an eyebrow alone, small print, and no breadcrumbs where only the start page is left to show', () => {
   assert.match(page(md`::eyebrow[A label]
 
 ::small[A note.]`), /<p data-konzilo-type="label">A label<\/p>\n?<p class="kz-fine-print" data-konzilo-type="small">A note\.<\/p>/);
   assert.match(page('::breadcrumbs'), /<nav class="kz-breadcrumbs"/);
-  // The design's `current` says whether the page's own level ends the trail, whatever the core marks hidden by its
-  // setting for the page's type. Left out, a page right under the start page has no trail.
+  // The design's `current` says whether the page's own level is the last of the breadcrumbs, whatever the core marks hidden by its
+  // setting for the page's type. Left out, a page right under the start page has no breadcrumbs.
   const underStart = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/', hidden: true }];
   assert.doesNotMatch(page('::breadcrumbs', { breadcrumbs: underStart, design: testDesign({ breadcrumbs: { current: false } }) }), /kz-breadcrumbs/);
   assert.doesNotMatch(page('::breadcrumbs', { breadcrumbs: underStart.map(({ hidden, ...level }) => level), design: testDesign({ breadcrumbs: { current: false } }) }), /kz-breadcrumbs/);
-  // Shown, the page's own level counts: a trail of two, the core's hidden mark or not.
+  // Shown, the page's own level counts: two levels, the core's hidden mark or not.
   assert.match(page('::breadcrumbs', { breadcrumbs: underStart, design: testDesign({ breadcrumbs: { current: true } }) }), /data-konzilo-current="true".*<span aria-current="page">Guides<\/span>/s);
-  // The site's name as the first step, by the design, and the site's word for the trail.
+  // The site's name as the first step, by the design, and the site's word for the breadcrumbs.
   assert.match(page('::breadcrumbs', { design: testDesign({ breadcrumbs: { home: 'name' } }), language: 'sv-SE' }), /aria-label="Brödsmulor".*<span class="kz-breadcrumbs-label">Example Gardens<\/span>/s);
-  assert.equal(page('::breadcrumbs', { breadcrumbs: [], design: testDesign() }).includes('kz-breadcrumbs'), false, 'the start page has no trail');
-  assert.equal(page('::breadcrumbs', { design: testDesign({ breadcrumbs: { show: false } }) }).includes('kz-breadcrumbs'), false, 'a design with its trail off');
+  assert.equal(page('::breadcrumbs', { breadcrumbs: [], design: testDesign() }).includes('kz-breadcrumbs'), false, 'the start page has no breadcrumbs');
+  assert.equal(page('::breadcrumbs', { design: testDesign({ breadcrumbs: { show: false } }) }).includes('kz-breadcrumbs'), false, 'a design with its breadcrumbs off');
 });
 
 test('the page\'s context: designPage keeps it on Astro.locals, a component without it throws naming the call, and the site\'s own words go before the core\'s', () => {
@@ -1460,7 +1460,7 @@ test('the page\'s context: designPage keeps it on Astro.locals, a component with
 
 test('the components draw what the renderer draws, with the page\'s context from Astro.locals and the mark on their root', async () => {
   const locals = {};
-  designPage({ locals }, { design: testDesign({ hero: { picture: 'end' } }), title: 'Planning a garden', breadcrumbs: TRAIL });
+  designPage({ locals }, { design: testDesign({ hero: { picture: 'end' } }), title: 'Planning a garden', breadcrumbs: LEVELS });
   const { content } = treeOf(md`:::cards
 
 ### One
