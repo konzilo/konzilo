@@ -137,13 +137,14 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
   onCopied();
   if (was === null) return { skipped: true, worse: [], proven: null, made: null, times };
   const failed = (what, error) => ({ worse: [ownFailure(what, error)], proven: null, made: null, times });
+  // Before the site can be refused for its code, so that its developer reads all there is to change.
+  formerStyles(site).forEach(tell);
   try {
     await timed('prepare', () => prepare(work, site));
   } catch (error) {
     if (error instanceof NotTried) throw error;
     return failed('the site\'s code could not be prepared', error);
   }
-  formerStyles(site).forEach(tell);
   let described;
   try {
     await timed('configure', configure);

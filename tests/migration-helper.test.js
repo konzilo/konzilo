@@ -12,14 +12,14 @@ import { fileURLToPath } from 'node:url';
 
 import { runSteps } from '@konzilo/core/migrations';
 
+import { guideStep } from './lib/guide-step.js';
+
 const template = fileURLToPath(new URL('../site-template/files/', import.meta.url));
 // The example steps of site-template/README.md, *A site's migration steps*, *Components in a site's own
-// templates* and what it says of a site from before Konzilo drew every site, as the guide gives them.
-const guide = readFileSync(fileURLToPath(new URL('../site-template/README.md', import.meta.url)), 'utf8');
-const stepOf = (name) => new RegExp(`\`\`\`js\\n {3}// migrations/${name}\\.js\\n([\\s\\S]*?) {3}\`\`\``).exec(guide)[1].replace(/^ {3}/gm, '');
-const exampleStep = stepOf('0001-rename-summary');
-const namingStep = stepOf('0001-name-the-sites-components');
-const listsStep = stepOf('0001-name-the-lists');
+// templates* and what it says of a site that takes Konzilo's lists in place of its own.
+const exampleStep = guideStep('0001-rename-summary');
+const namingStep = guideStep('0001-name-the-sites-components');
+const listsStep = guideStep('0001-name-the-lists');
 
 describe('the helper a site\'s tests run its migration steps with', () => {
   let folder;

@@ -24,14 +24,18 @@ export class LocalCopyRefusal extends Refusal {}
 // The commands that run the site's own code, which imports the core by its package's name; one that
 // does not, such as `down`, goes on while a developer changes the imports.
 const RUNS_CODE = ['up', 'dev', 'build', 'run'];
+// Those of them that make the site's pages, which a former name in its own styles changes the look of.
+const MAKES_PAGES = ['up', 'dev', 'build'];
 
 // The site at `site`, checked before anything runs on it: a site's folder, holding its
 // package.json and `.env`, that lists neither the core nor Astro and, where its code is run, imports
-// the core by its package's name. `command` names what was run.
+// the core by its package's name. `command` names what was run. One refused as its pages were to be made
+// is told of the former names in its own styles too, first, so that its developer reads all there is to
+// change at once.
 export function checkedSite(site, command) {
   if (!existsSync(join(site, 'package.json')) || !existsSync(join(site, '.env'))) throw new LocalCopyRefusal(`${site} holds no site: run konzilo ${command} in a site's folder, which holds its package.json and .env`);
   const refused = RUNS_CODE.includes(command) ? siteRefusal(site) : packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
-  if (refused) throw new LocalCopyRefusal(refused);
+  if (refused) throw new LocalCopyRefusal([...(MAKES_PAGES.includes(command) ? formerStyles(site) : []), refused].join('\n'));
   return site;
 }
 

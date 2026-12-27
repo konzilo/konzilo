@@ -197,6 +197,10 @@ describe('a local copy\'s commands', () => {
       assert.equal(refused.status, 1);
       assert.match(refused.stderr, /^konzilo: src\/own\.js:1: import "@konzilo\/core\/astro" in place of "@kntnt\/konzilo\/astro"\n/);
       assert.deepEqual(calls(), []);
+      // All there is to change is said at once, what stops the command last.
+      writeFileSync(join(site, 'src/own.css'), '.konzilo-form { margin: 0; }\n');
+      assert.match(run(['up']).stderr, /^konzilo: src\/own\.css:1: warning: .*\n(?:.*\n)*src\/own\.js:1: import .*\n.*import @konzilo\/core in place of @kntnt\/konzilo, in src\/own\.js, .*\n$/);
+      rmSync(join(site, 'src/own.css'));
       assert.equal(run(['down']).status, 0);
     } finally {
       rmSync(join(site, 'src/own.js'));

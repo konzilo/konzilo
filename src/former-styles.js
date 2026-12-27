@@ -56,22 +56,23 @@ function namesIn(text, css) {
 
 const listed = (lines) => (lines.length === 1 ? `line ${lines[0]}` : `lines ${lines.slice(0, -1).join(', ')} and ${lines.at(-1)}`);
 
+// Each former name in the files of the site in `folder`, once for each file, in their order: { file,
+// lines, former, now }, `lines` those it stands on, `now` the name to write in its place, or null where
+// nothing of Konzilo's has it any longer.
+export const formerStyleNames = (folder) => codeIn(folder).flatMap((file) => {
+  const text = readFileSync(join(folder, file), 'utf8');
+  const lines = new Map();
+  for (const { name, at } of namesIn(text, STYLESHEET.test(file))) {
+    lines.set(name, (lines.get(name) ?? new Set()).add(text.slice(0, at).split('\n').length));
+  }
+  return [...lines].map(([former, on]) => ({ file, lines: [...on], former, now: FORMER_STYLE_NAMES.get(former) }));
+});
+
 // What the site in `folder` is told of the former names in its own files, as lines: one for each name in
 // each file, as GNU writes a warning of a file's line, and a last one that says what they come to; none
 // where the files hold none.
 export function formerStyles(folder) {
-  const told = codeIn(folder).flatMap((file) => {
-    const text = readFileSync(join(folder, file), 'utf8');
-    const lines = new Map();
-    for (const { name, at } of namesIn(text, STYLESHEET.test(file))) {
-      lines.set(name, (lines.get(name) ?? new Set()).add(text.slice(0, at).split('\n').length));
-    }
-    return [...lines].map(([name, on]) => {
-      const [first, ...more] = on;
-      const now = FORMER_STYLE_NAMES.get(name);
-      return `${file}:${first}: warning: the ${name.startsWith('--') ? 'custom property' : 'class'} ${name} ${now === null ? 'names nothing of Konzilo\'s now' : `is ${now} now`}${more.length > 0 ? `, here and on ${listed(more)}` : ''}`;
-    });
-  });
+  const told = formerStyleNames(folder).map(({ file, lines: [first, ...more], former, now }) => `${file}:${first}: warning: the ${former.startsWith('--') ? 'custom property' : 'class'} ${former} ${now === null ? 'names nothing of Konzilo\'s now' : `is ${now} now`}${more.length > 0 ? `, here and on ${listed(more)}` : ''}`);
   if (told.length === 0) return [];
   return [...told, 'A warning, which stops nothing: Konzilo\'s CSS classes and custom properties begin with kz-, so what the lines above name no longer reaches what Konzilo draws. docs/site-design.md in Konzilo\'s repository lists the names it has.'];
 }
