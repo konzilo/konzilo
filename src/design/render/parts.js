@@ -17,12 +17,10 @@
 // whichever of pageBody(), articleBody() and section() reads it first.
 import { DECK_LINE, headedLayout, sectionLayout, sectionParts } from '../../format/konzilo-components/section.js';
 import { BUILT_IN_TAXONOMIES } from '../../format/built-in-types.js';
-import { heroAttributes } from './hero-attributes.js';
+import { heroBand, heroHtml } from './hero.js';
 import { contactOf } from '../directives/cards.js';
-import { serviceOf } from '../directives/actions.js';
-import { iconHtml } from '../directives/icons.js';
 import { escapeText, tag, voidTag } from './html.js';
-import { asideBlock, headingsMenu, readingArea } from './pieces.js';
+import { actionLink, actionsRow, asideBlock, breakable, deckLook, eyebrowLook, grouped, headingGroup, headingLook, headingsMenu, readingArea } from './pieces.js';
 import { breadcrumbsHtml, groupEyebrows, sectionAttributes, sectionPhoto, withBodySizes, withSeriesSizes } from './render.js';
 import { allElements, classesOf, hasClass, innerHtml, retagged, textOfHtml, topElements } from './scan.js';
 import { postPicture, ratioOf, teaserCard } from './teasers.js';
@@ -34,6 +32,8 @@ const innerOf = innerHtml;
 // The mark of what stands in a page's <main> beside its main content, such as the posts related to an article's, which
 // the page's Markdown alternate and its printed notes leave out (../../astro/html-to-markdown.js).
 export const BESIDE_MARK = 'data-konzilo-beside';
+// A template's one line of text over a heading, as a heading group takes its eyebrows; none for none.
+const eyebrowsOf = (eyebrow) => (eyebrow ? [{ html: escapeText(eyebrow) }] : []);
 const long = (text) => [...String(text ?? '').replace(/\s+/g, ' ').trim()].length > DECK_LINE;
 
 // ---------- The title band ----------
@@ -49,19 +49,20 @@ const long = (text) => [...String(text ?? '').replace(/\s+/g, ' ').trim()].lengt
  */
 export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, breadcrumbs = true, body = '', portrait = null, metaLine = [] } = {}) {
   if (typeof title !== 'string' || title === '') throw new Error('A title band shows the page\'s title: give it to designPage(Astro, { title }), or as `title`.');
-  const grouped = groupEyebrows(String(body ?? '')).trim();
+  const under = groupEyebrows(String(body ?? '')).trim();
   // Its head is the title and the deck, and everything given it its body.
-  const layout = headedLayout(blocksOfHtml(grouped), { deck: Boolean(deck), corners: cornerToCorner(ctx.design) });
-  const rest = grouped === '' ? '' : withBodySizes(grouped, ctx, layout);
+  const layout = headedLayout(blocksOfHtml(under), { deck: Boolean(deck), corners: cornerToCorner(ctx.design) });
+  const rest = under === '' ? '' : withBodySizes(under, ctx, layout);
   return tag('section', { class: 'kz-band kz-section', 'data-konzilo-surface': surface && surface !== 'page' ? surface : undefined },
     tag('div', { class: 'kz-band-content' },
       tag('header', { class: 'kz-section-head' },
         breadcrumbs ? breadcrumbsHtml(ctx) : '',
         portrait ? portraitHtml(portrait, 'term') : '',
-        tag('hgroup', { class: 'kz-heading-group' },
-          eyebrow ? tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label' }, escapeText(eyebrow)) : '',
-          tag('h1', { class: 'kz-heading-group-heading', 'data-konzilo-type': 'heading-1' }, escapeText(title)),
-          deck ? tag('p', { class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead', 'data-konzilo-deck': long(deck) ? 'long' : undefined }, escapeText(deck)) : ''),
+        headingGroup({
+          eyebrows: eyebrowsOf(eyebrow),
+          heading: { name: 'h1', type: 'heading-1', html: escapeText(title) },
+          deck: deck && { html: escapeText(deck), long: long(deck) },
+        }),
         metaLineHtml(metaLine)),
       rest !== '' ? tag('div', { class: 'kz-section-body kz-body-text' }, rest) : ''));
 }
@@ -182,11 +183,11 @@ function sectionFrom(blocks, { surface, anchor, align, ctx } = {}) {
   if (parts.head.length) {
     const head = parts.head.map((at) => blocks[at]);
     out.push(tag('header', { class: 'kz-section-head' },
-      tag('hgroup', { class: 'kz-heading-group' }, head.filter((block) => block.kind !== 'actions').map((block) => block.head({ long: parts.deckLong }))),
+      grouped(head.filter((block) => block.kind !== 'actions').map((block) => block.head({ long: parts.deckLong }))),
       head.filter((block) => block.kind === 'actions').map((block) => block.plain)));
   }
-  const grouped = parts.media.length + parts.head.length;
-  const rest = groupEyebrows(blocks.slice(grouped).map((block) => block.plain).join('')).trim();
+  const before = parts.media.length + parts.head.length;
+  const rest = groupEyebrows(blocks.slice(before).map((block) => block.plain).join('')).trim();
   if (rest !== '') out.push(tag('div', { class: 'kz-section-body kz-body-text' }, ctx ? withBodySizes(rest, ctx, layout) : rest));
   return tag('section', sectionAttributes({ anchor, surface: surface && surface !== 'page' ? surface : undefined, align }), tag('div', { class: 'kz-band-content' }, out));
 }
@@ -202,9 +203,8 @@ function blocksOfHtml(html) {
       text: element.name === 'p' ? textOfHtml(innerOf(html, element)) : undefined,
       plain: html.slice(element.start, elements[at + 1]?.start ?? html.length),
       head: ({ long } = {}) => {
-        if (kind === 'heading') return retagged(html, element, { set: { class: 'kz-heading-group-heading', 'data-konzilo-type': 'heading-2' } });
-        if (kind === 'paragraph') return retagged(html, element, { set: { class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead', 'data-konzilo-deck': long ? 'long' : undefined } });
-        return retagged(html, element, { set: { class: 'kz-heading-group-eyebrow' } });
+        const look = kind === 'heading' ? headingLook('heading-2') : kind === 'paragraph' ? deckLook(long) : eyebrowLook();
+        return retagged(html, element, { set: look });
       },
       picture: (sizesFor) => pictureFrom(html, element, undefined, sizesFor),
       photo: (sizesFor) => photoFrom(html, element, sizesFor),
@@ -244,16 +244,16 @@ export const headingIdOf = (text) => String(text ?? '').toLowerCase().trim().rep
 export function section({ surface, anchor, align, eyebrow, heading, level = 2, headingId, deck, actions = [], body = '' } = {}, ctx = undefined) {
   const blocks = [];
   for (const words of [].concat(eyebrow ?? []).filter(Boolean)) {
-    blocks.push({ kind: 'eyebrow', plain: tag('p', { 'data-konzilo-type': 'label' }, escapeText(words)), head: () => tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label' }, escapeText(words)) });
+    blocks.push({ kind: 'eyebrow', plain: tag('p', { 'data-konzilo-type': 'label' }, escapeText(words)), head: () => tag('p', eyebrowLook(), escapeText(words)) });
   }
   if (heading) {
     const own = headingId ?? headingIdOf(heading);
     const id = own && own !== anchor ? own : undefined;
     const name = `h${Math.min(6, Math.max(1, Number(level) || 2))}`;
-    blocks.push({ kind: 'heading', plain: tag(name, { id }, escapeText(heading)), head: () => tag(name, { class: 'kz-heading-group-heading', 'data-konzilo-type': 'heading-2', id }, escapeText(heading)) });
+    blocks.push({ kind: 'heading', plain: tag(name, { id }, escapeText(heading)), head: () => tag(name, { ...headingLook('heading-2'), id }, escapeText(heading)) });
   }
   if (deck) {
-    blocks.push({ kind: 'paragraph', text: textOfHtml(deck), plain: tag('p', {}, deck), head: ({ long }) => tag('p', { class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead', 'data-konzilo-deck': long ? 'long' : undefined }, deck) });
+    blocks.push({ kind: 'paragraph', text: textOfHtml(deck), plain: tag('p', {}, deck), head: ({ long }) => tag('p', deckLook(long), deck) });
   }
   const links = actionsList(actions);
   if (links) blocks.push({ kind: 'actions', plain: links });
@@ -272,14 +272,7 @@ export function actionsList(links = [], { label } = {}) {
   const given = links.filter((link) => link?.label && link?.href);
   if (given.length === 0) return '';
   const flagged = given.some((link) => typeof link.main === 'boolean');
-  return (label ? tag('p', { 'data-konzilo-type': 'label' }, escapeText(label)) : '') + tag('ul', { class: 'kz-actions', role: 'list' }, given.map((link, at) => {
-    const main = flagged ? link.main === true : at === 0;
-    const known = serviceOf(link.href);
-    const values = { class: 'kz-action', href: link.href, 'data-konzilo-main-action': main ? '' : undefined };
-    return tag('li', {}, known
-      ? tag('a', { ...values, 'data-konzilo-service': known.service }, iconHtml(known.icon), tag('span', { class: 'kz-action-label' }, escapeText(link.label)))
-      : tag('a', values, escapeText(link.label)));
-  }));
+  return (label ? tag('p', { 'data-konzilo-type': 'label' }, escapeText(label)) : '') + actionsRow(given.map((link, at) => tag('li', {}, actionLink({ href: link.href, words: link.label, main: flagged ? link.main === true : at === 0 }))));
 }
 
 // A value as written, with the contact fact on a link alone whose words are a number or an address, an address that
@@ -293,7 +286,7 @@ function valueOf(html) {
   const words = textOfHtml(inner);
   const contact = contactOf(link.attributes.href, words);
   if (!contact) return value;
-  const shown = contact === 'email' ? escapeText(words).replace(/@/g, '@<wbr>').replace(/\./g, '<wbr>.') : inner;
+  const shown = contact === 'email' ? breakable(words) : inner;
   const written = retagged(value, link, { set: { 'data-konzilo-contact': contact } });
   return `${written.slice(0, written.length - inner.length - '</a>'.length)}${shown}</a>`;
 }
@@ -497,32 +490,29 @@ export const openingPicture = (image, ctx, getImage) => postPicture(image, heroP
  */
 export function articleOpening(ctx, { data = {}, eyebrow, picture, metaLine = [], topics = [], authors = [], after = '', surface } = {}) {
   const settings = ctx.design.settings.hero;
-  const behind = settings.picture === 'behind' && !!picture;
-  const chosen = surface ?? (settings.surface === 'none' ? undefined : settings.surface);
-  const ground = behind ? `picture-${settings.overlay ?? 'dark'}` : chosen;
-  const side = picture && !behind ? (['start', 'end', 'start-bleed', 'end-bleed'].includes(settings.picture) ? settings.picture : 'end') : undefined;
+  const { behind, side, surface: ground } = heroBand(settings, { picture: !!picture, surface });
   // The height the design gives a hero is room for its picture or its ground. An opening with neither is as tall as its
   // words, or the page would begin with a gap that looks as if something were missing.
-  const shows = picture || (ground && ground !== 'page');
+  const shows = picture || ground;
   const label = typeof data.eyebrow === 'string' && data.eyebrow.trim() ? data.eyebrow : eyebrow;
   const headline = data.headline ?? data.title ?? ctx.title ?? '';
-  return tag('section', {
-    class: 'kz-band kz-hero kz-article-opening',
-    'data-konzilo-surface': ground && ground !== 'page' ? ground : undefined,
-    ...heroAttributes({ side, height: shows ? settings.height : undefined, place: shows ? settings.place : undefined, align: settings.align }),
-  }, tag('div', { class: 'kz-band-content kz-hero-content' },
-    tag('div', { class: 'kz-hero-text' },
+  // The main image, with the srcset and sizes it is given.
+  const image = (own = {}) => voidTag('img', { ...own, ...picture, alt: picture.alt ?? '', loading: 'eager' });
+  return heroHtml({ class: 'kz-article-opening', surface: ground, side, height: shows ? settings.height : undefined, place: shows ? settings.place : undefined, align: settings.align }, {
+    text: [
       breadcrumbsHtml(ctx),
-      tag('hgroup', { class: 'kz-heading-group' },
-        label ? tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label' }, escapeText(label)) : '',
-        tag('h1', { class: 'kz-heading-group-heading', 'data-konzilo-type': settings.type ?? 'heading-1' }, escapeText(headline)),
-        data.subheadline ? tag('p', { class: 'kz-heading-group-subheadline' }, escapeText(data.subheadline)) : '',
-        data.standfirst ? tag('p', { class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead' }, escapeText(data.standfirst)) : ''),
+      headingGroup({
+        eyebrows: eyebrowsOf(label),
+        heading: { name: 'h1', type: settings.type ?? 'heading-1', html: escapeText(headline) },
+        subheadline: data.subheadline && { html: escapeText(data.subheadline) },
+        deck: data.standfirst && { html: escapeText(data.standfirst) },
+      }),
       metaLineHtml(metaLine, topics, authors),
-      after),
-    picture && !behind ? tag('div', { class: 'kz-hero-media' }, voidTag('img', { ...picture, alt: picture.alt ?? '', loading: 'eager' })) : ''),
-  // The main image behind is the band's, after the text, with the srcset and sizes it is given.
-  behind ? voidTag('img', { class: 'kz-band-picture', ...picture, alt: picture.alt ?? '', loading: 'eager' }) : '');
+      after,
+    ],
+    media: side ? image() : '',
+    behind: behind ? image({ class: 'kz-band-picture' }) : '',
+  });
 }
 
 /**
@@ -587,8 +577,8 @@ export function recommendedReading(ctx, { teasers = [], heading = ctx.words.reco
   const ground = surface && surface !== 'page' ? surface : undefined;
   return tag('section', { class: 'kz-band kz-section', 'data-konzilo-surface': ground, [BESIDE_MARK]: '' },
     tag('div', { class: 'kz-band-content' },
-      tag('header', { class: 'kz-section-head' }, tag('hgroup', { class: 'kz-heading-group' }, tag('h2', { class: 'kz-heading-group-heading', 'data-konzilo-type': 'heading-2' }, escapeText(heading)))),
+      tag('header', { class: 'kz-section-head' }, headingGroup({ heading: { name: 'h2', type: 'heading-2', html: escapeText(heading) } })),
       tag('div', { class: 'kz-section-body kz-body-text' },
         tag('div', { class: 'kz-card-grid kz-cards' }, teasers.map((teaser) => teaserCard(teaser, { ground }))),
-        more ? tag('ul', { class: 'kz-actions', role: 'list' }, tag('li', {}, tag('a', { class: 'kz-action', href: more.href, 'data-konzilo-main-action': '' }, escapeText(more.label)))) : '')));
+        more ? actionsList([more]) : '')));
 }

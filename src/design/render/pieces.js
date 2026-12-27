@@ -1,10 +1,65 @@
 // The markup that more than one part of a page has, each piece written once: for a component of a body, which reads it
 // from its tree (render.js), for a page part, which has it from a template (parts.js), and for the Astro component of the
 // same name (../../astro/components/). Whoever calls hands over HTML that is safe to write.
-import { escapeAttribute, tag } from './html.js';
+import { serviceOf } from '../directives/actions.js';
+import { iconHtml } from '../directives/icons.js';
+import { escapeAttribute, escapeText, tag } from './html.js';
 
 // A piece's own class with those a template gives its component.
 const classed = (own, given) => [own, given].filter(Boolean).join(' ');
+
+// ---------- A heading group ----------
+
+// What is written on each of a heading group's words: on those drawn here, and on those the core drew, which are given it
+// (retagged()). `type` is the heading's text style, and `long` says that the deck has many words.
+export const eyebrowLook = () => ({ class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label' });
+export const headingLook = (type) => ({ class: 'kz-heading-group-heading', 'data-konzilo-type': type });
+export const deckLook = (long) => ({ class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead', 'data-konzilo-deck': long ? 'long' : undefined });
+
+// A heading group round words already drawn, in the element `name`.
+export const grouped = (words, name = 'hgroup') => tag(name, { class: 'kz-heading-group' }, words);
+
+/**
+ * A heading group: its eyebrows, its heading, its subheadline and its deck, those it has.
+ * @param {object} words Each `{ html, attributes }`, its HTML and any attribute besides, such as its mark or its id.
+ * @param {{ html: string, attributes?: object }[]} [words.eyebrows]
+ * @param {{ name: string, type?: string, html: string, attributes?: object } | string} words.heading Its element and its
+ *   text style too, or its HTML where its part draws it itself.
+ * @param {{ html: string }} [words.subheadline]
+ * @param {{ html: string, long?: boolean, attributes?: object } | null} [words.deck]
+ * @param {string} [name] The group's own element, where it is no `hgroup`.
+ */
+export function headingGroup({ eyebrows = [], heading, subheadline, deck }, name) {
+  return grouped([
+    eyebrows.map(({ html, attributes }) => tag('p', { ...eyebrowLook(), ...attributes }, html)),
+    typeof heading === 'string' ? heading : tag(heading.name, { ...headingLook(heading.type), ...heading.attributes }, heading.html),
+    subheadline ? tag('p', { class: 'kz-heading-group-subheadline' }, subheadline.html) : '',
+    deck ? tag('p', { ...deckLook(deck.long), ...deck.attributes }, deck.html) : '',
+  ], name);
+}
+
+// ---------- Links ----------
+
+/**
+ * An action, a link drawn as a button, or by its icon where it leads to a service the design knows.
+ * @param {{ href: string, words: string, main: boolean, attributes?: object }} link `words` as text; `main`, whether it is
+ *   the main action, a filled button.
+ */
+export function actionLink({ href, words, main, attributes = {} }) {
+  const known = serviceOf(href);
+  const values = { class: 'kz-action', href, ...attributes, 'data-konzilo-main-action': main ? '' : undefined };
+  return known
+    ? tag('a', { ...values, 'data-konzilo-service': known.service }, iconHtml(known.icon), tag('span', { class: 'kz-action-label' }, escapeText(words)))
+    : tag('a', values, escapeText(words));
+}
+
+// A row of actions, each an <li>.
+export const actionsRow = (items, attributes = {}) => tag('ul', { class: 'kz-actions', role: 'list', ...attributes }, items);
+
+// An e-mail address's words with a place to break after each @ and before each full stop, for a long one in a narrow box.
+export const breakable = (address) => escapeText(address).replace(/@/g, '@<wbr>').replace(/\./g, '<wbr>.');
+
+// ---------- A text with something beside it ----------
 
 /**
  * A column of text with an aside beside it, written in reading order; reading-area.css places them.
