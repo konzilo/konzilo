@@ -143,11 +143,10 @@ describe('a data source\'s machine account', () => {
       assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0, 'no Save');
       await go(page, '#/collections/reports');
     }
-    // The service refuses anyone the form's lock, by which the form knows whose it is, and an
-    // Editor the sources, which the editor asks for each time it loads.
-    const [lock, sources] = [`locks/reports%2F${ID}`, 'sources'].map((asked) => `403 ${site.origin.admin}/_konzilo/${asked}`);
-    assert.deepEqual(errorsMet(anna.seen), [lock]);
-    assert.deepEqual(errorsMet(ebba.seen), [sources, sources, lock]);
+    // The service refuses anyone the form's lock, by which the form knows whose it is, and nothing
+    // else: the editor asks for the sources for an Admin alone.
+    const lock = `403 ${site.origin.admin}/_konzilo/locks/reports%2F${ID}`;
+    for (const { seen } of [anna, ebba]) assert.deepEqual(errorsMet(seen), [lock]);
   }, { timeout: 300_000 });
 
   test('the build refuses an Editor\'s change to it pushed outside the editor, naming the Editor', async () => {

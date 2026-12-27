@@ -236,10 +236,9 @@ describe('a data source from its settings to a published page', () => {
     await go(page, `#/collections/reports/entries/${path.replace(/^reports\/|\.md$/g, '')}`);
     await page.getByText('This post comes from the data source Distributor, and only that source changes it.').first().waitFor({ timeout: 30_000 });
     assert.equal(await page.getByRole('button', { name: 'Save', exact: true }).count(), 0, 'no Save');
-    // The service refuses an Editor the sources, which the editor asks for each time it loads, and
-    // anyone the form's lock, by which the form knows whose it is.
-    const refusals = ['sources', 'sources', `locks/${encodeURIComponent(path.replace(/\.md$/, ''))}`].map((asked) => `403 ${site.origin.admin}/_konzilo/${asked}`);
-    assert.deepEqual(errorsMet(ebba.seen), refusals);
+    // The service refuses anyone the form's lock, by which the form knows whose it is, and nothing
+    // else: the editor asks for the sources for an Admin alone.
+    assert.deepEqual(errorsMet(ebba.seen), [`403 ${site.origin.admin}/_konzilo/locks/${encodeURIComponent(path.replace(/\.md$/, ''))}`]);
     await go(page, '#/collections/reports');
   }, { timeout: 180_000 });
 
