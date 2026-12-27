@@ -44,9 +44,14 @@ function remoteOf(spec) {
       at += 1;
       const quote = spec[at] === '"' || spec[at] === '\'' ? spec[at] : null;
       if (quote) {
-        at += 1;
-        value = readWhile((character) => character !== quote);
-        at += 1;
+        // A quote within is written twice.
+        const parts = [];
+        do {
+          at += 1;
+          parts.push(readWhile((character) => character !== quote));
+          at += 1;
+        } while (spec[at] === quote);
+        value = parts.join(quote);
       } else {
         value = readWhile((character) => character !== ',' && character !== ':');
       }

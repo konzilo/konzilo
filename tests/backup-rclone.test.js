@@ -63,8 +63,22 @@ test('has a destination\'s own settings of its remote in the environment, and no
   }, 'before what the access file says');
 });
 
+// As a cloud storage's token, which is JSON, is written in a destination: rclone 1.76.1 reads a quote
+// doubled within quotes of its own kind as one, and any other character there as itself.
+test('reads a quote within a quoted setting as rclone does, a token among them, and FTP without TLS behind one', () => {
+  for (const token of ['"{""access_token"":""a:b,c""}"', '\'{"access_token":"a:b,c"}\'']) {
+    assert.deepEqual(asVariables(`rclone::drive,token=${token},scope=drive:site`, {}), {
+      repository: 'rclone:konzilodestination:site',
+      variables: { RCLONE_CONFIG_KONZILODESTINATION_TYPE: 'drive', RCLONE_CONFIG_KONZILODESTINATION_TOKEN: '{"access_token":"a:b,c"}', RCLONE_CONFIG_KONZILODESTINATION_SCOPE: 'drive' },
+    });
+  }
+  assert.equal(asVariables('rclone::sftp,user=\'o\'\'brien\',pass="":site').variables.RCLONE_CONFIG_KONZILODESTINATION_USER, 'o\'brien');
+  assert.equal(asVariables('rclone::sftp,pass="""a""""b""":site').variables.RCLONE_CONFIG_KONZILODESTINATION_PASS, '"a""b"', 'one it begins and ends with too');
+  assert.match(refused('rclone::ftp,host=ftp.example.org,user="a""b":backups').says, /FTP without TLS/);
+});
+
 test('leaves a destination that sets nothing of a remote, and one it does not read whole, as they are', () => {
-  for (const repository of ['rclone:drive:site', 's3:s3.example.com/a', '/destination/site', 'rclone::sftp,pass="a""b":site', 'rclone::sftp,override.host=x:site']) {
+  for (const repository of ['rclone:drive:site', 's3:s3.example.com/a', '/destination/site', 'rclone::sftp,pass="a"b:site', 'rclone::sftp,pass="a', 'rclone::sftp,override.host=x:site']) {
     assert.deepEqual(asVariables(repository, { A: 'b' }), { repository, variables: { A: 'b' } }, repository);
   }
 });
