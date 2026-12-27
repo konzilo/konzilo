@@ -20,7 +20,7 @@ import { atOnce } from '../processors.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { isLosslessWebp, kindOf, LONGEST_SIDE, MOST_BYTES } from '../format/originals.js';
 import { asText, inFolder, namedEntries } from './document-originals.js';
-import { svgProblem, svgSize } from './svg.js';
+import { svgFacts } from './svg.js';
 import { say } from './words.js';
 
 export { pixelsOf };
@@ -89,16 +89,15 @@ async function rasterFacts(bytes, hash) {
 // What a master already made of a drawing says of it. The check is made anew each time, so that what a
 // release has come to refuse goes.
 function svgMade(bytes, hash, master) {
-  const reason = svgProblem(bytes);
-  if (reason) return { reason };
-  return { hash, extension: 'svg', svg: true, ...svgSize(bytes.toString('utf8')), contents: master };
+  const { reason, width, height } = svgFacts(bytes);
+  return reason ? { reason } : { hash, extension: 'svg', svg: true, width, height, contents: master };
 }
 
 // An SVG the optimiser cannot get through, such as one whose style nests its selectors past what its
 // parsers' call stacks hold, is refused, and so is one the site could not be built with: whose size Astro
 // cannot read, or that sharp cannot draw as it draws a sharing image.
-async function svgFacts(bytes, hash) {
-  const reason = svgProblem(bytes);
+async function drawingFacts(bytes, hash) {
+  const { reason } = svgFacts(bytes);
   if (reason) return { reason };
   let master;
   try {
@@ -138,7 +137,7 @@ export async function originalFacts(bytes, existing = null) {
   if (reason !== null) return { reason };
   const hash = hashOf(bytes);
   const made = existing === null ? null : await factsMade(bytes, hash, existing);
-  return made ?? (kindOf(bytes) === 'svg' ? svgFacts(bytes, hash) : rasterFacts(bytes, hash));
+  return made ?? (kindOf(bytes) === 'svg' ? drawingFacts(bytes, hash) : rasterFacts(bytes, hash));
 }
 
 // What originalFacts() says of a raster but its master, `contents`, for whoever asks only whether the

@@ -56,30 +56,31 @@ function* addressesIn(css) {
   }
 }
 
+// CSS with each character it spells by its number, or with a backslash before it, as itself, since a browser
+// knows `url(` and `@import` however they are spelt.
+const spelt = (css) => css.replace(/\\(?:([0-9a-f]{1,6})\s?|([^\n]))/gi, (escape, number, character) => {
+  if (number === undefined) return character;
+  const point = Number.parseInt(number, 16);
+  return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : '\ufffd';
+});
+
 // A reference outside the file in a piece of CSS, or null.
-function cssReference(css) {
+const cssReference = (css) => referenceIn(css) ?? (css.includes('\\') ? referenceIn(spelt(css)) : null);
+function referenceIn(css) {
   if (/@import/i.test(css)) return '@import';
   if (/image-set\s*\(/i.test(css)) return 'image-set()';
   for (const address of addressesIn(css)) if (!isInside(address)) return `url(${address.trim().slice(0, 60)})`;
   return null;
 }
 
-// Whether a drawing says its proportions: by a viewBox of four numbers, or by a width and a height, the
-// size in either more than nothing.
+// A drawing's size, { width, height }, by a viewBox of four numbers, else by a width and a height, the size
+// in either more than nothing; or null for one that says no proportions.
 const isSize = (text) => /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) && /[1-9]/.test(text);
-const proportioned = ({ width = '', height = '', viewBox = '' }) => {
+function sizeOf({ width = '', height = '', viewBox = '' }) {
   const box = viewBox.trim().split(/[\s,]+/);
-  if (box.length === 4 && box.slice(0, 2).every((text) => /^-?[\d.]+$/.test(text)) && box.slice(2).every(isSize)) return true;
-  return [width, height].every((given) => isSize(given.trim().replace(/px$/, '')));
-};
-
-// The drawing's size, from its viewBox, else its width and height: { width, height }.
-export function svgSize(text) {
-  const open = /<svg\b[^>]*>/i.exec(text)?.[0] ?? '';
-  const attribute = (name) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(open)?.[1];
-  const box = attribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
-  if (box?.length === 4) return { width: box[2], height: box[3] };
-  return { width: Number.parseFloat(attribute('width')), height: Number.parseFloat(attribute('height')) };
+  const boxed = box.length === 4 && box.slice(0, 2).every((text) => /^-?[\d.]+$/.test(text));
+  const [across, down] = [box.slice(2), [width, height].map((given) => given.trim().replace(/px$/, ''))].find((size, at) => (at > 0 || boxed) && size.every(isSize)) ?? [];
+  return across === undefined ? null : { width: Number(across), height: Number(down) };
 }
 
 // What an SVG holds that the site cannot show, by its name in the catalogues.
@@ -93,19 +94,34 @@ class Problem extends Error {
   }
 }
 
-// Why the site cannot show this SVG, or null. `bytes` are the original's.
-export function svgProblem(bytes) {
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return say('refusal.svg', { what: part('compression') });
+/**
+ * What an SVG is, `bytes` its original's.
+ * @returns {{ width: number, height: number } | { reason: object }} Its size, or why the site cannot show it.
+ */
+export function svgFacts(bytes) {
+  try {
+    return sizeOf(checkedRoot(bytes)) ?? refuse(part('proportions'));
+  } catch (error) {
+    if (error instanceof Problem) return { reason: error.reason };
+    throw error;
+  }
+}
+
+// The first problem ends the reading: what follows a fault may be a fault at every character.
+const refuse = (what) => {
+  throw new Problem(say('refusal.svg', { what }));
+};
+
+// The attributes of the drawing's own first tag, by their names, once the whole of it is checked.
+function checkedRoot(bytes) {
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) refuse(part('compression'));
   const text = bytes.toString('utf8');
-  if (!Buffer.from(text, 'utf8').equals(bytes)) return say('refusal.svg', { what: part('not-utf8') });
+  if (!Buffer.from(text, 'utf8').equals(bytes)) refuse(part('not-utf8'));
   const declared = /^﻿?<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i.exec(text)?.[1];
-  if (declared && declared.toLowerCase() !== 'utf-8') return say('refusal.svg', { what: part('encoding', { encoding: declared }) });
+  if (declared && declared.toLowerCase() !== 'utf-8') refuse(part('encoding', { encoding: declared }));
   let root = null;
+  // The elements that stand open, each { local, css }, `css` the text of a style as far as it has come.
   const stack = [];
-  // The first problem ends the reading: what follows a fault may be a fault at every character.
-  const refuse = (what) => {
-    throw new Problem(say('refusal.svg', { what }));
-  };
   const parser = sax.parser(true, { xmlns: true, position: false });
   parser.onerror = (error) => refuse(part('malformed', { detail: error.message.split('\n')[0] }));
   parser.ondoctype = (doctype) => {
@@ -117,7 +133,7 @@ export function svgProblem(bytes) {
   parser.onopentag = (node) => {
     const local = node.local.toLowerCase();
     root ??= node;
-    stack.push(local);
+    stack.push({ local, css: '' });
     if (stack.length > DEEPEST) refuse(part('deep', { most: DEEPEST }));
     if (local === 'script') refuse(part('script'));
     if (local === 'foreignobject') refuse(part('foreign-object'));
@@ -137,26 +153,26 @@ export function svgProblem(bytes) {
       }
     }
   };
-  parser.onclosetag = () => stack.pop();
-  const css = (inner) => {
-    if (stack.at(-1) !== 'style') return;
-    const reference = cssReference(inner);
+  // A style is what all its pieces of text say together, as a browser reads it, a comment or an element
+  // between them or not.
+  parser.onclosetag = () => {
+    const { local, css } = stack.pop();
+    const reference = local === 'style' ? cssReference(css) : null;
     if (reference) refuse(part('reference', { reference }));
+  };
+  const css = (piece) => {
+    const open = stack.at(-1);
+    if (open?.local === 'style') open.css += piece;
   };
   parser.ontext = css;
   parser.oncdata = css;
-  try {
-    for (let at = text.charCodeAt(0) === 0xfeff ? 1 : 0; at < text.length; at += PIECE) {
-      parser.write(text.slice(at, at + PIECE));
-      if (parser.attribList.length > MOST_ATTRIBUTES) refuse(TOO_MANY_ATTRIBUTES);
-    }
-    parser.close();
-  } catch (error) {
-    if (error instanceof Problem) return error.reason;
-    throw error;
+  // However long a text or a value is, it is told of whole.
+  parser.bufferCheckPosition = Infinity;
+  for (let at = text.charCodeAt(0) === 0xfeff ? 1 : 0; at < text.length; at += PIECE) {
+    parser.write(text.slice(at, at + PIECE));
+    if (parser.attribList.length > MOST_ATTRIBUTES) refuse(TOO_MANY_ATTRIBUTES);
   }
-  if (!root || root.local !== 'svg') return say('refusal.svg', { what: part('root') });
-  const given = Object.fromEntries(Object.values(root.attributes).map((attribute) => [attribute.local, attribute.value]));
-  if (!proportioned(given)) return say('refusal.svg', { what: part('proportions') });
-  return null;
+  parser.close();
+  if (root?.local !== 'svg') refuse(part('root'));
+  return Object.fromEntries(Object.values(root.attributes).map((attribute) => [attribute.local, attribute.value]));
 }

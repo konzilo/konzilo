@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, test } from 'node:test';
 import { imagesFrom, isWholeMaster, mastersAtOnce, namedOriginals, originalFacts, rasterLook, svgMaster } from '../src/intake/images.js';
-import { svgProblem } from '../src/intake/svg.js';
+import { svgFacts } from '../src/intake/svg.js';
 import { isLosslessWebp } from '../src/format/originals.js';
 import { CATALOGUES } from '../src/catalogues.js';
 import { british } from '../src/refusals.js';
@@ -311,9 +311,11 @@ describe('an SVG', () => {
     ['a still image inside', svg(`<image width="1" height="1" href="data:image/png;base64,${png.toString('base64')}"/>`)],
     ['a width and a height for proportions', svg('<rect width="1" height="1"/>', 'width="10" height="10"')],
     ['its encoding declared', Buffer.from('<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>')],
+    ['an escape in its style that leads nowhere', svg('<style>.a\\:b{fill:url(#g)}</style><rect class="a:b" width="1" height="1"/>')],
+    ['a very long path', svg(`<path d="M0 0${'L1.25 2.5'.repeat(50_000)}z"/>`)],
     ['a plain document type', Buffer.from('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>')],
   ]) {
-    test(`takes ${what}`, () => assert.equal(svgProblem(bytes), null));
+    test(`takes ${what}`, () => assert.equal(svgFacts(bytes).reason, undefined));
   }
 
   for (const [what, bytes, says] of [
@@ -343,12 +345,17 @@ describe('an SVG', () => {
     ['bytes that are no UTF-8', Buffer.concat([Buffer.from('<svg viewBox="0 0 1 1"><text>'), Buffer.from([0xff]), Buffer.from('</text></svg>')]), /UTF-8/],
     ['compression', gzipSync(svg('<rect/>')), /compression/],
     ['another root', Buffer.from('<html viewBox="0 0 1 1"/>'), /no <svg>/],
+    ['an import with a comment in the middle of it', svg('<style>@imp<!-- -->ort "https://elsewhere.example/a.css";</style>'), /@import/],
+    ['an import part of which is character data', svg('<style><![CDATA[@imp]]>ort "https://elsewhere.example/a.css";</style>'), /@import/],
+    ['an import spelt with CSS\'s escapes', svg('<style>@\\69 mport "https://elsewhere.example/a.css";</style>'), /@import/],
+    ['a CSS url() spelt so', svg('<rect fill="\\75\\000072l(https://example.com/a)"/>'), /outside the file/],
+    ['an import far into a long style', svg(`<style>${'a{fill:red}'.repeat(20_000)}@import "https://elsewhere.example/a.css";</style>`), /@import/],
     ['a size that is no number', svg('<rect/>', 'viewBox="0 0 1.2.3 5"'), /proportions/],
     ['elements deeper than sharp reads', svg(`${'<g>'.repeat(200)}<rect/>${'</g>'.repeat(200)}`), /at more than 200 levels/],
     ['an element with a great many attributes', svg(`<g ${Array.from({ length: 1_001 }, (_, at) => `a${at}="1"`).join(' ')}/>`), /more than 1,000 attributes/],
   ]) {
     test(`refuses ${what}`, () => {
-      const problem = british(svgProblem(bytes));
+      const problem = british(svgFacts(bytes).reason);
       assert.match(problem ?? '', says);
       assert.match(problem, words('svg'));
     });
@@ -365,8 +372,21 @@ describe('an SVG', () => {
     ['a great deal of text after its root', Buffer.concat([svg(''), Buffer.from('x'.repeat(5_000_000))])],
   ]) test(`with ${what} is looked through in no time`, { timeout: 5_000 }, () => {
     const start = performance.now();
-    svgProblem(bytes);
+    svgFacts(bytes);
     assert.ok(performance.now() - start < 1_000, `${Math.round(performance.now() - start)} ms`);
+  });
+
+  // The first tag of a drawing may hold a `>`, and what stands before it may look like one.
+  test('has the size its own first tag says', async () => {
+    const sizeOf = async (text) => {
+      const { width, height } = await originalFacts(Buffer.from(text));
+      return [width, height];
+    };
+    const opened = '<svg xmlns="http://www.w3.org/2000/svg"';
+    assert.deepEqual(await sizeOf(`<!-- <svg width="5" height="7"> -->${opened} viewBox="0 0 90 40"><rect width="1" height="1"/></svg>`), [90, 40]);
+    assert.deepEqual(await sizeOf(`${opened} aria-label="a > b" viewBox="0,0,90.5,40"><rect width="1" height="1"/></svg>`), [90.5, 40]);
+    assert.deepEqual(await sizeOf(`${opened} width="30px" height="20"><rect width="1" height="1"/></svg>`), [30, 20]);
+    assert.deepEqual(await sizeOf(`${opened} viewBox="0 0 none 5" width="30" height="20"><rect width="1" height="1"/></svg>`), [30, 20]);
   });
 
   // What the site's build does with a drawing later, it has to be able to do, or no page of the site is built.
