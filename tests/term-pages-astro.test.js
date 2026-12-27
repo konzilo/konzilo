@@ -297,3 +297,62 @@ describe('a term\'s page of a site\'s own taxonomy, in Konzilo\'s own parts', ()
     }
   });
 });
+
+// The same page on a site that takes Konzilo's article with its taxonomies, and gives the type and one
+// of the taxonomies a label of its own.
+describe('a term\'s page of a built-in taxonomy, in Konzilo\'s own parts', () => {
+  const part = (name) => JSON.stringify(join(core, 'src/astro', name));
+  const languages = [['en-GB', 'en'], ['sv-SE', 'sv']];
+  const built = build({}, { termPage: './src/components/TermPage.astro', searchPage: './src/components/SearchPage.astro' }, {
+    site: {
+      languages: ['en_GB', 'sv_SE'],
+      search: { address: '/search/' },
+      images: { smallestWidth: 1200, displayWidth: 1200 },
+      types: { article: { label: { en: 'Story', sv: 'Berättelse' }, plural: { en: 'Stories', sv: 'Berättelser' }, collection: 'articles', address: '/stories/{slug}/' } },
+      taxonomies: {
+        category: { label: { en: 'Section', sv: 'Avdelning' }, plural: { en: 'Sections', sv: 'Avdelningar' }, address: '/section/{slug}/' },
+        topics: { address: '/topics/{slug}/' },
+      },
+    },
+    common: {
+      'src/components/SearchPage.astro': '<p>Search</p>\n',
+      'src/components/TermPage.astro': [
+        '---',
+        `import { designPage } from ${part('design-page.js')};`,
+        `import { termPages } from ${part('post-lists.js')};`,
+        `import TermOpening from ${part('page-parts/TermOpening.astro')};`,
+        `import Filtered from ${part('presentations/Filtered.astro')};`,
+        'export async function getStaticPaths({ routePattern }) {',
+        '  return termPages(routePattern);',
+        '}',
+        'const { term, posts, pager, empty, list, settled } = Astro.props;',
+        'await designPage(Astro, { entry: term });',
+        '---',
+        '<html><body><main>',
+        "<TermOpening term={term} /><Filtered posts={posts} pager={pager} empty={empty} list={list} settled={settled} options={{ filters: 'category topics search' }} />",
+        '</main></body></html>',
+        '',
+      ].join('\n'),
+      ...Object.fromEntries(languages.flatMap(([language]) => [
+        [`content/categories/${language}/harbours.json`, term({ name: 'Harbours' })],
+        [`content/topics/${language}/lanterns.json`, term({ name: 'Lanterns' })],
+        ...['one', 'two'].map((name) => [`content/articles/${language}/${name}.md`, `---\ntitle: "${name}"\ndate: 2026-01-01T08:00:00Z\nmodified: 2026-01-01T08:00:00Z\nheadline: "${name}"\nauthors: []\ncategory: ["${language}/harbours"]\ntopics: ["${language}/lanterns"]\n---\n\nText.\n`]),
+      ])),
+    },
+  });
+  const said = (path) => {
+    const main = built.main(path);
+    const one = (pattern) => pattern.exec(main)?.[1];
+    return { eyebrow: one(/<p class="[^"]*eyebrow[^"]*"[^>]*>([^<]*)/), legend: one(/<legend>([^<]*)/), count: one(/<p class="kz-visitor-filter-count"[^>]*>([^<]*)/) };
+  };
+
+  test('says the label the site gives the taxonomy, and Konzilo\'s word for one it gives none, in each language', () => {
+    assert.equal(built.status, 0, built.output);
+    assert.deepEqual(languages.map(([, prefix]) => said(`${prefix}/topics/lanterns`)), [
+      { eyebrow: 'Topic', legend: 'Section', count: 'Showing 2 stories' }, { eyebrow: 'Ämne', legend: 'Avdelning', count: 'Visar 2 berättelser' },
+    ]);
+    assert.deepEqual(languages.map(([, prefix]) => said(`${prefix}/section/harbours`)), [
+      { eyebrow: 'Section', legend: 'Topic', count: 'Showing 2 stories' }, { eyebrow: 'Avdelning', legend: 'Ämne', count: 'Visar 2 berättelser' },
+    ]);
+  });
+});

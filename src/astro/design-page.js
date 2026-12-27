@@ -29,17 +29,10 @@ import { publicSite } from './public-site.js';
 import { searchPage } from './search.js';
 import { languageSwitcher, pageLanguage, pageTexts, startPage } from './site-languages.js';
 import { siteMenu, siteSettings } from './site-settings.js';
+import { taxonomyLabels } from './taxonomy-labels.js';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 const based = (address) => (address.startsWith('/') && !address.startsWith('//') ? `${BASE}${address}` : address);
-
-// The label of each taxonomy of the site's own in the language of `locale`, by its name, as a filtered
-// list's row has it, and by its terms' collection, as a term does, where no taxonomy has that name. The
-// built-in ones have a word of the components' own (design/words.js).
-function ownTaxonomies(site, locale) {
-  const labels = Object.values(site.taxonomies).filter(({ builtIn }) => !builtIn).map(({ name, collection, label }) => ({ name, collection, label: labelIn(label, locale) }));
-  return Object.fromEntries([...labels.map(({ collection, label }) => [collection, label]), ...labels.map(({ name, label }) => [name, label])]);
-}
 
 /**
  * Gives a page its context, which the components, the presentations and the page's parts on it read:
@@ -66,7 +59,7 @@ export async function designPage(Astro, { entry = null, title = entry?.data?.tit
     siteName: settings?.title,
     search: search ? based(search.address) : undefined,
     types: Object.fromEntries(Object.values(site.types).map((type) => [type.collection, { name: type.name, label: labelIn(type.label, locale), plural: labelIn(type.plural, locale) }])),
-    taxonomies: ownTaxonomies(site, locale),
+    taxonomies: taxonomyLabels(site, locale),
     language: languageTag,
     timeZone,
     texts: pageTexts(Astro.url),
