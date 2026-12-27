@@ -49,10 +49,10 @@
   },
   "settings": {
     "slogan": { "label": { "en": "Slogan", "sv": "Slogan" }, "type": "string", "control": "text", "translated": true },
-    "headerActionLabel": { "label": { "en": "Header button: text", "sv": "Knapp i sidhuvudet: text" }, "type": "string", "control": "text", "translated": true },
+    "headerActionLabel": { "label": { "en": "Header button: text (shown once a page is chosen)", "sv": "Knapp i sidhuvudet: text (visas när en sida är vald)" }, "type": "string", "control": "text", "translated": true },
     "headerActionPage": { "label": { "en": "Header button: page it leads to", "sv": "Knapp i sidhuvudet: sida den leder till" }, "type": "post", "control": "post" },
     "footerText": { "label": { "en": "Footer text", "sv": "Text i sidfoten" }, "type": "string", "control": "textarea", "translated": true },
-    "footerNote": { "label": { "en": "Footer note", "sv": "Not i sidfoten" }, "type": "string", "control": "textarea", "translated": true }
+    "footerNote": { "label": { "en": "Text at the bottom of the footer", "sv": "Text längst ned i sidfoten" }, "type": "string", "control": "textarea", "translated": true }
   },
   "forms": {
     "contact": {

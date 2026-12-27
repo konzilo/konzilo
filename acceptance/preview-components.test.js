@@ -38,7 +38,7 @@ const freePort = async () => {
 };
 
 // A section, which places its mark itself on its root, holding a kicker, which places none, and
-// another section; the design lays them out by child selectors, as the design system does, which
+// another section; the design lays them out by child selectors, as Konzilo's components do, which
 // a wrapper between them would break. Then a deck, which draws its body from its tree, `content`,
 // rather than its slot, and passes the rest of its props, its mark among them, to its root. Then
 // items, which splits its body at its headings, each item a `<details>` of one group whose summary

@@ -10,8 +10,11 @@
 //
 // A component as declared:
 //
-//   { label, form, body, attributes: { <attribute>: { type, label, values, default,
+//   { label, form, body, attributes: { <attribute>: { type, label, values, valueLabels, default,
 //     pattern, refusal, required } }, questions, reasons: { <reason>: { short, what, how } } }
+//
+// An attribute's `valueLabels` holds what an editor reads in place of a value, by the value, each as a
+// label is, for those of its `values` that have one: the file holds the value whatever its label.
 //
 // An attribute's `type` is `string`, `integer`, `boolean` or `dataset`: the last takes as its
 // values the datasets the site declares, by name, and so has no values, pattern, default or
@@ -45,7 +48,7 @@ export const DATASET_ATTRIBUTE = 'dataset';
 // What such an attribute takes of its own: no more than its label and whether it is required.
 const DATASET_KEYS = Object.freeze(['type', 'label', 'required']);
 const COMPONENT_KEYS = Object.freeze(['label', 'form', 'body', 'attributes', 'questions', 'reasons']);
-const ATTRIBUTE_KEYS = Object.freeze(['type', 'label', 'values', 'default', 'pattern', 'refusal', 'required']);
+const ATTRIBUTE_KEYS = Object.freeze(['type', 'label', 'values', 'valueLabels', 'default', 'pattern', 'refusal', 'required']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -58,6 +61,19 @@ export function componentElement(name, rules) {
 }
 
 const fitsType = (type, value) => (type === 'string' || type === DATASET_ATTRIBUTE ? typeof value === 'string' : type === 'integer' ? Number.isInteger(value) : typeof value === 'boolean');
+
+// The labels of an attribute's values as declared, at `path`, by each value's text, each checked as a label is.
+function readValueLabels(declared, values, path, problems, readLabel) {
+  if (!isObject(declared)) {
+    problems.push(`${path}: must be an object of the labels of its values, by each value`);
+    return {};
+  }
+  const taken = Array.isArray(values) ? values.map(String) : [];
+  return Object.fromEntries(Object.entries(declared).map(([value, one]) => {
+    if (!taken.includes(value)) problems.push(`${path}.${value}: is none of its values`);
+    return [value, readLabel(one, `${path}.${value}`, problems)];
+  }));
+}
 
 function readAttribute(name, setting, path, problems, readLabel, konzilos) {
   if (!ATTRIBUTE.test(name) || RESERVED.has(name)) problems.push(`${path}: an attribute's name is in camelCase, and not id, class, content or place`);
@@ -83,6 +99,11 @@ function readAttribute(name, setting, path, problems, readLabel, konzilos) {
     if (!Array.isArray(setting.values) || setting.values.length === 0 || !setting.values.every((value) => fitsType(setting.type, value))) problems.push(`${path}.values: must list the values of its type`);
     else if (new Set(setting.values).size !== setting.values.length) problems.push(`${path}.values: names a value twice`);
     else read.values = [...setting.values];
+  }
+  if (setting.valueLabels !== undefined) {
+    const before = problems.length;
+    const labels = readValueLabels(setting.valueLabels, setting.values, `${path}.valueLabels`, problems, readLabel);
+    if (problems.length === before) read.valueLabels = labels;
   }
   if (setting.pattern !== undefined) {
     let valid = typeof setting.pattern === 'string';
@@ -217,9 +238,9 @@ export function readComponents(declared, rules, path, problems, readLabel, { kon
   return read;
 }
 
-// An attribute as the rule data holds it: one of the type `dataset` as a text that names one of
-// the datasets the site declares, with the core's refusal for any other, as the form's `name` is;
-// the editor's values and their labels for it left out (config.js), since they are no rule.
+// An attribute as the rule data holds it, from its declaration without the labels, its own and its
+// values', which an editor alone reads: one of the type `dataset` as a text that names one of
+// the datasets the site declares, with the core's refusal for any other, as the form's `name` is.
 function ruleOf(setting) {
   if (setting.type !== DATASET_ATTRIBUTE) return setting;
   return { type: 'string', ...(setting.required ? { required: true } : {}), declared: 'datasets', refusal: { name: 'refusal.dataset-name' } };
@@ -239,7 +260,7 @@ export function withComponents(rules, components) {
   ])];
   const elements = { ...rules.elements };
   for (const component of list) {
-    const attributes = Object.fromEntries(Object.entries(component.attributes).map(([name, { label, ...setting }]) => [name, ruleOf(setting)]));
+    const attributes = Object.fromEntries(Object.entries(component.attributes).map(([name, { label, valueLabels, ...setting }]) => [name, ruleOf(setting)]));
     elements[component.element] = {
       // As a reason names it, in the language it is shown in (refusals.js).
       label: component.label,

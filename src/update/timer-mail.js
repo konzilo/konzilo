@@ -59,7 +59,7 @@ function ownWords(said) {
 }
 
 // The files that are no post's, by the names the editor has for them.
-const EDITORS = { 'settings.json': 'form.settings', 'services.json': 'form.services', 'redirects.json': 'redirects.page' };
+const EDITORS = { 'settings.json': 'form.settings', 'services.json': 'form.services', 'redirects.json': 'redirects.page', 'design/design.json': 'design.page' };
 function fileIn(language, { file, refusals }) {
   if (Object.hasOwn(EDITORS, file)) return text(language, EDITORS[file]);
   const menu = /^menus\/(.+)\.json$/.exec(file);

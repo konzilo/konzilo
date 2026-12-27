@@ -118,6 +118,11 @@ function reach(site) {
       throw new Error('the start page links no stylesheet of a design');
     },
     settings: async () => JSON.parse(await reached.textOf('settings.json')),
+    // Whether the editor's body field, as its next load has it, is drawn with `values`.
+    async fieldHas(values) {
+      const css = await (await fetch(`${site.origin.admin}/body.css`)).text();
+      return Object.entries(values).every(([name, value]) => css.includes(`${name}: ${value};`));
+    },
   };
   return reached;
 }
@@ -203,6 +208,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
     // The site as a visitor gets it: each value as the design has it, its typeface, and both its logos.
     const { address, css } = await site.drawnIn();
     for (const [name, value] of Object.entries(VALUES)) assert.ok(css.includes(`${name}: ${value};`), `${name}: ${value}`);
+    await until('the editor\'s body field in the design', () => site.fieldHas(VALUES));
     const [, typeface] = /@font-face \{[^}]*"Quay Mono"[^}]*url\("([^"]+)"\)/.exec(css) ?? [];
     assert.ok(typeface, 'the design\'s typeface');
     assert.ok(Buffer.from(await (await fetch(new URL(typeface, address))).arrayBuffer()).equals(FONT));
@@ -250,6 +256,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
     assert.match(back.stderr, /the site has the design before, quarry\.zip, from its next build, which begins now/);
     await site.built();
     assert.deepEqual(JSON.parse(await site.textOf('design/design.json')).values, { '--kz-page-text-light': 'black' });
+    await until('the editor\'s body field in the design before', () => site.fieldHas({ '--kz-page-text-light': 'black' }));
     assert.match(did(site.konzilo('design', 'previous')).stderr, /the design before, export\.zip,/);
     await site.built();
     assert.deepEqual(site.pages(), harbour);
@@ -334,6 +341,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
     did(site.konzilo('export', '--whole', '--unlocked', '--site-only', join(work, 'site.konzilo')));
     did(other.konzilo('import', '--replace', join(work, 'site.konzilo')));
     fresh.up();
+    assert.equal(await other.fieldHas(VALUES), true, 'the first editor to meet the brought site has its design in the body field');
     other.token = fresh.state('instance-token');
     await until('the brought site\'s build', () => other.record().source !== undefined);
     await other.built();

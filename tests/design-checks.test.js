@@ -91,9 +91,9 @@ test('a component of a site\'s own, a leaf and a section with a post list and a 
   none('section', { surface: 'tint' }, [h(2, 'Latest'), directive('post-list', { type: 'article', presentation: 'cards' }), directive('form', { name: 'contact' }), directive('a-site-own')]);
 });
 
-// An opening draws whatever it holds: the title as its heading, its first paragraph as the deck, a picture before its
+// A hero draws whatever it holds: the title as its heading, its first paragraph as the deck, a picture before its
 // text as a logo and its last picture as its own, and every other block after the heading group, in the order written.
-test('an opening has no reason: a heading, a gallery and further pictures stand in its text', () => {
+test('a hero has no reason: a heading, a gallery and further pictures stand in its text', () => {
   none('hero', {}, [leaf('breadcrumbs'), image('A logo'), leaf('eyebrow', 'New'), p('A deck.'), actions(), leaf('small', 'A note.'), image('A picture')]);
   none('hero', {}, [h(2, 'A heading'), p('Words.')]);
   none('hero', {}, [image('One'), p('Words.'), image('Two'), image('Three')]);
@@ -458,7 +458,7 @@ test('cards that lead on: a footnote\'s mark and an embed are links too, refused
 test('cards that lead on: a further link has the same texts wherever it stands', () => {
   assert.deepEqual(components.cards.reasons['navigation-further-link'], {
     short: { en: 'Further link in a link card', sv: 'Ytterligare en länk i ett länkkort' },
-    what: { en: 'A card of the type ‘navigation’ is a link as a whole, by the link in its heading, and a link cannot hold another. There is a link here too, so the card would not be drawn as a link: only the words of its heading would lead on.', sv: 'Ett kort av typen ”navigation” är en länk i sin helhet, genom länken i rubriken, och en länk kan inte innehålla en annan. Här finns också en länk, så kortet skulle inte ritas som en länk: bara rubrikens ord skulle leda vidare.' },
+    what: { en: 'A card of the type ‘Navigation’ is a link as a whole, by the link in its heading, and a link cannot hold another. There is a link here too, so the card would not be drawn as a link: only the words of its heading would lead on.', sv: 'Ett kort av typen ”Navigering” är en länk i sin helhet, genom länken i rubriken, och en länk kan inte innehålla en annan. Här finns också en länk, så kortet skulle inte ritas som en länk: bara rubrikens ord skulle leda vidare.' },
     how: { en: 'Take the links out of this text.', sv: 'Ta bort länkarna ur den här texten.' },
   });
 });
@@ -707,7 +707,7 @@ test('a text names each setting it speaks of by its label, quoted, and a reason 
 test('what to do names each act its reason carries, and no setting to take out that no act takes out', () => {
   const NAMED = {
     unset: ({ attribute }, label) => (attribute === 'markers' ? { en: /the setting ‘Markers’|the markers/, sv: /inställningen ”Markörer”|markörerna/ } : { en: new RegExp(`the setting ‘${label.en}’`), sv: new RegExp(`inställningen ”${label.sv}”`) }),
-    set: ({ value }) => ({ en: new RegExp(`‘${value}’`), sv: new RegExp(`”${value}”`) }),
+    set: ({ value }, label, values) => ({ en: new RegExp(`‘${values[value].en}’`), sv: new RegExp(`”${values[value].sv}”`) }),
     add: ({ block }) => (block === 'heading' ? { en: /^Add (?:a|the) headings?\b/, sv: /^Lägg till (?:en rubrik|rubrikerna)\b/ } : { en: /^Add a list\b/, sv: /^Lägg till en lista\b/ }),
     unmark: () => ({ en: /^Take the links out\b/, sv: /^Ta bort länkarna\b/ }),
   };
@@ -717,7 +717,8 @@ test('what to do names each act its reason carries, and no setting to take out t
     const key = `${component}: ${reason.name}`;
     if (!done.has(key)) done.set(key, { component, how, attributes: new Set() });
     for (const act of reason.acts ?? []) {
-      const named = NAMED[act.act](act, components[component].attributes?.[act.attribute]?.label);
+      const { label, valueLabels } = components[component].attributes?.[act.attribute] ?? {};
+      const named = NAMED[act.act](act, label, valueLabels);
       for (const language of ['en', 'sv']) assert.match(how[language], named[language], `${key}: ${JSON.stringify(act)} in ${language}`);
       if (act.attribute) done.get(key).attributes.add(act.attribute);
     }
@@ -726,6 +727,14 @@ test('what to do names each act its reason carries, and no setting to take out t
     for (const [attribute, { label }] of Object.entries(components[component].attributes ?? {})) {
       if (how.en.includes(`the setting ‘${label.en}’`) || how.sv.includes(`inställningen ”${label.sv}”`)) assert.ok(attributes.has(attribute), `${key}: an act on ${attribute}, which its how names`);
     }
+  }
+});
+
+test('a reason names a value as the setting\'s menu shows it, never by the file\'s word', () => {
+  // `heading` is a marker too, which an editor writes in a text field as it stands.
+  const values = new Set(Object.values(components).flatMap(({ attributes = {} }) => Object.values(attributes).flatMap((setting) => setting.values ?? [])).filter((value) => value !== 'heading'));
+  for (const [component, { reasons = {} }] of Object.entries(components)) for (const [name, texts] of Object.entries(reasons)) for (const words of Object.values(texts).flatMap(Object.values)) {
+    for (const [, quoted] of words.matchAll(/[‘”]([^’”]+)[’”]/g)) assert.ok(!values.has(quoted), `${component}: ${name} says ${quoted}`);
   }
 });
 

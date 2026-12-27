@@ -3,6 +3,7 @@
 // same name (../../astro/components/). Whoever calls hands over HTML that is safe to write.
 import { serviceOf } from '../directives/actions.js';
 import { iconHtml } from '../directives/icons.js';
+import { surfaceOf } from '../directives/surfaces.js';
 import { escapeAttribute, escapeText, tag } from './html.js';
 
 // A piece's own class with those a template gives its component.
@@ -100,5 +101,55 @@ export function headingsMenu(stops, { label, name, loader = '' } = {}) {
 export function asideBlock({ heading, level = 2, sticky = false, surface, class: className, ...attributes } = {}, html = '') {
   return tag('aside', { ...attributes, class: classed('kz-aside-block', className), 'data-konzilo-sticky': sticky ? 'true' : undefined, 'data-konzilo-surface': surface },
     heading ? tag(`h${level}`, { 'data-konzilo-type': 'heading-6' }, heading) : '',
+    html);
+}
+
+// ---------- A callout and a sidenote ----------
+
+// The icon of each status.
+const STATUS_ICONS = Object.freeze({ info: 'info', success: 'circle-check', warning: 'triangle-alert', error: 'circle-x' });
+
+/**
+ * A callout's `status` and `style`, each its first value where it is given none it takes, and the `surface` it stands on,
+ * which what it holds then stands on too: its status's where it is filled, and none where it is outlined.
+ * @param {{ status?: string, style?: string }} given
+ */
+export function calloutLook({ status, style }) {
+  const known = Object.hasOwn(STATUS_ICONS, status ?? '') ? status : 'info';
+  return style === 'outlined' ? { status: known, style } : { status: known, style: 'filled', surface: `status-${known}` };
+}
+
+/**
+ * A callout, a note set apart from the text. The status is told by its icon's name where the callout has a heading, and
+ * else in words in the heading's place, beside an icon that then is decoration.
+ * @param {{ status?: string, style?: string, heading?: string, level?: number, role?: string, class?: string }} [props]
+ *   `status`, `info`, `success`, `warning` or `error`; `style`, `filled` or `outlined`; `heading`, its words as HTML, and
+ *   its `level`; any attribute besides, such as `role`, for one that is a live region.
+ * @param {{ html?: string, words: object, eyebrows?: object[], headingAttributes?: object }} parts `html`, what it holds;
+ *   `words`, the page's own, each status's by its name; `eyebrows`, over the heading, as a heading group takes them; and
+ *   `headingAttributes`, any attribute the heading has besides, such as its id.
+ */
+export function callout({ status: given, style: styled, heading, level = 3, class: className, ...attributes } = {}, { html = '', words, eyebrows = [], headingAttributes = {} }) {
+  const { status, style, surface } = calloutLook({ status: given, style: styled });
+  const look = { class: 'kz-callout-title', 'data-konzilo-type': 'heading-6' };
+  const title = heading ? tag(`h${level}`, { ...look, ...headingAttributes }, heading) : tag('p', look, escapeText(words[status]));
+  return tag('div', { class: classed('kz-callout', className), role: 'note', ...attributes, 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
+    tag('div', { class: 'kz-callout-heading' },
+      iconHtml(STATUS_ICONS[status], 'kz-callout-icon', heading ? words[status] : undefined),
+      eyebrows.length ? headingGroup({ eyebrows, heading: title }) : title),
+    html.trim() === '' ? '' : tag('div', { class: 'kz-callout-content kz-body-text' }, html));
+}
+
+/**
+ * A sidenote, a short note on the text beside it, and no landmark. Its plate is drawn where the note stands in the text;
+ * beside it, the stylesheet takes the plate away (sidenote.css).
+ * @param {{ heading?: string, level?: number, surface?: string, class?: string }} [props] `heading`, its words as HTML,
+ *   and its `level`; `surface`, its plate, the page's where it is left out; any attribute besides.
+ * @param {{ html?: string, headingAttributes?: object }} [parts] `html`, its paragraphs, and `headingAttributes`, any
+ *   attribute the heading has besides, such as its id.
+ */
+export function sidenote({ heading, level = 3, surface = surfaceOf('sidenote'), class: className, ...attributes } = {}, { html = '', headingAttributes = {} } = {}) {
+  return tag('aside', { class: classed('kz-sidenote', className), role: 'note', ...attributes, 'data-konzilo-type': 'small', 'data-konzilo-surface': surface },
+    heading ? tag(`h${level}`, { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes }, heading) : '',
     html);
 }

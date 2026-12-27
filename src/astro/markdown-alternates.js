@@ -19,8 +19,8 @@
 // html-to-markdown.js with the page's canonical address as the base of every
 // relative link and image. Before the body comes the front matter, and each
 // taxonomy's terms by name under the taxonomy's collection, since terms need
-// have no pages; then the page's title as a heading, unless the body begins
-// with it.
+// have no pages; then the page's title as a heading, which the body then does
+// not say again.
 //
 // Konzilo's Head writes, in the head of each page that takes part, the link
 // to its alternate and MARK, a comment that holds what the alternate's front
