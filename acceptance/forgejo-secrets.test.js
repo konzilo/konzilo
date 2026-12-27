@@ -153,6 +153,11 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
   const keyNow = () => /^SECRET_KEY *= *(.*)$/m.exec(settings())[1].trim();
   // By which key it keeps people's second factors locked (raise/lib/locked.js).
   const locked = () => lockedIn(site.project, (script) => execFileSync('sh', ['-c', script], { encoding: 'utf8' }));
+  // Every second factor's secret as the database has it now, locked, in hexadecimal digits; and how many
+  // of `secrets` are anywhere in the database's file, or in one beside it, in a row or not.
+  const inVolume = (program, ...args) => JSON.parse(docker('run', '--rm', '--network', 'none', '--user', '1000:1000', '--volume', `${site.project}_forgejo-data:/v`, `konzilo-backup:${site.name}`, 'node', '--eval', program, ...args));
+  const lockedNow = () => inVolume("console.log(JSON.stringify(new (require('node:sqlite').DatabaseSync)('/v/data/gitea.db').prepare('SELECT hex(secret) AS secret FROM two_factor').all().map((row) => row.secret)))");
+  const leftOf = (secrets) => inVolume("const { readdirSync, readFileSync } = require('node:fs'); const files = readdirSync('/v/data').filter((name) => name.startsWith('gitea.db')).map((name) => readFileSync('/v/data/' + name)); console.log(process.argv.slice(1).filter((secret) => files.some((bytes) => bytes.includes(Buffer.from(secret, 'hex')))).length)", ...secrets);
   const holds = (logins, wanted) => assert.deepEqual(wanted.filter((login) => !logins.includes(login)), [], `among ${logins.join(', ')}`);
 
   async function hasItsOwnKey(when) {
@@ -197,16 +202,23 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
     writeFileSync(before, AS_BEFORE);
     site.env.COMPOSE_FILE = `${join(core, 'compose/compose.yaml')}:${before}`;
     site.up();
-    // One more, who set their second factor up by Forgejo's own page.
+    // Two more, who set their second factor up by Forgejo's own page, one of whom is gone again.
+    const asked = (path, method, body) => fetch(`${site.origin.git}/api/v1/admin/users${path}`, { method, headers: { authorization: `token ${site.state('instance-token')}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const password = randomBytes(18).toString('base64url');
-    const made = await fetch(`${site.origin.git}/api/v1/admin/users`, { method: 'POST', headers: { authorization: `token ${site.state('instance-token')}`, 'content-type': 'application/json' }, body: JSON.stringify({ username: 'erik', email: 'erik@example.org', password, must_change_password: false }) });
-    assert.equal(made.status, 201);
-    const { key } = await enrolSecondFactor({ forgejo: site.origin.git }, 'erik', password);
+    const keys = {};
+    for (const login of ['greta', 'erik']) {
+      const made = await asked('', 'POST', { username: login, email: `${login}@example.org`, password, must_change_password: false });
+      assert.equal(made.status, 201);
+      ({ key: keys[login] } = await enrolSecondFactor({ forgejo: site.origin.git }, login, password));
+    }
+    const secrets = lockedNow();
+    assert.equal((await asked('/greta', 'DELETE')).status, 204);
+    assert.ok(leftOf(secrets) >= secrets.length - 1, 'each second factor there is stands in the database\'s file as it is locked');
     const seeded = readFileSync(join(site.directory, 'local-secrets/account-password'), 'utf8').trim();
     people = [
       { login: 'anna', password: seeded, key: site.state('account-totp') },
       { login: 'ebba', password: seeded, key: site.state('people/ebba-totp') },
-      { login: 'erik', password, key },
+      { login: 'erik', password, key: keys.erik },
     ];
     const { hasOwnKey, people: held, openToAll } = await locked();
     assert.equal(hasOwnKey, false);
@@ -220,6 +232,7 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
     site.up();
     assert.match(site.compose('logs', 'forgejo-secrets'), /with a key of this site's own from now on\. Everybody signs in as before\./);
     await hasItsOwnKey('after the start');
+    assert.equal(leftOf(secrets), 0, 'nothing the public key opens is in the database\'s file, that of the account that is gone among it');
   }, { timeout: 900_000 });
 
   test('it keeps that key through a restart', async () => {

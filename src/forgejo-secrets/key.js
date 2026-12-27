@@ -12,6 +12,13 @@
 // the next start goes on from there, and until it has, a Forgejo of whichever release that is started
 // without it opens all it holds or does not start at all, rather than turn everybody away. Where
 // anything does not open by the key Forgejo has, nothing is changed.
+//
+// SQLite leaves what a row held in the file when the row goes or is written anew, in pages and parts of
+// pages nothing is in, and a copy of the file carries that too: an earlier second factor of somebody's,
+// say, which the public key opens. So before anything is sealed anew the database is written anew, by
+// `VACUUM`, with what its rows hold and nothing else; and what is then sealed anew is written over
+// (`secure_delete`), and the journal emptied. First, so that a stop in it leaves the site as it was, and
+// the next start does it again; and a database there is no room to write anew is left as it was, whole.
 
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -80,8 +87,9 @@ async function alone(file, patience) {
   for (const last = Date.now() + patience; ; await wait(100)) {
     const database = new DatabaseSync(file);
     try {
-      // Each write is on the disk before the next step.
-      database.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA synchronous = FULL; BEGIN EXCLUSIVE; COMMIT');
+      // Each write is on the disk before the next step, and what it takes the place of is gone from there,
+      // from the journal too, once it is made.
+      database.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON; PRAGMA journal_size_limit = 0; BEGIN EXCLUSIVE; COMMIT');
       return database;
     } catch (error) {
       database.close();
@@ -148,6 +156,10 @@ export async function settleKey({ folder, log = () => {}, patience = 10_000, at 
       const found = look(database, held);
       if (refused(found)) return refuse(found);
       try {
+        if (held === '' || found.toSeal.length > 0) {
+          database.exec('VACUUM');
+          at();
+        }
         if (held === '' && begun === '') {
           put(waiting, `${randomBytes(32).toString('hex')}\n`);
           at();
@@ -174,6 +186,8 @@ export async function settleKey({ folder, log = () => {}, patience = 10_000, at 
       at();
     }
     database.prepare('DELETE FROM forgejo_migration WHERE id = ?').run(UNFINISHED);
+    // All of it from the log, where Forgejo keeps one, into the database's own file, and the log emptied.
+    database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     at();
     rmSync(waiting, { force: true });
     synced(dirname(waiting));
