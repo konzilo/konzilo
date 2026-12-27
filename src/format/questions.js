@@ -1,4 +1,4 @@
-// Questions and answers in a body (ADR 0090): the blocks of a site's component whose declaration
+// Questions and answers in a body (ADR 0090): the blocks of a component whose declaration
 // says that it holds them (`questions: true`, format/components.js), read by the two rules
 // Konzilo's accordion is drawn by too:
 //

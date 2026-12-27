@@ -60,8 +60,8 @@ const made = new Map();
 // the public site: `{ locale, languageTag, timeZone, origin }`, the site's
 // language as its locale (null when the description declares none) and as
 // its language tag, its time zone by its IANA name, UTC when the description
-// declares none, which a template may hand on, such as to a design system,
-// and the public host's origin. Given `url`, Astro.url, the
+// declares none, which a template may hand on, such as to a component, and
+// the public host's origin. Given `url`, Astro.url, the
 // language is that of the page at the address: on a site in
 // several languages the language of its prefix below the site's base, or
 // the main language for a page below none; without one, and on a site in one

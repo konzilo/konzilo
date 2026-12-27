@@ -135,8 +135,10 @@
     from { box-shadow: 0 1px 0 var(--kz-page-edge-line), var(--kz-page-edge-shadow); }
     to { box-shadow: 0 1px 0 var(--kz-page-edge-end), 0 0 transparent; }
   }
-  /* No footer prints (footer.css), so the page's end has no edge to mark on paper. */
+  /* Paper has the light Mode, whichever the page is in, and so its fill. No footer prints (footer.css), so the page's
+     end has no edge to mark there. */
   @media print {
+    [data-konzilo-mode="dark"] { --kz-page-light-opacity: 1; --kz-page-dark-opacity: 0; }
     .kz-page > .kz-page-main[data-konzilo-shadow] { box-shadow: none; }
     .kz-page > .kz-page-main[data-konzilo-edge-line] { border-block-end: 0; }
   }

@@ -3744,7 +3744,7 @@ describe('the body field, alone', () => {
       const label = (name) => frame(name).locator('.kz-component-label').textContent();
       assert.deepEqual([await label('callout'), await label('sidenote')], ['Callout', 'Sidenote']);
       const status = frame('callout').getByLabel('Status', { exact: true });
-      assert.deepEqual([await status.inputValue(), await status.locator('option').evaluateAll((options) => options.map((option) => option.value))], ['warning', ['info', 'success', 'warning', 'error']]);
+      assert.deepEqual([await status.inputValue(), await status.locator('option').evaluateAll((options) => options.map((option) => [option.value, option.textContent]))], ['warning', [['info', 'Information (default)'], ['success', 'Success'], ['warning', 'Warning'], ['error', 'Error']]]);
       assert.equal(await frame('callout').getByLabel('Style', { exact: true }).inputValue(), 'outlined');
       await call('poke');
       assert.deepEqual(await call('changes'), []);

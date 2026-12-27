@@ -77,13 +77,10 @@ export function mountStructureField(host, { value: given, changed, key, forms = 
     }
     return say(KINDS[node.kind] ?? 'structure.other');
   };
-  // A directive's setting as it is declared: as the configuration gives one of the type `dataset`,
-  // the datasets the site declares by their labels (config.js), which the rule data has not, and
-  // any other as the rule data has it.
-  const settingOf = (node, name) => {
-    const given = own[node.name]?.attributes?.[name];
-    return given?.type === 'dataset' ? given : directiveRule(node.name)?.[1].directive?.attributes?.[name];
-  };
+  // A directive's setting as it is declared: a component's as the configuration gives it, with its values' labels, and the
+  // datasets the site declares where it is one of the type `dataset` (config.js), none of which the rule data has; and
+  // one of the core's own directives' as the rule data has it.
+  const settingOf = (node, name) => own[node.name]?.attributes?.[name] ?? directiveRule(node.name)?.[1].directive?.attributes?.[name];
   // What an act needs of the field (acts.js): a block the tree adds is one the post's type takes,
   // and begins with these words, a heading on the third level or the nearest of those a heading
   // takes.

@@ -84,7 +84,7 @@ async function printPage(design, mode) {
     // The page's opening at a height of its own, a share of the window that means nothing on paper.
     hero('::eyebrow[On paper]\n\nA deck on the brand.\n\n:::list{type="actions"}\n\n- **[Get started](#go)**\n- [Learn more](#more)\n\n:::', { surface: 'brand', height: 'two-thirds', picture: 'none' }, 'print-hero', 'Print a clear page'),
     band(undefined, `<div class="kz-body-text">${NOTED}${SPECIMEN(Object.keys(STEPS))}
-      ${await render('components/Callout', { variant: 'warning', title: 'A useful note', level: 3 }, { default: '<p>Bring a notebook.</p>' })}
+      ${await render('components/Callout', { status: 'warning', heading: 'A useful note', level: 3 }, { default: '<p>Bring a notebook.</p>' })}
       ${renderMarkdown('| Season | Days |\n| --- | --- |\n| Spring | 6 |\n| Autumn | 4 |')}
       ${await render('components/Figure', { src: PICTURES[1], alt: 'A landscape', caption: 'A caption.' })}
       ${await render('components/KeyFigures', { figures: ['1,200', '98 %', '24', '7'].map((value, i) => ({ value, label: `Figure ${i + 1}` })) })}

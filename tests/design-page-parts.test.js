@@ -229,6 +229,35 @@ test('a page has one H1, its title: a hero that does not open the body, or is no
   assert.deepEqual(marks(pageBody(preview, ctx)), marks(preview));
 });
 
+test('a hero shows no breadcrumbs of its own where the page has them above it: in the title band, an article\'s opening or a hero before it', () => {
+  const OWN = ':::hero\n\n::breadcrumbs\n\nStart small.\n\n:::';
+  const page = (body, { h1 = 'hero', ...options } = {}) => {
+    const ctx = context({ design: { hero: { h1, picture: 'none' } } });
+    return tight(pageBody(drawn(body, ctx), ctx, options));
+  };
+  // Where each stands: in a band's head or in a hero.
+  const places = (html) => [...html.matchAll(/(kz-section-head|kz-hero-text)"><nav class="kz-breadcrumbs"/g)].map(([, place]) => place);
+  const shown = (html) => html.split('<nav class="kz-breadcrumbs"').length - 1;
+  for (const [body, options, place] of [
+    [`${OWN}\n\nWords.`, {}, 'kz-hero-text'],
+    [`Words.\n\n${OWN}`, {}, 'kz-section-head'],
+    [`${OWN}\n\n${OWN}`, {}, 'kz-hero-text'],
+    [`${OWN}\n\n${OWN}`, { h1: 'below' }, 'kz-section-head'],
+    // A template that leaves the title band out, as a canvas's does.
+    [`Words.\n\n${OWN}\n\n${OWN}`, { title: false }, 'kz-hero-text'],
+  ]) {
+    const html = page(body, options);
+    assert.equal(shown(html), 1, `${body} ${JSON.stringify(options)}`);
+    assert.deepEqual(places(html), [place], `${body} ${JSON.stringify(options)}`);
+  }
+  assert.equal(shown(articleBody(drawn(`Words.\n\n${OWN}`), context())), 0, 'the article\'s opening has them');
+  // Written anywhere else, such as in a page that shows what each component is, they stand where they are written.
+  assert.equal(shown(page(`Words.\n\n:::section\n\n## The breadcrumbs\n\n::breadcrumbs\n\n:::\n\n${OWN}`)), 2);
+  // A page with none of its own has none.
+  const none = context({ breadcrumbs: [] });
+  assert.doesNotMatch(pageBody(drawn(`Words.\n\n${OWN}`, none), none), /kz-breadcrumbs/);
+});
+
 test('a hero in an article\'s body has its heading below the headline, and the following menu does not list it', () => {
   const html = articleBody(drawn(`## The soil\n\nWords.\n\n${HERO}\n\n## The beds\n\nWords.`), context());
   assert.deepEqual(outline(html), ['2 The soil', '2 Planning a garden', '2 The beds']);
