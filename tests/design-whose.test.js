@@ -41,7 +41,7 @@ describe('whom the site\'s design is from', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-design-whose-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-design-whose-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
