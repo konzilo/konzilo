@@ -1057,16 +1057,33 @@ describe('a site in Compose', () => {
         assert.equal(width, 640);
       });
 
-      test('are made of the largest a file may open up to, within what the service may use', async () => {
-        await brought('opens-up-large.png', await original(9900, 9900, 'png'));
+      test('are made of a file that opens up to very much a part at a time, within what the service may use', async () => {
+        await brought('opens-up-large.png', await original(12_000, 12_000, 'png'));
         const answer = await picture('opens-up-large.png');
         assert.equal(answer.status, 200);
         assert.equal((await sharp(Buffer.from(await answer.arrayBuffer())).metadata()).width, 640);
       });
 
-      test('are none of a file that opens up larger than that, and the service stays', async () => {
-        await brought('opens-up-huge.png', await original(12_000, 12_000, 'png'));
-        assert.equal((await picture('opens-up-huge.png')).status, 415);
+      // Each opens up to more than the service has, and has to be held whole to be drawn small.
+      test('are none of a file that takes more to open than the service may use, which is said each time, and the service is the same process', async () => {
+        const editors = site.compose('ps', '--quiet', 'editors').trim();
+        const about = (format) => execFileSync('docker', ['inspect', '--format', format, editors], { encoding: 'utf8' }).trim();
+        const running = () => about('{{.State.StartedAt}} {{.RestartCount}} {{.State.Running}}');
+        const before = running();
+        // No swap, as on most servers, where a computer's Docker gives a container as much again.
+        const memory = about('{{.HostConfig.Memory}}');
+        execFileSync('docker', ['update', '--memory', memory, '--memory-swap', memory, editors]);
+        await brought('opens-up-interlaced.png', await sharp({ create: { width: 9999, height: 9999, channels: 3, background: '#334455' } }).png({ progressive: true }).toBuffer());
+        await brought('opens-up-progressive.jpg', await sharp({ create: { width: 9999, height: 9999, channels: 3, background: '#334455' } }).jpeg({ progressive: true, chromaSubsampling: '4:4:4' }).toBuffer());
+        const said = [];
+        for (const name of ['opens-up-interlaced.png', 'opens-up-progressive.jpg', 'opens-up-interlaced.png', 'opens-up-progressive.jpg']) {
+          const start = performance.now();
+          const status = await picture(name).then((answer) => answer.status, (error) => error.message);
+          said.push({ name, status, took: Math.round(performance.now() - start) });
+          await healthy('editors');
+        }
+        assert.deepEqual([said.map(({ status }) => status), running()], [[413, 413, 413, 413], before], JSON.stringify(said));
+        assert.ok(said.slice(2).every(({ took }) => took < 1000), `kept once told, ${JSON.stringify(said)}`);
         const [{ src }] = await libraryEntries();
         assert.equal((await picture(src.split('/').at(-1))).status, 200);
       });

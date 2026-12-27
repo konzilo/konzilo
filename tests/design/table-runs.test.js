@@ -154,18 +154,18 @@ test('on paper each table of a run prints as it would alone, within its box', { 
   }
 });
 
-// A script of the page's own, right after the section, which notes where the run's columns stand while the rest of the
-// page is unparsed, before the first paint.
-const NOTE = 'window.parsed = [...document.querySelectorAll(\'table[id^="run-"]\')].map((table) => [...table.tHead.rows[0].cells].map((cell) => cell.getBoundingClientRect().right));';
+// A script of the page's own, right after the section, which notes where the run's columns stand as the first frame after
+// the run is about to be painted.
+const NOTE = 'window.parsed = new Promise((noted) => requestAnimationFrame(() => noted([...document.querySelectorAll(\'table[id^="run-"]\')].map((table) => [...table.tHead.rows[0].cells].map((cell) => cell.getBoundingClientRect().right)))));';
 
 test('the run is lined up before the page first paints, and does not move after; run again, as when a font arrives, it lines up anew', { timeout: 240000 }, async () => {
   for (const [name, browser] of browsers) for (const width of [1440, 390]) {
     const label = `${name} at ${width}px`;
     const tab = await open(browser, `${PAGE}<script>${NOTE}</script><p>${'The rest of the page. '.repeat(400)}</p>`, { width, scripts: [NOTE] });
     await tab.evaluate(() => document.fonts.ready);
-    const [parsed, now] = await tab.evaluate(() => [window.parsed, [...document.querySelectorAll('table[id^="run-"]')].map((table) => [...table.tHead.rows[0].cells].map((cell) => cell.getBoundingClientRect().right))]);
-    assert.deepEqual(now, parsed, `${label}: where it stood when parsed`);
-    assert.ok(parsed.every((row) => row.every((right, column) => Math.abs(right - parsed[0][column]) <= 1)), `${label}: lined up when parsed`);
+    const [parsed, now] = await tab.evaluate(async () => [await window.parsed, [...document.querySelectorAll('table[id^="run-"]')].map((table) => [...table.tHead.rows[0].cells].map((cell) => cell.getBoundingClientRect().right))]);
+    assert.deepEqual(now, parsed, `${label}: where it stood when first painted`);
+    assert.ok(parsed.every((row) => row.every((right, column) => Math.abs(right - parsed[0][column]) <= 1)), `${label}: lined up when first painted`);
     // Other type, as a font that arrives gives: the run measured again lines up by it.
     await tab.addStyleTag({ content: 'table[id] { font-family: monospace; letter-spacing: 0.05em; }' });
     await tab.evaluate(() => document[Symbol.for('konzilo-table-runs')]());
@@ -261,6 +261,25 @@ test('two hundred tables in runs of two line up, each run measured by itself and
     }
     assert.ok(asked[0] > 0, `${name}: the script measures`);
     assert.equal(asked[1], asked[0], `${name}: as many boxes measured for each pair`);
+  }
+});
+
+// How often the script measures: each time it does, it has the browser lay out the whole page with every column at its
+// least and again at its greatest. No frame is drawn while the page is parsed, so what it waits for is the page's end.
+const PHASES = `document.fonts.addEventListener = () => {};
+window.requestAnimationFrame = () => 0;
+window.phases = [];
+const { getBoundingClientRect } = Element.prototype;
+Element.prototype.getBoundingClientRect = function () { const mode = this.closest('table')?.dataset.konziloTableMeasure; if (mode && mode !== window.phases.at(-1)) window.phases.push(mode); return getBoundingClientRect.call(this); };`;
+
+test('the runs of a page parsed in one go are measured in one go, in one section or in forty, so the time does not grow by their square', { timeout: 240000 }, async () => {
+  const together = withTableRuns(section(Array.from({ length: 40 }, (_, pair) => [0, 1].map((at) => boxed(GROUPS[at], `pair-${pair}-${at}`).replaceAll('>Item<', `>Item ${pair}<`)).join('<p>Words.</p>')).join('')));
+  for (const [name, browser] of browsers) for (const [page, tables] of [['one section', together], ['forty sections', many(40)]]) {
+    const tab = await open(browser, `<script>${PHASES}</script>${tables}`, { width: 1440, scripts: [PHASES] });
+    assert.deepEqual(await tab.evaluate(() => window.phases), ['least', 'most'], `${name}, ${page}`);
+    const found = await columns(tab);
+    for (let pair = 0; pair < 40; pair += 1) aligned(found, [`pair-${pair}-0`, `pair-${pair}-1`], `${name}, ${page}, pair ${pair}`);
+    await tab.close();
   }
 });
 

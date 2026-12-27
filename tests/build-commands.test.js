@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { after, before, describe, mock, test } from 'node:test';
 
 import { astroBuild, intakeCommand } from '../src/build/build.js';
+import { siteCommands } from '../src/build/site-commands.js';
 import { TookTooLong } from '../src/build/command.js';
 import { searchDocumentsCommand } from '../src/build/search-index.js';
 
@@ -203,6 +204,17 @@ describe('a command a build waits for', () => {
     const intake = intakeCommand({ program: join(root, 'args.mjs'), siteFolder: root, contentFolder: root, environment: environment(root), limit: 60_000 });
     const { report } = await intake('checkout', { admins: 'a', reviewers: 'r', pushers: 'p' }, null, { foresee: '2026-11-03T12:00:00.000Z' });
     assert.deepEqual(report.slice(-3), ['--now', '2026-11-03T12:00:00.000Z', '--foresee']);
+  });
+
+  // Beside the site's folder and never in the content folder, which goes to its repository.
+  test('has every intake keep which originals took too much in the work folder', async () => {
+    const root = newSite({ 'args.mjs': 'process.stdout.write(JSON.stringify(process.argv.slice(2)))' }, 'true');
+    const { intake } = siteCommands({ work: '/work', limit: 60_000, env: { PATH: process.env.PATH, KONZILO_ORIGIN: 'https://a.example', KONZILO_ADMIN_ORIGIN: 'https://admin.a.example' }, program: join(root, 'args.mjs') });
+    const roles = { admins: 'a', reviewers: 'r', pushers: 'p' };
+    for (const more of [{}, { foresee: '2026-11-03T12:00:00.000Z' }, { share: 'pages/a.md', content: '/elsewhere' }]) {
+      const { report } = await intake('checkout', roles, null, more);
+      assert.equal(report[report.indexOf('--heavy') + 1], '/work/heavy-originals.json');
+    }
   });
 
   test('stops an intake at once when it is told to, with every process it started', async () => {

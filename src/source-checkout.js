@@ -1,5 +1,5 @@
 // A checkout of the source repository, as the build and the live preview make it and the intake
-// reads its documents' originals from: the Git and Git LFS commands each runs, kept apart from the
+// reads its originals from: the Git and Git LFS commands each runs, kept apart from the
 // intake's own reading of the source's text (intake/document-originals.js), which runs none.
 //
 // A document's original is in Git LFS, and what Git holds of it is its pointer, which says its
@@ -11,22 +11,32 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { DOCUMENTS_FOLDER } from './format/documents.js';
 import { lfsObject } from './format/lfs.js';
+import { MEDIA_FOLDER } from './format/masters.js';
+import { MOST_BYTES } from './format/originals.js';
+import { walk } from './intake/content-folder.js';
 
 const HEAD = 1024;
 
-function firstBytes(file) {
+function firstBytes(file, most = HEAD + 1) {
   const handle = openSync(file, 'r');
   try {
-    const bytes = Buffer.alloc(HEAD + 1);
+    const bytes = Buffer.alloc(most);
     return bytes.subarray(0, readSync(handle, bytes, 0, bytes.length, 0));
   } finally {
     closeSync(handle);
   }
 }
+
+// An image's original whole, or, of a file larger than one may be, as much as tells that it is, so that a
+// file of any size, which anyone with the repository can push, takes no more memory than the largest original.
+const originalImage = (file) => (statSync(file).size > MOST_BYTES ? firstBytes(file, MOST_BYTES + 1) : readFileSync(file));
+
+// The images' originals of a checkout, each { path, contents() }, as imagesFrom() takes them.
+export const imageOriginalsIn = (checkout) => walk(join(checkout, MEDIA_FOLDER)).map((path) => ({ path: relative(checkout, path), contents: () => originalImage(path) }));
 
 // Git run in `checkout`, in the C locale, so that what it says is read the same everywhere: {
 // status, stdout, stderr }. Throws where Git cannot be run at all.

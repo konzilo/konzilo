@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, test } from 'node:test';
 import { imagesFrom, isWholeMaster, mastersAtOnce, namedOriginals, originalFacts, rasterLook, svgMaster } from '../src/intake/images.js';
-import { svgProblem } from '../src/intake/svg.js';
+import { svgFacts } from '../src/intake/svg.js';
 import { isLosslessWebp } from '../src/format/originals.js';
 import { CATALOGUES } from '../src/catalogues.js';
 import { british } from '../src/refusals.js';
@@ -189,18 +189,19 @@ describe('a raster original', () => {
   });
 
   // As many as the container has processors, each original, up to 30 MB, with its master and
-  // sharp's work on it, given 128 MiB of the memory left beside the program's own share, 896 MiB
-  // (ADR 0005): in the live preview's 1.5 GB five at most, and in the builder's 3 GB seventeen.
+  // sharp's work on it in a process of its own, given 160 MiB of the memory left beside the program's own
+  // share, 896 MiB (ADR 0005): in the live preview's 1.5 GB four at most, and in the builder's 3 GB
+  // thirteen.
   test('makes as many masters at once as the container has processors, as its memory holds them beside the program itself', () => {
     const GIB = 1024 ** 3;
     for (const memory of [1.5 * GIB, 3 * GIB]) {
       assert.equal(mastersAtOnce({ processors: 2, memory }), 2);
       assert.equal(mastersAtOnce({ processors: 4, memory }), 4);
     }
-    assert.equal(mastersAtOnce({ processors: 8, memory: 1.5 * GIB }), 5);
-    assert.equal(mastersAtOnce({ processors: 64, memory: 1.5 * GIB }), 5);
+    assert.equal(mastersAtOnce({ processors: 8, memory: 1.5 * GIB }), 4);
+    assert.equal(mastersAtOnce({ processors: 64, memory: 1.5 * GIB }), 4);
     assert.equal(mastersAtOnce({ processors: 8, memory: 3 * GIB }), 8);
-    assert.equal(mastersAtOnce({ processors: 64, memory: 3 * GIB }), 17);
+    assert.equal(mastersAtOnce({ processors: 64, memory: 3 * GIB }), 13);
   });
 });
 
@@ -233,8 +234,61 @@ describe('what is refused, saying what to do instead', () => {
     assert.match(british((await originalFacts(Buffer.from('version https://git-lfs.github.com/spec/v1\noid sha256:abc\n'))).reason), words('image-pointer'));
   });
 
-  test('a file that only starts as an image', async () => {
-    assert.match(british((await originalFacts(Buffer.from([0xff, 0xd8, 0xff, 0x00]))).reason), words('image-kind'));
+  test('a file that only starts as an image, and an image cut short or damaged, as not whole', async () => {
+    assert.match(british((await originalFacts(Buffer.from([0xff, 0xd8, 0xff, 0x00]))).reason), words('image-broken'));
+    for (const format of ['jpeg', 'png', 'webp']) {
+      const whole = await sharp({ create: { width: 900, height: 600, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 40 } } }).toFormat(format).toBuffer();
+      const { reason } = await originalFacts(whole.subarray(0, whole.length >> 1));
+      assert.match(british(reason), words('image-broken'), format);
+    }
+  });
+
+  test('an image of more pixels than the site can open, by how many it has and may have', async () => {
+    const vast = await sharp({ create: { width: 16_500, height: 16_500, channels: 3, background: '#357' }, limitInputPixels: false }).png().toBuffer();
+    const { reason } = await originalFacts(vast);
+    assert.equal(british(reason), 'this image has 273 megapixels, and the site takes 268 at most; save it with fewer pixels, and upload it again');
+  });
+});
+
+describe('one file among a site\'s originals', { timeout: 120_000 }, () => {
+  const svg = (inner) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${inner}</svg>`);
+  // A drawing with a style for each of its many parts, which the optimiser compares one by one.
+  const intricate = svg(`<style>${Array.from({ length: 9_000 }, (_, at) => `.a${at}{fill:red}`).join('')}</style>${Array.from({ length: 9_000 }, (_, at) => `<path class="a${at}" d="M0 0L${at} 1L2 ${at}z"/>`).join('')}`);
+  const whole = { path: 'media/whole.png', contents: () => png };
+
+  // Whatever is wrong with one, the rest have their masters.
+  const beside = async (path, contents, options = {}) => {
+    const images = await imagesFrom([{ path, contents }, whole], new Map(), { atOnce: 2, ...options });
+    assert.equal(images('media/whole.png').extension, 'webp');
+    return images(path);
+  };
+
+  test('that is cut short is refused, and every other has its master', async () => {
+    const photo = await sharp({ create: { width: 900, height: 600, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 40 } } }).jpeg().toBuffer();
+    assert.match(british((await beside('media/cut.jpg', photo.subarray(0, 9_000))).reason), words('image-broken'));
+  });
+
+  test('that cannot be read at all is refused, and every other has its master', async () => {
+    const { reason } = await beside('media/gone.jpg', () => {
+      throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' });
+    });
+    assert.match(british(reason), words('image-broken'));
+  });
+
+  test('that takes the optimiser too long is refused, the program working on meanwhile', async () => {
+    let turns = 0;
+    const timer = setInterval(() => { turns += 1; }, 10);
+    const start = performance.now();
+    const { reason } = await beside('media/intricate.svg', intricate, { limits: { work: 2_000 } });
+    clearInterval(timer);
+    assert.match(british(reason), words('svg-heavy'));
+    assert.ok(performance.now() - start < 15_000, `${Math.round(performance.now() - start)} ms`);
+    assert.ok(turns > 50, `${turns} turns`);
+  });
+
+  test('that opens to more than there is room for is refused, and every other has its master', async () => {
+    const photo = await sharp({ create: { width: 9_000, height: 6_000, channels: 3, background: '#357' } }).png({ progressive: true }).toBuffer();
+    assert.match(british((await beside('media/vast.png', photo, { limits: { memory: 200 } })).reason), words('image-heavy'));
   });
 });
 
@@ -257,9 +311,11 @@ describe('an SVG', () => {
     ['a still image inside', svg(`<image width="1" height="1" href="data:image/png;base64,${png.toString('base64')}"/>`)],
     ['a width and a height for proportions', svg('<rect width="1" height="1"/>', 'width="10" height="10"')],
     ['its encoding declared', Buffer.from('<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>')],
+    ['an escape in its style that leads nowhere', svg('<style>.a\\:b{fill:url(#g)}</style><rect class="a:b" width="1" height="1"/>')],
+    ['a very long path', svg(`<path d="M0 0${'L1.25 2.5'.repeat(50_000)}z"/>`)],
     ['a plain document type', Buffer.from('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>')],
   ]) {
-    test(`takes ${what}`, () => assert.equal(svgProblem(bytes), null));
+    test(`takes ${what}`, () => assert.equal(svgFacts(bytes).reason, undefined));
   }
 
   for (const [what, bytes, says] of [
@@ -289,9 +345,17 @@ describe('an SVG', () => {
     ['bytes that are no UTF-8', Buffer.concat([Buffer.from('<svg viewBox="0 0 1 1"><text>'), Buffer.from([0xff]), Buffer.from('</text></svg>')]), /UTF-8/],
     ['compression', gzipSync(svg('<rect/>')), /compression/],
     ['another root', Buffer.from('<html viewBox="0 0 1 1"/>'), /no <svg>/],
+    ['an import with a comment in the middle of it', svg('<style>@imp<!-- -->ort "https://elsewhere.example/a.css";</style>'), /@import/],
+    ['an import part of which is character data', svg('<style><![CDATA[@imp]]>ort "https://elsewhere.example/a.css";</style>'), /@import/],
+    ['an import spelt with CSS\'s escapes', svg('<style>@\\69 mport "https://elsewhere.example/a.css";</style>'), /@import/],
+    ['a CSS url() spelt so', svg('<rect fill="\\75\\000072l(https://example.com/a)"/>'), /outside the file/],
+    ['an import far into a long style', svg(`<style>${'a{fill:red}'.repeat(20_000)}@import "https://elsewhere.example/a.css";</style>`), /@import/],
+    ['a size that is no number', svg('<rect/>', 'viewBox="0 0 1.2.3 5"'), /proportions/],
+    ['elements deeper than sharp reads', svg(`${'<g>'.repeat(200)}<rect/>${'</g>'.repeat(200)}`), /at more than 200 levels/],
+    ['an element with a great many attributes', svg(`<g ${Array.from({ length: 1_001 }, (_, at) => `a${at}="1"`).join(' ')}/>`), /more than 1,000 attributes/],
   ]) {
     test(`refuses ${what}`, () => {
-      const problem = british(svgProblem(bytes));
+      const problem = british(svgFacts(bytes).reason);
       assert.match(problem ?? '', says);
       assert.match(problem, words('svg'));
     });
@@ -303,10 +367,40 @@ describe('an SVG', () => {
     ['many addresses that nothing closes', svg(`<g x="${'url('.repeat(100_000)}"/>`)],
     ['proportions of many digits that are none', svg('', `viewBox="0 0 ${'1'.repeat(20_000)} ${'1'.repeat(20_000)}x"`)],
     ['a width of many digits that is none', svg('', `width="${'1'.repeat(200_000)}x" height="1"`)],
+    ['as many attributes on one element as the file has room for', svg(`<g ${Array.from({ length: 200_000 }, (_, at) => `a${at}="1"`).join(' ')}/>`)],
+    ['a name space for each of its elements inside one another', svg(`${'<g xmlns:a="b">'.repeat(20_000)}${'</g>'.repeat(20_000)}`)],
+    ['a great deal of text after its root', Buffer.concat([svg(''), Buffer.from('x'.repeat(5_000_000))])],
   ]) test(`with ${what} is looked through in no time`, { timeout: 5_000 }, () => {
     const start = performance.now();
-    svgProblem(bytes);
+    svgFacts(bytes);
     assert.ok(performance.now() - start < 1_000, `${Math.round(performance.now() - start)} ms`);
+  });
+
+  // The first tag of a drawing may hold a `>`, and what stands before it may look like one.
+  test('has the size its own first tag says', async () => {
+    const sizeOf = async (text) => {
+      const { width, height } = await originalFacts(Buffer.from(text));
+      return [width, height];
+    };
+    const opened = '<svg xmlns="http://www.w3.org/2000/svg"';
+    assert.deepEqual(await sizeOf(`<!-- <svg width="5" height="7"> -->${opened} viewBox="0 0 90 40"><rect width="1" height="1"/></svg>`), [90, 40]);
+    assert.deepEqual(await sizeOf(`${opened} aria-label="a > b" viewBox="0,0,90.5,40"><rect width="1" height="1"/></svg>`), [90.5, 40]);
+    assert.deepEqual(await sizeOf(`${opened} width="30px" height="20"><rect width="1" height="1"/></svg>`), [30, 20]);
+    assert.deepEqual(await sizeOf(`${opened} width="30" height="20" xmlns:tool="https://tool.example/" tool:width="4"><rect width="1" height="1"/></svg>`), [30, 20]);
+    assert.deepEqual(await sizeOf(`${opened} viewBox="0 0 none 5" width="30" height="20"><rect width="1" height="1"/></svg>`), [30, 20]);
+  });
+
+  // What the site's build does with a drawing later, it has to be able to do, or no page of the site is built.
+  test('that the site could not be built with is refused: its first tag too long to be measured, or nothing sharp can draw', async () => {
+    const doubled = (levels) => `<defs><g id="a0"><rect width="4" height="4"/></g>${Array.from({ length: levels }, (_, at) => `<g id="a${at + 1}"><use href="#a${at}"/><use href="#a${at}" x="1"/></g>`).join('')}</defs><use href="#a${levels}"/>`;
+    for (const [bytes, says] of [
+      [svg('<rect width="4" height="4"/>', `viewBox="0 0 10 10" class="${'c '.repeat(700)}"`), /a first tag of more than 1,000 characters/],
+      [svg('<rect width="4" height="4"/>', 'viewBox="0 0 0.2 0.2"'), /cannot be drawn/],
+      [svg(doubled(25)), /cannot be drawn/],
+    ]) assert.match(british((await originalFacts(bytes)).reason) ?? '', says);
+    assert.equal((await originalFacts(svg(doubled(5)))).extension, 'svg');
+    // Very wide, very high and very large ones are drawn, as a page shows them.
+    for (const box of ['0 0 1200 2', '0 0 10 300', '0 0 21000 29700', '0 0 400000 300000']) assert.equal((await originalFacts(svg('<rect width="1" height="1"/>', `viewBox="${box}"`))).extension, 'svg', box);
   });
 
   // Whatever the optimiser makes of a style, the intake goes on: the SVG is optimised or refused.

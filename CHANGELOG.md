@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- For a developer: a site's own template can draw its fields as cards, in the design's one look of a card, with no stylesheet of its own. The parts `page-parts/CardGrid.astro` and `page-parts/Card.astro` in `@konzilo/core/astro/` take a picture or none, an eyebrow, a heading with its level, lines of text, contacts, each a telephone number, an email address or a postal address, and actions. A card of the site's and one of a post stand side by side in one grid, and both change when an Admin imports another design. [How they are used](docs/site-design.md#cards-of-a-templates-own).
 - For a developer: `konzilo up`, `konzilo dev`, `konzilo build` and an update name each package a site depends on that is made for `@kntnt/konzilo`, the name Konzilo's package had, as the site's `package-lock.json` says. It is a warning, which stops nothing by itself, but what such a package imports by that name is not there. (ADR 0011)
 - For a developer: [the guide](compose/README.md#where-a-releases-files-lie) says where a release's files lie on the computer, which a site's own scripts may count on within a major, below 1.0.0 a minor; where the public key is that a release's signatures are checked against; and how to run a script that needs both Konzilo and a browser. (ADR 0011)
 - For whoever makes a tool that shows a design: `draw()` takes `folder`, the address the design's files are served below, which the stylesheet's addresses then begin with. Without it they are paths from the design's file, as before, which a browser may misread where another stylesheet uses the design's values. (ADR 0100)
@@ -24,8 +25,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - In a site's folder with no `.env`, as one that `konzilo new-site` did not make, `konzilo up` and Konzilo's other commands say that the site lacks its settings and how to get them. Some said that the folder held no site, others that a port was empty, and two ended in an error of the program's own. In a folder that is no site's, all now say that it is none. Where only `local-secrets/` is missing, or a file in it that the local copy takes, `konzilo up` starts nothing and says the same of that. It started Docker Compose, which named a path and nothing more. (ADR 0011)
 - For a developer: a site's own script finds a release's package in the release store by its name, `@konzilo/core`, also where a command from 0.44 or earlier took the release. That command lays it down by its former name alone, and the release now adds the other. (ADR 0011)
+- A page with many tables opens without a wait in Chrome and Edge. Tables that stand after one another and have the same headings line up their columns, and working that out took time by the square of how many tables the page has: two seconds for 200 tables, now two tenths of a second.
+- A printed page has the site's name beside its logo at the top, also where the header has so many links that the name gives way to them on a screen as wide as the paper. A long name goes on in a second line, beside the whole logo.
+- In Firefox, an email address on a person's card is written together. It stood in parts, with a gap before and after the name of the domain.
+- On a page written right to left, a telephone number on a card has its digits in the order they are dialled. Its groups stood the other way round, the last one first.
 - A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
 - Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
+- An image of more pixels than the site takes is refused for that, with how many it has and the most there may be. It was told that it is no image. (ADR 0022)
+- An SVG far wider than it is high, or the other way, can be the image a page is shared with. It stopped the build. (ADR 0023)
 - A post with a very long text, a very long list or table, or many blocks is read and checked in a moment, where some took minutes. (ADR 0027)
 - Thousands of redirects that each lead to the next are checked in a moment, where 20,000 took a minute. (ADR 0036)
 - A redirect pattern hands on what it matched as the visitor's browser sent it: a space, `å` or a question mark in an old address no longer leads to a broken one. (ADR 0036)
@@ -54,6 +61,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- People's second factors are locked in the site's data with a key of the site's own. They were locked with one that is the same at every site, so whoever had a copy of the data, such as a whole archive that was not locked, could read them. Each site gets its key at its first start on this version, and there is nothing to do: everybody signs in with the authenticator they have, also once an earlier backup is restored. Should a site not get one, it goes on as before, and `konzilo compose logs forgejo-secrets` says why. An archive or a backup made before stays as it is. If somebody else may have read one, [renew the site's secrets](compose/README.md#renewing-a-sites-secrets). (ADR 0007)
+- No password or token of the site's is in the arguments of a command any longer, where every account of the server could read it while the command ran: the password of Forgejo's administrator and Konzilo's own token there, at a site's first start; that password at each import and restore; and, at each backup, a password written into the destination itself, such as in `KONZILO_BACKUP_1`, as one of rclone's can have it, rather than into its access file. If others have accounts on the server, [renew the site's secrets](compose/README.md#renewing-a-sites-secrets), that administrator's password among them. (ADR 0005)
 - What only an Admin may change, such as the site's settings, menus, redirects, services and design, stays as it was whichever way an Editor pushes a change of it by Git. In some cases such a change was taken as an Admin's. An Editor who works in the editor alone could not make one. (ADR 0008, ADR 0100)
 - The account a data source saves by changes nothing but what the source writes, also where a file's name has other letters than a to z. (ADR 0008)
 - An Editor's account can no longer be used to bring back an older version of what only an Admin may change. What has been saved to a site now stands in the order it was saved, whoever saves, and only an Admin's purge takes anything out of it. A site made with an earlier version has this from the moment it is updated. (ADR 0008, ADR 0078)
@@ -61,6 +70,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - One item of an incoming feed can no longer keep the feed's other items from being read. What an item nests very deep is taken as its text. (ADR 0079)
 - A redirect pattern leads nobody to another website by what a visitor asks for, on the web server as in the local copy. Such an address is answered as one the site does not have. (ADR 0036)
 - An address that begins with `/\`, which a browser reads as another website's, is no link on the site any more: in a post and in a menu it is refused, and in a text of the footer it stands as it is written. (ADR 0100)
+- A picture that takes very much memory to open no longer stops the editor's service when the image library is opened. The library says *Too large to show here* in its place, and the picture can be chosen all the same. (ADR 0055, ADR 0114)
+- One image can no longer keep the whole site from being published, or the live preview from being shown. A file that is not whole, and one that takes too much memory or time to open or to prepare, is refused alone, and the refusal says what to do. The same holds for the design in the site's source. (ADR 0022, ADR 0023, ADR 0100, ADR 0114)
+- An SVG whose style reaches for something outside the file is refused however the style is written. (ADR 0023)
 
 ## [0.45.0] – 2026-12-27
 

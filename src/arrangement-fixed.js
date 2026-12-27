@@ -20,8 +20,9 @@ export const FIXED_FOLDERS = entries([
   { folder: '/accounts-secret', writes: ['seed'], reads: ['accounts'], at: { accounts: 'KONZILO_FOLDER_SECRET' } },
   // Typesense takes its configuration where its own `--config` names it, `/secret` in Compose.
   { folder: '/typesense-secret', writes: ['seed'], reads: ['typesense'], at: { typesense: '/secret' } },
-  // Where Compose mounts a container's secrets, and the seed and Forgejo's first start read theirs.
-  { folder: '/run/secrets', writes: [], reads: ['seed', 'forgejo-init'] },
+  // Where Compose mounts a container's secrets, and the seed and the last step before Forgejo starts
+  // read theirs.
+  { folder: '/run/secrets', writes: [], reads: ['seed', 'forgejo-secrets'] },
   { folder: '/control', writes: ['builder', 'editors', 'purge', 'backup', 'collect', 'trial'], reads: [], at: { trial: '/live/control' } },
   { folder: '/purge-control', writes: ['editors', 'purge'], reads: ['backup', 'collect'] },
   { folder: '/accounts-control', writes: ['editors', 'accounts'], reads: [] },
@@ -39,7 +40,7 @@ export const FIXED_FOLDERS = entries([
   { folder: '/backup-control', writes: ['purge', 'backup', 'collect'], reads: ['editors', 'web'], at: { web: '/srv/backup-control' } },
   { folder: '/backup-work', writes: ['backup', 'collect'], reads: [] },
   { folder: '/purges-made', writes: ['purge', 'backup', 'collect'], reads: [] },
-  { folder: '/forgejo-data', writes: ['forgejo-init', 'forgejo'], reads: ['backup', 'collect', 'trial-data'], at: { 'forgejo-init': '/var/lib/gitea', forgejo: '/var/lib/gitea' } },
+  { folder: '/forgejo-data', writes: ['forgejo-init', 'forgejo-secrets', 'forgejo'], reads: ['backup', 'collect', 'trial-data'], at: { 'forgejo-init': '/var/lib/gitea', forgejo: '/var/lib/gitea' } },
   // The core's compose/forgejo/templates, which Forgejo's first start copies into Forgejo's own.
   { folder: '/konzilo/templates', writes: [], reads: ['forgejo-init'] },
   // The builder's work folder, KONZILO_FOLDER_WORK, which an update's trial copies the site from, and

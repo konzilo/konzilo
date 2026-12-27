@@ -26,7 +26,7 @@ import { arrangement } from '../../src/arrangement.js';
 import { SIGN_IN_PATH } from '../../src/cms/preview/paths.js';
 import { demoContentOf } from '../../src/demo-content.js';
 import { DemoContentError, demoSource } from '../../src/demo-source.js';
-import { enrolSecondFactor, must } from '../../src/forgejo.js';
+import { enrolSecondFactor, gitEnvironment, INSTANCE_ACCOUNT, must } from '../../src/forgejo.js';
 import { FEED_READER } from '../../src/format/feed-post.js';
 import { sourceAccount } from '../../src/format/source-post.js';
 import { VERSION_WRITER } from '../../src/format/version-save.js';
@@ -176,13 +176,15 @@ function sourceOfDemoContent(description) {
 }
 
 // The first commit of the source repository, `message`, with the attributes that keep every
-// original in LFS, and `files`, each { path, content }.
+// original in LFS, and `files`, each { path, content }. Git is handed the instance's token in its
+// environment, as its other uses are (src/forgejo.js), and not in the remote's address, which each
+// program it starts would have among its arguments.
 async function pushSource(token, files, message) {
   const folder = mkdtempSync(join(tmpdir(), 'source-'));
   const git = (...args) => execFileSync('git', args, {
     cwd: folder,
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, HOME: folder, GIT_TERMINAL_PROMPT: '0' },
+    env: gitEnvironment({ user: INSTANCE_ACCOUNT, token, home: folder }),
   });
   git('init', '--quiet', '--initial-branch=main');
   git('config', 'advice.ignoredHook', 'false');
@@ -201,10 +203,7 @@ async function pushSource(token, files, message) {
   if (highest > 0) writeFileSync(join(folder, STEPS_RECORD), recordText(highest));
   git('add', '--all');
   git('commit', '--quiet', `--message=${message}`);
-  const remote = new URL(`${FORGEJO}/${site}/${REPOSITORY}.git`);
-  remote.username = 'konzilo';
-  remote.password = token;
-  git('remote', 'add', 'origin', remote.href);
+  git('remote', 'add', 'origin', `${FORGEJO}/${site}/${REPOSITORY}.git`);
   // Hooks cannot run from a noexec temporary folder, so LFS is pushed by name.
   git('lfs', 'push', '--all', 'origin', 'main');
   git('push', '--quiet', 'origin', 'main');

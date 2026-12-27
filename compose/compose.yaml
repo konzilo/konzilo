@@ -35,7 +35,6 @@ x-forgejo: &forgejo
   volumes:
     - forgejo-data:/var/lib/gitea
     - ${KONZILO_CORE}/compose/forgejo/templates:/konzilo/templates:ro
-    - ${KONZILO_CORE}/compose/forgejo/init.sh:/konzilo/init.sh:ro
   environment: &forgejo-environment
     FORGEJO__server__ROOT_URL: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_GIT}/
     FORGEJO__server__HTTP_PORT: "3000"
@@ -97,22 +96,58 @@ x-forgejo: &forgejo
     FORGEJO__cron_0X2E_gc_lfs__PROPORTION_TO_CHECK_PER_REPO: "1"
 
 services:
-  # Makes the database and the instance's administrator before Forgejo first starts.
+  # Makes a new site's key, the database and the instance's administrator before Forgejo first starts.
   forgejo-init:
     <<: *forgejo
     command: ["sh", "/konzilo/init.sh"]
+    volumes:
+      - forgejo-data:/var/lib/gitea
+      - ${KONZILO_CORE}/compose/forgejo/templates:/konzilo/templates:ro
+      - ${KONZILO_CORE}/compose/forgejo/init.sh:/konzilo/init.sh:ro
     # The editor's origin, which it writes into the template that, beside a recovery key, asks the
     # editor alone for its link on (ADR 0007).
     environment:
       <<: *forgejo-environment
       KONZILO_ADMIN_ORIGIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
     restart: "no"
-    secrets: [instance-password, forgejo-smtp-password]
+    secrets: [forgejo-smtp-password]
+
+  # Sees to it, at each start and while Forgejo is down, that Forgejo locks people's second factors,
+  # and whatever else it keeps locked, with a key of the site's own (ADR 0007), and gives the
+  # administrator the site's password, neither of which is an argument of any process (ADR 0005). It
+  # runs in the backup's image, which has Node with SQLite and no shell, with Forgejo's data alone.
+  forgejo-secrets:
+    <<: *hardened
+    build: &backup-build
+      context: ${KONZILO_CORE}
+      dockerfile: compose/backup/Dockerfile
+      args:
+        NODE: ${NODE_RELEASE}
+        NODE_DIGEST: ${NODE_DIGEST}
+        GO: ${GO}
+        GO_DIGEST: ${GO_DIGEST}
+        X_NET: ${X_NET}
+        RESTIC: ${RESTIC}
+        RCLONE: ${RCLONE}
+        PIERREC_LZ4: ${PIERREC_LZ4}
+        MIMETYPE: ${MIMETYPE}
+    image: konzilo-backup:${KONZILO_SITE}
+    init: true
+    network_mode: none
+    depends_on:
+      forgejo-init: { condition: service_completed_successfully }
+    restart: "no"
+    cpu_shares: 1024
+    mem_limit: 256m
+    command: ["node", "/konzilo/bin/konzilo-forgejo-secrets.js"]
+    secrets: [instance-password]
+    volumes:
+      - forgejo-data:/forgejo-data
 
   forgejo:
     <<: *forgejo
     depends_on:
-      forgejo-init: { condition: service_completed_successfully }
+      forgejo-secrets: { condition: service_completed_successfully }
     restart: unless-stopped
     secrets: [forgejo-smtp-password]
     healthcheck:
@@ -360,8 +395,9 @@ services:
   # read who is an Admin, and the feed reader's, which writes the posts made from a feed and
   # nothing else may change. It runs the site's migration steps over a form's save and a page of
   # revisions, two processes at most at once, each held to 64 MB of memory, which its own limit
-  # makes room for (ADR 0091). It reads a design an Admin imports in a process of its own too, held
-  # to 304 MB, which is the first to end where the memory here runs out (ADR 0100).
+  # makes room for (ADR 0091). It reads a design an Admin imports, and makes each small picture the
+  # image library shows, in a process of its own too, one of either at a time, held to 304 MB, which
+  # is the first to end where the memory here runs out (ADR 0100, ADR 0114).
   editors:
     <<: *hardened
     # Node and the service's code alone, the image of the service's two roles (ADR 0005).
@@ -680,19 +716,7 @@ services:
   # `collect`'s, below.
   backup:
     <<: *hardened
-    build: &backup-build
-      context: ${KONZILO_CORE}
-      dockerfile: compose/backup/Dockerfile
-      args:
-        NODE: ${NODE_RELEASE}
-        NODE_DIGEST: ${NODE_DIGEST}
-        GO: ${GO}
-        GO_DIGEST: ${GO_DIGEST}
-        X_NET: ${X_NET}
-        RESTIC: ${RESTIC}
-        RCLONE: ${RCLONE}
-        PIERREC_LZ4: ${PIERREC_LZ4}
-        MIMETYPE: ${MIMETYPE}
+    build: *backup-build
     image: konzilo-backup:${KONZILO_SITE}
     init: true
     # Once the volumes it reads are made by the programs that write them.

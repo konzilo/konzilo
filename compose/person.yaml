@@ -74,12 +74,10 @@ services:
         source: person-secrets
         target: /person/secrets
 
-  # Its one other secret, the password of the SMTP server Forgejo sends its mail through, stays
-  # Compose's, on a file of its name among the copied ones.
-  forgejo-init:
+  forgejo-secrets:
     depends_on:
       person: { condition: service_completed_successfully }
-    secrets: !override [forgejo-smtp-password]
+    secrets: !override []
     volumes:
       - *passwords
 

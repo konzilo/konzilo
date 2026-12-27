@@ -1,0 +1,17 @@
+---
+// Cards side by side, in the columns the core lays any series of cards in, by their number: a template's own, Card, and
+// the core's of a post, `<Card post={post} />`, in one grid.
+//
+//   <CardGrid>
+//     {offices.map((office) => <Card heading={office.data.title} text={office.data.visitors} />)}
+//   </CardGrid>
+//
+// `place` says where the grid stands, so that its pictures are made in the widths of that place: a presentation or a
+// component hands on the `place` it is given, and within a Section or a PageBody the part around the grid says it. Any
+// attribute besides goes on the grid, such as a presentation's `data-konzilo-block`. A grid with no card writes nothing.
+import { contextIfAny } from '../../design/render/context.js';
+import { siteCards } from '../../design/render/parts.js';
+
+const html = String((await Astro.slots.render('default')) ?? '');
+---
+<Fragment set:html={siteCards(html, contextIfAny(Astro), Astro.props)} />
