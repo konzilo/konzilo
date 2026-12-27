@@ -15,12 +15,12 @@ const site = siteDescription({
   language: 'en_GB',
   images: { smallestWidth: 400, displayWidth: 1280 },
   components: {
-    section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', values: ['page', 'raised'], default: 'page' } } },
-    eyebrow: { label: 'Eyebrow', form: 'leaf', body: 'text' },
+    'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', values: ['page', 'raised'], default: 'page' } } },
+    'site-eyebrow': { label: 'Eyebrow', form: 'leaf', body: 'text' },
   },
-  types: { page: { label: 'Page', plural: 'Pages', collection: 'pages', address: '/{slug}/', elements: ['paragraph', 'heading', 'list', 'section', 'eyebrow'], editor: 'structure' } },
+  types: { page: { label: 'Page', plural: 'Pages', collection: 'pages', address: '/{slug}/', elements: ['paragraph', 'heading', 'list', 'site-section', 'site-eyebrow'], editor: 'structure' } },
 });
-const body = '::::section{surface="raised"}\n\n::eyebrow[Opening _hours_]\n\n## Every day\n\n:::section\n\n- [ ] One\n- Two\n\n:::\n\n::::\n\nAfter';
+const body = '::::site-section{surface="raised"}\n\n::site-eyebrow[Opening _hours_]\n\n## Every day\n\n:::site-section\n\n- [ ] One\n- Two\n\n:::\n\n::::\n\nAfter';
 
 test('reads a body as its levels and writes it back byte for byte', () => {
   const root = parseBody(body);
@@ -31,8 +31,8 @@ test('reads a body as its levels and writes it back byte for byte', () => {
 });
 
 test('says which line of the text a fence that is never closed stands on, one within another directive too', () => {
-  assert.throws(() => parseBody('Before\n\n:::section\n\nText'), /the fence on line 3 is never closed/);
-  assert.throws(() => parseBody(':::section\n\n::::section\n\nText\n\n:::'), /the fence on line 3 is never closed/);
+  assert.throws(() => parseBody('Before\n\n:::site-section\n\nText'), /the fence on line 3 is never closed/);
+  assert.throws(() => parseBody(':::site-section\n\n::::site-section\n\nText\n\n:::'), /the fence on line 3 is never closed/);
 });
 
 test('finds each node at the path the preview marks its block with', () => {
@@ -45,7 +45,7 @@ test('finds each node at the path the preview marks its block with', () => {
 });
 
 test('sums up an item that is a picture by its alt text', () => {
-  const root = parseBody(':::section\n\n- ![The harbour office](/media/a.webp)\n- [![The guild](/media/b.webp)](/guild/)\n\n:::');
+  const root = parseBody(':::site-section\n\n- ![The harbour office](/media/a.webp)\n- [![The guild](/media/b.webp)](/guild/)\n\n:::');
   const [list] = root.children[0].children;
   assert.deepEqual(list.children.map((item) => summaryOf(item)), ['The harbour office', 'The guild']);
 });
@@ -86,16 +86,16 @@ test('reads a display width as the intake does: one with a leading zero as its n
 // A setting is given as the text of its value, and a directive is written without one that has
 // none, or that stands at what the component gives it by default.
 test('gives a directive\'s setting a value, and writes the directive without one taken out', () => {
-  const root = parseBody(':::section{surface="raised" tone="loud"}\n\n::banner{tone="loud"}\n\n:::');
+  const root = parseBody(':::site-section{surface="raised" tone="loud"}\n\n::banner{tone="loud"}\n\n:::');
   const [section] = root.children;
   const [banner] = section.children;
   setAttribute(section, 'surface', '');
-  assert.equal(writeBody(root), ':::section{tone="loud"}\n\n::banner{tone="loud"}\n\n:::', 'an empty value takes it out');
+  assert.equal(writeBody(root), ':::site-section{tone="loud"}\n\n::banner{tone="loud"}\n\n:::', 'an empty value takes it out');
   setAttribute(banner, 'tone', undefined);
-  assert.equal(writeBody(root), ':::section{tone="loud"}\n\n::banner\n\n:::', 'and so does none, the braces with the last one');
+  assert.equal(writeBody(root), ':::site-section{tone="loud"}\n\n::banner\n\n:::', 'and so does none, the braces with the last one');
   setAttribute(banner, 'width', 3);
   setAttribute(section, 'tone', 'calm', { default: 'calm' });
-  assert.equal(writeBody(root), ':::section\n\n::banner{width="3"}\n\n:::', 'a value is written as its text, and one at its default not at all');
+  assert.equal(writeBody(root), ':::site-section\n\n::banner{width="3"}\n\n:::', 'a value is written as its text, and one at its default not at all');
   assert.deepEqual([section.attrs, banner.attrs], [{}, { width: '3' }]);
 });
 
@@ -121,7 +121,7 @@ test('makes a heading of a paragraph written as one on a level the tree reads no
 });
 
 test('puts a block among those a node holds, at a place counted from 1, at the start or at the end', () => {
-  const root = parseBody(':::section\n\nOne\n\nTwo\n\n:::');
+  const root = parseBody(':::site-section\n\nOne\n\nTwo\n\n:::');
   const [section] = root.children;
   const block = (text) => ({ kind: 'paragraph', text });
   placeBlock(section, block('End'));
@@ -135,37 +135,37 @@ test('puts a block among those a node holds, at a place counted from 1, at the s
 
 test('reads a directive\'s settings in every spelling the site\'s reader takes, as the reader reads them', () => {
   for (const braces of ['{.wide}', '{#top}', '{surface=\'loud\'}', '{surface=loud}', '{data-x="1"}', '{.wide.tall}', '{#top.wide}', '{.wide class="tall"}', '{tone="calm" tone="loud"}', '{open}', '{tone=""}', '{tone="q}r" .wide}', '{ tone = "calm" }', '{.wide surface=\'loud\' #top data-x=1}']) {
-    for (const written of [`:::section${braces}\n\nWords.\n\n:::`, `::eyebrow[Words]${braces}`]) {
+    for (const written of [`:::site-section${braces}\n\nWords.\n\n:::`, `::site-eyebrow[Words]${braces}`]) {
       const [read] = reader.tree(written).children;
       assert.deepEqual(parseBody(written).children[0].attrs, { ...read.attributes }, written);
     }
   }
-  assert.deepEqual(parseBody('::eyebrow{tone="a&amp;b &quot;c&quot;"}').children[0].attrs, { tone: 'a&b "c"' }, 'with its character references read');
+  assert.deepEqual(parseBody('::site-eyebrow{tone="a&amp;b &quot;c&quot;"}').children[0].attrs, { tone: 'a&b "c"' }, 'with its character references read');
 });
 
 test('writes a setting back as it was written while it has the value it was read with, and in its own spelling once it has another', () => {
-  const written = ':::section{.wide surface=\'loud\' #top data-x=1 open}\n\nWords.\n\n:::';
+  const written = ':::site-section{.wide surface=\'loud\' #top data-x=1 open}\n\nWords.\n\n:::';
   const root = parseBody(written);
   const [section] = root.children;
   assert.equal(writeBody(root), written);
   setAttribute(section, 'surface', 'raised');
-  assert.equal(writeBody(root), ':::section{.wide surface="raised" #top data-x=1 open}\n\nWords.\n\n:::', 'nothing else on the line is written anew');
+  assert.equal(writeBody(root), ':::site-section{.wide surface="raised" #top data-x=1 open}\n\nWords.\n\n:::', 'nothing else on the line is written anew');
   setAttribute(section, 'surface', 'loud');
   assert.equal(writeBody(root), written, 'as it was written, with that value again');
   setAttribute(section, 'class', undefined);
   setAttribute(section, 'data-x', undefined);
   setAttribute(section, 'open', undefined);
-  assert.equal(writeBody(root), ':::section{surface=\'loud\' #top}\n\nWords.\n\n:::');
+  assert.equal(writeBody(root), ':::site-section{surface=\'loud\' #top}\n\nWords.\n\n:::');
   setAttribute(section, 'id', undefined);
   setAttribute(section, 'surface', undefined);
-  assert.equal(writeBody(root), ':::section\n\nWords.\n\n:::');
+  assert.equal(writeBody(root), ':::site-section\n\nWords.\n\n:::');
   // One written more than once is written once, as it is written last, and every class in the tree's spelling.
-  assert.equal(writeBody(parseBody('::eyebrow[Words]{.wide.tall tone="calm" tone=\'loud\'}')), '::eyebrow[Words]{class="wide tall" tone=\'loud\'}');
+  assert.equal(writeBody(parseBody('::site-eyebrow[Words]{.wide.tall tone="calm" tone=\'loud\'}')), '::site-eyebrow[Words]{class="wide tall" tone=\'loud\'}');
 });
 
 test('writes back what the site\'s reader reads the same, whatever is written between a directive\'s braces', () => {
   for (const braces of ['{open open}', '{tone="calm" tone}', '{tone="calm" tone=""}', '{path=C:\\dir\\ }', '{path=C:\\dir\\ .wide}', '{.wide.tall #top}', '{ tone = "calm" }']) {
-    const written = `::eyebrow[Words]${braces}`;
+    const written = `::site-eyebrow[Words]${braces}`;
     const again = writeBody(parseBody(written));
     assert.deepEqual({ ...reader.tree(again).children[0].attributes }, { ...reader.tree(written).children[0].attributes }, `${written} written as ${again}`);
     assert.equal(reader.tree(again).children[0].type, 'leafDirective', again);

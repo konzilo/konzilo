@@ -26,7 +26,7 @@ import { arrangement } from '../src/arrangement.js';
 import { hostsNamed } from '../src/public-addresses.js';
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { prepareSiteCode } from '../src/site-code.js';
-import { readSiteDescriptionWithoutTakenComponents, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
+import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 import { sourcesControl } from '../src/sources/control.js';
 import { keptSiteCode, sourceRunner } from '../src/sources/program.js';
 import { proxiesIn } from '../src/sources/proxy.js';
@@ -53,7 +53,7 @@ function described() {
   try {
     const file = DESCRIPTION();
     const text = readFileSync(file, 'utf8');
-    return { text, declares: Object.keys(readSiteDescriptionWithoutTakenComponents(file).sources).length > 0 };
+    return { text, declares: Object.keys(readSiteDescription(file).sources).length > 0 };
   } catch {
     return null;
   }
@@ -64,7 +64,7 @@ function described() {
 // has changed; and the sources its description, as copied, declares.
 const prepared = keptSiteCode({
   described,
-  prepare: () => prepareSiteCode(work).then(() => readSiteDescriptionWithoutTakenComponents(join(SITE_FOLDER, SITE_DESCRIPTION_FILE))),
+  prepare: () => prepareSiteCode(work).then(() => readSiteDescription(join(SITE_FOLDER, SITE_DESCRIPTION_FILE))),
   preparing: (making) => making.then(
     (site) => console.error(`sources runs ${Object.keys(site.sources).join(', ')} as the service for editors asks.`),
     (error) => console.error(`sources could not prepare the site's code, and answers every run so until it can: ${error.message}`),

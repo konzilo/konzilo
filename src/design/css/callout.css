@@ -7,7 +7,10 @@
   .kz-callout[data-konzilo-variant="error"] { --kz-callout-mark: var(--kz-error); }
   .kz-callout[data-konzilo-style="filled"] { --kz-callout-mark: var(--kz-accent); border-block: 0; border-inline-end: 0; }
   .kz-callout-heading { display: flex; align-items: center; gap: 0.6em; margin-block-end: 0.6em; }
-  .kz-callout-heading > .kz-callout-title { margin: 0; }
+  .kz-callout-heading > :is(.kz-callout-title, .kz-heading-group) { margin: 0; }
+  .kz-callout-heading:last-child { margin-block-end: 0; }
+  .kz-callout-content > :first-child { margin-block-start: 0; }
+  .kz-callout-content > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
   .kz-callout-icon { color: var(--kz-callout-mark); }
   @media print {
     .kz-callout { break-inside: avoid; }

@@ -17,7 +17,7 @@ import sharp from 'sharp';
 import { runFolder } from '../../scripts/run-folders.js';
 import { demoContentOf } from '../../src/demo-content.js';
 import { demoSource } from '../../src/demo-source.js';
-import { readSiteDescriptionWithoutTakenComponents } from '../../src/site-description.js';
+import { readSiteDescription } from '../../src/site-description.js';
 
 const ADJECTIVES = ['careful', 'golden', 'quiet', 'patient', 'early', 'bright', 'northern', 'gentle', 'hidden', 'distant', 'open', 'small'];
 const NOUNS = { river: 'rivers', orchard: 'orchards', garden: 'gardens', lantern: 'lanterns', harbour: 'harbours', workshop: 'workshops', library: 'libraries', bridge: 'bridges', island: 'islands', kitchen: 'kitchens', meadow: 'meadows' };
@@ -202,7 +202,7 @@ export async function budgetContent({ site, articles, into }) {
       if (writing.length >= 4) await done(writing.shift());
     }
     for (const one of writing) await done(one);
-    const description = readSiteDescriptionWithoutTakenComponents(join(site, 'site-description.json'));
+    const description = readSiteDescription(join(site, 'site-description.json'));
     const files = demoSource(description, published);
     for (const { path, content } of files) {
       mkdirSync(dirname(join(into, path)), { recursive: true });

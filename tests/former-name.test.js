@@ -50,10 +50,32 @@ test('its last line tells an owner by itself what to change, and where to begin'
   assert.equal(said, 'the site\'s code could not be prepared: In the site\'s own files, import @konzilo/core in place of @kntnt/konzilo, in src/one.js, and begin Konzilo\'s CSS classes and custom properties with kz-, never konzilo- or kn-, as docs/site-design.md in Konzilo\'s repository lists them.');
 });
 
+// Each form an import may be written in, and the line its name stands on.
+for (const [what, file, text, ...lines] of [
+  ['over several lines', 'src/one.js', "import { a }\n  from\n  '@kntnt/konzilo/a';\n", 3],
+  ['with the name below its call', 'src/one.js', "const b = await import(\n  '@kntnt/konzilo/b'\n);\n", 2],
+  ['that is the second on its line', 'src/one.js', "import c from '@kntnt/konzilo/c'; import d from '@kntnt/konzilo/d';\n", 1, 1],
+  ['after a comment on its line', 'src/one.js', "/* The core's. */ import g from '@kntnt/konzilo/g';\n", 1],
+  ['of a stylesheet by url()', 'src/one.css', "@import url('@kntnt/konzilo/h.css');\n@import url( @kntnt/konzilo/i.css ) layer(base);\n", 1, 2],
+  ['with a comment before the name', 'src/one.js', "const j = await import(/* @vite-ignore */ '@kntnt/konzilo/j');\n", 1],
+  ['below a pattern of files and an address, which begin no comment', 'src/one.js', "const all = import.meta.glob('./posts/*.md');\nconst k = ['https://example.org/', require('@kntnt/konzilo/k')];\n/** Every post. */\n", 2],
+  ['with no space before the name', 'src/one.js', "import m from'./';import n from'@kntnt/konzilo/n';\n", 1],
+  ['beside an apostrophe in the text', 'src/one.astro', "<p>Don't</p>{(await import('@kntnt/konzilo/l')).title}<p>It's</p>\n", 1],
+]) {
+  test(`an import ${what} is found, by the line of its name`, () => {
+    holds({ [file]: text });
+    assert.deepEqual(formerImports(site).map(({ line }) => line), lines);
+    assert.ok(formerImports(site).every(({ former, now }) => /^@kntnt\/konzilo\/[a-n](?:\.css)?$/.test(former) && now === former.replace('@kntnt/konzilo', '@konzilo/core')));
+  });
+}
+
 test('a site that imports the package by its name, or says its former one where nothing is imported, is told nothing', () => {
   holds({
     'astro.config.mjs': "// import konzilo from '@kntnt/konzilo/astro';\nimport konzilo from '@konzilo/core/astro';\n",
     'src/pages/about.astro': "<p>The package '@kntnt/konzilo'</p>\n",
+    'src/pages/before.astro': "---\n/*\nimport konzilo from '@kntnt/konzilo/astro';\n*/\nconst one = 1; // import konzilo from '@kntnt/konzilo/astro';\n---\n<!-- <script>\nimport '@kntnt/konzilo/astro';\n</script> -->\n",
+    'src/pages/said.astro': "<p>{\"Write import konzilo from '@kntnt/konzilo/astro'.\"}</p>\n",
+    'src/design.js': "import design from '@kntnt/konzilo-design';\n",
     'README.md': "import x from '@kntnt/konzilo';\n",
   });
   assert.equal(siteRefusal(site), null);

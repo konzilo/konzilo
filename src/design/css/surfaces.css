@@ -553,7 +553,7 @@
 }
 }
 @container style(--kz-surface-kind: tint) {
-:is(.kz-card:has(.kz-actions), .kz-fact-box)[data-konzilo-surface="tint"] {
+:is(.kz-card:has(.kz-actions), .kz-fact-box, .kz-sidenote)[data-konzilo-surface="tint"] {
   --kz-surface-kind: raised;
   --kz-background: light-dark(var(--kz-raised-background-light), var(--kz-raised-background-dark));
   --kz-background-alt: light-dark(var(--kz-raised-background-alt-light), var(--kz-raised-background-alt-dark));

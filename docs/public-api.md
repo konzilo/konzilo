@@ -37,10 +37,9 @@ The keys `site-description.json` takes at its top, which declare the content mod
 | `datasets` | The datasets, each with its columns, its key and who writes it | [Datasets](../content-format.md#datasets), [ADR 0086](adr/0086-hold-rows-of-structured-data-as-datasets-one-csv-file-each-that-templates-read-and-components-are-handed.md) |
 | `sources` | The data sources, each with its module, what it writes and its settings | [Data sources](../content-format.md#data-sources), [ADR 0087](adr/0087-run-a-sites-own-data-sources-in-a-container-of-their-own-and-write-what-each-gives-through-the-intake.md) |
 | `search` | The address of the search page | [Content format](../content-format.md#the-site-description), [ADR 0053](adr/0053-search-with-typesense-indexed-from-the-published-files.md) |
-| `components` | The site's own components | [A site's own components](../content-format.md#a-sites-own-components), [ADR 0060](adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md) |
-| `componentsFrom` | The components the site takes whole from a package or a file of its own | [A site's own components](../content-format.md#a-sites-own-components) |
-| `componentLabels` | The labels the site gives the components it takes, and the texts of their reasons | [A site's own components](../content-format.md#a-sites-own-components) |
-| `componentChecks` | The module that checks what the components hold | [What a component's check gives](../content-format.md#what-a-components-check-gives) |
+| `components` | The site's own components, each by a name that begins with `site-` | [A site's own components](../content-format.md#a-sites-own-components), [ADR 0060](adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md) |
+| `componentLabels` | The labels the site gives Konzilo's components, and the texts of their reasons | [Konzilo's components](../content-format.md#konzilos-components) |
+| `componentChecks` | The module of the site's own files that checks what its own components hold | [What a component's check gives](../content-format.md#what-a-components-check-gives) |
 
 ### The kinds of field
 
@@ -111,7 +110,7 @@ What `konzilo({ … })` in a site's `astro.config.mjs` takes. Each is described 
 
 | Option | What it takes | Detail |
 |---|---|---|
-| `directives` | A component for a directive of the site's own | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [the integration](../src/astro/index.js) |
+| `directives` | A component for a directive: a component of the site's own, the form, or one of Konzilo's components that the site draws itself | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [the integration](../src/astro/index.js) |
 | `presentations` | A component for each presentation the site description declares, one of the site's own or in place of Konzilo's | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
 | `emptyList` | The site's text for a list that matches nothing | [The integration](../src/astro/index.js), [site-texts.js](../src/astro/site-texts.js) |
 | `formTexts` | The site's own texts for its forms | [The integration](../src/astro/index.js), [forms.js](../src/astro/forms.js) |
@@ -380,14 +379,14 @@ Every place the core takes a module, a component or a file of the site's own, so
 
 | What | Where the site gives it | Detail |
 |---|---|---|
-| A component for each directive of the site's own | `konzilo({ directives })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [ADR 0019](adr/0019-write-what-is-html-in-kind-as-raw-html-and-a-component-as-a-directive.md) |
+| A component for a directive: the form's, each of the site's own components', and one of Konzilo's components in place of Konzilo's drawing | `konzilo({ directives })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [ADR 0019](adr/0019-write-what-is-html-in-kind-as-raw-html-and-a-component-as-a-directive.md) |
 | A component for each presentation of the site's own, or in place of Konzilo's | `konzilo({ presentations })` | [Post lists](../content-format.md#post-lists) |
 | The search page and the page of a term | `konzilo({ searchPage, termPage })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
 | Styles of its own for a body, beside its design's | `konzilo({ bodyStyles, bodyClass })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
 | The start page's route, given its pages by `startPages()` | `src/pages/[...start].astro` | [The start page](../site-template/README.md#the-start-page) |
 | The page of an address not found, in each language | `src/pages/404.astro` | [The 404 page](../content-format.md#the-404-page), [ADR 0040](adr/0040-answer-unknown-addresses-with-a-chosen-page-and-count-them-without-the-visitor.md) |
 | The content collections, from the core's `collections()` | `src/content.config.mjs` | [The site template's file](../site-template/files/src/content.config.mjs) |
-| Components of its own or a package's, and the module that checks what they hold | `components`, `componentsFrom`, `componentLabels` and `componentChecks` in the description | [A site's own components](../content-format.md#a-sites-own-components), [ADR 0060](adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md) |
+| Components of its own, and the module that checks what they hold | `components` and `componentChecks` in the description | [A site's own components](../content-format.md#a-sites-own-components), [ADR 0060](adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md) |
 | Data sources, each a module the core runs on a schedule | `sources` in the description | [Data sources](../content-format.md#data-sources), [A site's data sources](../site-template/README.md#a-sites-data-sources) |
 | Migration steps, each a numbered module | `migrations/` | [A site's migration steps](../site-template/README.md#a-sites-migration-steps), [ADR 0091](adr/0091-bring-a-sites-content-forward-by-numbered-migration-steps-when-its-code-changes-its-shape.md) |
 | Demo content of its own | `demo-content/` | [A site's own demo content](../site-template/README.md#a-sites-own-demo-content) |

@@ -12,9 +12,22 @@ import { ANYWHERE, AT_TOP, CONTENT } from './site-left-out.js';
 
 // The files a site's code may import a package in.
 const CODE = /\.(?:astro|[cm]?[jt]sx?|vue|svelte|mdx|css|scss)$/;
+const COMMENT = String.raw`/\*[^*]*\*+(?:[^/*][^*]*\*+)*/`;
+// What may stand between an import's keyword and the name: white space, line breaks and comments.
+const GAP = String.raw`(?:\s|${COMMENT}|//[^\n]*\n)*`;
+const NAME = String.raw`(?<former>${FORMER}(?:/[^"'\x60\s)]*)?)`;
 // An import of the package or of a part of it: a statement, `import()`, `require()`, `resolve()` and CSS's
-// `@import`, in no comment on the line.
-const IMPORT = new RegExp(`^(?!\\s*(?://|\\*|/\\*)).*?\\b(?:from|import|require|resolve)\\s*\\(?\\s*(["'])(${FORMER}(?:/[^"']*)?)\\1`);
+// `@import`, with `url()` too, wherever in the file it stands and over as many lines as it is written.
+// A comment and a string are read past whole, as an import within one is none. An address's `//` begins
+// no comment, and an apostrophe within a word no string.
+const READ = new RegExp([
+  COMMENT,
+  String.raw`<!--[\s\S]*?-->`,
+  String.raw`(?<!:)//[^\n]*`,
+  String.raw`(?:(?<!\w)|(?<=\b(?:from|import)))(?<text>["'\x60])(?:\\.|(?!\k<text>)[^\\\n])*\k<text>`,
+  String.raw`\bimport\s+url\(\s*(?<around>["']?)${NAME}\k<around>\s*\)`,
+  String.raw`\b(?:from|import|require|resolve)${GAP}(?:\(${GAP})?(?<quote>["'\x60])${NAME}\k<quote>`,
+].join('|'), 'dg');
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -34,24 +47,36 @@ function codeIn(folder, below = '') {
     });
 }
 
+// The imports of the package by its former name in `text`, each with the line its name stands on.
+function importsIn(text) {
+  const found = [];
+  let line = 1;
+  let read = 0;
+  for (const { groups, indices } of text.matchAll(READ)) {
+    if (groups.former === undefined) continue;
+    const [at] = indices.groups.former;
+    line += text.slice(read, at).split('\n').length - 1;
+    read = at;
+    found.push({ line, former: groups.former });
+  }
+  return found;
+}
+
 // Each import of the core's package by its former name in the files of the site in `folder`, in their
 // order: { file, line, former, now }, `now` the import to write in place of `former`.
-export const formerImports = (folder) => codeIn(folder).sort(byText).flatMap((file) => readFileSync(join(folder, file), 'utf8').split('\n').flatMap((text, at) => {
-  const former = IMPORT.exec(text)?.[2];
-  return former ? [{ file, line: at + 1, former, now: `${PACKAGE}${former.slice(FORMER.length)}` }] : [];
-}));
+export const formerImports = (folder) => codeIn(folder).sort(byText).flatMap((file) => importsIn(readFileSync(join(folder, file), 'utf8'))
+  .map(({ line, former }) => ({ file, line, former, now: `${PACKAGE}${former.slice(FORMER.length)}` })));
 
-// The refusal of the site in `folder` whose own files import the package by its former name, a line for
-// each import, as GNU writes a diagnostic of a file's line, and a last one that says by itself what to
-// change, in the classes too, since an update that tries the release tells its owner that one alone
-// (trial/verdict.js); or null where none does.
-export function formerNameRefusal(folder) {
+// What the site in `folder` whose own files import the package by its former name is told:
+// { lines, closing }, a line for each import, as GNU writes a diagnostic of a file's line, and a last one
+// that says by itself what to change, in the classes too; or null where none does.
+export function formerNames(folder) {
   const imports = formerImports(folder);
   if (imports.length === 0) return null;
   const files = [...new Set(imports.map(({ file }) => file))];
   const where = files.length === 1 ? files[0] : `${files.length} files, ${files[0]} the first`;
-  return [
-    ...imports.map(({ file, line, former, now }) => `${file}:${line}: import ${JSON.stringify(now)} in place of ${JSON.stringify(former)}`),
-    `In the site's own files, import ${PACKAGE} in place of ${FORMER}, in ${where}, and begin Konzilo's CSS classes and custom properties with kz-, never konzilo- or kn-, as docs/site-design.md in Konzilo's repository lists them.`,
-  ].join('\n');
+  return {
+    lines: imports.map(({ file, line, former, now }) => `${file}:${line}: import ${JSON.stringify(now)} in place of ${JSON.stringify(former)}`),
+    closing: `In the site's own files, import ${PACKAGE} in place of ${FORMER}, in ${where}, and begin Konzilo's CSS classes and custom properties with kz-, never konzilo- or kn-, as docs/site-design.md in Konzilo's repository lists them.`,
+  };
 }

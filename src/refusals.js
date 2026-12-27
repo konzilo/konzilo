@@ -106,8 +106,8 @@ export function partsIn(language, about) {
 // What a refusal or a warning names within its post or file, in a language: the block, the
 // field, the entry, the setting, a dataset's row and column, and the line, each it has,
 // `block 2.1 (list), line 9`. A block is named by its element's name, or by its label where it
-// carries one, `{ path, name, label }`, as a site's component does whose name in the rule data is
-// not the one it is written by, `block 3 (styled list)`. A field and a column are named by their
+// carries one, `{ path, name, label }`, as a component does whose name in the rule data is
+// not the one it is written by, Konzilo's `block 3 (styled list)`. A field and a column are named by their
 // label, `{ name, label }`, as the form shows a field; a row by the values of its key.
 export function placeIn(language, { block, field, entry, setting, row, column, line } = {}) {
   return [
