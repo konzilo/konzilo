@@ -174,10 +174,9 @@ test('sets none of the settings by which another arrangement places the programs
 
 test('reaches each peer in the web server where a setting says, by default where Compose puts it', () => {
   const caddyfile = read('compose/web/Caddyfile');
-  // A matcher before the upstream, such as Forgejo's writes', which wait while the backup holds the
-  // saves, and the server's own socket, no peer, where it hands on to itself a save that waits (ADR
-  // 0099).
-  const upstreams = [...caddyfile.matchAll(/^\t*reverse_proxy (?:@\w+ )?(\S+)/gm)].map(([, upstream]) => upstream).filter((upstream) => upstream !== 'unix//tmp/konzilo-saves.sock');
+  // A matcher before the upstream may stand; and the server itself is no peer, where a save asks it
+  // whether the saves are held, and where it hands on to itself one that waits (ADR 0099).
+  const upstreams = [...caddyfile.matchAll(/^\t*reverse_proxy (?:@\w+ )?(\S+)/gm)].map(([, upstream]) => upstream).filter((upstream) => !['127.0.0.1:2081', 'unix//tmp/konzilo-saves.sock'].includes(upstream));
   assert.ok(upstreams.length >= 5);
   const seen = {};
   for (const upstream of upstreams) {
@@ -417,8 +416,8 @@ test('answers for its own names alone, on each of its four hosts, and refuses ev
     // of addresses not found and of searches only what is written of an answer, which nothing is
     // of a refusal.
     // Forgejo's names what writes to it, which waits while the backup holds the saves, and the second
-    // it came in, which bounds how long (ADR 0099).
-    const own = { SITE: ['import redirects_{$KONZILO_WEB_HTTPS:off}', 'log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'], GIT: ['@konzilo_write not method GET HEAD OPTIONS', 'vars konzilo_since {time.now.unix}', 'handle {', 'handle_errors {'], ADMIN: ['handle {', 'handle_errors {'] }[name] ?? ['handle {'];
+    // it came in, which bounds how long, and whether Forgejo has anything of it yet (ADR 0099).
+    const own = { SITE: ['import redirects_{$KONZILO_WEB_HTTPS:off}', 'log_skip', 'log not_found {', 'log searches {', 'handle {', 'handle_errors {'], GIT: ['@konzilo_write not method GET HEAD OPTIONS', 'vars {', 'handle {', 'handle_errors {'], ADMIN: ['handle {', 'handle_errors {'] }[name] ?? ['handle {'];
     assert.deepEqual(directives.slice(1).filter((line) => !line.startsWith('root ')), own, name);
   }
   const errors = hosts.find(([, name]) => name === 'SITE')[2].split('\n\thandle_errors {\n')[1];
@@ -595,25 +594,46 @@ const forgejoProxy = () => {
   return /^\(forgejo_proxy\) \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)?.[1] ?? '';
 };
 
-// A request that waits for Forgejo as the web server reads its settings again is handed on to the
-// server itself (ADR 0099). Real Caddy hands saves on so in the acceptance suite.
-test('hands on a save alone, only one Forgejo has nothing of, by a socket no other program reaches, for as long as a save waits', () => {
+// Each write asks the hold itself, as it goes, whatever the web server has checked or not (ADR 0099): a
+// check beside the requests knows nothing as the settings come into force, and lets them through. That
+// real Caddy does so is held in the acceptance suite.
+test('lets a write to Forgejo go on its own question about the hold alone, and only once', () => {
   const caddyfile = read('compose/web/Caddyfile');
+  assert.doesNotMatch(caddyfile, /^\t*(health_|fail_duration)/m, 'nothing goes by a check made beside the requests');
+  const proxy = forgejoProxy();
+  const [, asks, goes] = /^\troute @konzilo_write \{\n\t\treverse_proxy 127\.0\.0\.1:2081 \{\n([\s\S]*?)\n\t\t\}\n(?:\t\t#.*\n)*\t\treverse_proxy \{\$KONZILO_PEER_FORGEJO:\S+\} \{\n([\s\S]*?)\n\t\t\}\n\t\}$/m.exec(proxy);
+  assert.match(asks, /^\t\t\tmethod GET\n\t\t\trewrite \/\{args\[0\]\}\n\t\t\theader_up -\*$/m, 'a question of its own, with nothing of the request');
+  assert.match(asks, /^\t\t\t@konzilo_yes status 200\n\t\t\thandle_response @konzilo_yes \{\n\t\t\t\tvars konzilo_sent yes\n\t\t\t\}$/m);
+  assert.doesNotMatch(goes, /^\t*lb_/m, 'never tried again after its answer, without another');
+  // How long it asks, whether it asks again, and whether it is handed on: one time, from when it came.
+  const seconds = /^\t\t\tlb_try_duration (\d+)s$/m.exec(asks)[1];
+  assert.match(asks, new RegExp(`^\\t\\t\\tlb_retry_match expression \`\\{rp\\.status_code\\} != 200 && int\\(\\{time\\.now\\.unix\\}\\) - int\\(\\{vars\\.konzilo_since\\}\\) < ${seconds}\`$`, 'm'));
+  const question = /^http:\/\/127\.0\.0\.1:2081 \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
+  assert.match(question, /^\t\ttry_files \/saves-held-\{time\.now\.unix\} \/update-held-\{time\.now\.unix\}$/m);
+  assert.match(question, /^\t\trespond @konzilo_saves_held 503\n\t\trespond 200\n\t\}$/m, 'the hold is the last it looks at');
+
+  // A write that waits as the settings are read again is handed on to the server itself.
   const errors = /^\(forgejo_errors\) \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
+  const matcher = /^\(forgejo_waits_on\) \{\n\t@konzilo_waits_on \{\n([\s\S]*?)\n\t\}\n\}$/m.exec(caddyfile)[1].split('\n').map((line) => line.trim());
+  assert.deepEqual(matcher, [
+    'not method GET HEAD OPTIONS',
+    `expression \`({vars.konzilo_sent} != "yes" || {err.message}.startsWith("dial ")) && int({time.now.unix}) - int({vars.konzilo_since}) < ${seconds}\``,
+  ], 'only what Forgejo has nothing of');
   const socket = /^\t\treverse_proxy (unix\/\/tmp\/\S+) \{$/m.exec(errors)[1];
+  // Handed on again only while its body is untouched, which is asked for as it goes to Forgejo.
+  assert.match(errors, /^\t\t\theader_up Expect 100-continue$/m);
+  const [, held] = /^\t\t\t\texpect_continue_timeout (\d+)m$/m.exec(errors);
+  assert.ok(held * 60 > seconds, 'held back for longer than it waits');
   const inside = new RegExp(`^http:// \\{\\n\\tbind ${socket}\\n([\\s\\S]*?)\\n\\}$`, 'm').exec(caddyfile)?.[1];
   assert.ok(inside, 'the server listens on the socket it hands on to');
-  assert.match(inside, /^\timport forgejo_proxy$/m);
-  assert.match(inside, /^\thandle_errors \{\n\t\timport forgejo_errors\n\t\}$/m, 'and hands on again');
+  assert.match(inside, /^\t\tkonzilo_since \{header\.X-Konzilo-Since\}\n\t\tkonzilo_sent no$/m);
+  assert.match(inside, /^\timport forgejo_proxy saves-with-forgejo$/m);
+  assert.match(errors, /^\timport forgejo_waits_on\n\thandle @konzilo_waits_on \{\n\t\treverse_proxy unix/m);
+  // As its settings are left in their turn it says so, and hands on nothing itself, so that a write
+  // holds no more connections the more often they change.
+  assert.match(inside, /^\t\timport forgejo_waits_on\n\t\thandle @konzilo_waits_on \{\n\t\t\theader X-Konzilo-Again 1\n\t\t\trespond 503\n\t\t\}$/m);
+  assert.match(errors, /^\t\t\tlb_retry_match expression `\{rp\.header\.X-Konzilo-Again\} == "1"`$/m);
   assert.match(caddyfile, new RegExp(`^\\tservers ${socket} \\{\\n\\t\\ttrusted_proxies_unix\\n\\t\\}$`, 'm'), 'told whom the request is from');
-  const matcher = /^\t@konzilo_waits_on \{\n([\s\S]*?)\n\t\}$/m.exec(errors)[1].split('\n').map((line) => line.trim());
-  assert.equal(matcher[0], 'not method GET HEAD OPTIONS');
-  // The words of Caddy's own of the two failures before which nothing is sent: no peer that may be
-  // asked now, and no connection to it.
-  const [, words, seconds] = /^expression `\{err\.message\}\.matches\("(.*)"\) && int\(\{time\.now\.unix\}\) - int\(\{vars\.konzilo_since\}\) < (\d+)`$/.exec(matcher[1]);
-  for (const message of ['no upstreams available', 'dial tcp 172.20.0.4:3000: connect: connection refused', 'dial tcp: lookup forgejo on 127.0.0.11:53: no such host']) assert.match(message, new RegExp(words));
-  for (const message of ['EOF', 'read tcp 172.20.0.2:41234->172.20.0.4:3000: read: connection reset by peer', 'write tcp 172.20.0.2:41234->172.20.0.4:3000: write: broken pipe', 'http: server closed idle connection', 'context canceled']) assert.doesNotMatch(message, new RegExp(words));
-  assert.match(forgejoProxy(), new RegExp(`^\\t\\tlb_try_duration ${seconds}s$`, 'm'), 'as long as a save waits');
   assert.match(errors, /^\thandle \{\n\t\terror \{err\.message\} \{err\.status_code\}\n\t\}$/m, 'any other error as it is');
 });
 
@@ -626,7 +646,8 @@ test('refuses making tokens and keys before anything else reaches Forgejo', () =
   assert.match(host, /@refused path_regexp \(\?i\)\^\/api\/v1\/\(users\/\[\^\/\]\+\/tokens\|user\/applications\|user\/keys\|user\/gpg_keys\)/);
   const proxy = forgejoProxy();
   assert.match(proxy, /header_up -X-Real-IP/);
-  assert.equal((proxy.match(/reverse_proxy/g) ?? []).length, (proxy.match(/header_up -X-Real-IP/g) ?? []).length);
+  assert.equal((proxy.match(/reverse_proxy \{\$KONZILO_PEER_FORGEJO:/g) ?? []).length, 2);
+  assert.equal((proxy.match(/header_up -X-Real-IP/g) ?? []).length, 2, 'each way to Forgejo');
   assert.doesNotMatch(host, /reverse_proxy/, 'every way through by the snippet');
 });
 
@@ -657,7 +678,7 @@ test('lets through to Forgejo the paths ADR 0007 lists, and no other', () => {
   assert.deepEqual(sorted(named.filter((path) => path.startsWith('/<org>/'))), sorted(['/<org>/<repo>.git/info/lfs/*', '/<org>/<repo>/media/*', '/<org>/<repo>/raw/*', '/<org>/content.git/info/lfs/*']), 'what @repository and @contentObjects pass on');
   // Besides `@open`, only the source repository's media and LFS and the content repository's LFS
   // objects are passed on; the root is a redirect (the test above).
-  assert.equal((host.match(/import forgejo_proxy/g) ?? []).length, 3);
+  assert.equal((host.match(/import forgejo_proxy saves$/gm) ?? []).length, 3);
   assert.deepEqual([...host.matchAll(/^\t\thandle (@\w+) \{$/gm)].map(([, name]) => name), ['@refused', '@root', '@open', '@repository', '@contentObjects']);
 });
 
