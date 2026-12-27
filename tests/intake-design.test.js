@@ -199,6 +199,17 @@ describe('the site\'s design', () => {
     }
   });
 
+  test('leads to a picture however its address is written, in a stylesheet of its own and in one a page holds', () => {
+    for (const written of ['url(marks/picture.svg)', String.raw`url("marks/pict\75 re.svg")`, 'image-set("marks/picture.svg" 1x)', '-webkit-image-set(url(marks/picture.svg) 1x)']) {
+      const drawn = drawnDesign(newFolder({ 'content/design/design.json': design(`${written} repeat, #FFF`), 'content/design/marks/picture.svg': '<svg/>' }));
+      const { folder: at, stylesheet, files } = servedDesign(drawn, '_astro', '/below/');
+      for (const css of [files.get(stylesheet)().toString(), heldDesign(drawn, { folder: at }, '/below/')]) {
+        const [, value] = new RegExp(`${VALUE}: (.*);`).exec(css);
+        assert.ok(value.includes(`"/below${at}marks/picture.svg"`) && value.endsWith(' repeat, #FFF'), `${written}: ${value}`);
+      }
+    }
+  });
+
   test('leads a picture a value names to its file', async () => {
     const root = newFolder({ 'content/design/design.json': design('url("marks/a.svg")'), 'content/design/marks/a.svg': '<svg/>' });
     assert.equal(siteDesign(root).files['marks/a.svg'], join(root, 'content/design/marks/a.svg'));

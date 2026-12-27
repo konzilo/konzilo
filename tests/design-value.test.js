@@ -78,7 +78,7 @@ test('puts another address in the place of each a browser reads, and leaves ever
     ['url(grain.svg)', 'url("/served/grain.svg")'], ['URL( "grain.svg" )  repeat', 'URL( "/served/grain.svg" )  repeat'], ['url( grain.svg )', 'url("/served/grain.svg")'],
     ['url("pict\\75 re.svg")', 'url("/served/picture.svg")'], ['u\\72l(gr\\61 in.svg)', 'u\\72l("/served/grain.svg")'],
     ['image-set("a.png" 1x, url(b.png) 2x type("image/png"))', 'image-set("/served/a.png" 1x, url("/served/b.png") 2x type("image/png"))'],
-    ['url(https://elsewhere.example/a), url(\'it"s.svg\')', 'url(https://elsewhere.example/a), url("/served/it\\"s.svg")'],
+    ['url(https://elsewhere.example/a), url(\'it"s.svg\')', 'url(https://elsewhere.example/a), url("/served/it\\22 s.svg")'], ['url("a\\a b\\5c c.svg")', 'url("/served/a\\a b\\5c c.svg")'],
     ['"url(a.png)" /* url(b.png) */ 1px', '"url(a.png)" /* url(b.png) */ 1px'], ['clamp(1rem,  2vw, 3rem)', 'clamp(1rem,  2vw, 3rem)'],
     // A stylesheet of a site's own, which is held to none of a design's limits.
     [`url("data:image/svg+xml,<svg/>${'a'.repeat(20_000)}")`, `url("/served/data:image/svg+xml,<svg/>${'a'.repeat(20_000)}")`], ['--own(1px) image-set(var(--a) 1x)', '--own(1px) image-set(var(--a) 1x)'],

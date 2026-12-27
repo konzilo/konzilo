@@ -251,6 +251,21 @@ describe('the build of a site\'s body styles for the field', () => {
     }
   });
 
+  test('holds each picture the design\'s values lead to, however its address is written', async () => {
+    const grain = '<svg xmlns="http://www.w3.org/2000/svg" />';
+    const plain = siteWith('export default { integrations: [konzilo()] };\n', { 'content/design/images/grain.svg': grain });
+    try {
+      for (const written of ['url("images/grain.svg")', 'url("images/gr\\61in.svg")', 'image-set("images/grain.svg" 1x)']) {
+        writeFileSync(join(plain, 'content/design/design.json'), JSON.stringify({ konzilo: DEFAULT_DESIGN.konzilo, values: { '--kz-page-fill-light': written } }));
+        const { css } = await fieldBodyStyles(plain, (message) => assert.fail(message));
+        const [, fill] = /--kz-page-fill-light: ([^;]*;[^;]*;)/.exec(css) ?? [];
+        assert.ok(fill?.includes(`"data:image/svg+xml;base64,${Buffer.from(grain).toString('base64')}"`), `${written}: ${fill?.slice(0, 200)}`);
+      }
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
   test('is none for a site without Konzilo in its configuration, or whose configuration or styles cannot be read, which is said', async () => {
     const none = siteWith('export default {};\n', {});
     const broken = siteWith("throw new Error('no design');\n", {});

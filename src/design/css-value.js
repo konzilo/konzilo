@@ -236,6 +236,9 @@ export function readValue(text) {
   }
 }
 
+// A text as a string of CSS: what could end the string, or be read as an escape, by its number.
+const quoted = (text) => `"${text.replace(/["\\\n\r\f]/g, (mark) => `\\${mark.codePointAt(0).toString(16)} `)}"`;
+
 /**
  * A value with other addresses in the place of its own.
  * @param {string} text A value a design has, or any stylesheet.
@@ -251,7 +254,7 @@ export function withAddresses(text, led) {
     for (const { address, from, to } of read(text, { ours: false }).addresses) {
       const other = led(address);
       if (other === null) continue;
-      made += `${text.slice(done, from)}"${other.replace(/["\\]/g, '\\$&')}"`;
+      made += text.slice(done, from) + quoted(other);
       done = to;
     }
   } catch (error) {
