@@ -81,18 +81,17 @@
 }
 import hosts_{$KONZILO_WEB_HTTPS:off}
 
-# Forgejo, as each host's way through to it passes a request on. One that would write to it, such as
-# a save, first asks this server itself, below, whether the saves are held, as the backup holds them
-# for the seconds it takes a consistent point of the site (ADR 0099), a purge for those it pushes the
-# source (ADR 0078), and an update that moves the site's data while it does (ADR 0013); while they are,
-# it waits, and asks again each second. So
-# each goes to Forgejo on an answer of its own, given as it goes, and never on what was last known of
-# the hold, which these settings know nothing of as they come into force. It waits for a minute and a
-# half from when it came, well past what a backup holds the saves for, and is then refused, as in an
-# update of a large site, so that the save is made again, as the editor says. Nothing of it has been
-# sent, or read, while it waits. Every other request goes at once. A host's block names what writes,
-# `@konzilo_write`, since a snippet's matcher would be named again in each place it is put, and what
-# it asks, by its path.
+# Forgejo, as each host's way through to it passes a request on. One that would write to it, such as a
+# save, first asks this server itself, below, whether the saves are held, as the backup holds them for
+# the seconds it takes a consistent point of the site (ADR 0099), a purge for those it pushes the source
+# (ADR 0078), and an update that moves the site's data while it does (ADR 0013); while they are, it
+# waits, and asks again each second. So each goes to Forgejo on an answer of its own, given as it goes,
+# and never on what was last known of the hold, which these settings know nothing of as they come into
+# force. It waits for a minute and a half from when it came, well past what a backup holds the saves
+# for, and is then refused, as in an update of a large site, so that the save is made again, as the
+# editor says. Nothing of it has been sent, or read, while it waits. Every other request goes at once. A
+# host's block names what writes, `@konzilo_write`, since a snippet's matcher would be named again in
+# each place it is put, and what it asks, by its path.
 (forgejo_proxy) {
 	route @konzilo_write {
 		reverse_proxy 127.0.0.1:2081 {
@@ -197,11 +196,12 @@ http:// {
 
 # Whether a save may go to Forgejo, for the ways through to it above to ask, on the loopback alone,
 # locally and on a server alike (ADR 0099, ADR 0078, ADR 0013): 503 while the backup's hold of the
-# saves, a purge's or an update's, is there for the present second, a file named by that second's Unix time in the volume the
-# backup shares with the web server, which each writes a few seconds ahead, so that a hold whose
-# holder is gone ends by itself within seconds; and 200 otherwise. At /saves-with-forgejo it is 502
-# too while Forgejo cannot be reached, asked by a connection of its own, as the save then needs; and
-# the hold is looked for once more after Forgejo has answered, since that may have taken a while.
+# saves, a purge's or an update's, is there for the present second, a file named by that second's Unix
+# time in the volume the backup shares with the web server, which each writes a few seconds ahead, so
+# that a hold whose holder is gone ends by itself within seconds; and 200 otherwise. At
+# /saves-with-forgejo it is 502 too while Forgejo cannot be reached, asked by a connection of its own,
+# as the save then needs; and the hold is looked for once more after Forgejo has answered, since that
+# may have taken a while.
 http://127.0.0.1:2081 {
 	bind 127.0.0.1
 	@konzilo_saves_held file {

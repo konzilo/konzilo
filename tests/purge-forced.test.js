@@ -127,7 +127,7 @@ describe('a purge\'s push to a main nobody may push to by force', () => {
     one.on.putBack = () => void seen.push(['put back', savesHeldIn(rest.holds), slept.length > 0]);
     await forgejoPurge(givenOf(one, rest, { sleep: async (ms) => void slept.push(ms) }))(REQUEST, anew(shared));
     assert.deepEqual(seen, [['lift', true, true], ['put back', true, true]]);
-    assert.ok(slept[0] >= 3000, 'the web server looks each second whether to hold a save');
+    assert.ok(slept[0] >= 3000, 'a save let through before the hold is given time to end');
     assert.deepEqual(readdirSync(rest.holds), [], 'and lets them go after');
   });
 
