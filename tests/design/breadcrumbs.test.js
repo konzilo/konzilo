@@ -1,7 +1,7 @@
-// The trail on a phone when the design chooses as much as fits, from the end (`narrow: 'fit'`): one line that keeps its
-// end in view, whole steps hidden from the start behind an ellipsis at the start edge, a short trail whole at the start,
-// the order untouched and nothing sideways, by CSS alone, in every engine and at a large text size too. And its look, in
-// Chromium: quiet on every Surface, a little smaller than small text.
+// The breadcrumbs on a phone when the design chooses as much as fits, from the end (`narrow: 'fit'`): one line that keeps
+// its end in view, whole levels hidden from the start behind an ellipsis at the start edge, the few levels that fit whole
+// at the start, the order untouched and nothing sideways, by CSS alone, in every engine and at a large text size too. And
+// their look, in Chromium: quiet on every Surface, a little smaller than small text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { designStyles } from '../../src/design/draw.js';
@@ -12,8 +12,8 @@ import { testDesign } from '../lib/design.js';
 import { inEngines } from './lib/engines.js';
 
 const steps = (labels) => labels.map((name, i) => ({ name, href: `#step-${i}` }));
-// A page's trail with the design's settings of the test's over the default design's.
-const trail = (labels, settings = {}) => breadcrumbsHtml(pageContext({ design: testDesign({ breadcrumbs: { narrow: 'fit', ...settings } }), breadcrumbs: steps(labels) }));
+// A page's breadcrumbs with the design's settings of the test's over the default design's.
+const breadcrumbs = (labels, settings = {}) => breadcrumbsHtml(pageContext({ design: testDesign({ breadcrumbs: { narrow: 'fit', ...settings } }), breadcrumbs: steps(labels) }));
 const LONG = ['Home', 'Services', 'Planning and design', 'Gardens', 'A clear next step for you'];
 const SHORT = ['Home', 'Services'];
 const TOO_LONG = ['Home', 'Services', 'A page whose title is far longer than the whole line on any phone'];
@@ -28,16 +28,16 @@ const browsers = inEngines();
 const styles = designStyles(testDesign());
 const block = (id, html, attributes = '') => `<div id="${id}" ${attributes} style="margin-block-end: 1rem">${html}</div>`;
 const cases = [
-  block('long', trail(LONG)),
-  block('short', trail(SHORT)),
-  block('icon', trail(LONG, { home: 'icon', separator: 'chevron' })),
-  block('above', trail([...LONG, 'The page itself'], { current: false })),
-  block('too-long', trail(TOO_LONG)),
+  block('long', breadcrumbs(LONG)),
+  block('short', breadcrumbs(SHORT)),
+  block('icon', breadcrumbs(LONG, { home: 'icon', separator: 'chevron' })),
+  block('above', breadcrumbs([...LONG, 'The page itself'], { current: false })),
+  block('too-long', breadcrumbs(TOO_LONG)),
   block('spaced', SPACED),
-  block('rtl', trail(LONG), 'dir="rtl"'),
-  block('whole', trail(LONG, { narrow: 'whole' })),
+  block('rtl', breadcrumbs(LONG), 'dir="rtl"'),
+  block('whole', breadcrumbs(LONG, { narrow: 'whole' })),
 ].join('');
-const keyboard = `<a id="before" href="#before">Before</a>${trail(LONG)}<a id="after" href="#after">After</a>`;
+const keyboard = `<a id="before" href="#before">Before</a>${breadcrumbs(LONG)}<a id="after" href="#after">After</a>`;
 
 async function open(browser, { width = 390, text = 16, body = cases } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 1200 } });
@@ -80,7 +80,7 @@ async function ellipsis(tab, id, rtl = false) {
 }
 const texts = (list) => list.map((step) => step.text);
 
-test('a long trail keeps one line and its end, hides whole steps from the start, and shows an ellipsis at the start edge', { timeout: 180000 }, async () => {
+test('breadcrumbs of many levels keep one line and its end, hide whole levels from the start, and show an ellipsis at the start edge', { timeout: 180000 }, async () => {
   for (const [name, browser] of browsers) for (const text of [16, 24]) {
     const { tab, close } = await open(browser, { text });
     const at = `${name} at ${text}px text`;
@@ -104,7 +104,7 @@ test('a long trail keeps one line and its end, hides whole steps from the start,
   }
 });
 
-test('a short trail shows whole at the start, with no ellipsis', { timeout: 120000 }, async () => {
+test('breadcrumbs of a few levels show whole at the start, with no ellipsis', { timeout: 120000 }, async () => {
   for (const [name, browser] of browsers) for (const text of [16, 24]) {
     const { tab, close } = await open(browser, { text });
     const at = `${name} at ${text}px text`;
@@ -117,7 +117,7 @@ test('a short trail shows whole at the start, with no ellipsis', { timeout: 1200
   }
 });
 
-test('the markup keeps its order, right to left mirrors the trail, and a wide window shows it whole', { timeout: 120000 }, async () => {
+test('the markup keeps its order, right to left mirrors the breadcrumbs, and a wide window shows them whole', { timeout: 120000 }, async () => {
   for (const [name, browser] of browsers) {
     const { tab, close } = await open(browser, { text: 24 });
     assert.deepEqual((await read(tab, 'long')).order, LONG, `${name}: the steps stay in the order of the markup`);
@@ -128,22 +128,22 @@ test('the markup keeps its order, right to left mirrors the trail, and a wide wi
     assert.ok(shown.length < rtl.steps.length && shown.every((step, i) => !i || step.right <= shown[i - 1].left + 0.5), `${name}: right to left, in order, ${JSON.stringify(shown)}`);
     assert.ok(Math.abs(shown[0].right - (rtl.box.right - rtl.reserve)) < 1, `${name}: room for the ellipsis at the right`);
     assert.deepEqual(await ellipsis(tab, 'rtl', true), { start: true, whole: true }, `${name}: the ellipsis at the right`);
-    // The other choices stay as they were: the whole trail wraps.
+    // The other choices stay as they were: every level shows, and they wrap.
     const whole = await read(tab, 'whole');
-    assert.ok(whole.steps.every((step) => step.inside) && new Set(whole.steps.map((step) => step.top)).size > 1, `${name}: the whole trail wraps`);
+    assert.ok(whole.steps.every((step) => step.inside) && new Set(whole.steps.map((step) => step.top)).size > 1, `${name}: every level shows, and they wrap`);
     await close();
     const wide = await open(browser, { width: 1024 });
-    for (const id of ['long', 'too-long']) assert.ok((await read(wide.tab, id)).steps.every((step) => step.inside && !step.cut), `${name}, ${id}: a wide window shows the whole trail`);
+    for (const id of ['long', 'too-long']) assert.ok((await read(wide.tab, id)).steps.every((step) => step.inside && !step.cut), `${name}, ${id}: a wide window shows every level`);
     await wide.close();
   }
 });
 
-test('a keyboard focus on a hidden step shows the whole trail, a pointer does not, and assistive technology has every step', { timeout: 120000 }, async () => {
+test('a keyboard focus on a hidden level shows every level, a pointer does not, and assistive technology has them all', { timeout: 120000 }, async () => {
   for (const [name, browser] of browsers) {
     const { tab, close } = await open(browser, { body: keyboard });
     // Safari's Tab passes over links unless full keyboard access is on; Option-Tab reaches them.
     const tabKey = name === 'webkit' ? 'Alt+Tab' : 'Tab';
-    const trail = () => tab.$eval('.kz-breadcrumbs', (nav) => {
+    const shown = () => tab.$eval('.kz-breadcrumbs', (nav) => {
       const box = nav.getBoundingClientRect();
       const list = nav.querySelector('ol');
       return {
@@ -151,7 +151,7 @@ test('a keyboard focus on a hidden step shows the whole trail, a pointer does no
         clipped: getComputedStyle(list).overflow !== 'visible',
       };
     });
-    assert.deepEqual(await trail(), { whole: false, clipped: true }, `${name}: one line shown, the rest out of sight`);
+    assert.deepEqual(await shown(), { whole: false, clipped: true }, `${name}: one line shown, the rest out of sight`);
     // Every step is there for a screen reader, in order, and the ellipsis is not read.
     const heard = await tab.locator('.kz-breadcrumbs').ariaSnapshot();
     assert.match(heard, new RegExp(LONG.slice(0, -1).map((label) => `link "${label}"`).join('[\\s\\S]*')), `${name}: ${heard}`);
@@ -160,12 +160,12 @@ test('a keyboard focus on a hidden step shows the whole trail, a pointer does no
     await tab.keyboard.press(tabKey);
     const focused = () => tab.evaluate(() => document.activeElement.textContent.trim());
     assert.equal(await focused(), 'Home', `${name}: the hidden first step takes the focus`);
-    assert.deepEqual(await trail(), { whole: true, clipped: false }, `${name}: and the whole trail shows, wrapping`);
+    assert.deepEqual(await shown(), { whole: true, clipped: false }, `${name}: and every level shows, wrapping`);
     for (let step = 1; step < LONG.length - 1; step++) await tab.keyboard.press(tabKey);
     assert.equal(await focused(), LONG.at(-2), name);
     await tab.keyboard.press(tabKey);
     assert.equal(await tab.evaluate(() => document.activeElement.id), 'after', name);
-    assert.deepEqual(await trail(), { whole: false, clipped: true }, `${name}: one line again once the focus leaves`);
+    assert.deepEqual(await shown(), { whole: false, clipped: true }, `${name}: one line again once the focus leaves`);
     await close();
     // A tap on a step that shows changes nothing before the link is followed.
     const pointer = await open(browser, { body: keyboard });
@@ -175,13 +175,13 @@ test('a keyboard focus on a hidden step shows the whole trail, a pointer does no
   }
 });
 
-test('the trail is quiet on every Surface in both modes, a little smaller than small text, and a link shows itself under the pointer', { timeout: 120000 }, async () => {
+test('the breadcrumbs are quiet on every Surface in both modes, a little smaller than small text, and a link shows itself under the pointer', { timeout: 120000 }, async () => {
   const [, browser] = browsers.find(([name]) => name === 'chromium');
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
     const tab = await context.newPage();
     for (const mode of ['light', 'dark']) {
-      await tab.setContent(`<!doctype html><html lang="en" data-konzilo-mode="${mode}"><head><style>${styles}</style></head><body data-konzilo-surface="page">${SURFACE_KINDS.map((kind) => `<div data-konzilo-surface="${kind}">${trail(SHORT)}<span data-is="muted" style="color: var(--kz-text-muted)">x</span><span data-is="text" style="color: var(--kz-text)">x</span></div>`).join('')}</body></html>`);
+      await tab.setContent(`<!doctype html><html lang="en" data-konzilo-mode="${mode}"><head><style>${styles}</style></head><body data-konzilo-surface="page">${SURFACE_KINDS.map((kind) => `<div data-konzilo-surface="${kind}">${breadcrumbs(SHORT)}<span data-is="muted" style="color: var(--kz-text-muted)">x</span><span data-is="text" style="color: var(--kz-text)">x</span></div>`).join('')}</body></html>`);
       const found = await tab.evaluate(() => [...document.querySelectorAll('body > div')].map((box) => {
         const color = (selector, pseudo) => getComputedStyle(box.querySelector(selector), pseudo).color;
         return { kind: box.dataset.konziloSurface, muted: color('[data-is="muted"]'), parts: [color('a'), color('[aria-current]'), color('.kz-breadcrumbs-separator', '::before')] };
@@ -191,9 +191,9 @@ test('the trail is quiet on every Surface in both modes, a little smaller than s
     const sizes = await tab.evaluate(() => {
       const nav = document.querySelector('.kz-breadcrumbs');
       const size = (length) => { const probe = nav.appendChild(document.createElement('span')); probe.style.fontSize = length; const px = parseFloat(getComputedStyle(probe).fontSize); probe.remove(); return px; };
-      return { small: size('var(--kz-type-small-size)'), label: size('var(--kz-type-label-size)'), trail: parseFloat(getComputedStyle(nav.querySelector('a')).fontSize) };
+      return { small: size('var(--kz-type-small-size)'), label: size('var(--kz-type-label-size)'), link: parseFloat(getComputedStyle(nav.querySelector('a')).fontSize) };
     });
-    assert.ok(sizes.trail < sizes.small && sizes.trail >= sizes.label, `smaller than small text, never smaller than a label: ${JSON.stringify(sizes)}`);
+    assert.ok(sizes.link < sizes.small && sizes.link >= sizes.label, `smaller than small text, never smaller than a label: ${JSON.stringify(sizes)}`);
     const link = tab.locator('.kz-breadcrumbs a').first();
     await link.hover();
     await tab.waitForFunction(() => {

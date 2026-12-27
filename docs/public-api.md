@@ -271,7 +271,7 @@ A default of a component or a helper is part of the markup a design relies on, s
 
 | Default | Detail |
 |---|---|
-| The widths and sizes of each image context, where the site gives none in `images` | [image-versions.js](../src/astro/image-versions.js) |
+| The widths, sizes and ratio of each image context, where the site gives none in `images`: the design's | [images.js](../src/design/images.js), [ADR 0022](adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md) |
 | The texts the core writes in each language, where the site gives none of its own in `emptyList`, `formTexts` or `texts` | [site-texts.js](../src/astro/site-texts.js), [the catalogues](../src/catalogues/en.json) |
 | A printed page's link notes, on | [Printing](site-design.md#printing) |
 | The search and sharing metadata's templates, until an Admin changes them | [ADR 0046](adr/0046-generate-search-and-sharing-metadata-from-templates-an-admin-edits.md) |

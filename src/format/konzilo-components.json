@@ -1,6 +1,6 @@
 {
   "hero": {
-    "label": { "en": "Opening", "sv": "Inledning" },
+    "label": { "en": "Hero", "sv": "Hjältesektion" },
     "form": "container",
     "body": "blocks",
     "attributes": {

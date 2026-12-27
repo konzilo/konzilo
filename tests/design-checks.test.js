@@ -91,9 +91,9 @@ test('a component of a site\'s own, a leaf and a section with a post list and a 
   none('section', { surface: 'tint' }, [h(2, 'Latest'), directive('post-list', { type: 'article', presentation: 'cards' }), directive('form', { name: 'contact' }), directive('a-site-own')]);
 });
 
-// An opening draws whatever it holds: the title as its heading, its first paragraph as the deck, a picture before its
+// A hero draws whatever it holds: the title as its heading, its first paragraph as the deck, a picture before its
 // text as a logo and its last picture as its own, and every other block after the heading group, in the order written.
-test('an opening has no reason: a heading, a gallery and further pictures stand in its text', () => {
+test('a hero has no reason: a heading, a gallery and further pictures stand in its text', () => {
   none('hero', {}, [leaf('breadcrumbs'), image('A logo'), leaf('eyebrow', 'New'), p('A deck.'), actions(), leaf('small', 'A note.'), image('A picture')]);
   none('hero', {}, [h(2, 'A heading'), p('Words.')]);
   none('hero', {}, [image('One'), p('Words.'), image('Two'), image('Three')]);

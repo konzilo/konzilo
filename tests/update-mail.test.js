@@ -147,6 +147,7 @@ test('names a file that is no post\'s as an Admin knows it, and says no more of 
     refused('redirects.json', { entry: 3 }),
     refused('services.json'),
     refused('datasets/prices.csv', { dataset, row: 'chair' }),
+    refused('design/design.json'),
     refused('categories/news.json'),
   ];
   const linesOf = (language, given) => mail('failed', { language, worse: given }).text.split('\n').filter((line) => line.startsWith('- '));
@@ -157,6 +158,7 @@ test('names a file that is no post\'s as an Admin knows it, and says no more of 
     '- ‘Redirects’ could not be published: entry 3: its own words',
     '- ‘Services’ could not be published: its own words',
     '- ‘Price list’ could not be published: the row chair: its own words',
+    '- ‘Design’ could not be published: its own words',
     '- ‘categories/news.json’ could not be published: its own words',
   ]);
   assert.equal(linesOf('sv', worse)[3], '- ”Omdirigeringar” kunde inte publiceras: post 3: its own words');

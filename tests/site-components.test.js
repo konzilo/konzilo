@@ -85,10 +85,10 @@ describe("Konzilo's own components", () => {
 
   test('take labels of the site\'s over their own, by language, and texts over their reasons\'', () => {
     const site = siteDescription(withKonzilos({ componentLabels: { hero: { label: { sv: 'Toppen' }, attributes: { height: { label: 'Size' } } }, list: { reasons: { 'no-list': { how: { sv: 'Lägg till en lista.' } } } } } }));
-    assert.deepEqual(site.components.hero.label, { en: 'Opening', sv: 'Toppen' });
+    assert.deepEqual(site.components.hero.label, { en: 'Hero', sv: 'Toppen' });
     assert.equal(site.components.hero.attributes.height.label, 'Size');
     assert.equal(site.components.list.reasons['no-list'].how.sv, 'Lägg till en lista.');
-    assert.deepEqual(siteDescription(withKonzilos()).components.hero.label, { en: 'Opening', sv: 'Inledning' });
+    assert.deepEqual(siteDescription(withKonzilos()).components.hero.label, { en: 'Hero', sv: 'Hjältesektion' });
     assert.throws(() => siteDescription(withKonzilos({ componentLabels: { banner: { label: 'Banner' } } })), /componentLabels\.banner: Konzilo has no component banner; a component of the site's own has its labels where it is declared, under components/);
     assert.throws(() => siteDescription(withKonzilos({ componentLabels: { hero: { attributes: { width: { label: 'Width' } } } } })), /componentLabels\.hero\.attributes\.width: Konzilo's hero has no attribute width/);
   });
@@ -192,9 +192,9 @@ describe('the site description', () => {
     const given = editor(own({ components: { ...components, 'site-list': { ...components['site-list'], reasons: { 'no-list': { short: 'No list', what: 'A series holds one list.', how: 'Add a list.' } } } } }));
     const { reasons, ...series } = siteDescription(own()).components['site-list'];
     assert.deepEqual(given['site-list'], series);
-    assert.equal(given.hero.label, 'Opening');
+    assert.equal(given.hero.label, 'Hero');
     const swedish = editor({ ...everyElement, language: 'sv_SE' });
-    assert.equal(swedish.hero.label, 'Inledning');
+    assert.equal(swedish.hero.label, 'Hjältesektion');
     assert.equal(swedish.hero.attributes.height.label, 'Höjd');
     assert.deepEqual([swedish.callout.label, swedish.callout.attributes.style.label, swedish.sidenote.label], ['Meddelanderuta', 'Stil', 'Marginalnot']);
     assert.equal(Object.keys(swedish).length, 14);
