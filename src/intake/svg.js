@@ -4,6 +4,7 @@
 // grows with the file's size alone, whatever stands in it, since every build checks each drawing.
 
 import sax from 'sax';
+import { withoutPhotographs } from './svg-photographs.js';
 import { say } from './words.js';
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -115,8 +116,9 @@ const refuse = (what) => {
 // The attributes of the drawing's own first tag, by their names, once the whole of it is checked.
 function checkedRoot(bytes) {
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) refuse(part('compression'));
-  const text = bytes.toString('utf8');
-  if (!Buffer.from(text, 'utf8').equals(bytes)) refuse(part('not-utf8'));
+  const all = bytes.toString('utf8');
+  if (!Buffer.from(all, 'utf8').equals(bytes)) refuse(part('not-utf8'));
+  const { text } = withoutPhotographs(all);
   const declared = /^﻿?<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i.exec(text)?.[1];
   if (declared && declared.toLowerCase() !== 'utf-8') refuse(part('encoding', { encoding: declared }));
   let root = null;

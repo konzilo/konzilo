@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, test } from 'node:test';
+import { optimize } from 'svgo';
 import { imagesFrom, isWholeMaster, mastersAtOnce, namedOriginals, originalFacts, rasterLook, svgMaster } from '../src/intake/images.js';
 import { svgFacts } from '../src/intake/svg.js';
 import { isLosslessWebp } from '../src/format/originals.js';
@@ -303,6 +304,32 @@ describe('an SVG', () => {
     assert.deepEqual([facts.width, facts.height], [10, 10]);
     assert.doesNotMatch(facts.contents.toString(), /a comment/);
     assert.ok(svgMaster(bytes.toString()).equals(facts.contents));
+  });
+
+  // As a drawing program saves one. Read a character at a time, it would take more than there is for one, and
+  // what sharp reads a drawing by takes no such text of 10 MB unless it is told to.
+  test('with a large photograph inside it is made within what there is for one, the photograph as it was', async () => {
+    const photograph = await sharp({ create: { width: 2300, height: 1500, channels: 3, background: '#357', noise: { type: 'gaussian', mean: 120, sigma: 30 } } }).png().toBuffer();
+    const drawing = (image) => svg(`<!-- a comment --><image width="2300" height="1500" xlink:href="data:image/png;base64,${image.toString('base64')}"/><use   href="#a"/>`, 'viewBox="0 0 2300 1500"');
+    const bytes = drawing(photograph);
+    assert.ok(bytes.length > 11_000_000, `${bytes.length} bytes`);
+    const { reason, width, contents } = (await imagesFrom([{ path: 'media/a.svg', contents: bytes }]))('media/a.svg');
+    assert.equal(reason && british(reason), undefined);
+    assert.equal(width, 2300);
+    // As the optimiser itself makes one of a small image, which it can read whole.
+    const small = drawing(photograph.subarray(0, 60_000));
+    assert.ok(svgMaster(small.toString()).equals(Buffer.from(optimize(small.toString(), { multipass: true }).data)));
+    assert.ok(contents.includes(photograph.toString('base64')));
+    assert.ok(contents.length < bytes.length);
+  });
+
+  test('is refused for what a photograph inside it hides, and one within what is no still image', () => {
+    const inside = (data) => svg(`<image width="1" height="1" href="data:image/png;base64,${data}"/>`);
+    const long = png.toString('base64') + 'A'.repeat(5_000);
+    assert.equal(svgFacts(inside(long)).reason, undefined);
+    assert.match(british(svgFacts(inside(`${long}*`)).reason), /outside the file/);
+    assert.match(british(svgFacts(inside('A'.repeat(5_000))).reason), /outside the file/);
+    assert.match(british(svgFacts(svg(`<style>a{background:url(data:image/png;base64,${long});}@import "https://elsewhere.example/a.css";</style>`)).reason), /@import/);
   });
 
   for (const [what, bytes] of [

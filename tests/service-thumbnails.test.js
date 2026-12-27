@@ -4,10 +4,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, get as httpGet } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 
 import sharp from 'sharp';
 
@@ -39,12 +40,14 @@ describe('small pictures of originals', () => {
       const contents = /\/contents\/media\/(.+)$/.exec(pathname);
       if (contents) {
         const name = decodeURIComponent(contents[1]);
-        return Object.hasOwn(originals, name) ? answerOf({ type: 'file', sha: originals[name].sha }) : answerOf({}, 404);
+        if (!Object.hasOwn(originals, name)) return Response.json({}, { status: 404 });
+        const { sha, about = () => Response.json({ name, sha, type: 'file' }) } = originals[name];
+        return about();
       }
       const media = /\/media\/media\/(.+)$/.exec(pathname);
       if (media) {
         const { bytes } = originals[decodeURIComponent(media[1])];
-        return new Response(bytes);
+        return new Response(typeof bytes === 'function' ? bytes() : bytes);
       }
       throw new Error(`nothing to say of ${pathname}`);
     };
@@ -63,6 +66,7 @@ describe('small pictures of originals', () => {
     return {
       asked,
       kept,
+      address: (of) => `http://127.0.0.1:${server.address().port}/_konzilo/thumbnail?of=${encodeURIComponent(of)}`,
       picture: (of, headers = { authorization: 'token may-write' }, method = 'GET') => fetch(`http://127.0.0.1:${server.address().port}/_konzilo/thumbnail?of=${encodeURIComponent(of)}`, { headers, method }),
       close: () => new Promise((go) => {
         server.closeAllConnections();
@@ -219,6 +223,79 @@ describe('small pictures of originals', () => {
     try {
       assert.equal((await one.picture('endless.jpg')).status, 413);
       assert.ok(sent < 40, `${sent} MB`);
+    } finally {
+      await one.close();
+    }
+  });
+
+  // `text` followed by as much of `letter` as makes `size` bytes, made as it is asked for, and how much was.
+  const streamed = (text, letter, size, given = { bytes: 0 }) => new ReadableStream({ pull: (stream) => {
+    const piece = Buffer.alloc(Math.min(64 * 1024, size - given.bytes), letter);
+    if (given.bytes === 0) piece.write(text);
+    given.bytes += piece.length;
+    stream.enqueue(new Uint8Array(piece.buffer, piece.byteOffset, piece.length));
+    if (given.bytes === size) stream.close();
+  } }, { highWaterMark: 0 });
+
+  test('are held next to nothing of, however large and however many are asked for at once by whoever takes none', async () => {
+    const MB = 1_000_000;
+    const names = Array.from({ length: 24 }, (_, at) => `drawing-${at}.svg`);
+    const drawing = () => streamed('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><!--', 'a', 12 * MB);
+    const one = await running({ originals: Object.fromEntries(names.map((name, at) => [name, { sha: `5e${at + 10}`, bytes: drawing }])) });
+    const before = process.memoryUsage().arrayBuffers;
+    let most = 0;
+    const timer = setInterval(() => (most = Math.max(most, process.memoryUsage().arrayBuffers - before)), 2);
+    try {
+      // Each has its answer's beginning, and reads no more of it.
+      const waiting = await Promise.all(names.map((name) => new Promise((go, failed) => {
+        httpGet(one.address(name), { agent: false, headers: { authorization: 'token may-write' } }, (answer) => go(answer.pause())).on('error', failed);
+      })));
+      assert.deepEqual([...new Set(waiting.map(({ statusCode, headers }) => `${statusCode} ${headers['content-length']}`))], [`200 ${12 * MB}`]);
+      await wait(50);
+      assert.ok(most < 100 * MB, `${Math.round(most / MB)} MB held`);
+      const [first, ...others] = waiting;
+      for (const answer of others) answer.destroy();
+      let read = 0;
+      for await (const piece of first) read += piece.length;
+      assert.equal(read, 12 * MB);
+      assert.equal((await one.picture(names[1])).status, 200, 'one that went away stops nothing');
+    } finally {
+      clearInterval(timer);
+      await one.close();
+    }
+  });
+
+  // An image that is not in Git LFS stands whole in what Forgejo says of it, after what is asked for.
+  test('are asked about a few at a time, and an original is not read in what Forgejo says of it', async () => {
+    const read = [];
+    let asking = 0;
+    let most = 0;
+    const about = (sha) => async () => {
+      asking += 1;
+      most = Math.max(most, asking);
+      await wait(10);
+      asking -= 1;
+      const given = { bytes: 0 };
+      read.push(given);
+      return new Response(streamed(`{"name":"a \\",\\"content\\":.jpg","sha":"${sha}","type":"file","encoding":"base64","content":"`, 'A', 12_000_000, given));
+    };
+    const names = Array.from({ length: 30 }, (_, at) => `photo-${at}.jpg`);
+    const one = await running({ originals: Object.fromEntries(names.map((name, at) => [name, { sha: `ab${at + 10}`, bytes: large, about: about(`ab${at + 10}`) }])) });
+    try {
+      const answers = await Promise.all(names.map((name) => one.picture(name)));
+      assert.deepEqual([...new Set(answers.map(({ status }) => status))], [200]);
+      assert.ok(most <= 4, `${most} at once`);
+      assert.ok(read.every(({ bytes }) => bytes < 1_000_000), JSON.stringify(read));
+    } finally {
+      await one.close();
+    }
+  });
+
+  test('are none of a folder, whatever it holds', async () => {
+    const entries = Response.json([{ name: 'a.jpg', sha: 'abc', type: 'file', content: null }]);
+    const one = await running({ originals: { folder: { about: () => entries } } });
+    try {
+      assert.equal((await one.picture('folder')).status, 404);
     } finally {
       await one.close();
     }
