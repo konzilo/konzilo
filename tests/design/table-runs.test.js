@@ -40,11 +40,11 @@ const policy = (...scripts) => `default-src 'none'; script-src ${scripts.map(has
 const browsers = inEngines();
 const styles = `${designStyles(testDesign())} main { inline-size: min(100% - 2rem, 50rem); margin-inline: auto; }`;
 
-async function open(browser, body, { width, height = 900, script = true, print = false, scripts = [], css = styles }) {
+async function open(browser, body, { width, height = 900, script = true, print = false, scripts = [] }) {
   const context = await browser.newContext({ viewport: { width, height }, javaScriptEnabled: script });
   const tab = await context.newPage();
   if (print) await tab.emulateMedia({ media: 'print' });
-  await tab.setContent(`<!doctype html><html lang="en" data-konzilo-mode="light"><head><meta http-equiv="Content-Security-Policy" content="${policy(tableRunsScript, ...scripts)}"><style>${css}</style></head><body data-konzilo-surface="page"><main>${body}</main></body></html>`);
+  await tab.setContent(`<!doctype html><html lang="en" data-konzilo-mode="light"><head><meta http-equiv="Content-Security-Policy" content="${policy(tableRunsScript, ...scripts)}"><style>${styles}</style></head><body data-konzilo-surface="page"><main>${body}</main></body></html>`);
   tab.on('close', () => context.close().catch(() => {}));
   return tab;
 }
@@ -237,11 +237,13 @@ test('a head row of a run copies as its cells\' text, a tab between each, as wit
 // product groups holds them: each run lines up by work on that run alone, not on every run before it. Told by how many
 // boxes the script asks the browser to measure, which no other work on the machine changes: as many for each pair on a
 // page of a hundred as on one of twenty-five, where a script that measured every earlier run again for each run would ask
-// for about four times as many. With no typeface to load, since one that arrives measures every run anew.
+// for about four times as many. The word that a typeface has arrived is kept from the script, which measures every run
+// anew at it, since Firefox gives it while a page loads.
 const PAIRS = 100;
 const SCRIPT = /<script data-konzilo-table-runs>[^]*?<\/script>/g;
 const many = (pairs) => Array.from({ length: pairs }, (_, pair) => withTableRuns(section([0, 1].map((at) => boxed(GROUPS[at], `pair-${pair}-${at}`).replaceAll('>Item<', `>Item ${pair}<`)).join('<p>Words.</p>')))).join('');
-const COUNT = `window.measures = 0;
+const COUNT = `document.fonts.addEventListener = () => {};
+window.measures = 0;
 const { getBoundingClientRect } = Element.prototype;
 Element.prototype.getBoundingClientRect = function () { window.measures += 1; return getBoundingClientRect.call(this); };`;
 
@@ -251,7 +253,7 @@ test('two hundred tables in runs of two line up, each run measured by itself and
     for (const pairs of [PAIRS / 4, PAIRS]) {
       const tables = many(pairs);
       assert.equal(tables.match(SCRIPT)?.length, pairs, 'every run ends in the script');
-      const tab = await open(browser, `<script>${COUNT}</script>${tables}`, { width: 1440, scripts: [COUNT], css: styles.replace(/@font-face \{[^}]*\}/g, '') });
+      const tab = await open(browser, `<script>${COUNT}</script>${tables}`, { width: 1440, scripts: [COUNT] });
       asked.push(await tab.evaluate(() => window.measures) / pairs);
       const found = await columns(tab);
       for (let pair = 0; pair < pairs; pair += 1) aligned(found, [`pair-${pair}-0`, `pair-${pair}-1`], `${name}, ${pairs * 2} tables, pair ${pair}`);

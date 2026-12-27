@@ -93,9 +93,9 @@ describe('a field that chooses a post', () => {
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     const template = join(site.directory, 'src/pages/[...report].astro');
     const page = readFileSync(template, 'utf8');
-    const heading = '<h1>{report.data.title}</h1>';
-    assert.ok(page.includes(heading), 'the report\'s page has its heading');
-    writeFileSync(template, page.replace(heading, `${heading}\n    {report.data.about && <p><a class="about" href={report.data.about.url}>{report.data.about.title}</a></p>}`));
+    const body = '<ArticleBody>';
+    assert.ok(page.includes(body), 'the report\'s page has its body');
+    writeFileSync(template, page.replace(body, `${body}\n    {report.data.about && <p><a class="about" href={report.data.about.url}>{report.data.about.title}</a></p>}`));
     site.up('--build');
     token = site.state('instance-token');
     await push(PAGE, sourcePost({ title: 'Harbour guide', breadcrumb: 'Guide', slug: 'harbour-guide', status: 'published' }, 'Where the boats are.'));

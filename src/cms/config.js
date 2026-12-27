@@ -47,6 +47,10 @@ import { HOST_KINDS, SAFEGUARDS, STORAGE_KINDS } from '../consent/lists.js';
 import { isLocalName, LOOPBACK } from '../local-names.js';
 import { COLLECTION_GROUPS, inGroups } from './list-groups.js';
 
+// The class an article's text stands within on its page, by which its headings are drawn a step
+// smaller than a page's (design/css/article-text.css).
+const ARTICLE_TEXT = 'kz-article-body';
+
 // How deep a menu's entries go in the form. Sveltia has no recursive field.
 const MENU_DEPTH = 3;
 
@@ -80,15 +84,15 @@ function publicHosts(site) {
  * @param {string} place.clientId the OAuth client of this Forgejo
  * @param {string} place.site the public site's origin
  * @param {string} [place.language] the interface language, by default the site's
- * @param {object} [place.ratios] the aspect ratio of each context the site's design draws images
- *   in, as its konzilo({ images }) names them, { card: '1:1' } (src/design-ratios.js), for the frames
- *   an editor places an image's focal point by
+ * @param {object} [place.ratios] the aspect ratio of each context the site draws images in, its
+ *   design's with those of its konzilo({ images }) over them, { card: '1:1' } (src/design-ratios.js),
+ *   for the frames an editor places an image's focal point by
  * @param {object} [place.shareLinks] which share links the server allows and its ceilings, as
  *   share-settings.js reads them, { kinds, ceilings: { days, recordDays } }, both kinds and a link
  *   at most 30 days by default (ADR 0032)
  * @param {object} [place.bodyStyles] the site's body styles as the Crepe field loads them,
- *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the class
- *   the site's templates wrap a body in, or null (src/field-body-styles.js)
+ *   { stylesheet, bodyClass }, the stylesheet's address beside this configuration and the classes
+ *   a body stands within on the page, a space between them, or null (src/field-body-styles.js)
  * @param {number} [place.steps] the number of the site's last migration step, 0 where it has none
  *   (ADR 0091)
  */
@@ -759,7 +763,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       shares: () => (!sharing ? null : { name: SHARES_FIELD, label: say('shares'), widget: SHARES_WIDGET, required: false, languages: several ? description.languages.map(({ tag }) => tag) : [], ...within(SAME_IN_EACH) }),
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
-      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists, within: type.name } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
+      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists, within: type.name } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...(built === ARTICLE ? { textClass: ARTICLE_TEXT } : {}), ...within(TRANSLATED) }),
       headline: () => (headline.length === 0 ? null : coreGroup('headline', say('groupHeadline'), headline)),
       terms: () => (terms.length === 0 ? null : termsGroup(terms)),
       own: ownGroups,
@@ -1075,6 +1079,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           fields: [
             { name: 'title', label: say('siteTitle'), widget: 'string', required: false },
             imageField('logo', say('logo'), { required: false }),
+            imageField('logoDark', say('logoDark'), { required: false, hint: say('logoDarkHint') }, false),
             imageField('icon', say('icon'), { required: false }, false),
             ...settingFields(description.settings),
             ...settingsGroups.map(groupField),

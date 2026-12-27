@@ -10,7 +10,7 @@ import { picture } from './lib/designs.js';
 import { inEngines } from './lib/engines.js';
 import { decodePng } from './lib/ink.js';
 
-const DESIGN = testDesign({ breadcrumbs: { separator: 'slash', current: true, narrow: 'trail' } });
+const DESIGN = testDesign({ breadcrumbs: { separator: 'slash', current: true, narrow: 'whole' } });
 // The overlay's colour and its strength.
 const INK = parseInt(DESIGN.values['--kz-picture-dark-background-light'].slice(1, 3), 16);
 const opacity = Number(DESIGN.values['--kz-picture-dark-opacity-light']);

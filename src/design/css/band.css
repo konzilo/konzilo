@@ -22,7 +22,7 @@
   .kz-band:has(> .kz-band-picture) { position: relative; background-image: none; }
   /* In print a picture behind the text is an ordinary picture above it, and the text takes the page's colours. A
      browser prints an <img> whether or not it prints backgrounds, and the scrim only with them, so nothing that
-     matters may be a background. The picture stands first in the band, before the trail, though a screen reader still
+     matters may be a background. The picture stands first in the band, before the breadcrumbs, though a screen reader still
      meets it after the text: whole, at its own proportions, as wide as the content area and at most half the page
      high, centred, a column gap above the text. The band takes every role, the scheme and the shadows of the page it
      stands on, light or dark as the page prints, and the scrim is clear: everything a Surface declares (surfaces.css)

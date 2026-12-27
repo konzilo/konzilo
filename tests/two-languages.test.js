@@ -268,9 +268,6 @@ describe('the site in two languages the suites share', () => {
         const path = join(repository, 'src', file);
         if (path.endsWith('.astro') || path.endsWith('.mjs')) writeFileSync(path, readFileSync(path, 'utf8').replaceAll('@NAME@', 'lantern'));
       }
-      // A term's page links the search page its list gives, as a presentation that filters would.
-      const termPage = join(repository, 'src/components/TermPage.astro');
-      writeFileSync(termPage, readFileSync(termPage, 'utf8').replace('<h1>{term.data.name}</h1>', '<h1>{term.data.name}</h1>\n    <a class="list-search" href={Astro.props.list.search}>Search</a>'));
       const modules = join(repository, 'node_modules');
       mkdirSync(join(modules, '@konzilo'), { recursive: true });
       for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(modules, name));
@@ -331,16 +328,16 @@ describe('the site in two languages the suites share', () => {
     // there (ADR 0052); its country is one code, named in each page's language in the footer and
     // written as the code in the structured data.
     test('shows the publisher\'s place, register and supervisory authority in each language\'s footer and structured data, and none where the language has none, and its country by name in the footer and by its code in the structured data', () => {
-      const footer = (html) => /<address class="publisher">([\s\S]*?)<\/address>/.exec(html)?.[1] ?? '';
+      const footer = (html) => (/<address class="kz-footer-muted">([\s\S]*?)<\/address>/.exec(html)?.[1] ?? '').split('<br>');
       const address = (html) => JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1])['@graph'].find((node) => node['@id']?.endsWith('#publisher')).address;
       const english = at(POSTS.page.en_GB.address);
       const swedish = at(POSTS.page.sv_SE.address);
-      assert.match(footer(english), /<p>Kajen 1, 411 04 Gothenburg, Sweden<\/p>/);
-      assert.match(footer(english), /<p>Registered in the Swedish Companies Registration Office’s trade register<\/p>/);
-      assert.match(footer(english), /<p>Supervisory authority The Harbour Authority of Gothenburg<\/p>/);
-      assert.match(footer(swedish), /<p>Kajen 1, 411 04 Göteborg, Sverige<\/p>/);
-      assert.match(footer(swedish), /<p>Registrerad i Bolagsverkets handelsregister<\/p>/);
-      assert.doesNotMatch(footer(swedish), /Tillsynsmyndighet|Harbour Authority/, 'no other language\'s supervisory authority');
+      assert.ok(footer(english).includes('Kajen 1, 411 04 Gothenburg, Sweden'));
+      assert.ok(footer(english).includes('Registered in the Swedish Companies Registration Office’s trade register'));
+      assert.ok(footer(english).includes('Supervisory authority The Harbour Authority of Gothenburg'));
+      assert.ok(footer(swedish).includes('Kajen 1, 411 04 Göteborg, Sverige'));
+      assert.ok(footer(swedish).includes('Registrerad i Bolagsverkets handelsregister'));
+      assert.doesNotMatch(footer(swedish).join('\n'), /Tillsynsmyndighet|Harbour Authority/, 'no other language\'s supervisory authority');
       assert.deepEqual(address(english), { '@type': 'PostalAddress', streetAddress: 'Kajen 1', postalCode: '411 04', addressLocality: 'Gothenburg', addressCountry: 'SE' });
       assert.deepEqual(address(swedish), { '@type': 'PostalAddress', streetAddress: 'Kajen 1', postalCode: '411 04', addressLocality: 'Göteborg', addressCountry: 'SE' });
     });
@@ -379,9 +376,9 @@ describe('the site in two languages the suites share', () => {
           const html = at(one.address);
           assert.ok(html, `${taxonomy}: ${one.address}`);
           assert.match(html, new RegExp(`<html lang="${lang}"`), one.address);
-          assert.match(html, new RegExp(`<h1>${one.name}</h1>`), one.address);
+          assert.match(html, new RegExp(`<h1 [^>]*>${one.name}</h1>`), one.address);
           assert.deepEqual(alternates(html), pair.sort(), one.address);
-          assert.match(html, new RegExp(`<a href="${other.address}" hreflang="${lang === 'en-GB' ? 'sv-SE' : 'en-GB'}"`), `${one.address}: the language switcher`);
+          assert.match(html, new RegExp(`<a href="${other.address}" lang="${lang === 'en-GB' ? 'sv-SE' : 'en-GB'}" hreflang="${lang === 'en-GB' ? 'sv-SE' : 'en-GB'}"`), `${one.address}: the language switcher`);
         }
       }
       assert.match(at(TERMS.category.sv_SE.address), new RegExp(POSTS.article.sv_SE.title));
@@ -393,8 +390,8 @@ describe('the site in two languages the suites share', () => {
       for (const [taxonomy, languages] of Object.entries(TERMS)) {
         for (const [locale, one] of Object.entries(languages)) {
           const html = at(one.address);
-          if (one.description) assert.match(html, new RegExp(`<p class="term-description">${one.description}</p>`), `${taxonomy}: ${one.address}`);
-          else assert.doesNotMatch(html, /class="term-description"/, `${taxonomy}: ${one.address}`);
+          if (one.description) assert.match(html, new RegExp(`<p class="kz-heading-group-deck"[^>]*>${one.description}</p>`), `${taxonomy}: ${one.address}`);
+          else assert.doesNotMatch(html, /class="kz-heading-group-deck"/, `${taxonomy}: ${one.address}`);
           if (one.alt) assert.match(html, new RegExp(`<meta property="og:image:alt" content="${one.alt}"`), `${taxonomy}: ${one.address}`);
           for (const [other, them] of Object.entries(languages)) {
             if (other !== locale && them.description) assert.doesNotMatch(html, new RegExp(them.description), `${taxonomy}: ${one.address} shows no other language's`);
@@ -405,9 +402,9 @@ describe('the site in two languages the suites share', () => {
 
     test('builds no page for a term in a language no post holds it in, and gives its page in the other no alternate', () => {
       const html = at(TERMS.alone.en_GB.address);
-      assert.match(html, /<h1>Ferries<\/h1>/);
+      assert.match(html, /<h1 [^>]*>Ferries<\/h1>/);
       assert.deepEqual(alternates(html), []);
-      assert.doesNotMatch(html, /class="language-switcher"/);
+      assert.doesNotMatch(html, /class="kz-header-language"/);
       for (const slug of ['ferries', 'farjor']) assert.equal(page(`sv/topic/${slug}/index.html`), null);
     });
 
@@ -415,8 +412,8 @@ describe('the site in two languages the suites share', () => {
     // the canvas's language: the first includes it, the second excludes it and shows what the first
     // showed all the same.
     test('lists, in a list naming a term, the posts that hold it in the list\'s language, and leaves them out of one excluding it', () => {
-      const lists = (html) => [...html.matchAll(/<ul class="post-list">(.*?)<\/ul>|<p class="post-list-empty">(.*?)<\/p>/gs)]
-        .map(([, items, empty]) => (items === undefined ? empty : [...items.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => [title, href])));
+      const lists = (html) => [...html.matchAll(/<div class="kz-post-list" data-konzilo-presentation="rows">(?:<ul [^>]*>(.*?)<\/ul>|<p>(.*?)<\/p>)<\/div>/gs)]
+        .map(([, items, empty]) => (items === undefined ? empty : [...items.matchAll(/<a class="kz-content-link" href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => [title, href])));
       const article = (one) => [one.title, one.address];
       assert.deepEqual(lists(at(POSTS.canvas.en_GB.address)), [[article(POSTS.article.en_GB)], [article(POSTS.alone.en_GB)]]);
       assert.deepEqual(lists(at(POSTS.canvas.sv_SE.address)), [[article(POSTS.article.sv_SE)], 'Inget att visa ännu.']);
@@ -454,7 +451,7 @@ describe('the site in two languages the suites share', () => {
     });
 
     // The search page's and a feed's address may be given in each language, as a type's may.
-    const switcher = (html) => [...(/<nav class="language-switcher"[^>]*>(.*?)<\/nav>/s.exec(html)?.[1] ?? '').matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, item]) => item.replace(/ data-astro-[^=]+="[^"]*"/g, '').trim());
+    const switcher = (html) => [...(/<ul id="konzilo-header-languages"[^>]*>(.*?)<\/ul>/s.exec(html)?.[1] ?? '').matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, item]) => item.trim());
     const redirects = () => readFileSync(join(repository, 'dist/_redirects'), 'utf8').split('\n');
     const rss = (address) => page(`${address.slice(1)}index.rss`);
     const feedLinks = (html) => [...html.matchAll(/<link rel="alternate" type="application\/rss\+xml" href="([^"]*)"/g)].map(([, href]) => href);
@@ -464,10 +461,10 @@ describe('the site in two languages the suites share', () => {
       assert.match(at(SEARCH.sv_SE), /<html lang="sv-SE"/);
       assert.equal(page('sv/search/index.html'), null);
       assert.match(at(SEARCH.sv_SE), /<form role="search" method="get" action="\/sv\/sok\/">/);
-      assert.match(at(POSTS.article.sv_SE.address), /<form class="kz-search-box" role="search" method="get" action="\/sv\/sok\/">/);
+      assert.match(at(POSTS.article.sv_SE.address), /<form role="search" action="\/sv\/sok\/" method="get" class="[^"]*kz-header-search-row[^"]*"/);
       assert.deepEqual(switcher(at(SEARCH.en_GB)), [
-        '<span aria-current="page" lang="en-GB">English</span>',
-        `<a href="${SEARCH.sv_SE}" hreflang="sv-SE" lang="sv-SE">Svenska</a>`,
+        `<a href="${SEARCH.en_GB}" lang="en-GB" hreflang="en-GB" aria-current="true">English</a>`,
+        `<a href="${SEARCH.sv_SE}" lang="sv-SE" hreflang="sv-SE">Svenska</a>`,
       ]);
     });
 
@@ -516,8 +513,8 @@ describe('the site in two languages the suites share', () => {
     });
 
     test('gives a term\'s list the search page in the term\'s language', () => {
-      assert.match(at(TERMS.category.sv_SE.address), new RegExp(`<a class="list-search" href="${SEARCH.sv_SE}"`));
-      assert.match(at(TERMS.category.en_GB.address), new RegExp(`<a class="list-search" href="${SEARCH.en_GB}"`));
+      assert.match(at(TERMS.category.sv_SE.address), new RegExp(`<form class="kz-visitor-filters" role="search" method="get" action="${SEARCH.sv_SE}"`));
+      assert.match(at(TERMS.category.en_GB.address), new RegExp(`<form class="kz-visitor-filters" role="search" method="get" action="${SEARCH.en_GB}"`));
     });
   });
 });

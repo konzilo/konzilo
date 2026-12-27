@@ -62,8 +62,8 @@ describe('the default design', () => {
       assertDrawnAlike(contexts[name], wanted, name);
       assert.equal(contexts[name].ratio, wanted.ratio, name);
     }
-    // They are what the core takes.
-    assert.equal(contextsOf(contexts).body.sizes, contexts.body.sizes);
+    // They hold what a site may give as images of its own.
+    assert.equal(contextsOf(contexts, contexts).body.sizes, contexts.body.sizes);
   });
 
   test('draws each teaser of a post list in the widths and sizes it is to, by its presentation, its number and its place', () => {

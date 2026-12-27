@@ -271,11 +271,17 @@ function people(attributes) {
   return reasons;
 }
 
+// A sidenote is text: paragraphs, and a heading where it begins with one. It may stand in a column a few words wide, where
+// a picture, a table, a list or a component would be drawn too narrow to read.
+const sidenote = (blocks) => blocks.flatMap((block, index) => (block.type === 'paragraph' || (index === 0 && isHeading(block))
+  ? [] : [{ name: 'beyond-text', block: placeOf(blocks, block) }]));
+
 // The reasons a directive is given, each with every act that would put it right, before any act is tried.
 function reasonsOf(name, attributes, blocks) {
   switch (name) {
     case 'section': return section(attributes, blocks);
     case 'list': return list(attributes, blocks);
+    case 'sidenote': return sidenote(blocks);
     case 'cards':
     case 'accordion':
     case 'tabs':

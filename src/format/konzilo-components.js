@@ -19,4 +19,4 @@ export const KONZILO_PRESENTATIONS = freeze(presentations);
 
 /** The components, by name, that a type whose body stands in one column of text offers; one whose body stands in bands
  *  offers them all. */
-export const COLUMN_COMPONENTS = Object.freeze(['aside', 'list', 'accordion', 'tabs', 'choice', 'small']);
+export const COLUMN_COMPONENTS = Object.freeze(['aside', 'callout', 'sidenote', 'list', 'accordion', 'tabs', 'choice', 'small']);

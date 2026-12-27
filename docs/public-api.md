@@ -111,17 +111,17 @@ What `konzilo({ … })` in a site's `astro.config.mjs` takes. Each is described 
 
 | Option | What it takes | Detail |
 |---|---|---|
-| `directives` | A component for a directive, the form's among them | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [the integration](../src/astro/index.js) |
-| `presentations` | A component for each presentation the description declares | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
+| `directives` | A component for a directive of the site's own | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [the integration](../src/astro/index.js) |
+| `presentations` | A component for each presentation the site description declares, one of the site's own or in place of Konzilo's | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
 | `emptyList` | The site's text for a list that matches nothing | [The integration](../src/astro/index.js), [site-texts.js](../src/astro/site-texts.js) |
 | `formTexts` | The site's own texts for its forms | [The integration](../src/astro/index.js), [forms.js](../src/astro/forms.js) |
 | `texts` | The site's own texts in each language, over the core's | [The integration](../src/astro/index.js), [site-texts.js](../src/astro/site-texts.js) |
 | `searchPage` | The site's search page | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [Search](site-design.md#search) |
 | `termPage` | The site's page of a term | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
-| `bodyStyles` | The stylesheets of a body | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [ADR 0030](adr/0030-build-the-body-field-on-crepe-with-konzilos-own-nodes.md) |
-| `bodyClass` | The class the site's templates wrap a body in | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
-| `tokens` | The custom properties that hold the site's theme colours | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
-| `images` | The widths and sizes the design draws an image in, by context | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [image-versions.js](../src/astro/image-versions.js) |
+| `bodyStyles` | Stylesheets of the site's own for a body, beside its design's | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [ADR 0030](adr/0030-build-the-body-field-on-crepe-with-konzilos-own-nodes.md) |
+| `bodyClass` | A class the site's own templates wrap a body in, which its `bodyStyles` are written for | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
+| `tokens` | Custom properties of the site's own that hold its theme colours, in place of its design's | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
+| `images` | The widths, sizes and ratio the site's own templates draw an image in, by context, in place of its design's | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [image-versions.js](../src/astro/image-versions.js) |
 | `linkNotes` | Whether a printed page gives its links' addresses as numbered notes | [Printing](site-design.md#printing), [ADR 0085](adr/0085-give-a-printed-pages-links-as-numbered-notes-and-say-which-page-of-a-list-it-holds.md) |
 
 ### A design's values
@@ -183,6 +183,7 @@ What a site's templates and code import from `@konzilo/core`, by the package's `
 | `@konzilo/core/astro/breadcrumbs` | A page's breadcrumbs | [breadcrumbs.js](../src/astro/breadcrumbs.js), [Breadcrumbs](site-design.md#breadcrumbs) |
 | `@konzilo/core/astro/chosen-posts` | The posts a field of the type `post` chooses | [chosen-posts.js](../src/astro/chosen-posts.js) |
 | `@konzilo/core/astro/documents` | A document's facts, a post's documents and a document's size | [documents.js](../src/astro/documents.js) |
+| `@konzilo/core/astro/design` | `designPage()`, what a page is, told to the components that draw it; `designedPage()`, the same where a component may stand in a page that has not said it; and `siteFrame()`, the frame every page stands in | [How a page is drawn](site-design.md#how-a-page-is-drawn), [design-page.js](../src/astro/design-page.js) |
 | `@konzilo/core/astro/helpers` | The common ways a template works on its data: dates, terms, addresses, summaries, the meta line | [helpers.js](../src/astro/helpers.js) |
 | `@konzilo/core/astro/images` | The widths and sizes of each image context, for Astro's `<Image>` | [images.js](../src/astro/images.js) |
 | `@konzilo/core/astro/post-lists` | A list's posts, a post's related posts, a term's pages and a pager | [post-lists.js](../src/astro/post-lists.js) |
@@ -218,6 +219,32 @@ Each is `@konzilo/core/astro/<name>`, with the props the comment at its top give
 | `Questions.astro` | Questions and answers a template draws outside a body, for the page's structured data | [Questions.astro](../src/astro/Questions.astro), [ADR 0090](adr/0090-mark-up-author-pages-embedded-videos-and-questions-and-answers-in-the-structured-data.md) |
 | `Search.astro` | The search on the search page | [Search](site-design.md#search) |
 | `SearchBox.astro` | The search box | [Search](site-design.md#search) |
+| `components/Page.astro` | The page's root and its one `<main>` | [Page.astro](../src/astro/components/Page.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/Header.astro` | The header | [Header.astro](../src/astro/components/Header.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/Footer.astro` | The footer | [Footer.astro](../src/astro/components/Footer.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/BodyText.astro` | Running text outside a post's body | [BodyText.astro](../src/astro/components/BodyText.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/ReadingArea.astro` | Text with something beside it | [ReadingArea.astro](../src/astro/components/ReadingArea.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/AsideBlock.astro` | What stands beside the text | [AsideBlock.astro](../src/astro/components/AsideBlock.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/Figure.astro` | A figure of a template's own | [Figure.astro](../src/astro/components/Figure.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/KeyFigures.astro` | Figures, each with its words | [KeyFigures.astro](../src/astro/components/KeyFigures.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/Callout.astro` | A notice | [Callout.astro](../src/astro/components/Callout.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/Sidenote.astro` | A note beside the text | [Sidenote.astro](../src/astro/components/Sidenote.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/VideoPlayer.astro` | A film the site serves itself | [VideoPlayer.astro](../src/astro/components/VideoPlayer.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `components/Icon.astro` | An icon of Konzilo's, by its name | [Icon.astro](../src/astro/components/Icon.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/ArticleOpening.astro` | An article's opening | [ArticleOpening.astro](../src/astro/page-parts/ArticleOpening.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/ArticleBody.astro` | An article's body, with the menu that follows it | [ArticleBody.astro](../src/astro/page-parts/ArticleBody.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/RecommendedReading.astro` | The recommended reading under an article | [RecommendedReading.astro](../src/astro/page-parts/RecommendedReading.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/PageBody.astro` | A page's body, as bands across the page | [PageBody.astro](../src/astro/page-parts/PageBody.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/TitleBand.astro` | The title of a page without a hero | [TitleBand.astro](../src/astro/page-parts/TitleBand.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/TermOpening.astro` | The opening of a term's page | [TermOpening.astro](../src/astro/page-parts/TermOpening.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/Section.astro` | A section of a template's own | [Section.astro](../src/astro/page-parts/Section.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/Actions.astro` | Links as actions | [Actions.astro](../src/astro/page-parts/Actions.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/ValueList.astro` | Values under their labels | [ValueList.astro](../src/astro/page-parts/ValueList.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/SmallPrint.astro` | Small print | [SmallPrint.astro](../src/astro/page-parts/SmallPrint.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `presentations/Cards.astro` | A post list as cards | [Cards.astro](../src/astro/presentations/Cards.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `presentations/Featured.astro` | A post list with its first post larger | [Featured.astro](../src/astro/presentations/Featured.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `presentations/Filtered.astro` | A post list with choices above it | [Filtered.astro](../src/astro/presentations/Filtered.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `presentations/Rows.astro` | A post list as rows | [Rows.astro](../src/astro/presentations/Rows.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `BlockMark.astro`, `FormView.astro`, `InsertPreview.astro` | None: the core places them itself, in a body in the live preview, in a form and in an insert's page in the live preview, and only the markup they draw is relied on | [The live preview](site-design.md#the-live-preview), [Forms](site-design.md#forms) |
 
 ### The package's commands
@@ -236,6 +263,7 @@ Each is `@konzilo/core/astro/<name>`, with the props the comment at its top give
 | The markup, the classes, the states and the custom properties of what the core writes, which a design styles, each class and custom property beginning with `kz-` | [The site design contract](site-design.md) |
 | The content format: the content files a site's content is kept in, and how its reader reads them | [The content format](../content-format.md) |
 | The source files an editor's save writes, which the source repository keeps | [Source files](../content-format.md#source-files) |
+| The site's design, in the folder `design/` of the source repository and of the content folder, and the zip a design is imported and exported as | [The site's design](../content-format.md#the-sites-design), [ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md) |
 | The archive: its file, `<site>-<UTC moment>.konzilo`, `.age` after it where it is locked, its manifest, which names the release a site ran, and its parts | [ADR 0006](adr/0006-move-a-site-with-one-archive.md), [archive/index.js](../src/archive/index.js), [Moving a site](../compose/README.md#moving-a-site) |
 
 ### The defaults of what the core writes
@@ -299,6 +327,7 @@ What `konzilo` does in a site's folder, and `new-site` where the site's folder g
 | `konzilo update` | `--key`, `--replace`, and at most one of `--release-only`, `--major` and `--repository` | Takes a server's site to the newest release of the major its files name, and to its repository's new commit where it follows one, bringing the files and the release before back together where the new ones do not come up; `--release-only` takes the release alone, `--major` a newer major for a site on the built-in templates with no repository, `--repository` the site's files from a repository named later, and `--replace` meets an update that was stopped as `konzilo start --replace` does | [Updating a site on a server](../compose/README.md#updating-a-site-on-a-server), [ADR 0013](adr/0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md) |
 | `konzilo auto-update` | | Says what the update timer does on a server, or, with `take`, `tell` or `off`, sets it; with `run`, does once what the timer does every five minutes, exiting 0 whatever came of an update it took, 1 where a setting of the timer's or a fault stops it, and 4 where the site may be down | [The update timer](../compose/README.md#the-update-timer), [ADR 0013](adr/0013-update-a-site-through-its-repository-and-land-a-security-fix-when-the-suites-pass.md) |
 | `konzilo first-password` | | Gives a person a first password | [Moving a site](../compose/README.md#moving-a-site) |
+| `konzilo design` | | With `import`, gives the site the design in a file; with `export`, writes the site's design as a zip, whose name it says on its standard output; with `previous`, brings back the design before the one the site has | [A site's design](../compose/README.md#a-sites-design), [ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md) |
 | `konzilo new-site` | `--major` | Makes a site on the built-in templates, a Git repository of one commit whose files name the major of the release in use, or of the newest release of the major given | [A developer's day](../site-template/README.md#a-developers-day), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | `konzilo eject` | | Writes the built-in templates into the site's folder as its own, and commits them on a server | [The built-in templates](../site-template/README.md#the-built-in-templates), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 | `konzilo up` | Compose's own, such as `--build` | Starts the whole local copy, and says its addresses once its hosts answer | [A developer's day](../compose/README.md#a-developers-day) |
@@ -351,10 +380,10 @@ Every place the core takes a module, a component or a file of the site's own, so
 
 | What | Where the site gives it | Detail |
 |---|---|---|
-| A component for a directive, the form's and each of the site's own components' | `konzilo({ directives })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [ADR 0019](adr/0019-write-what-is-html-in-kind-as-raw-html-and-a-component-as-a-directive.md) |
-| A component for each presentation | `konzilo({ presentations })` | [Post lists](../content-format.md#post-lists) |
+| A component for each directive of the site's own | `konzilo({ directives })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration), [ADR 0019](adr/0019-write-what-is-html-in-kind-as-raw-html-and-a-component-as-a-directive.md) |
+| A component for each presentation of the site's own, or in place of Konzilo's | `konzilo({ presentations })` | [Post lists](../content-format.md#post-lists) |
 | The search page and the page of a term | `konzilo({ searchPage, termPage })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
-| The body styles | `konzilo({ bodyStyles, bodyClass })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
+| Styles of its own for a body, beside its design's | `konzilo({ bodyStyles, bodyClass })` | [What a site gives the integration](site-design.md#what-a-site-gives-the-integration) |
 | The start page's route, given its pages by `startPages()` | `src/pages/[...start].astro` | [The start page](../site-template/README.md#the-start-page) |
 | The page of an address not found, in each language | `src/pages/404.astro` | [The 404 page](../content-format.md#the-404-page), [ADR 0040](adr/0040-answer-unknown-addresses-with-a-chosen-page-and-count-them-without-the-visitor.md) |
 | The content collections, from the core's `collections()` | `src/content.config.mjs` | [The site template's file](../site-template/files/src/content.config.mjs) |
@@ -437,7 +466,7 @@ The site template's templates, for a site that runs them rather than templates o
 | What | Detail |
 |---|---|
 | Their content model, the site description they declare | [site-description.json](../site-template/files/site-description.json) |
-| How they look: their layouts, pages, components and styles | [The site template's `src/`](../site-template/files/src), [The site template](../site-template/README.md) |
+| How they look: their layouts, pages and components, and the default design they are drawn in until the site has another | [The site template's `src/`](../site-template/files/src), [design.json](../src/design/default/design.json), [The site template](../site-template/README.md) |
 | The mark of a site that has templates of its own, an Astro configuration in its folder, and `konzilo eject`, which writes the built-in templates out as the site's own | [The built-in templates](../site-template/README.md#the-built-in-templates), [ADR 0011](adr/0011-pin-a-versioned-core-in-each-site-repository.md) |
 
 ## What is not in it

@@ -168,6 +168,45 @@
       }
     }
   },
+  "callout": {
+    "label": { "en": "Callout", "sv": "Meddelanderuta" },
+    "form": "container",
+    "body": "blocks",
+    "attributes": {
+      "status": {
+        "type": "string",
+        "label": { "en": "Status", "sv": "Status" },
+        "values": ["info", "success", "warning", "error"],
+        "default": "info",
+        "refusal": "A callout's status is info, success, warning or error, and info where this is left out, not {value}."
+      },
+      "style": {
+        "type": "string",
+        "label": { "en": "Style", "sv": "Stil" },
+        "values": ["filled", "outlined"],
+        "default": "filled",
+        "refusal": "A callout's style is filled or outlined, and filled where this is left out, not {value}."
+      }
+    }
+  },
+  "sidenote": {
+    "label": { "en": "Sidenote", "sv": "Marginalnot" },
+    "form": "container",
+    "body": "blocks",
+    "reasons": {
+      "beyond-text": {
+        "short": { "en": "More than text in a sidenote", "sv": "Mer än text i en marginalnot" },
+        "what": {
+          "en": "A sidenote is a few lines of text, which may stand in a narrow column beside the page’s: paragraphs, under a heading where it begins with one. This block is something else, or a heading further down, and has no room there.",
+          "sv": "En marginalnot är några rader text, som kan stå i en smal spalt bredvid sidans: stycken, under en rubrik om den börjar med en. Det här blocket är något annat, eller en rubrik längre ned, och får inte plats där."
+        },
+        "how": {
+          "en": "Move it out of the sidenote, or write it as a paragraph. A fact box or a callout takes any block.",
+          "sv": "Flytta ut det ur marginalnoten, eller skriv det som ett stycke. En faktaruta eller en meddelanderuta tar alla slags block."
+        }
+      }
+    }
+  },
   "list": {
     "label": { "en": "Styled list", "sv": "Formaterad lista" },
     "form": "container",

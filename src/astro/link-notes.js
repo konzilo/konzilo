@@ -10,8 +10,9 @@
 // address is resolved from the page's own, and one of the site's is written on
 // the public host's origin, without the base a preview is built below
 // (ADR 0041). No number for a link in what the main content leaves out
-// (`nav`, `dialog`, `script`, `style`, `template`, the consent objection and a
-// figure's whole image), so none for breadcrumbs or a table of contents; none
+// (`nav`, `dialog`, `script`, `style`, `template`, the consent objection, a
+// figure's whole image and what is marked `data-konzilo-beside`), so none for
+// breadcrumbs, a table of contents or the posts to read next; none
 // in a pager, which does not print, whatever element holds it; none for a
 // link in an inline SVG or MathML, whose drawing an element after it would
 // close; none for a link to a place on the same page, such as a footnote's

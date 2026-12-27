@@ -16,7 +16,7 @@
   .kz-hero-text > .kz-heading-group ~ * { margin-block-start: var(--kz-space-column-gap); }
   .kz-hero-text :is(.kz-heading-group-heading, .kz-heading-group-subheadline, .kz-heading-group-deck) { max-inline-size: var(--kz-layout-narrow); }
   .kz-hero .kz-heading-group-heading[data-konzilo-type="display"] { max-inline-size: 14em; }
-  /* A picture before the text is a logo, first after the trail and above the heading group, at its own proportions. */
+  /* A picture before the text is a logo, after the breadcrumbs and above the heading group, at its own proportions. */
   /* Its height is the recipe's and its width follows, so an SVG with only a viewBox, which has no size of its own, is drawn too. */
   /* At most 4rem high and never past its own size, so a small raster logo is not blown up; an SVG, which may have no
      size of its own, is drawn 4rem high. */
@@ -109,7 +109,7 @@
     background: var(--kz-scrim);
     mask-image: var(--kz-scrim-fade);
   }
-  /* With the text at the bottom the overlay is whole from the top of the main heading down, and the trail and the
+  /* With the text at the bottom the overlay is whole from the top of the main heading down, and the breadcrumbs and the
      eyebrow above it stand in the fade, where their contrast over a bright picture is not checked: the heading is
      where the checks hold. The heading is the group's, a paragraph in its look where the H1 stands under the hero. A
      hero without a heading, and a browser without anchor positioning, have it whole from the text's first line. */

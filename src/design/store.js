@@ -19,21 +19,22 @@ import { saveAgain } from '../forgejo-saves.js';
 import { MEDIA_FOLDER, mediaOriginal, uploadedName } from '../format/masters.js';
 import { kindOf } from '../format/originals.js';
 import { MIGRATOR } from '../migrations/migrator.js';
-import { checkedDesign, DESIGN_FILE, filesNamed, readDesign, SITE_IMAGES } from './read.js';
+import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, designText, filesNamed, inOrder, keptDesign, SAVED_PATH, SITE_IMAGES, storedFiles } from './files.js';
+import { checkedDesign, readDesign } from './read.js';
 import { broughtForward, DESIGN_STEPS, runningRelease } from './steps.js';
 import { DEFAULT_DESIGN } from './whole.js';
 import { zipFiles } from './zip.js';
-
-/** The folder of the source repository that holds the site's design. */
-export const DESIGN_FOLDER = 'design';
-/** The design's file there. */
-export const DESIGN_PATH = `${DESIGN_FOLDER}/${DESIGN_FILE}`;
 
 const BRANCH = 'main';
 const SETTINGS_PATH = 'settings.json';
 const DEFAULT_FOLDER = new URL('./default/', import.meta.url);
 // How many of a file's commits are asked for at a time.
 const COMMITS = 20;
+// How often a save looks whether it is held still, and for how long at most, in ms: a backup holds the
+// saves for a few seconds, and an update for as long as it moves the site's data.
+const LOOKS = 500;
+const HELD_AT_MOST = 120_000;
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // The setting each of a design's images is, in the order the settings have them.
 const SETTINGS = Object.freeze({ logo: 'logo', 'logo-dark': 'logoDark', icon: 'icon' });
@@ -81,26 +82,7 @@ function said(text) {
   };
 }
 
-// ---------- A design and the site's images ----------
-
-const PARTS = ['$schema', 'konzilo', 'values', 'settings', 'assets', 'tool'];
-// The design's parts in the order Konzilo writes them, without those it lacks.
-const inOrder = (design) => Object.fromEntries(PARTS.filter((part) => design[part] !== undefined).map((part) => [part, design[part]]));
-
-// The design as Konzilo keeps it: without the images that are the site's.
-function kept(design) {
-  const assets = Object.fromEntries(Object.entries(design.assets ?? {}).filter(([name]) => !SITE_IMAGES.includes(name)));
-  return inOrder({ ...design, assets: Object.keys(assets).length === 0 ? undefined : assets });
-}
-
-// The files of `design/` that hold a design, by their paths in the source: its own and those it names.
-function filesOf(design, files) {
-  const own = kept(design);
-  return new Map([
-    [DESIGN_PATH, Buffer.from(textOf(own))],
-    ...filesNamed(own).map((path) => [`${DESIGN_FOLDER}/${path}`, files.get(path)]),
-  ]);
-}
+// ---------- The site's images ----------
 
 // What an import makes of the site's images, `{ [asset]: src | null }`, `null` for none, each only
 // where the design has a say. The logo and the one for dark ground are one mark in two forms, so a
@@ -153,12 +135,14 @@ function withImages(settings, images, before = {}) {
  *   widths the site's description asks of an image.
  * @param {() => boolean} [options.paused] Whether nothing may be saved just now, since an Admin's
  *   purge waits or runs, which a save would start again (ADR 0078).
+ * @param {() => boolean} [options.held] Whether a backup or an update holds the saves just now, which
+ *   a save waits for, two minutes at most (ADR 0099).
  * @param {string} [options.runs] The release that runs, as a design names it.
  * @param {object[]} [options.steps] The steps that bring a design forward, as steps.js has them.
  * @param {typeof fetch} [options.get] What reaches Forgejo.
  * @param {(ms: number) => Promise<void>} [options.pause] A wait before a save is made again.
  */
-export function designStore({ forgejo, repository, token, images: widths = null, paused = () => false, runs = runningRelease(), steps = DESIGN_STEPS, get = fetch, pause }) {
+export function designStore({ forgejo, repository, token, images: widths = null, paused = () => false, held = () => false, runs = runningRelease(), steps = DESIGN_STEPS, get = fetch, pause = wait }) {
   const asked = (path, init = {}) => get(`${forgejo}/api/v1/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: `token ${token}` } });
   const reading = { runs, steps, images: widths };
 
@@ -215,12 +199,12 @@ export function designStore({ forgejo, repository, token, images: widths = null,
   };
 
   // The commits that changed the site's design, newest first, `most` at most: each
-  // `{ commit, parent, at, file, by }`. One that only wrote it in a newer release's shape changed no
+  // `{ commit, parent, at, file, by }`. Every save of a design changes its folder (SAVED_PATH). One that only wrote it in a newer release's shape changed no
   // design, so the migrator's are left out.
   const changes = async (most) => {
     const list = [];
     for (let page = 1; list.length < most; page += 1) {
-      const answer = await found(`/commits?sha=${BRANCH}&path=${encodeURIComponent(DESIGN_PATH)}&limit=${COMMITS}&page=${page}&stat=false&verification=false&files=false`);
+      const answer = await found(`/commits?sha=${BRANCH}&path=${encodeURIComponent(DESIGN_FOLDER)}&limit=${COMMITS}&page=${page}&stat=false&verification=false&files=false`);
       const shown = answer === null ? [] : await answer.json();
       list.push(...shown.filter(({ author, commit }) => (author?.login ?? commit?.author?.name) !== MIGRATOR));
       if (shown.length < COMMITS) break;
@@ -229,34 +213,46 @@ export function designStore({ forgejo, repository, token, images: widths = null,
   };
 
   // One commit of `wanted`, each file's new bytes by its path, null for one to remove, against the
-  // versions that were read, `versions`, a file there as it is wanted left alone. Gives
+  // versions that were read, `versions`, a file there as it is wanted left alone, and of `marks`, files
+  // that are no change by themselves, which come only with one, or where the save is `even` so. Gives
   // `{ commit }`, null where there was nothing to save, or the status of an answer that may be
   // another save's coming first.
-  const save = async (wanted, versions, about) => {
+  const save = async (wanted, versions, about, { marks = new Map(), even = false } = {}) => {
     const files = [];
-    for (const [path, bytes] of wanted) {
+    const add = ([path, bytes]) => {
       const sha = versions.get(path) ?? null;
       if (bytes === null) {
         if (sha !== null) files.push({ operation: 'delete', path, sha });
       } else if (sha === null) files.push({ operation: 'create', path, content: bytes.toString('base64') });
       else if (sha !== versionOf(bytes)) files.push({ operation: 'update', path, sha, content: bytes.toString('base64') });
-    }
-    if (files.length === 0) return { commit: null };
+    };
+    for (const one of wanted) add(one);
+    if (files.length === 0 && !even) return { commit: null };
+    for (const one of marks) add(one);
     const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ branch: BRANCH, message: about, files }) });
     if (answer.ok) return { commit: (await answer.json().catch(() => null))?.commit?.sha ?? null };
-    await answer.arrayBuffer().catch(() => {});
-    return { status: answer.status };
+    const said = await answer.json().catch(() => null);
+    // Another push that moved the branch while Forgejo made this one, which it answers with 403, as it
+    // does an account that may not save.
+    const cameFirst = answer.status === 403 && String(said?.message).startsWith('PushRejected ');
+    return { status: cameFirst ? 409 : answer.status };
   };
 
   // Saves what `plan(source)` makes of the source as it stands, `{ files, images, originals, about,
-  // before }`, and makes it again where another save came first. Gives `{ commit, images }`, the
-  // images it changed in the settings.
+  // before, even }`, and makes it again where another save came first. Each is marked in the folder as a
+  // design of its own. Gives `{ commit, images }`, the images it changed in the settings.
   const saved = async (plan) => {
     for (let tried = 1; ; tried += 1) {
+      for (let waited = 0; held(); waited += LOOKS) {
+        if (waited >= HELD_AT_MOST) refuse('refusal.design-held');
+        await pause(LOOKS);
+      }
       if (paused()) refuse('refusal.design-purge');
       const source = await latest();
-      const { files, images, originals = new Map(), about, before } = await plan(source);
-      const wanted = new Map([...[...source.versions.keys()].map((path) => [path, null]), ...files]);
+      const { files, images, originals = new Map(), about, before, even } = await plan(source);
+      const wanted = new Map([...[...source.versions.keys()].filter((path) => path !== SAVED_PATH).map((path) => [path, null]), ...files]);
+      // A site that goes back to Konzilo's default design has no folder for one.
+      const marks = new Map([[SAVED_PATH, files.size === 0 ? null : Buffer.from(textOf({ on: source.ref }))]]);
       const versions = new Map(source.versions);
       const changed = Object.keys(images).length === 0 ? [] : Object.keys(images).filter((name) => images[name] !== srcOf(settingsIn(source), name));
       if (changed.length > 0) {
@@ -268,7 +264,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
           if (await found(`/contents/${encodedPath(path)}?ref=${encodeURIComponent(source.ref)}`) === null) wanted.set(path, bytes);
         }
       }
-      const { commit, status } = await save(wanted, versions, about);
+      const { commit, status } = await save(wanted, versions, about, { marks, even });
       if (status === undefined) return { commit, images: changed };
       // A file gone since it was read is another save that came first, as a version out of date is.
       if (!await saveAgain(status === 404 ? 409 : status, tried, pause)) throw new Error(`Forgejo answered ${status} to the save of the design`);
@@ -301,7 +297,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
     importDesign: (bytes, { by, file } = {}) => answered(async () => {
       const read = await readDesign(bytes, reading);
       if (read.refusals) return { refusals: read.refusals };
-      const files = filesOf(read.design, read.files);
+      const files = storedFiles(read.design, read.files);
       const { images, originals } = await imagesOf(read.design, read.files);
       const about = message(file ? IMPORTED : 'Import a design', { file, by }, 'Imported');
       return { saved: await saved(() => ({ files, images, originals, about })) };
@@ -316,7 +312,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
     exportDesign: () => answered(async () => {
       const source = await latest();
       const stored = await designAt(source);
-      const own = stored === null ? kept(DEFAULT_DESIGN) : JSON.parse(stored.file.toString('utf8'));
+      const own = stored === null ? keptDesign(DEFAULT_DESIGN) : JSON.parse(stored.file.toString('utf8'));
       const files = new Map(filesNamed(own).map((path) => [path, stored === null ? readFileSync(new URL(path, DEFAULT_FOLDER)) : stored.files.get(path)]));
       const settings = settingsIn(source);
       const images = {};
@@ -335,7 +331,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
       }
       const assets = { ...images, ...own.assets };
       const design = inOrder({ ...broughtForward(own, { runs, steps }), assets: Object.keys(assets).length === 0 ? undefined : assets });
-      const content = [[DESIGN_FILE, textOf(design)], ...originals, ...files].map(([name, held]) => ({ name, content: held }));
+      const content = [[DESIGN_FILE, designText(design)], ...originals, ...files].map(([name, held]) => ({ name, content: held }));
       return { file: `${repository.split('/')[0]}-design.zip`, bytes: zipFiles(content) };
     }),
 
@@ -380,7 +376,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
         if (design !== null) {
           const read = await checkedDesign(design.file, design.files, reading);
           if (read.refusals) throw new Refused(read.refusals);
-          files = filesOf(read.design, read.files);
+          files = storedFiles(read.design, read.files);
         }
         const [settings, put, had] = [source, came, then].map((one) => (one === null ? {} : settingsIn(one)));
         const moved = SITE_IMAGES.filter((name) => srcOf(put, name) !== srcOf(had, name) && srcOf(settings, name) === srcOf(put, name));
@@ -388,6 +384,8 @@ export function designStore({ forgejo, repository, token, images: widths = null,
           files,
           images: Object.fromEntries(moved.map((name) => [name, srcOf(had, name)])),
           before: had,
+          // The design before may be the one that stands but for an image that somebody has chosen since.
+          even: true,
           about: message(design === null ? STANDARD : back.file === null ? 'Bring back the design before' : BROUGHT_BACK, { file: back.file, by }, 'Brought back'),
         };
       });

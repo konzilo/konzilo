@@ -655,11 +655,11 @@
             "narrow": {
               "type": "string",
               "enum": [
-                "trail",
+                "whole",
                 "parent",
                 "fit"
               ],
-              "description": "What a narrow window shows: the whole trail, on several lines where it needs them; the page above alone, parent; or as much as fits on one line."
+              "description": "What a narrow window shows: the whole of the breadcrumbs, on several lines where they need them; the page above alone, parent; or as much as fits on one line."
             }
           },
           "additionalProperties": false

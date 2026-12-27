@@ -37,6 +37,8 @@ const site = {
   presentations: { list: { label: 'List', options: {} } },
 };
 
+// The widths the default design draws a card in.
+const CARD_WIDTHS = [360, 509, 720, 1018, 1440];
 const COVER = 'annual-report-2026-cover-a1b2c3d4e5.webp';
 
 // The usage example in the header of src/astro/documents.js, each line as it is written there.
@@ -158,10 +160,10 @@ describe('a document, as a site\'s templates are given it', () => {
     assert.equal(json(page('reports/annual'), 'swedish'), '2,4\u00a0MB', 'in the language asked for, as a locale too');
     assert.equal(cover.alt, '');
     assert.deepEqual([cover.src.width, cover.src.height], [1240, 1754]);
-    assert.deepEqual(cover.widths, [480, 800, 1200]);
-    assert.equal(cover.sizes, '(min-width: 40rem) 23rem, 100vw');
+    assert.deepEqual(cover.widths, CARD_WIDTHS);
+    assert.match(cover.sizes, /^\(min-width: 89\.9983rem\) 35\.9375rem, /);
     const image = /<img[^>]*class="cover"[^>]*>/.exec(page('reports/annual'))?.[0] ?? '';
-    assert.match(image, /srcset="[^"]*480w[^"]*800w[^"]*1200w"/);
+    assert.match(image, /srcset="[^"]*360w[^"]*720w[^"]*1240w"/);
     // An empty alt text, which Astro writes as the bare attribute.
     assert.match(image, / alt(?:="")?[ >]/);
   });
@@ -189,7 +191,7 @@ describe('a document, as a site\'s templates are given it', () => {
       ]],
     ]);
     const [cover, none] = [listed[1].documents[0].cover, listed[1].documents[1].cover];
-    assert.deepEqual(cover.widths, [480, 800, 1200]);
+    assert.deepEqual(cover.widths, CARD_WIDTHS);
     assert.equal(none, null);
   });
 });

@@ -115,9 +115,10 @@ function settingValue(setting, raw, at, context) {
   return plainValue(setting, raw, context.variables);
 }
 
-// A site's identity: its title, logo and icon, each only when set.
+// A site's identity: its title, logo, logo for a dark background and icon, each only when set. The
+// two logos are one mark, of which a page shows one at a time, so the second has the first's alt text.
 function identity(source, into, context) {
-  const { title, logo, icon } = source;
+  const { title, logo, logoDark, icon } = source;
   const own = isObject(title) ? title[context.language?.locale] : title;
   if (own !== undefined && own !== null && own !== '') {
     if (typeof own !== 'string') context.problems.push({ setting: 'title', reason: say('refusal.setting-shape') });
@@ -128,6 +129,12 @@ function identity(source, into, context) {
     if (read.reason) context.problems.push({ setting: 'logo', reason: read.reason });
     else into.logo = read.value;
     if (read.warning) context.warnings.push({ setting: 'logo', reason: read.warning });
+  }
+  if (logoDark) {
+    const read = context.image(logoDark, { stem: 'logo-dark' });
+    if (read.reason) context.problems.push({ setting: 'logoDark', reason: read.reason });
+    else into.logoDark = { src: read.value.src };
+    if (read.warning) context.warnings.push({ setting: 'logoDark', reason: read.warning });
   }
   if (icon) {
     const read = context.image(icon, { stem: 'site-icon', icon: true });

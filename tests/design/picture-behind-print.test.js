@@ -45,7 +45,7 @@ before(async () => {
   const document = (header, band, mode) => `<!doctype html><html lang="en" data-konzilo-mode="${mode}"><head><meta charset="utf-8"><title>Hero</title><style>${styles}</style></head><body>${pageHtml({}, { header, main: `${band}${next}` })}</body></html>`;
   const headerOf = (start) => headerHtml({ identity: { label: 'Example', href: '#home', name: 'Example' }, menu: [{ label: 'Products', href: '#products' }], linkMenu: true, attachment: 'sticky', start });
   const below = headerOf('below');
-  const contextOf = (hero) => pageContext({ design: testDesign({ hero: { picture: 'behind', overlay: 'dark', height: 'half', ...hero }, breadcrumbs: { separator: 'slash', current: true, narrow: 'trail' } }), title: TITLE, breadcrumbs: [{ name: 'Example', href: '#home' }, { name: 'Services', href: '#services' }], warn: () => {} });
+  const contextOf = (hero) => pageContext({ design: testDesign({ hero: { picture: 'behind', overlay: 'dark', height: 'half', ...hero }, breadcrumbs: { separator: 'slash', current: true, narrow: 'whole' } }), title: TITLE, breadcrumbs: [{ name: 'Example', href: '#home' }, { name: 'Services', href: '#services' }], warn: () => {} });
   const body = htmlToHast(`<p>${DECK}</p><p>A note under the deck.</p><figure><img src="${PICTURE}" srcset="${PICTURE} 1600w" sizes="100vw" alt="A harbour" width="1600" height="1000"></figure>`, { fragment: true });
   const hero = (settings) => renderDirective('hero', {}, body, contextOf(settings));
   const band = (surface, words, image) => `<section class="kz-band" data-konzilo-surface="${surface}"><div class="kz-band-content">${words}</div>${image}</section>`;

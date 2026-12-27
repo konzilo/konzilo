@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
+import { DESIGN_FOLDER, DESIGN_PATH } from '../design/files.js';
 import { DATASETS_FOLDER } from '../format/datasets.js';
 import { documentOfAddress, DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts } from '../format/documents.js';
 import { masterName, masterStem, MEDIA_FOLDER } from '../format/masters.js';
@@ -17,11 +18,15 @@ export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { with
 }) : []);
 
 // The source files of a checkout of the source repository, each { path, contents }, its text: all
-// but the originals, an image's or a document's, which reach the intake through a seam alone.
+// but the originals, an image's or a document's, and the site's design, which reach the intake through
+// a seam alone.
 export const sourceFilesIn = (checkout) => walk(checkout)
   .map((path) => relative(checkout, path))
-  .filter((path) => !ORIGINAL_FOLDERS.some((folder) => path.startsWith(`${folder}/`)))
+  .filter((path) => ![...ORIGINAL_FOLDERS, DESIGN_FOLDER].some((folder) => path.startsWith(`${folder}/`)))
   .map((path) => ({ path, contents: readFileSync(join(checkout, path), 'utf8') }));
+
+// The files of the site's design a content folder holds, by their paths in it.
+const designPaths = (content) => walk(join(content, DESIGN_FOLDER)).map((path) => relative(content, path));
 
 const owned = (content, collection, extension) => walk(join(content, collection)).map((path) => relative(content, path)).filter((path) => path.endsWith(extension));
 
@@ -91,7 +96,8 @@ export function keepMaster(content, { path, contents, ...facts }) {
 
 // Writes what `result`, the intake's, holds, and removes what the site owns that it no
 // longer keeps: each post's and term's file in a collection's folder, each master, each
-// document's file and facts, and each dataset's file. A name with a leading dot and any other kind of file is left alone.
+// document's file and facts, each dataset's file, and each file of the site's design, whose own is
+// written after all others, so that whatever reads it finds the files it names. A name with a leading dot and any other kind of file is left alone.
 // A master already there stays, as does a document whose facts already say the hash the new one
 // has, which is never read to see; and a file that has not changed is not touched, so that a
 // content repository's history, and a dev server's reloads, change only where the content does.
@@ -108,11 +114,11 @@ export function writeContent(content, site, result, { mastersOnDisk = false } = 
   const datasets = datasetPaths(content);
   const notFound = [...(existsSync(join(content, 'not-found.md')) ? ['not-found.md'] : []), ...owned(content, 'not-found', '.md')];
   const stays = new Set([...result.files.map(({ path }) => path), ...result.keep]);
-  const removed = [...postFiles(content, site), ...terms, ...pictures, ...documents, ...datasets, ...notFound].filter((path) => !stays.has(path)).sort();
+  const removed = [...postFiles(content, site), ...terms, ...pictures, ...documents, ...datasets, ...designPaths(content), ...notFound].filter((path) => !stays.has(path)).sort();
   // Read before anything is written, since a document's facts are written beside it.
   const same = new Set(result.files.filter(({ path, hash }) => hash !== undefined && existsSync(join(content, path)) && factsHash(content, path) === hash).map(({ path }) => path));
   const written = [];
-  for (const { path, contents } of result.files) {
+  for (const { path, contents } of [...result.files].sort((a, b) => Number(a.path === DESIGN_PATH) - Number(b.path === DESIGN_PATH))) {
     const target = join(content, path);
     if (same.has(path)) continue;
     const master = path.startsWith(`${MEDIA_FOLDER}/`);

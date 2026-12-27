@@ -1,7 +1,8 @@
 /* The styles of a post's body with none of the components drawn, for the field an editor writes it in. A page takes
    index.css, which holds these too. */
-@layer kz-core, kz-base, kz-components, kz-konzilo;
+@layer kz-design, kz-base, kz-components, kz-core;
 @import "./base.css";
 @import "./body-text.css";
 @import "./table.css";
+@import "./article-text.css";
 @import "./core.css";

@@ -54,13 +54,14 @@
   .kz-section-body > p[data-konzilo-type="label"]:not([class]) + [class] { margin-block-start: var(--kz-space-component-gap); }
   .kz-section-body > :first-child { margin-block-start: 0; }
   .kz-section-body > :nth-last-child(1 of :where(:not(script))) { margin-block-end: 0; }
-  /* A form, and what a choice shows, keep their text at the start edge when the section is centred: labels, fields
-     and the button read down one edge, and the form's terms after it stand on that edge too. */
-  .kz-section-body > form, .kz-section-body > form + .kz-fine-print, .kz-section-body .kz-choice-panel { text-align: start; }
+  /* A form, what a choice shows and a callout keep their text at the start edge when the section is centred: labels,
+     fields and the button read down one edge, the form's terms after it stand on that edge too, and a callout's text
+     stands under its icon and its title. */
+  .kz-section-body > form, .kz-section-body > form + .kz-fine-print, .kz-section-body .kz-choice-panel, .kz-section-body .kz-callout { text-align: start; }
   :where(.kz-section-body) > :where(p, ul, ol, dl, blockquote, h2, h3, h4, h5, h6):where(:not([class])) { max-inline-size: var(--kz-layout-narrow); margin-inline: var(--kz-section-text-margin, 0); }
-  /* A fact box stands in the reading column, as in an article, and not across the content width; in a centred
-     section it stands in the middle, as the text does. */
-  .kz-section-body > .kz-fact-box { max-inline-size: var(--kz-layout-narrow); margin-inline: var(--kz-section-text-margin, 0); }
+  /* A fact box, a callout and a sidenote stand in the reading column, as in an article, and not across the content
+     width; in a centred section they stand in the middle, as the text does. */
+  .kz-section-body > :is(.kz-fact-box, .kz-callout, .kz-sidenote) { max-inline-size: var(--kz-layout-narrow); margin-inline: var(--kz-section-text-margin, 0); }
 
   /* An editor pairs a list of teasers with a quotation by body="columns". The head follows the section's rules above
      them; the two blocks keep their document order, each at least 18rem wide where that fits, and stack otherwise.

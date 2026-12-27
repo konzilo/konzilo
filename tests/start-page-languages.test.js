@@ -213,7 +213,7 @@ describe('the start page an Admin chooses on the site in two languages the suite
       for (const [address, title, lang] of [['/en/', POSTS.page.en_GB.title, 'en-GB'], ['/sv/', POSTS.page.sv_SE.title, 'sv-SE']]) {
         const html = page(repository, address);
         assert.match(html, new RegExp(`<html lang="${lang}"`), address);
-        assert.match(html, new RegExp(`<h1>${title}</h1>`), address);
+        assert.match(html, new RegExp(`<h1 [^>]*>${title}</h1>`), address);
         assert.deepEqual(alternates(html), starts, address);
       }
       assert.equal(page(repository, POSTS.page.sv_SE.address), null);
@@ -255,7 +255,7 @@ describe('the start page an Admin chooses on the site in two languages the suite
     });
 
     test('shows the English at /en/ and the site\'s own start page at /sv/, still each other\'s alternates', () => {
-      assert.match(page(repository, '/en/'), new RegExp(`<h1>${POSTS.page.en_GB.title}</h1>`));
+      assert.match(page(repository, '/en/'), new RegExp(`<h1 [^>]*>${POSTS.page.en_GB.title}</h1>`));
       const swedish = page(repository, '/sv/');
       assert.doesNotMatch(swedish, new RegExp(POSTS.page.sv_SE.title));
       assert.match(swedish, new RegExp(POSTS.article.sv_SE.title));

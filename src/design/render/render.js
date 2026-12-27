@@ -36,7 +36,7 @@ import { allElements, childElements, endOf, hasClass, retagged, topElements } fr
 import components from '../../format/konzilo-components.json' with { type: 'json' };
 
 // The components Konzilo draws, by their names.
-export const DIRECTIVES = Object.freeze(['hero', 'section', 'aside', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
+export const DIRECTIVES = Object.freeze(['hero', 'section', 'aside', 'callout', 'sidenote', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
 
 const within = (ctx, ground) => ({ ...ctx, ground });
 // What a part draws from its tree stands in it, `part`, besides the parts around it, `ctx.parts`, from the outermost in: a
@@ -329,7 +329,8 @@ function contactIn(node) {
 
 // ---------- Blocks through the core's slots ----------
 
-// The text roles, which an item reads from its tree: an eyebrow joins a heading, and small print and the trail are text.
+// The text roles, which an item reads from its tree: an eyebrow joins a heading, and small print and the breadcrumbs
+// are text.
 const TEXT_ROLES = new Set(['eyebrow', 'small', 'breadcrumbs']);
 
 // Whether a part draws a block of its body through the block's slot, as the core draws it: a component, a site's own
@@ -362,10 +363,11 @@ export function raisedHtml(html) {
 }
 
 // What each element of a part's markup stands for as a part a block stands in, as placed() names it: an accordion's
-// answer, a tab's panel, a choice's panel, a fact box, a table of contents' flow and a hero's text. A card's, a step's or
+// answer, a tab's panel, a choice's panel, a fact box, a callout's text, a table of contents' flow and a hero's text. A card's, a step's or
 // a reason's words stand in an item of its series, which partsAround() counts.
 const PARTS = Object.freeze({
   'kz-accordion-content': 'accordion', 'kz-tabs-panel': 'tabs', 'kz-choice-panel': 'choice', 'kz-fact-box': 'aside',
+  'kz-callout-content': 'callout',
   'kz-reading-area-flow': 'toc', 'kz-hero-text': 'hero',
 });
 const ITEMS = Object.freeze(['kz-card', 'kz-timeline-item', 'kz-reason']);
@@ -464,11 +466,11 @@ export function withMark(html, block) {
 // A heading's attributes as the core wrote them, its id and its mark, under a class of the design's.
 const headingAttributes = (node) => attributesFrom(node, { omit: ['className'] });
 
-// A run of eyebrows and the heading after it, in a heading group.
-function headingGroup(eyebrows, heading) {
+// A run of eyebrows and the heading after it, in a heading group, the heading as `drawn` where its part draws it itself.
+function headingGroup(eyebrows, heading, drawn = tag(heading.tagName, { class: 'kz-heading-group-heading', ...headingAttributes(heading) }, inner(heading))) {
   return tag('hgroup', { class: 'kz-heading-group' },
     eyebrows.map((eyebrow) => tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label', ...markOf(eyebrow) }, inner(eyebrow))),
-    tag(heading.tagName, { class: 'kz-heading-group-heading', ...headingAttributes(heading) }, inner(heading)));
+    drawn);
 }
 
 // A block passed through as the core wrote it; a figure of one picture in a part drawn from its tree, with
@@ -562,7 +564,7 @@ const HERO_HEIGHTS = components.hero.attributes.height.values;
 function hero(attrs, blocks, ctx) {
   const settings = ctx.design.settings.hero;
   if (typeof ctx.title !== 'string' || ctx.title === '') throw new Error('A hero draws the post\'s title as its heading: give it to designPage(Astro, { title }).');
-  const trail = blocks.find((node) => directiveOf(node) === 'breadcrumbs') ?? null;
+  const breadcrumbs = blocks.find((node) => directiveOf(node) === 'breadcrumbs') ?? null;
   const firstText = blocks.findIndex((node) => !pictureOf(node) && directiveOf(node) !== 'breadcrumbs');
   const pictures = blocks.filter((node) => pictureOf(node));
   // A picture before the text is a logo; the last picture is the hero's.
@@ -570,7 +572,7 @@ function hero(attrs, blocks, ctx) {
   const main = [...pictures].reverse().find((node) => node !== logo) ?? null;
   const eyebrows = blocks.filter(isEyebrow);
   const deck = blocks.find((node) => isElement(node, 'p') && !pictureOf(node)) ?? null;
-  const rest = blocks.filter((node) => node !== trail && node !== logo && node !== main && !eyebrows.includes(node) && node !== deck && directiveOf(node) !== 'breadcrumbs');
+  const rest = blocks.filter((node) => node !== breadcrumbs && node !== logo && node !== main && !eyebrows.includes(node) && node !== deck && directiveOf(node) !== 'breadcrumbs');
   const behind = settings.picture === 'behind' && !!main;
   const chosen = attrs.surface || (settings.surface === 'none' ? undefined : settings.surface);
   const surface = behind ? `picture-${settings.overlay ?? 'dark'}` : chosen;
@@ -588,8 +590,8 @@ function hero(attrs, blocks, ctx) {
     ...heroAttributes({ side, height, place: settings.place, align: settings.align }),
   }, tag('div', { class: 'kz-band-content kz-hero-content' },
     tag('div', { class: 'kz-hero-text' },
-      // Where the H1 stands under the hero, the trail stands before it there, which PageBody writes.
-      trail && !below ? withMark(breadcrumbsHtml(ctx), markOf(trail)[BLOCK]) : '',
+      // Where the H1 stands under the hero, the breadcrumbs stand before it there, which PageBody writes.
+      breadcrumbs && !below ? withMark(breadcrumbsHtml(ctx), markOf(breadcrumbs)[BLOCK]) : '',
       logo ? drawnLogo(imageAttributes(logo), picture(logo, { class: 'kz-hero-logo', loading: 'eager', ...drawnSizes(imageAttributes(logo), ctx, 'hero-logo', { side }) }), LOGO_MASK.hero, logoColors(attrs.logoColors, components.hero.attributes.logoColors.values)) : '',
       group,
       renderBlocks(rest, band)),
@@ -720,6 +722,43 @@ function aside(attrs, blocks, ctx) {
       }
       return renderBlocks([node], inside);
     }));
+}
+
+// ---------- callout ----------
+
+// The icon of each status.
+const STATUS_ICONS = Object.freeze({ info: 'info', success: 'circle-check', warning: 'triangle-alert', error: 'circle-x' });
+
+// The status is told by its icon's name where the callout has a title of its own, and else in words in the title's place,
+// beside an icon that then is decoration. Its title is the heading it begins with, after any eyebrows; a heading further
+// down belongs to the text.
+function callout(attrs, blocks, ctx) {
+  const status = Object.hasOwn(STATUS_ICONS, attrs.status) ? attrs.status : 'info';
+  const style = attrs.style === 'outlined' ? 'outlined' : 'filled';
+  const surface = style === 'filled' ? `status-${status}` : undefined;
+  const at = blocks.findIndex((node) => !isEyebrow(node));
+  const title = isHeading(blocks[at]) ? blocks[at] : null;
+  const eyebrows = title ? blocks.slice(0, at) : [];
+  const look = { class: 'kz-callout-title', 'data-konzilo-type': 'heading-6' };
+  const heading = title && tag(title.tagName, { ...look, ...headingAttributes(title) }, inner(title));
+  const text = renderBlocks(title ? blocks.slice(at + 1) : blocks, placed(within(ctx, surface ?? ctx.ground), 'callout'));
+  return tag('div', { class: 'kz-callout', role: 'note', 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
+    tag('div', { class: 'kz-callout-heading' },
+      iconHtml(STATUS_ICONS[status], 'kz-callout-icon', title ? ctx.words[status] : undefined),
+      eyebrows.length ? headingGroup(eyebrows, title, heading) : heading ?? tag('p', look, escapeText(ctx.words[status]))),
+    text === '' ? '' : tag('div', { class: 'kz-callout-content kz-body-text' }, text));
+}
+
+// ---------- sidenote ----------
+
+// Its own paragraphs and the heading it may begin with, which is all the checks let it hold. A part's plate is drawn
+// where the note stands in the text; beside it, the stylesheet takes the plate away (sidenote.css).
+function sidenote(attrs, blocks, ctx) {
+  const plate = surfaceOf('sidenote', ctx.ground);
+  return tag('aside', { class: 'kz-sidenote', role: 'note', 'data-konzilo-type': 'small', 'data-konzilo-surface': plate },
+    blocks.map((node, index) => (index === 0 && isHeading(node)
+      ? tag(node.tagName, { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes(node) }, inner(node))
+      : renderBlocks([node], within(ctx, plate)))));
 }
 
 // ---------- list ----------
@@ -1007,27 +1046,27 @@ function choice(attrs, blocks, ctx) {
     }));
 }
 
-// ---------- the text roles and the trail ----------
+// ---------- the text roles and the breadcrumbs ----------
 
 /**
- * The page's trail, as Breadcrumbs writes it with the design's settings, from the core's levels in the page's context,
- * the page's own level shown or hidden as the design's `current` says: nothing where no step but the start page is
+ * The page's breadcrumbs, with the design's settings, from the core's levels in the page's context, the page's own level
+ * shown or hidden as the design's `current` says: nothing where no step but the start page is
  * left to show.
  * @param {object} ctx The page's context.
  */
 export function breadcrumbsHtml(ctx) {
   const [home, ...rest] = ctx.breadcrumbs ?? [];
   if (!home) return '';
-  const trail = rest.map((level, at) => (at === rest.length - 1 ? { label: level.name } : { label: level.name, href: level.href }));
-  const props = breadcrumbProps(ctx.design.settings.breadcrumbs, ctx.siteName, { trail, home: home.href, homeWord: home.name });
-  // The design's `current` says whether the page itself ends the trail, whatever the core's setting for its type, which
-  // marks the level `hidden` for the core's own Breadcrumbs.
+  const levels = rest.map((level, at) => (at === rest.length - 1 ? { label: level.name } : { label: level.name, href: level.href }));
+  const props = breadcrumbProps(ctx.design.settings.breadcrumbs, ctx.siteName, { levels, home: home.href, homeWord: home.name });
+  // The design's `current` says whether the page itself is the last of them, whatever the core's setting for its type,
+  // which marks the level `hidden` for the core's own Breadcrumbs.
   const current = props.current !== false;
   const shown = props.items.length - (current ? 0 : 1);
   if (shown < 2) return '';
   return tag('nav', {
     class: 'kz-breadcrumbs', 'aria-label': ctx.words.breadcrumbs, 'data-konzilo-type': 'small', 'data-konzilo-separator': props.separator ?? 'slash',
-    'data-konzilo-home': props.home ?? 'word', 'data-konzilo-current': String(current), 'data-konzilo-narrow': props.narrow ?? 'trail',
+    'data-konzilo-home': props.home ?? 'word', 'data-konzilo-current': String(current), 'data-konzilo-narrow': props.narrow ?? 'whole',
   }, tag('ol', { role: 'list' }, props.items.map((item, index) => tag('li', {},
     index > 0 ? '<span class="kz-breadcrumbs-separator" aria-hidden="true"></span>' : '',
     index === props.items.length - 1 ? tag('span', { 'aria-current': 'page' }, escapeText(item.label))
@@ -1036,7 +1075,7 @@ export function breadcrumbsHtml(ctx) {
 }
 
 const RENDERERS = {
-  hero, section, aside, list, cards, accordion, tabs, toc, choice,
+  hero, section, aside, callout, sidenote, list, cards, accordion, tabs, toc, choice,
   eyebrow: (attrs, children) => tag('p', { 'data-konzilo-type': 'label' }, inner({ children })),
   small: (attrs, children) => tag('p', { class: 'kz-fine-print', 'data-konzilo-type': 'small' }, inner({ children })),
   breadcrumbs: (attrs, children, ctx) => breadcrumbsHtml(ctx),

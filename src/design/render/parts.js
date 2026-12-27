@@ -2,7 +2,7 @@
 // the template has in hand. Plain JavaScript, which the parts' components call (../../astro/page-parts/), as the
 // components of a body call their renderer.
 //
-// - titleBand(): the title and trail of a page without a hero, and a term's opening, as a section's head.
+// - titleBand(): the title and breadcrumbs of a page without a hero, and a term's opening, as a section's head.
 // - section(), valueList(), actionsList(), smallPrint(): a section a template writes itself, and what it holds that
 //   otherwise only a directive draws, with the markup a :::section in a body gets.
 // - pageBody(): a body as bands: a run of loose blocks at its top in a section of its own, the title band first where
@@ -10,7 +10,7 @@
 // - articleOpening(): an article's opening, a Hero of its main image, headline in three parts, standfirst and meta line;
 //   openingPicture() makes its main image in the widths and sizes of where the design draws it.
 // - articleBody(): an article's body in a Reading Area, its following menu beside it and its interview's questions marked.
-// - readMore(): a section of teasers under a heading, and a lone main action to the rest.
+// - recommendedReading(): a section of teasers under a heading, and a lone main action to the rest.
 //
 // A body with two or more tables with a head row, the last of them the core's, has the script that lines up a run of
 // tables right after that last table's box or figure (withTableRuns(), table-runs.js), written once by
@@ -37,15 +37,15 @@ const long = (text) => [...String(text ?? '').replace(/\s+/g, ' ').trim()].lengt
 // ---------- The title band ----------
 
 /**
- * A section's head of its own, for the page's H1: the trail, an eyebrow, the title and a deck; and a body under it, read
- * by the section's rules, whose figures and series take the sizes of where the section draws them (withBodySizes()).
+ * A section's head of its own, for the page's H1: the breadcrumbs, an eyebrow, the title and a deck; and a body under it,
+ * read by the section's rules, whose figures and series take the sizes of where the section draws them (withBodySizes()).
  * @param {object} ctx The page's context.
- * @param {{ title?: string, eyebrow?: string, deck?: string, surface?: string, trail?: boolean, body?: string, portrait?: object | null, metaLine?: Array }} [options]
- *   `title` the context's by default; `trail` false leaves the trail out; `surface` the band's, the page's by default;
+ * @param {{ title?: string, eyebrow?: string, deck?: string, surface?: string, breadcrumbs?: boolean, body?: string, portrait?: object | null, metaLine?: Array }} [options]
+ *   `title` the context's by default; `breadcrumbs` false leaves them out; `surface` the band's, the page's by default;
  *   `body` the HTML under the head, as the search page holds the core's search; `portrait` a term's image over the
  *   heading group, as portraitPicture() makes it; `metaLine` the core's metaLine() pieces, under the title.
  */
-export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, trail = true, body = '', portrait = null, metaLine = [] } = {}) {
+export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, breadcrumbs = true, body = '', portrait = null, metaLine = [] } = {}) {
   if (typeof title !== 'string' || title === '') throw new Error('A title band shows the page\'s title: give it to designPage(Astro, { title }), or as `title`.');
   const grouped = groupEyebrows(String(body ?? '')).trim();
   // Its head is the title and the deck, and everything given it its body.
@@ -54,7 +54,7 @@ export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, trai
   return tag('section', { class: 'kz-band kz-section', 'data-konzilo-surface': surface && surface !== 'page' ? surface : undefined },
     tag('div', { class: 'kz-band-content' },
       tag('header', { class: 'kz-section-head' },
-        trail ? breadcrumbsHtml(ctx) : '',
+        breadcrumbs ? breadcrumbsHtml(ctx) : '',
         portrait ? portraitHtml(portrait, 'term') : '',
         tag('hgroup', { class: 'kz-heading-group' },
           eyebrow ? tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label' }, escapeText(eyebrow)) : '',
@@ -68,7 +68,7 @@ export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, trai
 const TAXONOMIES = Object.freeze({ categories: 'category', topics: 'topics', authors: 'authors' });
 
 /**
- * A term's opening, as a term's page shows it: the trail, the term's image as a portrait where it has one, the
+ * A term's opening, as a term's page shows it: the breadcrumbs, the term's image as a portrait where it has one, the
  * taxonomy's word as its eyebrow, the term's name as the page's H1 and its description as the deck.
  * @param {object} ctx The page's context.
  * @param {{ term: { collection: string, data: { name: string, description?: string, image?: { src: object | string, alt: string, focalPoint?: { x: number, y: number } } } }, taxonomy?: string, eyebrow?: string, surface?: string, portrait?: object | null }} options
@@ -316,8 +316,8 @@ export const smallPrint = (html) => (String(html ?? '').trim() ? tag('p', { clas
 const isBand = (element) => hasClass(element, 'kz-band');
 const isHero = (element) => isBand(element) && hasClass(element, 'kz-hero');
 
-// Where the design puts the page's H1 under the hero: the band after the hero takes the trail first in its head, and
-// its heading is the H1, with the H1's look. Where that band has no heading, or is a call to action, whose heading
+// Where the design puts the page's H1 under the hero: the band after the hero takes the breadcrumbs first in its head,
+// and its heading is the H1, with the H1's look. Where that band has no heading, or is a call to action, whose heading
 // calls for an action and names no page, a title band of the page's title stands between them.
 function headingBelow(html, ctx) {
   const elements = topElements(html);
@@ -331,7 +331,7 @@ function headingBelow(html, ctx) {
     return `${html.slice(0, after)}\n${titleBand(ctx)}${html.slice(after)}`;
   }
   const head = allElements(inner).find((one) => one.name === 'header' && classesOf(one).includes('kz-section-head'));
-  // The heading and the trail, in the band's own HTML, from the end so that the places before stay.
+  // The heading and the breadcrumbs, in the band's own HTML, from the end so that the places before stay.
   let band = inner;
   const h1 = retagged(inner, heading, { name: 'h1', set: { 'data-konzilo-type': 'heading-1' } });
   band = `${band.slice(0, heading.start)}${h1}${band.slice(heading.end)}`;
@@ -438,8 +438,8 @@ export const openingPicture = (image, ctx, getImage) => postPicture(image, heroP
 
 /**
  * An article's opening: a Hero, its picture the article's main image, behind the text or beside it as the design has
- * it; the trail, the headline in up to three parts, the standfirst as its deck, the meta line, and what a type adds
- * after it.
+ * it; the breadcrumbs, the headline in up to three parts, the standfirst as its deck, the meta line, and what a type
+ * adds after it. Without a picture, and on the page's own ground, it is no taller than its words.
  * @param {object} ctx The page's context.
  * @param {object} options
  * @param {object} options.data The article's data: `headline` or `title`, `eyebrow`, `subheadline`, `standfirst`.
@@ -457,12 +457,15 @@ export function articleOpening(ctx, { data = {}, eyebrow, picture, metaLine = []
   const chosen = surface ?? (settings.surface === 'none' ? undefined : settings.surface);
   const ground = behind ? `picture-${settings.overlay ?? 'dark'}` : chosen;
   const side = picture && !behind ? (['start', 'end', 'start-bleed', 'end-bleed'].includes(settings.picture) ? settings.picture : 'end') : undefined;
+  // The height the design gives a hero is room for its picture or its ground. An opening with neither is as tall as its
+  // words, or the page would begin with a gap that looks as if something were missing.
+  const shows = picture || (ground && ground !== 'page');
   const label = typeof data.eyebrow === 'string' && data.eyebrow.trim() ? data.eyebrow : eyebrow;
   const headline = data.headline ?? data.title ?? ctx.title ?? '';
   return tag('section', {
     class: 'kz-band kz-hero kz-article-opening',
     'data-konzilo-surface': ground && ground !== 'page' ? ground : undefined,
-    ...heroAttributes({ side, height: settings.height, place: settings.place, align: settings.align }),
+    ...heroAttributes({ side, height: shows ? settings.height : undefined, place: shows ? settings.place : undefined, align: settings.align }),
   }, tag('div', { class: 'kz-band-content kz-hero-content' },
     tag('div', { class: 'kz-hero-text' },
       breadcrumbsHtml(ctx),
@@ -528,21 +531,21 @@ export function articleBody(html, ctx, { label = ctx.words.articleMenu, menu = t
 }
 
 /**
- * The widths and sizes of a teaser's picture in "Read more", which always stands across a band: an item of a series of
- * so many posts there, by the picture's proportions; none where its master's are not known (seriesPicture()).
+ * The widths and sizes of a teaser's picture in the recommended reading, which always stands across a band: an item of a
+ * series of so many posts there, by the picture's proportions; none where its master's are not known (seriesPicture()).
  * @param {object} ctx The page's context.
- * @param {number} count The number of posts "Read more" shows.
+ * @param {number} count The number of posts it shows.
  * @param {{ src?: object | string } | undefined} image The post's teaser image.
  */
-export const readMorePicture = (ctx, count, image) => seriesPicture(ctx.design, count, { list: true, place: 'across', ratio: ratioOf(image) });
+export const recommendedReadingPicture = (ctx, count, image) => seriesPicture(ctx.design, count, { list: true, place: 'across', ratio: ratioOf(image) });
 
 /**
- * "Read more": a section of teaser cards under a heading, and a lone main action to the rest; nothing where there are
- * no teasers. It is marked as standing beside the page's main content, which it is no part of (BESIDE_MARK).
+ * The recommended reading: a section of teaser cards under a heading, and a lone main action to the rest; nothing where
+ * there are no teasers. It is marked as standing beside the page's main content, which it is no part of (BESIDE_MARK).
  * @param {object} ctx The page's context.
  * @param {{ teasers: object[], heading?: string, more?: { label: string, href: string }, surface?: string }} options
  */
-export function readMore(ctx, { teasers = [], heading = ctx.words.readMore, more, surface } = {}) {
+export function recommendedReading(ctx, { teasers = [], heading = ctx.words.recommendedReading, more, surface } = {}) {
   if (teasers.length === 0) return '';
   const ground = surface && surface !== 'page' ? surface : undefined;
   return tag('section', { class: 'kz-band kz-section', 'data-konzilo-surface': ground, [BESIDE_MARK]: '' },
@@ -553,4 +556,4 @@ export function readMore(ctx, { teasers = [], heading = ctx.words.readMore, more
         more ? tag('ul', { class: 'kz-actions', role: 'list' }, tag('li', {}, tag('a', { class: 'kz-action', href: more.href, 'data-konzilo-main-action': '' }, escapeText(more.label)))) : '')));
 }
 
-export const PARTS = Object.freeze(['TitleBand', 'TermOpening', 'PageBody', 'ArticleOpening', 'ArticleBody', 'ReadMore', 'Section', 'ValueList', 'Actions', 'SmallPrint']);
+export const PARTS = Object.freeze(['TitleBand', 'TermOpening', 'PageBody', 'ArticleOpening', 'ArticleBody', 'RecommendedReading', 'Section', 'ValueList', 'Actions', 'SmallPrint']);

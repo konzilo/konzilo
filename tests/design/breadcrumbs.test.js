@@ -35,7 +35,7 @@ const cases = [
   block('too-long', trail(TOO_LONG)),
   block('spaced', SPACED),
   block('rtl', trail(LONG), 'dir="rtl"'),
-  block('whole', trail(LONG, { narrow: 'trail' })),
+  block('whole', trail(LONG, { narrow: 'whole' })),
 ].join('');
 const keyboard = `<a id="before" href="#before">Before</a>${trail(LONG)}<a id="after" href="#after">After</a>`;
 

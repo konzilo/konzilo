@@ -121,7 +121,7 @@ test('the styles are the design\'s and every fixed one, with nothing left to imp
   const classes = new Set([...css.matchAll(/\.(kz-[\w-]+)/g)].map(([, name]) => name));
   for (const one of new Set([...read(html).querySelectorAll('[class]')].flatMap((node) => [...node.classList]))) assert.ok(classes.has(one), one);
   const folder = new URL('../src/design/css/', import.meta.url);
-  assert.ok(readdirSync(folder).includes('surfaces.css') && css.includes('kz-core.surfaces'));
+  assert.ok(readdirSync(folder).includes('surfaces.css') && css.includes('kz-design.surfaces'));
 });
 
 test('what cannot be drawn is refused in words that say what to give', async () => {

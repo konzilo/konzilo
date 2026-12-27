@@ -10,7 +10,7 @@ import { WIDEST } from '../../src/astro/image-versions.js';
 import { designStyles } from '../../src/design/draw.js';
 import { cornerToCorner, imageContexts, masterWidths } from '../../src/design/images.js';
 import { pageContext } from '../../src/design/render/context.js';
-import { articleBody, articleOpening, openingPicture, pageBody, readMore, readMorePicture, titleBand } from '../../src/design/render/parts.js';
+import { articleBody, articleOpening, openingPicture, pageBody, recommendedReading, recommendedReadingPicture, titleBand } from '../../src/design/render/parts.js';
 import { renderDirective } from '../../src/design/render/render.js';
 import { presentationHtml, teaserCard, teaserImageOf, teaserOf } from '../../src/design/render/teasers.js';
 import { bodyHtml, renderBody } from '../lib/design.js';
@@ -337,8 +337,8 @@ async function teasersPage(r) {
     body += pageBody(await drawnList(list, `${list.join('-')}-loose`), ctx, { title: false });
   }
   // "Read more" of three posts, across a band.
-  const more = await Promise.all(teaserPosts(3).map((post) => teaserOf(post, { getImage: teaserImage, picture: readMorePicture(ctx, 3, teaserImageOf(post.entry)) })));
-  body += readMore(ctx, { teasers: more.map((teaser, n) => ({ ...teaser, picture: { ...teaser.picture, id: `t-more-3-${n}` } })) });
+  const more = await Promise.all(teaserPosts(3).map((post) => teaserOf(post, { getImage: teaserImage, picture: recommendedReadingPicture(ctx, 3, teaserImageOf(post.entry)) })));
+  body += recommendedReading(ctx, { teasers: more.map((teaser, n) => ({ ...teaser, picture: { ...teaser.picture, id: `t-more-3-${n}` } })) });
   // An article's opening, its main image where the design puts a hero's picture, its master of 3:2.
   const picture = await openingPicture({ src: { name: 'soil', width: 1620, height: 1080 }, alt: '' }, ctx, openingImage);
   const html = articleOpening(ctx, { data: { headline: 'Know your soil', standfirst: 'All about soil.' }, picture: { ...picture, id: 'opening' } }) + body;

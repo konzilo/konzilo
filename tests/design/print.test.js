@@ -374,14 +374,14 @@ async function readPdf(viewer, pdf) {
         const context = canvas.getContext('2d', { willReadFrequently: true });
         await page.render({ canvasContext: context, viewport }).promise;
         const { items } = await page.getTextContent();
-        // One run of type may come as several items, broken where the typeface joins two letters: they are one line's
-        // where the next begins where the one before ends, on its baseline and in its size.
+        // One run of type may come as several items, broken within a word: they are one line's where the next begins within
+        // its own size of where the one before ends, on its baseline and in its size.
         const runs = [];
         for (const { str, width, transform } of items) {
           if (!str) continue;
           const last = runs.at(-1);
           const [, , , size, x, y] = transform;
-          const goesOn = last && size === last.transform[3] && y === last.transform[5] && Math.abs(x - last.transform[4] - last.width) < size / 4;
+          const goesOn = last && Math.abs(size - last.transform[3]) < 0.01 && Math.abs(y - last.transform[5]) < size / 20 && x > last.transform[4] && x - last.transform[4] - last.width < size;
           if (goesOn) {
             last.str += str;
             last.width = x + width - last.transform[4];
@@ -445,7 +445,8 @@ test('Chromium\'s PDF on A4 and Letter, with either margin and with or without b
         assert.equal(line('Read ')?.size, 17, `${label}: body text`);
         for (const name of ['heading-1', 'heading-2', 'heading-4', 'small']) {
           const expected = sizeAt(name, SCALE);
-          assert.ok(Math.abs(line(`The ${name} style`).size - expected) < 0.1, `${label}: ${name} is ${line(`The ${name} style`).size}, not ${expected}`);
+          const found = line(`The ${name} style`)?.size;
+          assert.ok(Math.abs(found - expected) < 0.1, `${label}: ${name} is ${found}, not ${expected}, among ${JSON.stringify(lines.filter(({ page }) => page === 1).map((one) => [one.text, one.size]))}`);
         }
         // The header's identity alone, no footer, no pager, no filters; the notes and the line.
         assert.ok(text.includes('Example Gardens'), `${label}: the identity`);

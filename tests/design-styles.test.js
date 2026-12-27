@@ -61,13 +61,13 @@ test('every class, property, layer and keyframe begins with kz-, and every data 
 const WRITTEN_BY_THE_CORE = ['data-align', 'data-footnotes'];
 
 test('each style stands in a layer: the reset first, and what the core writes in a body last', () => {
-  assert.match(read('index.css'), /@layer kz-core, kz-base, kz-components, kz-konzilo;/);
-  const layer = { 'base.css': 'kz-base', 'core.css': 'kz-konzilo' };
+  assert.match(read('index.css'), /@layer kz-design, kz-base, kz-components, kz-core;/);
+  const layer = { 'base.css': 'kz-base', 'core.css': 'kz-core' };
   for (const name of OURS) assert.match(read(name), new RegExp(`@layer ${layer[name] ?? 'kz-components'}\\s*\\{`), name);
   const imported = (entry) => [...read(entry).matchAll(/@import "\.\/([\w-]+\.css)";/g)].map(([, name]) => name);
   assert.deepEqual(imported('index.css').sort(), [...OURS].sort(), 'a page has them all');
   assert.equal(imported('index.css').at(-1), 'core.css');
-  assert.deepEqual(imported('body-styles.css'), ['base.css', 'body-text.css', 'table.css', 'core.css'], 'and the body field what a text takes');
+  assert.deepEqual(imported('body-styles.css'), ['base.css', 'body-text.css', 'table.css', 'article-text.css', 'core.css'], 'and the body field what a text takes');
 });
 
 // What draws them, without what is said in a comment.

@@ -1,6 +1,6 @@
 // The page's context, which the components, the presentations and the page's parts read: what a component is not
 // handed with its attributes, its body and Astro's globals, such as the site's design, the post's title and the page's
-// trail. A page has one, made in its template's frontmatter before anything on it renders:
+// breadcrumbs. A page has one, made in its template's frontmatter before anything on it renders:
 //
 //   designPage(Astro, { design, title: entry.data.title, breadcrumbs: await breadcrumbs(entry, Astro.url) });
 //
@@ -27,7 +27,7 @@ function dateIn(language, timeZone) {
  * @param {string} [options.title] The post's title, which a hero draws as the page's H1.
  * @param {{ name: string, href: string, hidden?: boolean }[]} [options.breadcrumbs] The page's levels, as the core's
  *   breadcrumbs(entry, Astro.url) gives them: the start page first and the page itself last; none on the start page.
- * @param {string} [options.siteName] The site's name, the trail's first step where the design has it there.
+ * @param {string} [options.siteName] The site's name, the breadcrumbs' first step where the design has it there.
  * @param {string} [options.search] The site's search page, where a filtered list's search row sends its form.
  * @param {Record<string, { name: string, label: string, plural: string }>} [options.types] Each post type by its
  *   collection, for a filtered list where the core does not say what type it lists: its name, which a search sends, and
@@ -100,7 +100,7 @@ export function designPage(Astro, options) {
 
 /**
  * The page's context, for a component on it. Throws where the page's template gave none, since a part drawn without it
- * would lack the post's title and the trail unseen.
+ * would lack the post's title and the breadcrumbs unseen.
  * @param {object} Astro The component's Astro global.
  */
 export function contextOf(Astro) {

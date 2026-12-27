@@ -1,6 +1,6 @@
 // What a design's settings mean for the page's frame, given a site's own content: the settings `header`, `footer`,
 // `page` and `breadcrumbs`, and the site's name, slogan and logo, into the props of the header, the footer, the page and
-// the trail. A setting that is off leaves out what the site gave for it.
+// the breadcrumbs. A setting that is off leaves out what the site gave for it.
 //
 // `site` is `{ name, slogan, logo: { light, dark, alt, placeholder } }`: `light` and `dark` the addresses the logos are
 // served at, `dark` left out where the site has one logo for both, `alt` the logo's text alternative, where it has one,
@@ -94,11 +94,11 @@ export function headerProps(settings, site, { menu = [], languages = [], search,
   };
 }
 
-// The trail's props. `trail` is what follows the first step, `{ label, href }` each and the last without `href`. The first
-// step is the site's name, or `homeWord`, or a house, and leads to `home`. A design whose trail is off gives no steps, and
-// the trail is then left out.
-export const breadcrumbProps = (settings, siteName, { trail = [], home = '/', homeWord }) => ({
-  items: settings.show === false ? [] : [{ label: settings.home === 'name' && siteName ? siteName : homeWord, href: home }, ...trail],
+// The breadcrumbs' props. `levels` is what follows the first step, `{ label, href }` each and the last without `href`. The
+// first step is the site's name, or `homeWord`, or a house, and leads to `home`. A design whose breadcrumbs are off gives
+// no steps, and they are then left out.
+export const breadcrumbProps = (settings, siteName, { levels = [], home = '/', homeWord }) => ({
+  items: settings.show === false ? [] : [{ label: settings.home === 'name' && siteName ? siteName : homeWord, href: home }, ...levels],
   separator: settings.separator,
   home: settings.home === 'icon' ? 'icon' : 'word',
   current: settings.current,

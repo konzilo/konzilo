@@ -11,14 +11,9 @@ import { kindOf } from '../format/originals.js';
 import { quoted } from '../refusals.js';
 import { checkDesign } from './check.js';
 import { readValue } from './css-value.js';
+import { DESIGN_FILE, filesNamed, picturesIn, SITE_IMAGES } from './files.js';
 import { broughtForward, DESIGN_STEPS, isNewer, namesRelease, runningRelease } from './steps.js';
 import { isZip, MOST_UNPACKED, unzip, ZipRefusal } from './zip.js';
-
-/** The name of a design's file, in a zip and in the source repository. */
-export const DESIGN_FILE = 'design.json';
-
-/** The images of a design's that become the site's own, by their names among its assets. */
-export const SITE_IMAGES = Object.freeze(['logo', 'logo-dark', 'icon']);
 
 const refusal = (name, values = {}) => ({ name, values });
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -73,19 +68,6 @@ function parsed(bytes) {
     return text.trimStart().startsWith('{') ? refuse('refusal.design-json', { line }) : refuse('refusal.design-shape');
   }
 }
-
-/** Every file a design names, by its path, each once: its images', its typefaces' and its values'. */
-export function filesNamed({ values = {}, assets = {} }) {
-  const { typefaces = [], ...images } = assets;
-  return [...new Set([
-    ...Object.values(images),
-    ...typefaces.flatMap(({ upright, italic, license }) => [upright, ...(italic === undefined ? [] : [italic]), license]),
-    ...picturesIn(values),
-  ])];
-}
-
-// The files the values lead to.
-const picturesIn = (values) => [...new Set(Object.values(values).flatMap((value) => readValue(value).addresses))];
 
 // Why the site's settings would not take an image as `asset`, or null: by the check they make of an
 // image an Admin chooses. `images`: the widths the site's description asks of one.

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { htmlToHast } from 'satteri';
 import { WIDEST } from '../src/astro/image-versions.js';
 import { PORTRAIT, cornerToCorner, heroPictureOf, imageContexts, masterWidths, pictureSizes, seriesPicture, teaserPictures } from '../src/design/images.js';
-import { articleBody, articleOpening, looseSection, openingPicture, pageBody, portraitPicture, readMorePicture, section, titleBand } from '../src/design/render/parts.js';
+import { articleBody, articleOpening, looseSection, openingPicture, pageBody, portraitPicture, recommendedReadingPicture, section, titleBand } from '../src/design/render/parts.js';
 import { renderDirective, withRoom } from '../src/design/render/render.js';
 import { presentationHtml } from '../src/design/render/teasers.js';
 import { DESIGNS, measured, PHOTO, photos, sizesAt } from './design/lib/image-widths.js';
@@ -288,8 +288,8 @@ test('the page parts write on each series the sizes of where they put it, and a 
   // "Read more" stands across a band: its teasers' widths and sizes are a list's of so many there, by each picture's
   // proportions.
   const image = { src: { name: 'soil', width: 1600, height: 1000 }, alt: '' };
-  assert.deepEqual(readMorePicture(ctx, 3, image), seriesPicture(r, 3, { list: true, ratio: 1.6, place: 'across' }));
-  assert.equal(readMorePicture(ctx, 3, { src: '/public/soil.webp', alt: '' }), null);
+  assert.deepEqual(recommendedReadingPicture(ctx, 3, image), seriesPicture(r, 3, { list: true, ratio: 1.6, place: 'across' }));
+  assert.equal(recommendedReadingPicture(ctx, 3, { src: '/public/soil.webp', alt: '' }), null);
 });
 
 test('a hero\'s picture beside its text and its logo, and a logo in a list of logos, say the widths they are drawn at', () => {

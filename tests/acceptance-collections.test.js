@@ -25,7 +25,7 @@ describe('the forms of a site\'s collections', () => {
     const names = (description) => formsOf(description).map(({ name }) => name);
     assert.deepEqual(names(template), [
       'articles', 'pages', 'canvases', 'reports', 'authors', 'categories', 'topics', 'image-library', 'document-library',
-      'settings/settings', 'settings/services', 'menus/main', 'articles-coming', 'pages-coming', 'canvases-coming', 'reports-coming',
+      'settings/settings', 'settings/services', 'menus/main', 'menus/social', 'articles-coming', 'pages-coming', 'canvases-coming', 'reports-coming',
     ]);
     assert.deepEqual(names(siteDescription(own)).filter((name) => !names(template).includes(name)), ['notes', 'notes-coming']);
   });

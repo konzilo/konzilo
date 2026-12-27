@@ -292,6 +292,10 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Site component**: A component a site declares in its site description, or takes from a package its description names, such as the design system's, beside the core's own post list and form, with its label, form, body and attributes, and checked for what it holds by the module its description names, whose reasons it may give by name, each with texts by language that the component declares. _Avoid_: custom block, widget.
 
+**Callout**: A component that puts what a reader must not miss in a box of its own, with a status, information, success, a warning or an error, told by its colour, an icon and a word; in Swedish *meddelanderuta*. _Avoid_: alert (which a screen reader is told of at once), notice, admonition.
+
+**Sidenote**: A component of a few lines on what stands right before it, beside the text where the page has room there and else in it, as a fact box does; in Swedish *marginalnot*. It is not a footnote, which a mark in the text leads to and which stands last. _Avoid_: aside (for this), margin note.
+
 **Plain rendering**: The HTML the core gives a directive where the site gives it no component. _Avoid_: fallback.
 
 **Post list**: A list of posts placed in a body, chosen by a query, evaluated at every build and shown by one of the site's presentations. _Avoid_: archive, feed.
@@ -316,7 +320,7 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Image version**: One of the fixed widths a build makes of a master, as WebP, never wider than the master, which a page lists in an image's `srcset` for the browser to choose from by the image's `sizes`. _Avoid_: rendition, derivative, thumbnail.
 
-**Image context**: Where a site draws an image, a body, a gallery, the lightbox, a hero or a card, each with the widths of its versions, its `sizes` and its aspect ratio, from the site's design or the core's, whose ratio is each image's own. _Avoid_: slot, placement.
+**Image context**: Where a site draws an image, a body, a gallery, the lightbox, a hero or a card, each with the widths of its versions, its `sizes` and its aspect ratio, from the site's design, or given by the site in its place. _Avoid_: slot, placement.
 
 **Focal point**: What every crop of an image keeps, as two fractions of its width and its height, set in the image library and copied into a post with the image, where the post may move its own copy; an image drawn in a context of another aspect ratio is cropped around it, and around its middle without one. _Avoid_: focus area, hotspot, crop point.
 

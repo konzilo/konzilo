@@ -84,7 +84,7 @@ const LIST_PAGE = [
   '',
   'Every tree that grows by the harbour, one a page.',
   '',
-  '::post-list{type="article" include="topics:print-check" order="title" number="1" pages="true" presentation="list"}',
+  '::post-list{type="article" include="topics:print-check" order="title" number="1" pages="true" presentation="rows"}',
   '',
 ].join('\n');
 
