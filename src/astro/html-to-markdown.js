@@ -12,8 +12,9 @@
 // embed's panel becomes the link to its address that it holds, and a
 // formula its LaTeX, `$…$` in the text and on lines of `$$` as a block.
 // The front matter comes as the build wrote it, then the page's title as a
-// heading, unless the body begins with it, then the body. Every relative link
-// and image is written from the page's canonical address.
+// heading, then the body, without the title where the body has it as its own H1
+// or as the heading of a hero whose H1 stands under it. Every relative link and
+// image is written from the page's canonical address.
 
 import { htmlToHast } from 'satteri';
 import { isFormulaBox, latexOf } from './formulas.js';
@@ -268,7 +269,9 @@ function blocks(nodes, base) {
       if (text !== '') out.push(`${'#'.repeat(HEADINGS[tagName])} ${text}`);
     } else if (tagName === 'p') {
       const text = inline(node.children ?? [], base).trim();
-      if (text !== '') out.push(text);
+      // The heading of a hero, where the page's H1 stands under it.
+      const heading = classesOf(node).includes('kz-heading-group-heading');
+      if (text !== '') out.push(heading ? `# ${text}` : text);
     } else if (tagName === 'ul' || tagName === 'ol') {
       const text = list(node, base);
       if (text !== '') out.push(text);
@@ -297,13 +300,13 @@ function blocks(nodes, base) {
 
 // A page's Markdown: { markdown }, or { problem }, why it has none. `html` is
 // the whole page; `url`, its canonical address; `title`, its title, which heads
-// the body unless the body begins with it; `front`, the front matter as the
-// build wrote it.
+// the body, and is left out where the body has it as a heading of the first
+// level; `front`, the front matter as the build wrote it.
 export function pageMarkdown({ html, url, title = '', front = '' }) {
   const { node, problem } = mainOf(htmlToHast(html));
   if (problem) return { problem };
-  const body = blocks(node.children ?? [], url).join('\n\n').trim();
-  const heading = title === '' ? '' : `# ${escapedText(title)}`;
-  const whole = heading !== '' && body !== heading && !body.startsWith(`${heading}\n`) ? (body === '' ? heading : `${heading}\n\n${body}`) : body;
+  const heading = title === '' ? '' : `# ${escapedText(title.replace(/\s+/g, ' ').trim())}`;
+  const body = blocks(node.children ?? [], url).filter((block) => block !== heading);
+  const whole = [heading, ...body].join('\n\n').trim();
   return { markdown: `${front}\n${whole === '' ? '' : `${whole}\n`}` };
 }

@@ -1330,8 +1330,8 @@ describe('the site template in Swedish and English, built by Astro', () => {
   });
 
   test('keeps a page\'s breadcrumbs within its language, from its language\'s start page, named in its language, and by default ends a page\'s with the page itself', () => {
-    const trail = /<nav [^>]*aria-label="Brödsmulor"[^>]*>(.*?)<\/nav>/s.exec(main(page('sv/pages/om-oss/index.html')))?.[1];
-    assert.match(trail, /^<ol role="list"><li><a href="\/sv\/">.*?Startsida<\/span><\/a><\/li><li>.*?<span aria-current="page">Om oss<\/span><\/li><\/ol>$/s);
+    const levels = /<nav [^>]*aria-label="Brödsmulor"[^>]*>(.*?)<\/nav>/s.exec(main(page('sv/pages/om-oss/index.html')))?.[1];
+    assert.match(levels, /^<ol role="list"><li><a href="\/sv\/">.*?Startsida<\/span><\/a><\/li><li>.*?<span aria-current="page">Om oss<\/span><\/li><\/ol>$/s);
     assert.match(page('sv/pages/om-oss/index.html'), /"@type":"BreadcrumbList".*?"item":"https:\/\/www\.example\.com\/sv\/".*?"name":"Om oss"/s);
   });
 

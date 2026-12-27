@@ -11,11 +11,14 @@ import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { astroConfig, astroEnvironment, nodeSync } from './lib/astro.js';
+import { bodyHtml, renderBody, testDesign } from './lib/design.js';
 import { postFile, settingsFile, writeFiles } from './lib/content.js';
 import { plainImage, sharp } from './lib/images.js';
 import { markdownAlternate, pageOfMarkdown, prefersMarkdown } from '../src/astro/markdown-alternates.js';
 import { markdownAddress } from '../src/markdown-negotiation.js';
 import { pageMarkdown } from '../src/astro/html-to-markdown.js';
+import { pageContext } from '../src/design/render/context.js';
+import { articleBody, articleOpening, pageBody } from '../src/design/render/parts.js';
 import { siteDescription } from '../src/site-description.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -114,10 +117,10 @@ test('a post\'s first page has its alternate, but neither its later page of a li
   assert.equal(await markdownAlternate({ ...page, base: '/preview/' }, astro), null);
 });
 
-// The site's design. Every page has its main content in <main>, beside a
-// trail of links in a <nav>, which stays out of the Markdown, as do a
-// script, a style and a template in it; a page of the type `page` marks a
-// part of its main content as the main content with the integration's mark.
+// The site's design. Every page has its main content in <main>, beside
+// links in a <nav>, which stay out of the Markdown, as do a script, a style
+// and a template in it; a page of the type `page` marks a part of its main
+// content as the main content with the integration's mark.
 const LAYOUT = [
   '---',
   "import Head from '@konzilo/core/astro/Head.astro';",
@@ -588,6 +591,27 @@ async function until(check, timeout = 90_000) {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
 }
+
+test('begins with the title once, whatever stands over it on the page: an eyebrow, a hero, or the heading under a hero', () => {
+  const title = 'Harbour *lights* & the keeper';
+  const markdown = (html) => pageMarkdown({ html: `<main>${html}</main>`, url: 'https://example.com/a/', title }).markdown.trim();
+  const page = (body, h1 = 'hero') => {
+    const ctx = pageContext({ design: testDesign({ hero: { h1 } }), title });
+    return markdown(pageBody(renderBody(bodyHtml(body), ctx), ctx));
+  };
+  const heading = '# Harbour \\*lights\\* & the keeper';
+  const HERO = ':::hero\n\n::eyebrow[A guide]\n\nTrim the wick.\n\n:::';
+  // An article, whose category stands over its headline.
+  const ctx = pageContext({ design: testDesign(), title });
+  assert.equal(markdown(articleOpening(ctx, { data: { title }, eyebrow: 'News' }) + articleBody('<p>The lantern keeps the harbour.</p>', ctx)), `${heading}\n\nNews\n\nThe lantern keeps the harbour.`);
+  // A page: its title in its hero, or on the page under it, in a band of its own or as the heading of what follows.
+  assert.equal(page(HERO), `${heading}\n\nA guide\n\nTrim the wick.`);
+  assert.equal(page(`${HERO}\n\nWords.`, 'below'), `${heading}\n\nA guide\n\nTrim the wick.\n\nWords.`);
+  assert.equal(page(`${HERO}\n\n:::section\n\n## At dusk\n\nWords.\n\n:::`, 'below'), `${heading}\n\nA guide\n\nTrim the wick.\n\n# At dusk\n\nWords.`);
+  assert.equal(page('Words.'), `${heading}\n\nWords.`);
+  // A page of a site's own templates: its own H1, with other words than the title, stays, and so does the title in the text.
+  assert.equal(markdown('<h1>At the harbour</h1><p>Harbour *lights* &amp; the keeper</p>'), `${heading}\n\n# At the harbour\n\nHarbour \\*lights\\* & the keeper`);
+});
 
 test("keeps a task's box, ticked or not, and a plain item as it is", () => {
   const html = '<main data-konzilo-main><ul class="contains-task-list">\n<li class="task-list-item"><input type="checkbox" disabled> Ask</li>\n<li class="task-list-item"><input type="checkbox" checked disabled> Asked <em>twice</em></li>\n<li>Plain</li>\n</ul></main>';

@@ -22,9 +22,9 @@
 // A reason stands for what would otherwise be dropped or drawn wrong, and its texts say which: a setting the component
 // has no use for, and a block or a part of one it would leave out or draw elsewhere than written. Three go beyond that:
 // a form with no heading and a styled list with no list, which draw nothing of themselves, and a section in columns
-// that holds anything but the one pair they draw. What is merely unusual, a heading in an opening, an opening that does
-// not open the body or is not its first, a call to action with no actions, a list of figures whose figure has no value,
-// is drawn as written and has no reason.
+// that holds anything but the one pair they draw. What is merely unusual, a heading in a hero, a hero that does not
+// open the body or is not its first, a call to action with no actions, a list of figures whose figure has no value, is
+// drawn as written and has no reason.
 //
 // A list under a value or a description of a styled list is drawn there, under the value's or the description's own
 // words, so it has no reason.

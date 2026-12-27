@@ -1,6 +1,6 @@
 {
   "hero": {
-    "label": { "en": "Opening", "sv": "Inledning" },
+    "label": { "en": "Hero", "sv": "Hjältesektion" },
     "form": "container",
     "body": "blocks",
     "attributes": {
@@ -202,7 +202,7 @@
         },
         "how": {
           "en": "Move it out of the sidenote, or write it as a paragraph. A fact box or a callout takes any block.",
-          "sv": "Flytta ut det ur marginalnoten, eller skriv det som ett stycke. En faktaruta eller en meddelanderuta tar alla slags block."
+          "sv": "Flytta ut det ur marginalnoten, eller skriv det som ett stycke. En faktaruta eller en meddelanderuta rymmer alla slags block."
         }
       }
     }
