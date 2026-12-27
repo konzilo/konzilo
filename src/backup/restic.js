@@ -20,8 +20,11 @@
 // restic locks nothing while it makes a repository. Two that make one within the same few seconds,
 // as the backup's program noting a purge and a backup asked for by hand may, each find none, and
 // each say that they made it; but it then holds a key of each and the configuration of one, and does
-// not open where restic tries the other's key first. So the runs of the program make one each in
-// turn, by a lock of their own.
+// not open where restic tries the other's key first (keys.js). So the runs of the program make one
+// each in turn, by a lock of their own. Two sites that share a destination have no lock in common,
+// and a restic whose program was killed goes on without it, so that one just made is looked at once
+// more before it is used, once whoever began beside it is done; and every backup counts the keys
+// first, and mends a destination that holds a wrong one.
 
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
@@ -32,7 +35,9 @@ import { pipeline } from 'node:stream/promises';
 
 import { lockOnceFree } from '../file-lock.js';
 import { Unreadable } from './diagnostics.js';
+import { clearUnreadable, MAKING_ENDS_WITHIN, opensKey, rightKey, wrongKeyIn, wrongKeys } from './keys.js';
 import { forgetArguments } from './levels.js';
+import { placeOf } from './place.js';
 import { purgeMade, recordWith } from './purges.js';
 import { REASON } from './reasons.js';
 
@@ -48,8 +53,17 @@ const RETRY_LOCK = `${LOCK_WAIT / 60_000}m`;
 // The file in restic's cache, which the program's runs on a server share, that one has locked while it
 // makes a repository.
 const MAKING = 'making-lock';
-// The status restic ends with where it waited for that long in vain.
+// The status restic ends with where it waited for that long in vain, and where there is no repository.
 const LOCKED = 11;
+const NONE = 10;
+// How long after it is made a repository is looked at once more, in ms: restic takes a second or two
+// from its look for one to its configuration, and one that began beside this has written its own by
+// then.
+const SETTLES = 10_000;
+// How often a repository somebody else makes is looked for, in ms, and how long one no key was found
+// to open is taken to be so still, since looking for a key makes some tens of calls.
+const LOOKS = 5000;
+const STAYS_SHUT = 60 * 60_000;
 // How long a restic that is ended may take to let its lock go, in ms: within the ten seconds Docker
 // gives the program (compose/compose.yaml, `stop_grace_period`).
 const ENDS_WITHIN = 8000;
@@ -66,7 +80,7 @@ export class ResticFailure extends Error {
 function resticFailure(status, said) {
   const last = said.trim().split('\n').filter(Boolean).at(-1) ?? `restic ended with ${status}`;
   if (status === 12) return new ResticFailure(REASON.key, last);
-  if (status === 10) return new ResticFailure(REASON.none, last);
+  if (status === NONE) return new ResticFailure(REASON.none, last);
   if (/dial tcp|no such host|connection refused|i\/o timeout|network is unreachable|connection reset|could not resolve|Connection timed out|ssh: (?:connect|Could not resolve)|Host key verification failed/i.test(said)) return new ResticFailure(REASON.unreachable, last);
   return new ResticFailure(REASON.restic, last);
 }
@@ -122,30 +136,38 @@ export function resticCalls() {
 // settings from the home folder its user has in the system's list of users, whatever `HOME` says,
 // so an SFTP destination's ssh is told readySsh()'s file. `running`: the calls, as resticCalls() gives
 // them, this one's are among. `onWait({ atMost })`: told before a call waits for another's lock on the
-// repository, or for another run that makes one, for how long at the most, in ms. `command`: the
-// program run as restic.
-export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, command = 'restic' }) {
+// repository, or for another run that makes one, for how long at the most, in ms, with `making: true`
+// where it is no run of the program's own. `onKeys(told)`: told
+// of a wrong key the repository holds, { key, created, … }, its ID and when it was made, by what is
+// done of it: `lost`, the ID of a snapshot only it could have read, before that goes; `removed: true`,
+// that the key is gone; `stays`, why it is left for now; or `alone: true`, that a key, which is all the
+// repository holds, goes, and the repository is made anew. `known`: what one run of the program knows of the repository's
+// keys, an object of its own for each destination, which its calls keep. `settles`: how long after it
+// is made a repository is looked at once more, in ms. `command` and `rclone`: the programs run as
+// restic and rclone.
+export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, onKeys = () => {}, known = {}, settles = SETTLES, command = 'restic', rclone = 'rclone' }) {
   const environment = {
     PATH: process.env.PATH,
     HOME: home,
     RESTIC_REPOSITORY: repository,
     RESTIC_PASSWORD_FILE: key,
     RESTIC_CACHE_DIR: cache,
-    // The time zone restic reads a snapshot's `--time` in.
+    // The time zone restic reads a snapshot's `--time` in, and says when a key was made.
     TZ: 'UTC',
     ...variables,
     // rclone reads its remotes from the access file alone, never from a file of its own, whatever
     // the access file says.
     RCLONE_CONFIG: '/dev/null',
   };
-  // Runs restic with `args`, its standard input from the stream `input()` gives, where given, and its
-  // standard output to `output`, a stream, where given; gives { status, out, said, fed }, `fed` the
-  // error that cut its standard input off, or null.
-  // Where `waits`, it waits for another's lock on the repository.
-  const options = [...(repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [])];
-  const once = (args, { input = null, output = null, waits = true } = {}) => new Promise((resolve, reject) => {
+  known.fine ??= new Set();
+  // The key restic is to try first, where it is known that it would try a wrong one.
+  let first = null;
+  // Runs `program` with `args`, its standard input from the stream `input()` gives, where given, and
+  // its standard output to `output`, a stream, where given; gives { status, out, said, fed }, `fed`
+  // the error that cut its standard input off, or null.
+  const run = (program, args, { input = null, output = null, env = environment } = {}) => new Promise((resolve, reject) => {
     if (running.hasEnded()) return;
-    const child = spawn(command, [...(waits ? ['--retry-lock', RETRY_LOCK] : []), ...options, ...args], { env: environment, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    const child = spawn(program, args, { env, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     running.began(child);
     const out = [];
     const said = [];
@@ -158,23 +180,41 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
       if (!running.hasEnded()) resolve(done);
     });
   });
+  // Runs restic so, trying the key `hint` first, where given. Where `waits`, it waits for another's
+  // lock on the repository.
+  const options = [...(repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [])];
+  const call = (args, { waits = false, hint = first, words = null, input = words === null ? null : () => Readable.from([words]), output } = {}) => run(command, [...(waits ? ['--retry-lock', RETRY_LOCK] : []), ...options, ...(hint ? ['--key-hint', hint] : []), ...args], { input, output });
+  const failure = ({ status, said }) => resticFailure(status, said);
+  // The same, by the key that opens the repository where restic tried one first that does not.
+  const once = async (args, given) => {
+    const done = await call(args, given);
+    const wrong = wrongKeyIn(done);
+    if (wrong === null) return done;
+    const shut = known.shut?.key === wrong && Date.now() - known.shut.at < STAYS_SHUT;
+    first = shut ? null : await rightKey(wrong, { call, failure });
+    if (first === null) {
+      if (!shut) known.shut = { key: wrong, at: Date.now() };
+      throw new ResticFailure(REASON.damaged, `none of its keys was found to open its configuration, not ${wrong.slice(0, 8)}, which the backup's key opens, so nothing there can be read, and nothing there was changed: give the destination a new, empty place`);
+    }
+    return call(args, { ...given, hint: first });
+  };
   // The same, and again where another has the repository locked, as the backup at its time and one
   // asked for by `konzilo-backup now` may send to it at once, and one prunes what the other reads: it
   // then waits, which restic itself says nothing of here, and tries once more where it waited in vain,
   // once the locks left behind are away.
   const unlock = () => once(['unlock', '--quiet']);
   const restic = async (args, given) => {
-    const free = await once(args, { ...given, waits: false });
+    const free = await once(args, given);
     if (free.status !== LOCKED) return free;
     onWait({ atMost: LOCK_WAIT });
-    const done = await once(args, given);
+    const done = await once(args, { ...given, waits: true });
     if (done.status !== LOCKED) return done;
     await unlock();
-    return once(args, given);
+    return once(args, { ...given, waits: true });
   };
   const must = async (args, options) => {
     const done = await restic(args, options);
-    if (done.status !== 0) throw resticFailure(done.status, done.said);
+    if (done.status !== 0) throw failure(done);
     if (done.fed) throw new ResticFailure(REASON.cut, `what restic was handed was cut off: ${done.fed.message}`);
     return done.out;
   };
@@ -183,23 +223,113 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
   const name = `${site}.konzilo`;
   // The snapshots of the record of purges, each { id, time, paths }.
   const purgeSnapshots = async () => JSON.parse(await must(['snapshots', '--json', '--tag', PURGE_TAG, '--host', site]) || '[]');
+  const files = placeOf(repository, { variables, sshConfig: sshConfigIn(home), run: (args, more) => run(rclone, args, { env: { ...environment, ...more } }) });
+  // Opens the repository, taking away any lock left behind, and gives whether there is one.
+  const opens = async () => {
+    const done = await unlock();
+    if (done.status !== 0 && done.status !== NONE) throw failure(done);
+    return done.status === 0;
+  };
+
+  // Takes away each wrong key the repository holds, by the key that opens it, and what it wrote that
+  // the next backup would fail at; or says why it stays, the backup going on by the right key.
+  const mend = async () => {
+    const keys = (await must(['list', 'keys', '--no-lock'])).split('\n').filter(Boolean);
+    if (keys.length < 2 || keys.every((id) => known.fine.has(id))) return;
+    const listed = await must(['key', 'list', '--json', '--no-lock']);
+    const right = JSON.parse(listed).find(({ current }) => current).id;
+    const wrong = await wrongKeys(right, known.fine, { call, failure });
+    known.fine.add(right);
+    if (wrong.length === 0) return;
+    first = right;
+    const stay = (why) => wrong.forEach((one) => onKeys({ ...one, stays: why }));
+    try {
+      if (wrong.some(({ created }) => Date.now() - created < MAKING_ENDS_WITHIN)) return stay(`it is less than ${MAKING_ENDS_WITHIN / 60_000} minutes old, so that whoever made it may not be done`);
+      if (repository.startsWith('rclone:') && (await files.files({ deep: false })).filter((path) => path === 'config').length > 1) return stay('the destination holds two configurations, as a storage does that keeps two files of one name, so that either key may be the one that opens it');
+      await clearUnreadable({ call, work: must, failure, onLost: (snapshot) => onKeys({ ...wrong[0], lost: snapshot }) });
+      for (const one of wrong) {
+        // Not once another holds the repository: the right key serves until the next backup.
+        const done = await call(['key', 'remove', one.key]);
+        if (done.status === LOCKED) return onKeys({ ...one, stays: 'another program works in the destination' });
+        // Another run of the program may have taken it away meanwhile.
+        if (done.status !== 0 && !/no matching ID found/.test(done.said)) throw failure(done);
+        onKeys({ ...one, removed: true });
+      }
+      // It opens now whichever key restic tries first.
+      if ((await call(['list', 'keys', '--no-lock'], { hint: null })).status === 0) first = null;
+    } catch (error) {
+      if (!(error instanceof ResticFailure)) throw error;
+      stay(error.message);
+    }
+  };
+
+  // Makes the repository where there is none; leaves it to another that makes it at the same time; and
+  // where one was stopped as it did, so that keys are all it holds, takes them away and makes it anew.
+  const make = async () => {
+    const until = Date.now() + MAKING_ENDS_WITHIN + LOOKS;
+    for (let told = false; ;) {
+      const done = await once(['init', '--quiet']);
+      if (done.status === 0 || await opens()) return;
+      if (!/repository already contains (?:keys|snapshots)/.test(done.said)) throw failure(done);
+      const { held, young } = await keysAlone();
+      if (young <= 0) {
+        for (const one of held) {
+          onKeys({ ...one, alone: true });
+          await files.remove(`keys/${one.key}`);
+        }
+        continue;
+      }
+      if (Date.now() > until) throw leftHalfway(`a key that is still less than ${MAKING_ENDS_WITHIN / 60_000} minutes old by the clock of whoever made it`);
+      if (!told) onWait({ atMost: young, making: true });
+      told = true;
+      await new Promise((go) => setTimeout(go, Math.min(LOOKS, young)));
+    }
+  };
+  const leftHalfway = (holds) => new ResticFailure(REASON.damaged, `it holds no configuration, without which nothing there can be read, and ${holds}, so nothing there was changed: empty it, or give the destination a new, empty place`);
+  // The keys of a repository that holds nothing else, { held, young }, each { key, created } and how
+  // long whoever made the last of them may still take to write a configuration, in ms, none where it
+  // is not above 0. Throws where it holds anything else, a key the backup's key does not open among it.
+  const keysAlone = async () => {
+    if (files === null) throw leftHalfway('what else it holds cannot be told from here');
+    const password = (await readFile(key, 'utf8')).trim();
+    const read = [];
+    let paths;
+    try {
+      paths = await files.files();
+      for (const path of paths) read.push(/^keys\/[0-9a-f]{64}$/.test(path) ? { key: path.slice('keys/'.length), text: await files.read(path) } : null);
+    } catch (error) {
+      throw leftHalfway(`what else it holds could not be read, ${error.message}`);
+    }
+    const others = read.filter((one) => one === null).length;
+    if (others > 0) throw leftHalfway(`${others === 1 ? 'a file' : `${others} files`} beside its keys`);
+    const held = [];
+    for (const { key: id, text } of read) {
+      if (!(await opensKey(text, password))) throw leftHalfway(`a key, ${id.slice(0, 8)}, that the backup's key does not open`);
+      held.push({ key: id, created: Date.parse(JSON.parse(text).created) });
+    }
+    return { held, young: Math.max(...held.map(({ created }) => created)) + MAKING_ENDS_WITHIN - Date.now() };
+  };
+
   return {
-    // Opens the repository, taking away any lock left behind, or makes it where there is none: gives
-    // `opened` or `made`.
+    // Looks at the repository, where there is one, and gives whether there is: opens it, taking away
+    // any lock left behind, and any wrong key it holds.
+    async look() {
+      if (!(await opens())) return false;
+      await mend();
+      return true;
+    },
+    // The same, and makes it where there is none: gives `opened` or `made`.
     async ready() {
-      const opens = async () => {
-        const done = await unlock();
-        if (done.status !== 0 && done.status !== 10) throw resticFailure(done.status, done.said);
-        return done.status === 0;
-      };
-      if (await opens()) return 'opened';
+      if (await this.look()) return 'opened';
       await mkdir(cache, { recursive: true });
       const making = await lockOnceFree(join(cache, MAKING), { atMost: LOCK_WAIT, onWait: () => onWait({ atMost: LOCK_WAIT }) });
       if (making === null) throw new ResticFailure(REASON.restic, `another run of the backup's program has been making a repository for ${LOCK_WAIT / 60_000} minutes`);
       try {
         // Another run may have made it meanwhile.
-        if (await opens()) return 'opened';
-        await must(['init', '--quiet']);
+        if (await this.look()) return 'opened';
+        await make();
+        await new Promise((go) => setTimeout(go, settles));
+        await this.look();
         return 'made';
       } finally {
         making.release();
@@ -257,17 +387,22 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
       }
       return record;
     },
-    // Lets go of each purge dated before the second of the moment `before`, by its snapshot's ID
-    // alone, so that one another run notes meanwhile stays; where another run let one of them go
-    // first, which fails the whole call, it lets go of those still there.
-    async forgetPurges(before) {
-      const bound = Math.floor(before.valueOf() / 1000) * 1000;
+    // Lets go of each purge the record no longer needs: one done before the second the oldest archive
+    // there was collected in, and before the second of `since()`, a moment asked for once that is
+    // read, or null; none where there is no archive. By its snapshot's ID alone, so that one another
+    // run notes meanwhile stays; where another run let one of them go first, which fails the whole
+    // call, it lets go of those still there. One listing says both the archives and the purges.
+    async forgetPurges(since = () => null) {
       for (let tries = 2; ; tries -= 1) {
-        const ids = (await purgeSnapshots()).filter(({ time }) => Date.parse(time) < bound).map(({ id }) => id);
+        const listed = JSON.parse(await must(['snapshots', '--json', '--tag', ARCHIVE_TAG, '--tag', PURGE_TAG, '--host', site]) || '[]').map(({ id, time, tags }) => ({ id, at: Date.parse(time), purge: tags.includes(PURGE_TAG) }));
+        const archives = listed.filter(({ purge }) => !purge).map(({ at }) => at);
+        if (archives.length === 0) return;
+        const bound = Math.floor(Math.min(...archives, since()?.valueOf() ?? Infinity) / 1000) * 1000;
+        const ids = listed.filter(({ purge, at }) => purge && at < bound).map(({ id }) => id);
         if (ids.length === 0) return;
         const done = await restic(['forget', '--quiet', '--prune', ...ids]);
         if (done.status === 0) return;
-        if (tries === 1) throw resticFailure(done.status, done.said);
+        if (tries === 1) throw failure(done);
       }
     },
   };

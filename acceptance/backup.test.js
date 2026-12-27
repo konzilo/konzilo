@@ -122,7 +122,7 @@ describe('a backup taken from within the project, and a restore that makes every
   test('warns at its start, and to an Admin on the Publishing page, where the site has no destination', async () => {
     assert.ok(site.compose('logs', 'backup').includes(NO_DESTINATION), 'in the backup\'s log');
     const { body } = await service('/_konzilo/status');
-    assert.deepEqual(body.backup, { none: true, failing: [], refused: [] });
+    assert.deepEqual(body.backup, { none: true, failing: [], mended: [], refused: [] });
   });
 
   test('backs up at its level\'s time, while a save made as it copies waits and then goes through', async () => {

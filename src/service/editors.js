@@ -904,8 +904,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         const listed = await adminsAlone(await coming.every(standing), incoming.headers.authorization, (one) => one.versionOf ?? null, () => settingsAt(standing['settings.json']));
         // How the site's backup stands, to an Admin alone, as the page shows a failure, and only where
         // it has anything to tell (ADR 0099).
-        const backupStands = backupShown(backup());
-        const told = backupStands !== null && (backupStands.none || backupStands.failing.length > 0 || backupStands.refused.length > 0);
+        const backupStands = backupShown(backup(), now());
+        const told = backupStands !== null && (backupStands.none || [backupStands.failing, backupStands.mended, backupStands.refused].some((one) => one.length > 0));
         const backedUp = told && await adminLately(incoming.headers.authorization) === true ? backupStands : null;
         // `others.unconfirmed`: each unconfirmed change (intake/unconfirmed.js) no post in the list
         // tells of: a file's that is no post's, a dataset's with `dataset`, and a post's deletion,

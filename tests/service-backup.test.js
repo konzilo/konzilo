@@ -47,10 +47,13 @@ describe('how the site\'s backup stands, in how publishing stands', () => {
 
   test('tells an Admin, and no one else, that the site has no destination, and which backup failed, and why', async () => {
     state = { at: '2026-12-17T03:00:00Z', destinations: [], refused: [] };
-    assert.deepEqual(await backupFor('anna'), { none: true, failing: [], refused: [] });
+    assert.deepEqual(await backupFor('anna'), { none: true, failing: [], mended: [], refused: [] });
     assert.equal(await backupFor('ebba'), null, 'an Editor is told nothing');
     state = { at: '2026-12-17T03:01:00Z', destinations: [{ number: 1, destination: 'sftp:b@example.org:/a', level: 'basic', failing: { at: '2026-12-17T03:00:30Z', reason: 'unreachable', message: 'dial tcp: i/o timeout' } }, { number: 2, destination: 's3:s3.example.com/b', level: 'basic', failing: null }], refused: [] };
-    assert.deepEqual(await backupFor('anna'), { none: false, failing: [{ setting: 'KONZILO_BACKUP_1', destination: 'sftp:b@example.org:/a', at: '2026-12-17T03:00:30Z', reason: 'unreachable', message: 'dial tcp: i/o timeout' }], refused: [] });
+    assert.deepEqual(await backupFor('anna'), { none: false, failing: [{ setting: 'KONZILO_BACKUP_1', destination: 'sftp:b@example.org:/a', at: '2026-12-17T03:00:30Z', reason: 'unreachable', message: 'dial tcp: i/o timeout' }], mended: [], refused: [] });
+    const at = new Date().toISOString();
+    state = { at, destinations: [{ number: 1, destination: 'sftp:b@example.org:/a', level: 'basic', failing: null, mended: { at, key: '4f3a21bc', lost: 1 } }], refused: [] };
+    assert.deepEqual(await backupFor('anna'), { none: false, failing: [], mended: [{ setting: 'KONZILO_BACKUP_1', destination: 'sftp:b@example.org:/a', at, lost: 1 }], refused: [] });
     state = { at: '2026-12-17T03:02:00Z', destinations: [{ number: 1, destination: 'sftp:b@example.org:/a', level: 'basic', failing: null }], refused: [] };
     assert.equal(await backupFor('anna'), null, 'nothing to tell once each backup went through');
   });

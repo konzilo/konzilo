@@ -24,14 +24,23 @@ const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-program-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 // A destination as restic would hold it, in memory: its snapshots, its record of purges, a purge
-// each, and what it was asked.
-function standIn({ fails = null, sending = () => {} } = {}) {
-  const held = { snapshots: [], purges: [], forgot: [], asked: [] };
+// each, and what it was asked; `keys`: what it tells of its keys as it is first looked at.
+function standIn({ fails = null, sending = () => {}, keys = [] } = {}) {
+  const held = { snapshots: [], purges: [], forgot: [], asked: [], onKeys: () => {} };
+  const look = async () => {
+    if (fails) throw fails;
+    for (const told of keys.splice(0)) held.onKeys(told);
+  };
   return {
     held,
+    async look() {
+      held.asked.push('look');
+      await look();
+      return held.snapshots.length > 0;
+    },
     async ready() {
       held.asked.push('ready');
-      if (fails) throw fails;
+      await look();
       return 'opened';
     },
     async send(file, { time }) {
@@ -46,8 +55,10 @@ function standIn({ fails = null, sending = () => {} } = {}) {
     async notePurge(purge) {
       if (!held.purges.some(({ id }) => id === purge.id)) held.purges.push(purge);
     },
-    async forgetPurges(before) {
-      held.purges = held.purges.filter(({ done }) => Math.floor(Date.parse(done) / 1000) >= Math.floor(before.valueOf() / 1000));
+    async forgetPurges(since) {
+      if (held.snapshots.length === 0) return;
+      const before = Math.min(Date.parse(held.snapshots[0].time), since()?.valueOf() ?? Infinity);
+      held.purges = held.purges.filter(({ done }) => Math.floor(Date.parse(done) / 1000) >= Math.floor(before / 1000));
     },
   };
 }
@@ -65,7 +76,10 @@ function programOver(environment, { restic, archive, made = join(folder, `made-$
     refusals,
     timeZone: 'UTC',
     archive: archive ?? (async () => ({ file: '/backup-work/acme.konzilo', at: new Date(clock.now), done: async () => said.push('archive taken away') })),
-    resticFor: (destination) => restic[destination.number],
+    resticFor(destination, { onKeys }) {
+      restic[destination.number].held.onKeys = onKeys;
+      return restic[destination.number];
+    },
     handedOver: made,
     writeState: (state) => states.push(state),
     recall,
@@ -161,6 +175,65 @@ test('calls what broke in its own code an error, its stack beside it, and what r
 test('writes every line of a diagnostic after the program\'s name, as GNU writes one, a message of several lines too', () => {
   assert.equal(diagnostic('warning: the backup to KONZILO_BACKUP_1 failed: Fatal: unable to open\nconfig file: no such file'), 'konzilo-backup: warning: the backup to KONZILO_BACKUP_1 failed: Fatal: unable to open\nkonzilo-backup: config file: no such file\n');
   assert.equal(diagnostic('held'), 'konzilo-backup: held\n');
+});
+
+// A wrong key, as restic.js tells of one, made at three in the morning of the first of December.
+const WRONG = { key: '4f3a21bc'.repeat(8), created: Date.parse('2026-12-01T03:00:01Z') };
+
+test('looks at each destination as it starts, and says of a wrong key it takes away what was lost with it, in its log, in the state and to an Admin for a week', async () => {
+  const restic = { 1: standIn({ keys: [{ ...WRONG, lost: 'a1b2c3d4' }, { ...WRONG, lost: 'b2c3d4e5' }, { ...WRONG, removed: true }] }), 2: standIn() };
+  const { program, said, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 0 });
+  await program.run();
+  assert.deepEqual([restic[1].held.asked, restic[2].held.asked], [['look'], ['look']]);
+  assert.deepEqual(said.slice(2), [
+    'warning: at KONZILO_BACKUP_1, s3:s3.example.com/a, the snapshot a1b2c3d4 goes: it was written by the key 4f3a21bc, made at 2026-12-01T03:00:01Z as two made the destination at once, and nothing can read it. It is a backup, or the note of a purge, of about that time. If the site made a purge then, a restore of a backup from before it does not make that purge again, so make it by hand after such a restore',
+    'warning: at KONZILO_BACKUP_1, s3:s3.example.com/a, the snapshot b2c3d4e5 goes: it was written by the key 4f3a21bc, made at 2026-12-01T03:00:01Z as two made the destination at once, and nothing can read it. It is a backup, or the note of a purge, of about that time. If the site made a purge then, a restore of a backup from before it does not make that purge again, so make it by hand after such a restore',
+    'mended the destination KONZILO_BACKUP_1, s3:s3.example.com/a: it held the key 4f3a21bc, made at 2026-12-01T03:00:01Z as two made the destination at once, which opened nothing there and could keep any backup from being made or read. That key is gone, and another opens the destination',
+  ]);
+  const state = states.at(-1);
+  assert.deepEqual(state.destinations.map(({ mended }) => mended), [{ at: '2026-12-17T02:58:00.000Z', key: WRONG.key, lost: 2 }, null]);
+  const shownAt = (at) => backupShown(state, new Date(at)).mended;
+  assert.deepEqual(shownAt('2026-12-24T02:57:00Z'), [{ setting: 'KONZILO_BACKUP_1', destination: 's3:s3.example.com/a', at: '2026-12-17T02:58:00.000Z', lost: 2 }]);
+  assert.deepEqual(shownAt('2026-12-24T02:59:00Z'), []);
+
+  // Remembered across a restart, and none of the site's checks fails for it.
+  const again = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic: { 1: standIn(), 2: standIn() }, rounds: 4, recall: () => state });
+  await again.program.run();
+  assert.deepEqual(again.states.at(-1).destinations[0].mended, state.destinations[0].mended);
+  assert.deepEqual(saidOf([state]).flatMap(({ says }) => says), []);
+});
+
+test('says why a wrong key stays for now, and that a destination that held keys alone is made anew', async () => {
+  const restic = { 1: standIn({ keys: [{ ...WRONG, stays: 'another program works in the destination' }] }), 2: standIn({ keys: [{ ...WRONG, alone: true }] }) };
+  const { program, said, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 0 });
+  await program.run();
+  assert.deepEqual(said.slice(2), [
+    'warning: the destination KONZILO_BACKUP_1, s3:s3.example.com/a, holds the key 4f3a21bc, made at 2026-12-01T03:00:01Z, which opens nothing there. It stays for now: another program works in the destination. Backups go on by the key that opens the destination, and the next one tries again to take the other away',
+    'mended the destination KONZILO_BACKUP_2, s3:s3.example.com/b: it held the key 4f3a21bc, made at 2026-12-01T03:00:01Z, and nothing else, as a backup leaves it that is stopped while it makes the destination, which is now made anew',
+  ]);
+  assert.deepEqual(states.at(-1).destinations.map(({ mended }) => mended), [null, { at: '2026-12-17T02:58:00.000Z', key: WRONG.key, lost: 0 }]);
+});
+
+test('says as it starts that nothing opens a destination, and goes by its times all the same, while one it cannot reach then has not failed', async () => {
+  const shut = new ResticFailure('damaged', 'none of its keys was found to open its configuration');
+  const restic = { 1: standIn({ fails: shut }), 2: standIn({ fails: new ResticFailure('unreachable', 'dial tcp: i/o timeout') }) };
+  const { program, said, states } = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a', KONZILO_BACKUP_2: 's3:s3.example.com/b' }, { restic, rounds: 0 });
+  await program.run();
+  assert.deepEqual(said.slice(2), [
+    'warning: the destination KONZILO_BACKUP_1, s3:s3.example.com/a, could not be looked at as the backup started: none of its keys was found to open its configuration',
+    'warning: the destination KONZILO_BACKUP_2, s3:s3.example.com/b, could not be looked at as the backup started: dial tcp: i/o timeout',
+  ]);
+  const [first, second] = states.at(-1).destinations;
+  assert.deepEqual(first.failing, { at: '2026-12-17T02:58:00.000Z', reason: 'damaged', message: shut.message, untried: true });
+  assert.deepEqual([first.due, first.next], ['2026-12-17T03:00:00.000Z', '2026-12-17T03:00:00.000Z']);
+  assert.equal(second.failing, null);
+
+  // One that failed before says why it does now, since when it did.
+  const failing = { at: '2026-12-16T03:00:04.000Z', reason: 'restic', message: 'Fatal: config or key is damaged' };
+  const recall = () => ({ destinations: [{ ...first, failing }] });
+  const later = programOver({ KONZILO_BACKUP_1: 's3:s3.example.com/a' }, { restic: { 1: standIn({ fails: shut }) }, rounds: 0, recall });
+  await later.program.run();
+  assert.deepEqual(later.states.at(-1).destinations[0].failing, { ...failing, reason: 'damaged', message: shut.message });
 });
 
 test('tries again in a few minutes a backup a purge held back, saying meanwhile that it waits, and telling an Admin', async () => {
@@ -504,9 +577,9 @@ async function runsBeside(seed, seen) {
       await turn();
       repository.archives = repository.archives.sort((a, b) => a.time - b.time).slice(-2);
     },
-    async snapshots() {
+    async look() {
       await turn();
-      return [...repository.archives].sort((a, b) => a.time - b.time).map(({ id, time }) => ({ id, time: new Date(time).toISOString() }));
+      return true;
     },
     async notePurge(purge) {
       await turn();
@@ -515,9 +588,14 @@ async function runsBeside(seed, seen) {
       repository.made += 1;
       repository.purges.push({ id: `p${repository.made}`, time: second(Date.parse(purge.done)), purge });
     },
-    async forgetPurges(before) {
+    // One listing says the archives and the purges, and then it is asked what is yet to come.
+    async forgetPurges(since) {
       await turn();
-      const ids = repository.purges.filter(({ time }) => time < second(before.valueOf())).map(({ id }) => id);
+      const [archives, purges] = [[...repository.archives], [...repository.purges]];
+      await turn();
+      if (archives.length === 0) return;
+      const before = Math.min(...archives.map(({ time }) => time), since()?.valueOf() ?? Infinity);
+      const ids = purges.filter(({ time }) => time < second(before)).map(({ id }) => id);
       await turn();
       repository.purges = repository.purges.filter(({ id }) => !ids.includes(id));
       seen.forgotten += ids.length;
