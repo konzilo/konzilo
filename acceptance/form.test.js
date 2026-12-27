@@ -449,14 +449,21 @@ describe('the interface language in Sveltia', () => {
 
   const origin = () => new URL(page.url()).origin;
   const bar = (name) => page.locator('button[aria-expanded]', { hasText: name }).first();
+  // Opens a closed bar and brings it to the middle of the window, as a person scrolls to read what
+  // they opened: Sveltia draws what a bar holds only once it is near the window, and a bar opened at
+  // the window's lower edge has all of it below.
+  const open = async (name) => {
+    await bar(name).click();
+    await bar(name).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  };
   // The core's settings group of breadcrumbs, opened down to the setting of articles, which
   // shows its heading, help and label in `words`.
   const breadcrumbs = async (words) => {
     await page.goto(`${origin()}/#/collections/settings/entries/settings`);
-    await bar(words.heading).click();
+    await open(words.heading);
     await page.getByText(words.description).waitFor();
-    await bar(words.perType).click();
-    await bar(words.articles).click();
+    await open(words.perType);
+    await open(words.articles);
     await page.getByText(words.label, { exact: true }).waitFor();
     await page.getByText(words.help).waitFor();
   };
