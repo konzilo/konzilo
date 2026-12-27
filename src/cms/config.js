@@ -1019,7 +1019,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
     }],
   });
 
-  // The site's components, their labels and their attributes' in the interface language. An
+  // Konzilo's components and the site's, their labels and their attributes' in the interface language. An
   // attribute of the type `dataset` takes the datasets the site declares, by name, as its `values`,
   // each with its label in the interface language under `valueLabels`, which its menu shows them
   // by; the early check takes the names from them (check.js).
@@ -1034,7 +1034,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
   });
   // The texts of a component's reasons are left out: each refusal carries its own to whoever
   // shows it (refusals.js), so the editor needs none from here.
-  const components = Object.fromEntries(Object.entries(description.components).map(([name, { reasons, ...component }]) => [name, {
+  const components = Object.fromEntries(Object.entries(description.components).map(([name, { reasons, builtIn, ...component }]) => [name, {
     ...component,
     label: own(component.label),
     attributes: Object.fromEntries(Object.entries(component.attributes).map(([attribute, setting]) => [attribute, attributeOf(setting)])),

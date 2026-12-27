@@ -15,6 +15,7 @@
     "./article-parts": "./src/format/article-parts.js",
     "./astro/breadcrumbs": "./src/astro/breadcrumbs.js",
     "./astro/chosen-posts": "./src/astro/chosen-posts.js",
+    "./astro/design": "./src/astro/design-page.js",
     "./astro/documents": "./src/astro/documents.js",
     "./astro/helpers": "./src/astro/helpers.js",
     "./astro/images": "./src/astro/images.js",

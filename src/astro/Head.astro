@@ -41,6 +41,10 @@
 // Apple touch icon and the web app manifest, each below the site's base, so
 // that a preview links its own. A site without an icon links none.
 //
+// It links the stylesheet of the site's design (drawn-design.js), below the
+// site's base, before any other, so that the site's own styles, which a build
+// links last in the head, come after it.
+//
 // A page that has a Markdown alternate links it among the
 // alternates, and holds the mark from which its build makes it, or Astro's
 // dev server answers it (markdown-alternates.js).
@@ -61,6 +65,7 @@ import { alternates } from './site-languages.js';
 import { iconLinks } from './site-icons.js';
 import { siteSettings } from './site-settings.js';
 import { THEME_COLOR_MARK } from './theme-colors.js';
+import { stylesheet } from 'virtual:konzilo/design';
 
 const { entry = null, title, description, page = 1, breadcrumbTexts } = Astro.props;
 const { origin, locale, languageTag } = publicSite(Astro.url);
@@ -86,5 +91,6 @@ const markdown = await markdownMark(shown, astro);
 const links = iconLinks(import.meta.env.BASE_URL);
 const mark = import.meta.env.DEV ? null : THEME_COLOR_MARK;
 ---
+<link rel="stylesheet" href={`${base}${stylesheet}`} />
 {tags.map(({ tag, attributes, text }) => (tag === 'title' ? <title>{text}</title> : tag === 'meta' ? <meta {...attributes} /> : tag === 'script' ? <script is:inline {...attributes} set:html={text} /> : <link {...attributes} />))}
 {links.map((link) => <link {...link} />)}{mark && <Fragment set:html={mark} />}{markdown && <Fragment set:html={markdown} />}

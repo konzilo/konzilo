@@ -17,7 +17,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { htmlToHast } from 'satteri';
-import rules from '../format/rules.json' with { type: 'json' };
 import { british } from '../refusals.js';
 import { SITE_DESCRIPTION_FILE, siteRules } from '../site-description.js';
 import { WHOLE_ATTRIBUTE } from './image-versions.js';
@@ -91,10 +90,10 @@ export function directiveRegistry({ elements }) {
   return registry;
 }
 
-// The core's registry, from its rule data.
-export const registry = directiveRegistry(rules);
+// The core's registry, from its rule data: its directives and Konzilo's components.
+export const registry = directiveRegistry(siteRules(null));
 
-// A site's registry: the core's directives and the site's components, for a
+// A site's registry: the core's directives, Konzilo's components and the site's, for a
 // description as siteDescription() gives it.
 const registries = new WeakMap();
 export function registryOf(site) {

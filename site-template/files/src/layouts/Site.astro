@@ -1,117 +1,42 @@
 ---
-// Every page's frame: the site's logo, or its title where it has none, and
-// its main menu above, the footer text, the publisher's details and the
-// links to the legal pages below, all from the site settings
-// (content/settings.json and content/menus/main.json).
-// On a site in several languages they are those of the page's language,
-// by its address's prefix (content/settings/<tag>.json and
-// content/menus/<tag>/main.json), Konzilo's siteSettings() and siteMenu()
-// read them, and the site's title, its footer text and the publisher's place,
-// country, trade register and supervisory authority are in that language;
-// the page says its language, the logo links to its language's start page,
-// and the language switcher after the main menu leads to the page in each
-// other language it is in, as the head's hreflang links do.
-// The title and the logo are the site's identity; the logo's alt text is its
-// own, or the title where it has none. The site's name is its title alone:
-// while it has neither a title nor a logo, the header shows neither. The
-// publisher's details are those Sweden's e-handelslagen asks a site that offers
-// services to give, from the publisher of Konzilo's search and sharing settings:
-// its name, the site's title by default, then, where filled, its organisation
-// number, postal address, email, VAT number, trade register and supervisory
-// authority, the last, a text of lines, on one line; without a name, none of
-// them. What names the menus and labels the details is in the page's language,
-// Konzilo's texts of the frame, which the site may give its own of in
-// konzilo({ texts }) (astro.config.mjs), as it may the 404 page's; the trade
-// register's is a phrase that places the register's name, at `{register}`.
-// The logo links to the start page below the site's base, so that it stays
-// in a preview, which is served below a base of its own. Each page's head holds
-// Konzilo's Head: the search and sharing tags, the title tag among them, from the
-// Search and sharing settings and the post's own values, for which a page gives
-// the layout the entry it shows, and the page of its post list with pages of its
-// own, from 1, the 404 page its title and the start page neither, and the links
-// to the icons every build makes from the site icon, the third part of the
-// identity, and to the web app manifest. The legal pages are those the site
-// settings name, each labelled with its title and linked once, since the cookie
-// policy may be the privacy policy itself; one that is not published is not
-// there. The page says its language, the site's, which site-description.json
-// declares, or the page's own on a site in several. The publisher's postal
-// address and supervisory authority and the legal pages come from Konzilo's
-// helpers.
+// The frame every page of the site stands in: its head, its header and its footer, drawn with
+// Konzilo's components in the site's design.
 //
-// Konzilo's search box ends the header: a form that takes the visitor to the
-// search page, on a site whose description declares search, and nothing on
-// any other.
+// Konzilo's siteFrame() gathers what the frame shows from the site settings and the menus, in the
+// page's language: in the header the logo and the slogan, the main menu, the search, the languages and
+// the call to action; in the footer the brand, the social links, the footer text, the main menu's top
+// level, the publisher's details, the footer note, the legal pages and the consent's controls. What an
+// Admin has not filled in is not there. Where each part stands, and whether it does, is the design's.
 //
-// A canvas, the core's blank page, which Konzilo's builtInType() names, has
-// neither header nor footer: its body is the whole page.
-//
-// Konzilo's consent banner, with its preferences dialog, comes first in the
-// body, and its footer controls last in the footer, after the legal pages,
-// which they leave the links to. src/styles/consent.css styles
-// them from the template's own tokens, those of src/styles/body.css, as
-// src/styles/site.css does this frame, the templates' post heads and the
-// lists of posts.
+// A page gives the layout the entry it shows, and the page of its post list with pages of its own, from
+// 1, or the title of a page that shows no entry; Head writes the title tag, the search and sharing
+// tags, the icons and the design's stylesheet from them. A canvas, the blank page, has neither header
+// nor footer. Page holds the page's one <main>, so a template writes none.
 import { publicSite } from '@konzilo/core/astro';
-import Head from '@konzilo/core/astro/Head.astro';
 import ConsentBanner from '@konzilo/core/astro/ConsentBanner.astro';
 import ConsentControls from '@konzilo/core/astro/ConsentControls.astro';
-import SearchBox from '@konzilo/core/astro/SearchBox.astro';
-import { pageLanguage, pageTexts, startPage } from '@konzilo/core/astro/languages';
-import { siteMenu, siteSettings } from '@konzilo/core/astro/site-settings';
-import { builtInType, legalPages as chosenLegalPages, oneLine, postalAddress as postalAddressOf } from '@konzilo/core/astro/helpers';
-import { Image } from 'astro:assets';
-import LanguageSwitcher from '../components/LanguageSwitcher.astro';
-import MenuEntries from '../components/MenuEntries.astro';
-import '../styles/site.css';
-import '../styles/consent.css';
+import Head from '@konzilo/core/astro/Head.astro';
+import Footer from '@konzilo/core/astro/components/Footer.astro';
+import Header from '@konzilo/core/astro/components/Header.astro';
+import Page from '@konzilo/core/astro/components/Page.astro';
+import { siteFrame } from '@konzilo/core/astro/design';
 
 const { entry, title, page } = Astro.props;
-const { languageTag } = publicSite(Astro.url);
-const framed = builtInType(entry) !== 'canvas';
-const settings = (await siteSettings(Astro.url)) ?? {};
-const main = (await siteMenu('main', Astro.url)) ?? [];
-const siteTitle = settings.title ?? '';
-const publisher = settings.search?.publisher ?? {};
-const postalAddress = postalAddressOf(publisher, Astro.url);
-const supervisoryAuthority = oneLine(publisher.supervisoryAuthority);
-const legalPages = chosenLegalPages(settings).map((page) => ({ ...page, items: [] }));
-const { frame } = pageTexts(Astro.url);
+const frame = await siteFrame(Astro.url, entry);
 ---
-<html lang={languageTag}>
+<html lang={publicSite(Astro.url).languageTag}>
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="generator" content={Astro.generator} />
     <Head entry={entry} title={title} page={page} />
   </head>
   <body>
     <ConsentBanner />
-    {framed && (
-      <header>
-        {(settings.logo || siteTitle) && <a class="site-name" href={startPage(pageLanguage(Astro.url))}>{settings.logo ? <Image class="site-logo" src={settings.logo.src} alt={settings.logo.alt ?? siteTitle} /> : siteTitle}</a>}
-        {main.length > 0 && <nav aria-label={frame.mainMenu}><MenuEntries items={main} /></nav>}
-        <LanguageSwitcher entry={entry} />
-        <SearchBox />
-      </header>
-    )}
-    <slot />
-    {framed && (
-      <footer>
-        {settings.footerText && <p class="footer-text">{settings.footerText}</p>}
-        {publisher.name && (
-          <address class="publisher">
-            <p>{publisher.name}</p>
-            {publisher.organisationNumber && <p>{frame.organisationNumber} {publisher.organisationNumber}</p>}
-            {postalAddress && <p>{postalAddress}</p>}
-            {publisher.email && <p><a href={`mailto:${publisher.email}`}>{publisher.email}</a></p>}
-            {publisher.vatNumber && <p>{frame.vatNumber} {publisher.vatNumber}</p>}
-            {publisher.tradeRegister && <p>{frame.tradeRegister.replace('{register}', () => publisher.tradeRegister)}</p>}
-            {supervisoryAuthority && <p>{frame.supervisoryAuthority} {supervisoryAuthority}</p>}
-          </address>
-        )}
-        {legalPages.length > 0 && <nav aria-label={frame.legalPages}><MenuEntries items={legalPages} /></nav>}
-        <ConsentControls links={false} />
-      </footer>
-    )}
+    <Page {...frame.page}>
+      {frame.header && <Header {...frame.header} slot="header" />}
+      <slot />
+      {frame.footer && <Footer {...frame.footer} slot="footer"><ConsentControls links={false} slot="consent" /></Footer>}
+    </Page>
   </body>
 </html>

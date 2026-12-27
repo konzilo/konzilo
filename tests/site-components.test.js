@@ -47,10 +47,67 @@ const out = (body, site = own(), options = {}) => {
   return { refusals: result.refusals.map((one) => one.message), text: written(result)[pagePath.replace(/[^/]+$/, 'hello-world.md')] };
 };
 
+// A site that declares nothing of components, whose page takes some of Konzilo's.
+const withKonzilos = (extra = {}) => ({
+  ...everyElement,
+  types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'hero', 'section', 'list-directive', 'cards', 'eyebrow'] } },
+  ...extra,
+});
+
+describe("Konzilo's own components", () => {
+  test('are every site\'s, each by its name, with its label in both languages and its check\'s texts', () => {
+    const { components: had } = siteDescription(everyElement);
+    assert.deepEqual(Object.keys(had), ['hero', 'section', 'aside', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
+    assert.deepEqual(had.section.label, { en: 'Section', sv: 'Sektion' });
+    assert.equal(had.list.element, 'list-directive');
+    assert.ok(Object.keys(had.cards.reasons).length > 0);
+    assert.equal(siteRules(siteDescription(everyElement)).elements.hero.directive.name, 'hero');
+    assert.equal(siteRules(null).elements.hero.directive.name, 'hero');
+  });
+
+  test('stand in the body of a type that takes them, written in the exact form, and in no other', () => {
+    const { refusals, text } = out('::::hero{height="half"}\n\n::eyebrow[Rooftop *solar*]\n\n## Power from your own roof\n\n:::list{type="actions"}\n- [Book a visit](https://example.com/visit/)\n:::\n\n::::', withKonzilos());
+    assert.deepEqual(refusals, []);
+    assert.equal(text, pageFile('::::hero{height="half"}\n\n::eyebrow[Rooftop _solar_]\n\n## Power from your own roof\n\n:::list{type="actions"}\n\n- [Book a visit](https://example.com/visit/)\n\n:::\n\n::::'));
+    assert.ok(out(':::aside\nBeside\n:::', withKonzilos()).refusals.some((one) => /cannot hold a? ?fact box|cannot hold aside/.test(one)));
+  });
+
+  test('are held to their declarations and to Konzilo\'s check, with no module of the site\'s', () => {
+    assert.ok(out(':::hero{height="tall"}\nWords\n:::', withKonzilos()).refusals.some((one) => /tall/.test(one)));
+    const { refusals: [refusal, ...rest] } = run({ [pagePath]: pageSource('Before\n\n:::list\nNo list\n:::') }, withKonzilos());
+    assert.deepEqual(rest, []);
+    assert.equal(refusal.name, 'no-list');
+    assert.equal(refusal.block.path, '2');
+    assert.deepEqual(refusal.acts, [{ act: 'add', path: '2', block: 'list', at: 'end' }]);
+    for (const language of ['en', 'sv']) for (const part of Object.values(partsIn(language, refusal))) assert.ok(part.length > 0, language);
+    assert.notEqual(partsIn('sv', refusal).what, partsIn('en', refusal).what);
+  });
+
+  test('take labels of the site\'s over their own, by language, and texts over their reasons\'', () => {
+    const site = siteDescription(withKonzilos({ componentLabels: { hero: { label: { sv: 'Toppen' }, attributes: { height: { label: 'Size' } } }, list: { reasons: { 'no-list': { how: { sv: 'Lägg till en lista.' } } } } } }));
+    assert.deepEqual(site.components.hero.label, { en: 'Opening', sv: 'Toppen' });
+    assert.equal(site.components.hero.attributes.height.label, 'Size');
+    assert.equal(site.components.list.reasons['no-list'].how.sv, 'Lägg till en lista.');
+    assert.deepEqual(siteDescription(withKonzilos()).components.hero.label, { en: 'Opening', sv: 'Inledning' });
+    assert.throws(() => siteDescription(withKonzilos({ componentLabels: { banner: { label: 'Banner' } } })), /componentLabels\.banner: Konzilo declares no component banner/);
+    assert.throws(() => siteDescription(withKonzilos({ componentLabels: { hero: { attributes: { width: { label: 'Width' } } } } })), /componentLabels\.hero\.attributes\.width: hero, as Konzilo declares it, has no attribute width/);
+  });
+
+  test('come with its presentations of a post list, before the site\'s own, one declared by the name of Konzilo\'s being the site\'s', () => {
+    const { presentations } = siteDescription(everyElement);
+    assert.deepEqual(Object.keys(presentations), ['cards', 'featured', 'filtered', 'rows', 'list']);
+    assert.deepEqual(presentations.rows.label, { en: 'Rows', sv: 'Rader' });
+    assert.deepEqual(presentations.rows.options.map(({ name }) => name), ['pictures', 'group']);
+    const own = siteDescription({ ...everyElement, presentations: { cards: { label: 'Our cards', options: { columns: { label: 'Columns', type: 'integer', control: 'number' } } } } }).presentations;
+    assert.equal(own.cards.label, 'Our cards');
+    assert.deepEqual(own.cards.options.map(({ name }) => name), ['columns']);
+  });
+});
+
 describe('the site description', () => {
   test('reads each component, and names the one called as a core element by <name>-directive', () => {
     const site = siteDescription(own());
-    assert.deepEqual(Object.keys(site.components), ['section', 'eyebrow', 'breadcrumbs', 'list']);
+    for (const name of Object.keys(components)) assert.equal(site.components[name].label, components[name].label, name);
     assert.equal(site.components.list.element, 'list-directive');
     assert.equal(site.components.section.element, 'section');
     const ruled = siteRules(site);
@@ -58,11 +115,10 @@ describe('the site description', () => {
     assert.deepEqual(ruled.elements.list, rules.elements.list);
     assert.ok(ruled.elements.section.inner.includes('eyebrow'));
     assert.deepEqual(ruled.elements.eyebrow.inline, rules.elements.heading.inline);
-    assert.equal(siteRules(siteDescription(everyElement)), rules);
   });
 
   test('refuses a type that names a component the site does not declare', () => {
-    assert.throws(() => siteDescription({ ...everyElement, types: { page: { ...everyElement.types.page, elements: ['paragraph', 'section'] } } }), /types\.page\.elements: the core cannot publish the element "section"/);
+    assert.throws(() => siteDescription({ ...everyElement, types: { page: { ...everyElement.types.page, elements: ['paragraph', 'banner'] } } }), /types\.page\.elements: the core cannot publish the element "banner"/);
   });
 
   for (const [what, declared, problem] of [
@@ -90,15 +146,17 @@ describe('the site description', () => {
     assert.throws(() => siteDescription({ ...everyElement, componentChecks: 'checks.js' }), /componentChecks: checks what the site's components hold, and the site declares none/);
   });
 
-  test('gives the editor the components in Konzilo\'s own part of its configuration', () => {
-    const config = cmsConfig(siteDescription(own()), { site: 'https://example.com', forgejo: 'https://git.example.com', repository: 'site/source', clientId: 'id' });
-    const declared = siteDescription(own({ components: { ...components, list: { ...components.list, reasons: { 'no-list': { short: 'No list', what: 'A series holds one list.', how: 'Add a list.' } } } } }));
+  test('gives the editor the components in Konzilo\'s own part of its configuration, their labels in its language', () => {
+    const editor = (site) => cmsConfig(siteDescription(site), { site: 'https://example.com', forgejo: 'https://git.example.com', repository: 'site/source', clientId: 'id' }).konzilo.components;
     // Without their reasons' texts, which each refusal carries to whoever shows it.
-    const withoutReasons = Object.fromEntries(Object.entries(declared.components).map(([name, { reasons, ...component }]) => [name, component]));
-    assert.deepEqual(cmsConfig(declared, { site: 'https://example.com', forgejo: 'https://git.example.com', repository: 'site/source', clientId: 'id' }).konzilo.components, withoutReasons);
-    assert.deepEqual(config.konzilo.components, withoutReasons);
-    const bare = cmsConfig(siteDescription(everyElement), { site: 'https://example.com', forgejo: 'https://git.example.com', repository: 'site/source', clientId: 'id' });
-    assert.equal(bare.konzilo.components, undefined);
+    const given = editor(own({ components: { ...components, list: { ...components.list, reasons: { 'no-list': { short: 'No list', what: 'A series holds one list.', how: 'Add a list.' } } } } }));
+    const { reasons, ...series } = siteDescription(own()).components.list;
+    assert.deepEqual(given.list, series);
+    assert.equal(given.hero.label, 'Opening');
+    const swedish = editor({ ...everyElement, language: 'sv_SE' });
+    assert.equal(swedish.hero.label, 'Inledning');
+    assert.equal(swedish.hero.attributes.height.label, 'Höjd');
+    assert.equal(Object.keys(swedish).length, 12);
   });
 
   test('reads the texts of a component\'s reasons, each a short name, what is wrong and what to do, one text or one by language', () => {

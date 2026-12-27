@@ -6,25 +6,27 @@
       "collection": "articles",
       "address": "/{slug}/",
       "feed": "/feed/",
-      "elements": ["paragraph", "heading", "list", "quote", "code", "table", "footnotes", "embed", "image", "gallery"]
+      "elements": ["paragraph", "heading", "list", "quote", "code", "table", "footnotes", "embed", "image", "gallery", "aside", "eyebrow", "list-directive"]
     },
     "page": {
       "collection": "pages",
       "hierarchical": true,
       "address": "/pages/{path}/",
-      "elements": ["paragraph", "heading", "list", "code", "table", "embed", "image", "gallery", "post-list", "form", "consent-objection"]
+      "elements": ["paragraph", "heading", "list", "code", "table", "embed", "image", "gallery", "post-list", "form", "consent-objection",
+        "hero", "section", "aside", "list-directive", "cards", "accordion", "tabs", "toc", "choice", "eyebrow", "small", "breadcrumbs"]
     },
     "canvas": {
       "collection": "canvases",
       "address": "/landing/{slug}/",
-      "elements": ["paragraph", "heading", "list", "embed", "image", "gallery", "post-list", "form"]
+      "elements": ["paragraph", "heading", "list", "embed", "image", "gallery", "post-list", "form",
+        "hero", "section", "aside", "list-directive", "cards", "accordion", "tabs", "toc", "choice", "eyebrow", "small", "breadcrumbs"]
     },
     "report": {
       "label": { "en": "Report", "sv": "Rapport" },
       "plural": { "en": "Reports", "sv": "Rapporter" },
       "collection": "reports",
       "address": "/reports/{slug}/",
-      "elements": ["paragraph", "heading", "list", "table", "image"],
+      "elements": ["paragraph", "heading", "list", "table", "image", "aside", "eyebrow", "list-directive"],
       "fields": {
         "date": {},
         "excerpt": {},
@@ -36,30 +38,20 @@
     "category": { "feed": "/category/{slug}/feed/" },
     "topics": { "feed": "/topic/{slug}/feed/" }
   },
-  "presentations": {
-    "list": {
-      "label": "List",
-      "options": {
-        "date": { "label": "Date", "type": "boolean", "control": "toggle" },
-        "excerpt": { "label": "Excerpt", "type": "boolean", "control": "toggle" }
-      }
-    },
-    "cards": {
-      "label": "Cards",
-      "options": {
-        "columns": { "label": "Columns", "type": "string", "control": "select", "options": ["2", "3", "4"] }
-      }
-    }
-  },
   "images": {
     "smallestWidth": 400,
     "displayWidth": 1280
   },
   "menus": {
-    "main": { "label": "Main menu" }
+    "main": { "label": { "en": "Main menu", "sv": "Huvudmeny" } },
+    "social": { "label": { "en": "Social links", "sv": "Sociala länkar" } }
   },
   "settings": {
-    "footerText": { "label": "Footer text", "type": "string", "control": "textarea", "translated": true }
+    "slogan": { "label": { "en": "Slogan", "sv": "Slogan" }, "type": "string", "control": "text", "translated": true },
+    "headerActionLabel": { "label": { "en": "Header button: text", "sv": "Knapp i sidhuvudet: text" }, "type": "string", "control": "text", "translated": true },
+    "headerActionPage": { "label": { "en": "Header button: page it leads to", "sv": "Knapp i sidhuvudet: sida den leder till" }, "type": "post", "control": "post" },
+    "footerText": { "label": { "en": "Footer text", "sv": "Text i sidfoten" }, "type": "string", "control": "textarea", "translated": true },
+    "footerNote": { "label": { "en": "Footer note", "sv": "Not i sidfoten" }, "type": "string", "control": "textarea", "translated": true }
   },
   "forms": {
     "contact": {

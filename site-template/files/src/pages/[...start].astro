@@ -1,37 +1,26 @@
 ---
-// The start page of each language.
+// The start page of each language: at the root, or on a site in several languages at each language's
+// prefix, `/sv/` and `/en/`, where the root leads to the main language's.
 //
-// Where an Admin has chosen a page as the start page, in the Site settings,
-// Konzilo's startPages() gives its entry, and the route draws it as a page's
-// own route does: its title as its heading and its body through Konzilo's
-// Body, which renders each post list in it with its presentation and a form
-// with the site's form component; a canvas, its body alone, which the layout
-// gives neither header nor footer. The chosen page is at the start page's
-// address alone, the root, or on a site in several languages each language's
-// prefix, where its translation in that language is: its own address leads
-// here, and a post list with pages of its own has its later pages at
-// <start>page/2/ and on, /page/2/ or /sv/page/2/, which startPages() gives
-// too. Its head is the start page's, which Konzilo's Head writes from the
-// entry.
-//
-// Where none is chosen, or a language's translation of the chosen page
-// cannot serve, the start page is the site's own: its articles, newest first, each by
-// its teaser's headline and text, what Konzilo's article parts give where the
-// article has no teaser of its own. On a site in one language it is at the
-// root; on a site in several, each language's is at its prefix, `/sv/` and
-// `/en/`, with that language's articles alone, and the root leads to the main
-// language's.
-//
-// The main menu and the footer come from the site settings. Each link starts
-// at the site's base, so that it stays in a preview, which is served below a
-// base of its own.
-import { teaserHeadlineOf, teaserTextOf } from '@konzilo/core/article-parts';
+// Where an Admin has chosen a page as the start page, in the Site settings, startPages() gives its entry,
+// and it is drawn as a page is, without breadcrumbs; its own address leads here, and a post list with
+// pages of its own has its later pages at /page/2/ and on. Where none is chosen, or the chosen page has no
+// translation in a language, the start page is the site's own: the site's title and description, and its
+// newest articles in the language as cards.
 import Body from '@konzilo/core/astro/Body.astro';
 import CookieDeclaration from '@konzilo/core/astro/CookieDeclaration.astro';
+import { designPage } from '@konzilo/core/astro/design';
 import { builtInType } from '@konzilo/core/astro/helpers';
 import { entriesIn, entryUrl, startPages } from '@konzilo/core/astro/languages';
+import PageBody from '@konzilo/core/astro/page-parts/PageBody.astro';
+import TitleBand from '@konzilo/core/astro/page-parts/TitleBand.astro';
+import Cards from '@konzilo/core/astro/presentations/Cards.astro';
+import { siteSettings } from '@konzilo/core/astro/site-settings';
 import { render } from 'astro:content';
 import Site from '../layouts/Site.astro';
+
+// How many articles the site's own start page shows, at the most.
+const ARTICLES = 12;
 
 export function getStaticPaths() {
   return startPages('start');
@@ -39,27 +28,23 @@ export function getStaticPaths() {
 
 const { language, entry, page } = Astro.props;
 const Content = entry ? (await render(entry)).Content : null;
-const articles = entry ? [] : (await entriesIn('articles', language)).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const settings = (await siteSettings(Astro.url)) ?? {};
+await designPage(Astro, { entry, title: entry ? entry.data.title : settings.title, trail: false });
+const articles = entry ? [] : (await entriesIn('articles', language))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
+  .slice(0, ARTICLES)
+  .map((article) => ({ entry: article, url: entryUrl(article) }));
 ---
 {entry ? (
   <Site entry={entry} page={page}>
-    <main class="body-text">
-      {builtInType(entry) !== 'canvas' && <h1>{entry.data.title}</h1>}
+    <PageBody title={builtInType(entry) !== 'canvas'}>
       <Body post={entry} page={page}><Content /></Body>
       <CookieDeclaration />
-    </main>
+    </PageBody>
   </Site>
 ) : (
   <Site>
-    <main>
-      <ul class="post-list">
-        {articles.map((article) => (
-          <li>
-            <a href={entryUrl(article)}>{teaserHeadlineOf(article.data)}</a>
-            {teaserTextOf(article.data) && <p>{teaserTextOf(article.data)}</p>}
-          </li>
-        ))}
-      </ul>
-    </main>
+    {settings.title && <TitleBand deck={settings.search?.description} />}
+    {articles.length > 0 && <PageBody title={false}><Cards posts={articles} /></PageBody>}
   </Site>
 )}

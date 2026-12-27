@@ -7,7 +7,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { CATALOGUES } from '../src/catalogues.js';
 import { checkDesign } from '../src/design/check.js';
 import { wordsIn } from '../src/refusals.js';
 
@@ -129,10 +128,4 @@ test('names every fault of a design at once', () => {
   assert.deepEqual(checkDesign({ konzilo: 'x', values: { '--kz-a': 'red', '--kz-page-text-light': 'a;b' }, settings: { tabs: { 'rule-place': 'beside' } }, assets: { icon: 'icon.svg' } }).map(({ name }) => name), [
     'refusal.design-release', 'refusal.design-value-unknown', 'refusal.design-value-mark', 'refusal.design-setting-word', 'refusal.design-asset-missing',
   ]);
-});
-
-test('every refusal the check gives has its text in each language, and every text of a design\'s is one it gives', () => {
-  const code = readFileSync(new URL('../src/design/check.js', import.meta.url), 'utf8');
-  const given = new Set([...code.matchAll(/'(refusal\.design-[a-z-]+)'/g)].map(([, name]) => name));
-  for (const catalogue of Object.values(CATALOGUES)) assert.deepEqual(Object.keys(catalogue).filter((name) => name.startsWith('refusal.design-')).sort(), [...given].sort());
 });

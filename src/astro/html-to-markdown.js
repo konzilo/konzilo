@@ -4,6 +4,8 @@
 // marks with `data-konzilo-main`. Inside it, dialog, nav, script, style and template
 // are left out, and so are the right to object to counting without storage, the
 // visitor's control and no content, wherever a body or a template places it,
+// what stands beside the main content in the same <main>, marked with
+// `data-konzilo-beside`, such as the posts related to an article's,
 // the whole image a figure holds for the lightbox beside one cropped, and what
 // the core writes for paper alone, a link's note, the list of addresses and a
 // paged list's printed line (link-notes.js); an
@@ -15,6 +17,7 @@
 
 import { htmlToHast } from 'satteri';
 import { isFormulaBox, latexOf } from './formulas.js';
+import { BESIDE_MARK } from '../design/render/parts.js';
 import { styleAlignment } from './tables.js';
 
 // The mark of the element that holds a page's main content.
@@ -28,7 +31,7 @@ export const PRINT_MARK = 'data-konzilo-print';
 // content: this converter, and the link notes, which number the links of what
 // it keeps.
 export const LEFT_OUT = new Set(['dialog', 'nav', 'script', 'style', 'template']);
-export const LEFT_OUT_MARKS = ['data-konzilo-consent-objection', 'data-konzilo-whole', PRINT_MARK];
+export const LEFT_OUT_MARKS = ['data-konzilo-consent-objection', 'data-konzilo-whole', BESIDE_MARK, PRINT_MARK];
 
 const HEADINGS = { h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6 };
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'i', 'img', 'ins', 'kbd', 'mark', 'math', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'u', 'var', 'wbr']);

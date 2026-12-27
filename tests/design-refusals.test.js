@@ -1,0 +1,129 @@
+// Every refusal the catalogues have words for of a design (ADR 0100): each has a case here, which
+// makes it be given, by its name and values, and holds its words in each interface language. None
+// comes from the intake's reading of a post, whose refusals intake-refusals.test.js holds alike. A
+// refusal of a design the catalogues gain needs its case here.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { CATALOGUES } from '../src/catalogues.js';
+import { checkDesign } from '../src/design/check.js';
+import { checkedDesign, readDesign } from '../src/design/read.js';
+import { designStore } from '../src/design/store.js';
+import { MOST_FILES, MOST_UNPACKED, zipFiles } from '../src/design/zip.js';
+import { reasonIn } from '../src/refusals.js';
+import { sourceForgejo } from './lib/source-forgejo.js';
+
+const VALUE = '--kz-page-text-light';
+const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8H0z"/></svg>\n';
+const FACE = { family: 'Quay', weight: '400', upright: 'quay.woff2', license: 'OFL.txt' };
+
+// A design's own file, checked.
+const checked = (parts, files = []) => async () => checkDesign({ konzilo: '0.45', ...parts }, files);
+const value = (text) => checked({ values: { [VALUE]: text } });
+const face = (own, files = ['quay.woff2', 'OFL.txt']) => checked({ assets: { typefaces: [{ ...FACE, ...own }] } }, files);
+
+// A design as it comes, `parts` its file's and `files` those beside it.
+const text = (parts) => JSON.stringify({ konzilo: '0.45', ...parts });
+const read = (bytes) => async () => (await readDesign(Buffer.from(bytes), { runs: '0.45' })).refusals;
+const brought = (parts, files) => async () => (await checkedDesign(Buffer.from(text(parts)), new Map(Object.entries(files).map(([name, content]) => [name, Buffer.from(content)])), { runs: '0.45' })).refusals;
+
+// A zip of `files`, one of its bytes set, `at` from its last entry in the zip's own list of them, or
+// from its end.
+const zip = (...files) => zipFiles(files.map(([name, content = '']) => ({ name, content })));
+function altered(bytes, at, ...set) {
+  const from = bytes.lastIndexOf(Buffer.from('PK\x01\x02', 'latin1')) + at;
+  set.forEach((byte, index) => bytes.writeUInt8(byte, from + index));
+  return bytes;
+}
+
+// A site's design in its source, and what is asked of it.
+const site = (files, ask, options = {}) => async () => {
+  const forgejo = sourceForgejo(files);
+  return (await ask(designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', get: forgejo.get, pause: async () => {}, ...options }))).refusals;
+};
+const withLogo = zip(['design.json', text({ assets: { logo: 'mark.svg' } })], ['mark.svg', MARK]);
+
+// Each refusal by the words' key in its area: what makes it, and the values it carries.
+const cases = {
+  'design-shape': [read('no design'), {}],
+  'design-json': [read('{\n"konzilo" 1}'), { line: 2 }],
+  'design-release': [checked({ konzilo: '0.45.1' }), {}],
+  'design-newer': [read(text({ konzilo: '0.46' })), { needs: '0.46', runs: '0.45' }],
+  'design-part': [checked({ colours: {} }), { part: 'colours' }],
+  'design-object': [checked({ values: [] }), { part: 'values' }],
+  'design-list': [checked({ assets: { typefaces: {} } }), { part: 'assets.typefaces' }],
+  'design-value-unknown': [checked({ values: { '--kz-nothing': 'red' } }), { value: '--kz-nothing' }],
+  'design-value-text': [value(12), { value: VALUE }],
+  'design-value-empty': [value(''), { value: VALUE }],
+  'design-value-mark': [value('red; } body { display: none'), { value: VALUE, mark: ';' }],
+  'design-value-bracket': [value('rgb(0 0 0'), { value: VALUE }],
+  'design-value-string': [value('"red'), { value: VALUE }],
+  'design-value-comment': [value('red /*'), { value: VALUE }],
+  'design-value-backslash': [value('red\\'), { value: VALUE }],
+  'design-value-unreadable': [value('url(a b)'), { value: VALUE, given: 'url(a b)' }],
+  'design-value-reference': [value('var(--kz-nothing)'), { value: VALUE, property: '--kz-nothing' }],
+  'design-value-address': [value('url(https://example.com/a.png)'), { value: VALUE, address: 'https://example.com/a.png' }],
+  'design-value-itself': [value(`var(${VALUE})`), { value: VALUE }],
+  'design-value-ring': [checked({ values: { [VALUE]: 'var(--kz-page-border-light)', '--kz-page-border-light': `var(${VALUE})` } }), null],
+  'design-value-ratio': [checked({ values: { '--kz-space-band': 'calc(1rem * (100vw / 10rem))' } }), { value: '--kz-space-band' }],
+  'design-setting-unknown': [checked({ settings: { header: { colour: 'red' } } }), { setting: 'header.colour' }],
+  'design-setting-word': [checked({ settings: { tabs: { 'rule-place': 'beside' } } }), null],
+  'design-setting-width': [checked({ settings: { type: { lead: { 'features-from': 'wide' } } } }), { setting: 'type.lead.features-from', given: 'wide' }],
+  'design-asset-unknown': [checked({ assets: { photo: 'a.png' } }), { asset: 'photo' }],
+  'design-asset-path': [checked({ assets: { logo: '../a.png' } }), { asset: 'logo', given: '../a.png' }],
+  'design-asset-missing': [checked({ assets: { logo: 'a.png' } }), { asset: 'logo', given: 'a.png' }],
+  'design-typeface-lacks': [checked({ assets: { typefaces: [{ family: 'Quay', weight: '400', upright: 'quay.woff2' }] } }, ['quay.woff2']), { typeface: 'Quay', key: 'license' }],
+  'design-typeface-unknown': [face({ source: 'x' }), { typeface: 'Quay', key: 'source' }],
+  'design-typeface-value': [face({ weight: 'bold' }), { typeface: 'Quay', key: 'weight', given: 'bold' }],
+  'design-typeface-font': [face({ upright: 'quay.ttf' }), { typeface: 'Quay', key: 'upright', given: 'quay.ttf' }],
+  'design-typeface-missing': [face({}, ['OFL.txt']), { typeface: 'Quay', key: 'upright', given: 'quay.woff2' }],
+  'design-image': [brought({ assets: { logo: 'a.svg' } }, { 'a.svg': 'no picture' }), null],
+  'design-picture': [brought({ values: { [VALUE]: 'url(a.html)' } }, { 'a.html': MARK }), { file: 'a.html' }],
+  'design-font': [brought({ assets: { typefaces: [FACE] } }, { 'quay.woff2': 'no font', 'OFL.txt': 'OFL' }), { file: 'quay.woff2' }],
+  'design-license': [brought({ assets: { typefaces: [{ ...FACE, license: 'OFL.html' }] } }, { 'quay.woff2': 'no font', 'OFL.html': 'OFL' }), { file: 'OFL.html' }],
+  'design-zip-damaged': [read(withLogo.subarray(0, 100)), {}],
+  'design-zip-locked': [read(altered(zip(['design.json', '{}']), 8, 1)), {}],
+  'design-zip-packing': [read(altered(zip(['design.json', '{}']), 10, 14)), { file: 'design.json' }],
+  'design-zip-outside': [read(zip(['../design.json', '{}'])), { file: '../design.json' }],
+  'design-zip-link': [read(altered(zip(['design.json', '{}']), 40, 0xff, 0xa1)), { file: 'design.json' }],
+  'design-zip-twice': [read(zip(['design.json', '{}'], ['design.json', '{}'])), { file: 'design.json' }],
+  'design-zip-many': [read(zip(...Array.from({ length: MOST_FILES + 1 }, (_, index) => [`${index}.txt`]))), { most: MOST_FILES }],
+  'design-zip-large': [async () => read(zip(['a.txt', Buffer.alloc(MOST_UNPACKED + 1)]))(), { most: 50 }],
+  'design-zip-none': [read(zip(['mark.svg', MARK])), { file: 'design.json' }],
+  'design-zip-several': [read(zip(['a/design.json', '{}'], ['b/design.json', '{}'])), null],
+  'design-settings': [site({ 'settings.json': '{' }, (store) => store.importDesign(withLogo)), {}],
+  'design-purge': [site({}, (store) => store.importDesign(withLogo), { paused: () => true }), {}],
+  'design-first': [site({ 'settings.json': '{}' }, (store) => store.previousDesign()), {}],
+  'design-moved': [site({ 'design/design.json': text({}) }, (store) => store.previousDesign({ from: 'another' })), {}],
+};
+
+const PLACEHOLDER = /\\\{\w+\\\}/g;
+const asPattern = (words) => new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(PLACEHOLDER, '[\\s\\S]*')}$`);
+
+test('every refusal of a design in the catalogues has its case, and every case its words in each language', () => {
+  const covered = Object.keys(cases).map((key) => `refusal.${key}`).sort();
+  for (const catalogue of Object.values(CATALOGUES)) assert.deepEqual(Object.keys(catalogue).filter((name) => name.startsWith('refusal.design-')).sort(), covered);
+});
+
+for (const [key, [make, values]] of Object.entries(cases)) {
+  const name = `refusal.${key}`;
+  test(`${key}: ${(CATALOGUES.en[name] ?? '').slice(0, 70)}`, async () => {
+    const given = await make();
+    const found = given.find((one) => one.name === name);
+    assert.ok(found, `not among ${JSON.stringify(given)}`);
+    if (values !== null) assert.deepEqual(found.values, values);
+    assert.deepEqual(JSON.parse(JSON.stringify(found)), found, 'it travels as JSON');
+    for (const [language, catalogue] of Object.entries(CATALOGUES)) {
+      const words = reasonIn(language, found);
+      assert.match(words, asPattern(catalogue[name]));
+      assert.doesNotMatch(words, /undefined|\[object|\{\w+\}/, 'every value it needs is there');
+    }
+  });
+}
+
+test('gives no refusal of a design by a name the catalogues lack', () => {
+  const code = ['check', 'read', 'store', 'zip'].map((module) => readFileSync(new URL(`../src/design/${module}.js`, import.meta.url), 'utf8')).join('\n');
+  assert.deepEqual([...new Set([...code.matchAll(/'(refusal\.[a-z-]+)'/g)].map(([, name]) => name))].filter((name) => CATALOGUES.en[name] === undefined), []);
+});
