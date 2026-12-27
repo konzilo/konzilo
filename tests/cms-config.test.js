@@ -255,6 +255,7 @@ test('gives a term an image after its description, as a featured image is chosen
   assert.equal(field(inLanguages, 'description').i18n, true, 'and its description');
   assert.equal(image.chosenIn, undefined, 'on a site in one language, chosen where it is written');
   assert.deepEqual(['name', 'slug', 'parent'].map((name) => field(cmsConfig(siteDescription(several), place).collections.find((one) => one.name === 'categories').fields, name).i18n), [true, true, 'duplicate'], 'a name and a slug in each language');
+  assert.equal(field(config.collections.find((one) => one.name === 'categories').fields, 'slug').maxlength, 240, 'the most a slug may hold, said before the save');
 });
 
 test('shows the site\'s settings and groups in one file, and a menu in its own', () => {
@@ -1146,6 +1147,7 @@ describe('the document library', () => {
 
   test('is a collection of its own, in a folder of its own, each entry a PDF with its page count, its cover, its title and its slug', () => {
     const library = libraryOf(made());
+    assert.equal(library.fields.find(({ name }) => name === 'slug').maxlength, 240);
     assert.deepEqual([library.folder, library.format, library.extension, library.create, library.i18n], ['document-library', 'json', 'json', true, undefined]);
     assert.deepEqual(library.fields.map(({ name, widget, required }) => [name, widget, required]), [
       ['file', 'konzilo-document-file', true],

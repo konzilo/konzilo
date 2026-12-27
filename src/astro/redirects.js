@@ -41,6 +41,7 @@ import { PATTERNS, patternMatcher } from '../format/patterns.js';
 import {
   feedHolding, feedReason, fileRuleProblem, inOrder, isSource, keyOf, location, matcher, OTHER_ANSWERS, REDIRECT_STATUSES, REDIRECTS_FILE, reservedBy, SHOW,
 } from '../format/redirects.js';
+import { isPageable } from '../format/site-path.js';
 import { startPageFiles } from '../format/start-page.js';
 import { textsOf } from '../catalogues.js';
 import { languageTag, OLD_ADDRESSES, OTHER_ADDRESSES, readSiteDescription, SITE_DESCRIPTION_FILE } from '../site-description.js';
@@ -285,9 +286,9 @@ export function belowBase(base) {
 }
 
 // The file in the build's output folder `dir` (a URL) at the path of a
-// rule's source, or null for a source no file can be at: a redirect page is
-// `index.html` in the folder of a path, or the path itself for one that ends
-// in `.html`.
+// rule's source, or null for a source no file can be at, such as one a disk
+// has no room for: a redirect page is `index.html` in the folder of a path, or
+// the path itself for one that ends in `.html`.
 function fileAt(dir, from) {
   if (from.includes('?')) return null;
   let segments;
@@ -298,9 +299,14 @@ function fileAt(dir, from) {
   }
   if (segments.some((segment) => segment.includes('/') || segment === '.' || segment === '..')) return null;
   const last = segments.at(-1);
-  if (last === '' || !last.includes('.')) return join(fileURLToPath(dir), ...segments, 'index.html');
-  return /\.html?$/.test(last) ? join(fileURLToPath(dir), ...segments) : null;
+  if (last !== '' && last.includes('.') && !/\.html?$/.test(last)) return null;
+  const file = join(fileURLToPath(dir), ...segments, ...(last === '' || !last.includes('.') ? ['index.html'] : []));
+  return Buffer.byteLength(file) < MOST_PATH_BYTES && segments.every((segment) => Buffer.byteLength(segment) <= MOST_NAME_BYTES) ? file : null;
 }
+
+// What a disk has room for, in bytes: the name of a file or a folder, and a whole path, the byte that ends it among them.
+const MOST_NAME_BYTES = 255;
+const MOST_PATH_BYTES = process.platform === 'darwin' ? 1024 : 4096;
 
 // What `astro build` leaves for the rules, once its pages are written into
 // `dir`: each rule whose source a file of the release has is left out, each
@@ -320,7 +326,7 @@ export function buildRedirects(root, { dir, pages, based }) {
   for (const address of listPages) {
     const first = fileAt(dir, address);
     const second = fileAt(dir, `${address}page/2/`);
-    if (first === null || !existsSync(first) || existsSync(second)) continue;
+    if (first === null || !existsSync(first) || (second !== null && existsSync(second))) continue;
     if (!readFileSync(first, 'utf8').includes(`href="${based({ from: `${address}page/2/`, status: 404 }).from}"`)) continue;
     warnings.push(`the list with pages in the post at ${address} has no page 2, since the site's route for its type builds no later page: build them with postPages() from @konzilo/core/astro/post-lists`);
   }
@@ -423,6 +429,13 @@ export function devRedirects(root, { watcher, logger, pages = () => new Set(), b
     // which shows the site's 404 page, as a pattern's 404 or 410 does, with
     // the pattern's status.
     const found = patterns.answer(path, query);
+    // No page is at such an address, which Astro might lead on from by what it makes of it.
+    if (!isPageable(path)) {
+      if (found !== undefined && found.location !== null) return redirect(response, found.rule.status, found.location);
+      answerWith(response, found?.rule.status ?? 404);
+      request.url = `${base.replace(/\/$/, '')}${notFoundAt(path, prefixes, base)}`;
+      return next();
+    }
     if (found?.location === null) answerWith(response, found.rule.status, { instead: 404 });
     else if (found !== undefined) instead404(response, (raw) => redirect(raw, found.rule.status, found.location));
     return next();
@@ -433,6 +446,26 @@ export function devRedirects(root, { watcher, logger, pages = () => new Set(), b
   };
   return middleware;
 }
+
+// Astro's dev server leads an address that ends in more slashes than one to the same with one, as it has read it, before any
+// middleware of an integration's is asked. No page is at one that isPageable() refuses, so such an address keeps one slash
+// before Astro sees it, and devRedirects() finds nothing there. A Vite plugin, after Astro's own, whose middleware so comes
+// first.
+export const oneSlashLast = () => ({
+  name: 'konzilo:one-slash-last',
+  apply: 'serve',
+  enforce: 'post',
+  configureServer: (server) => () => {
+    server.middlewares.stack.unshift({
+      route: '',
+      handle(request, _response, next) {
+        const [path, query] = request.url.split(/(?=\?)(.*)/s);
+        if (!isPageable(path)) request.url = `${path.replace(/\/+$/, '/')}${query ?? ''}`;
+        next();
+      },
+    });
+  },
+});
 
 // Where the dev server renders the 404 page for a path below `base`: below
 // a language's prefix, of `prefixes`, on a site in several languages, at

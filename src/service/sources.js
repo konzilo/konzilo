@@ -25,6 +25,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { slugFrom } from '../format/article-parts.js';
+import { slugWithin } from '../format/slug.js';
 import { datasetFile, rowKeysIn } from '../format/datasets.js';
 import { DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER, documentEntryFiles, documentOriginalName, entrySlug } from '../format/documents.js';
 import { stemOf } from '../format/masters.js';
@@ -216,7 +217,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       if (held?.version === version && !missing) continue;
       const type = described.types[post.type];
       const path = held?.path ?? `${type.collection}/${tag ? `${tag}/` : ''}${newId()}.md`;
-      let slug = held?.slug;
+      let slug = slugWithin(held?.slug ?? '');
       if (missing && (await slugsIn(folderOf(path))).has(slug)) slug = null;
       if (!slug) {
         const taken = await slugsIn(folderOf(path));
@@ -232,7 +233,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
           const original = `${DOCUMENTS_FOLDER}/${await documentOriginalName(fileName, content)}`;
           const before = held?.documents.find((one) => documentKey(one.field, one.name) === documentKey(field.name, fileName)) ?? null;
           let entry = before?.entry;
-          let entrySlugGiven = before?.slug;
+          let entrySlugGiven = slugWithin(before?.slug ?? '');
           if (!before) {
             const taken = await entrySlugsTaken();
             entrySlugGiven = freeOf(slugFrom(stemOf(fileName)) || slugFrom(title) || 'document', taken);

@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { parseDocument } from 'yaml';
 
 import { slugFrom } from '../format/article-parts.js';
+import { LONGEST_SLUG, slugWithin } from '../format/slug.js';
 import { FEED_ITEM, ORIGINAL_ADDRESS } from '../format/feed-post.js';
 import { slugOf } from '../intake/post-file.js';
 import { postParts } from '../intake/source.js';
@@ -33,10 +34,13 @@ const lastStep = (link) => {
 };
 
 // A slug of `made` that none of `taken` is: `made`, else with `-2`, `-3` and on after it while that
-// is taken.
+// is taken, cut at a word where the two together would be too long.
 export function freeOf(made, taken) {
   if (!taken.has(made)) return made;
-  for (let count = 2; ; count += 1) if (!taken.has(`${made}-${count}`)) return `${made}-${count}`;
+  for (let count = 2; ; count += 1) {
+    const slug = `${slugWithin(made, LONGEST_SLUG - `-${count}`.length)}-${count}`;
+    if (!taken.has(slug)) return slug;
+  }
 }
 
 // A slug for a new post of `item` that none of `taken` is: one made from its title, else from the
@@ -57,10 +61,10 @@ export function slugHeld(text) {
 // `item`: as read.js reads it. `site`: the site description, as checked. `type`: the post's.
 // `seen`: when the item was first read. `now`: the moment of this read. `slug`: the post's, which
 // the feed reader chooses so that no other post of its type holds it, and which a changed title
-// keeps, so that its address stays; else one made as freeSlug() makes it. Gives { text, slug,
+// keeps, so that its address stays, cut where it is longer than a post can go out with; else one made as freeSlug() makes it. Gives { text, slug,
 // date, version, dropped }: the source file, and what it holds of each.
 export function feedPostFile(item, { site, type, seen, now, slug: kept = null }) {
-  const slug = kept ?? freeSlug(item);
+  const slug = kept === null ? freeSlug(item) : slugWithin(kept);
   const date = postDate(item, { seen, now });
   const version = itemVersion(item);
   const { body, dropped } = feedBody(item.text, { site, type, base: item.link ?? undefined });

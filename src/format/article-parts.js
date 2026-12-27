@@ -4,8 +4,10 @@
 // standfirst, the teaser with its image, headline and text, and the name in breadcrumbs, each
 // a field of the core's (site-description.js), the last falling back to a menu's label too. A part falls back to what the post's type has:
 // a page's and a canvas's teaser, with no eyebrow, main headline, standfirst or main image, to
-// its title, and to no text or image of its own. It imports nothing, so that the editor and
-// the build both run it.
+// its title, and to no text or image of its own. It imports nothing but the most a slug may hold,
+// so that the editor and the build both run it.
+
+import { LONGEST_SLUG, slugWithin } from './slug.js';
 
 // Arial's advance widths in thousandths of an em, regular and bold, for the characters a
 // Swedish or English text uses, read from the font files. Search engines measure a title in
@@ -72,10 +74,10 @@ export const fitWidth = (text, width, font) => cut(text, (one) => textWidth(one,
 export const fitLength = (text, length) => cut(text, (one) => [...one].length <= length);
 
 // A slug as WordPress makes one: lowercase, letters without their accents, å, ä and ö as a, a and
-// o, and anything but letters and digits a hyphen.
+// o, and anything but letters and digits a hyphen, cut at a word where it has more than `most` characters.
 const SPELLED = { æ: 'ae', ø: 'o', œ: 'oe', ß: 'ss', þ: 'th', ð: 'd', đ: 'd', ł: 'l', ı: 'i' };
-export function slugFrom(text = '') {
-  return String(text)
+export function slugFrom(text = '', most = LONGEST_SLUG) {
+  const made = String(text)
     .toLowerCase()
     .replace(/[æøœßþðđłı]/g, (letter) => SPELLED[letter])
     .normalize('NFKD')
@@ -83,6 +85,7 @@ export function slugFrom(text = '') {
     .replace(/&/g, ' ')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+  return slugWithin(made, most);
 }
 
 const given = (text) => (typeof text === 'string' && text.trim() !== '' ? text.trim() : '');
