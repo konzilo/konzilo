@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { versionKeyOf } from '../format/coming-version.js';
 import { DOCUMENTS_FOLDER } from '../format/documents.js';
 import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
-import { grantedWithin, grantsAny, mergedGranted, NOTHING_GRANTED } from '../granted.js';
+import { grantedWithin, grantsAny, NOTHING_GRANTED } from '../granted.js';
 import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure } from '../intake/words.js';
 import { commandWithin, TookTooLong } from './command.js';
@@ -327,7 +327,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       await content.prepare();
       held = await roles.read({ source, awaited });
       pushes = held.pushes ?? [];
-      const ran = await intake(source.folder, held, confirmed(), { granted: mergedGranted(grants) });
+      const ran = await intake(source.folder, held, confirmed(), { granted: grants.map(({ name: _name, id: _id, ...yes }) => yes) });
       report = ran.report;
       // The builder waits on no more pushes than a change that waits for its account to be named
       // waits on.
@@ -371,11 +371,12 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
       // A yes whose commit this build read is spent but for what of its removal is still to be made,
       // as while Forgejo has not named who pushed it (intake/granted-left.js), so that it never
       // waives the guard for a later post or row of the same key; one whose commit it has not read,
-      // or is not known yet, waits whole.
+      // or is not known yet, waits whole. What is left is a yes for the source as this build read it,
+      // so that the next looks only at what was saved since (still-granted.js).
       for (const { name, id, commit, ...granted } of grants) {
         if (commit === null || !await source.holds(commit)) continue;
         const left = grantedWithin(granted, report.grantedLeft ?? NOTHING_GRANTED);
-        if (grantsAny(left)) control.grantLeft(name, id, commit, left);
+        if (grantsAny(left)) control.grantLeft(name, id, head, left);
         else control.ungrant(name, id);
       }
       const keptOfSources = await keptInRelease(report.keptOfSources, { source, previous: previous?.release });
@@ -448,17 +449,20 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
 // stopped, and the function rejects with TookTooLong. A run for a share link's build names its own
 // content folder, `content`, and the post it shares, `share` (ADR 0032). A run for the check of the
 // waiting posts names the build's moment, `foresee`, and writes nothing (ADR 0031); one whose
-// `signal` aborts is stopped at once, and the function rejects with the signal's reason.
-export function intakeCommand({ program, siteFolder, contentFolder, environment, limit }) {
+// `signal` aborts is stopped at once, and the function rejects with the signal's reason. What a run
+// that ended well says of a file whose reading broke, which it refused alone, goes to the log, `warn`.
+export function intakeCommand({ program, siteFolder, contentFolder, environment, limit, warn = console.error }) {
   const command = commandWithin(limit);
-  return async (checkout, { admins, reviewers, pushers, unconfirmed = null }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null, granted = null } = {}) => {
-    const given = grantsAny(granted) ? grantedFile(granted) : null;
+  return async (checkout, { admins, reviewers, pushers, unconfirmed = null }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null, granted = [] } = {}) => {
+    const given = granted.some(grantsAny) ? grantedFile(granted) : null;
     const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, ...(unconfirmed ? ['--unconfirmed', unconfirmed] : []), '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(given ? ['--granted', given.file] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
     try {
-      const { stdout } = await command(process.execPath, args, { env: environment, signal });
+      const { stdout, stderr } = await command(process.execPath, args, { env: environment, signal });
+      if (stderr.trim() !== '') warn(stderr.trim());
       return { status: 0, report: JSON.parse(stdout) };
     } catch (error) {
       if (error instanceof TookTooLong || (signal?.aborted && error === signal.reason)) throw error;
+      if (error.code === STOPPED_BY_GUARD && error.stderr.trim() !== '') warn(error.stderr.trim());
       if (error.code === STOPPED_BY_GUARD) return { status: STOPPED_BY_GUARD, report: JSON.parse(error.stdout) };
       return { status: error.code ?? 1, detail: error.stderr ?? error.message };
     } finally {
@@ -467,8 +471,9 @@ export function intakeCommand({ program, siteFolder, contentFolder, environment,
   };
 }
 
-// What the Admins' yeses to data sources' runs held back say, `granted`, in a file of its own for
-// the intake to read, as a list of many rows is too long for a command line: { file, remove() }.
+// The Admins' yeses to data sources' runs held back, `granted`, each with the commit it was written
+// for, in a file of its own for the intake to read, as a list of many rows is too long for a command
+// line: { file, remove() }.
 function grantedFile(granted) {
   const folder = mkdtempSync(join(tmpdir(), 'konzilo-granted-'));
   const file = join(folder, 'granted.json');

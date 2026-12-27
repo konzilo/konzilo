@@ -11,7 +11,7 @@ import { after, describe, test } from 'node:test';
 
 import { sourcesControl } from '../src/sources/control.js';
 
-const root = mkdtempSync(join(tmpdir(), 'konzilo-sources-control-'));
+const root = mkdtempSync(join(tmpdir(), `konzilo-sources-control-${process.pid}-`));
 after(() => rmSync(root, { recursive: true, force: true }));
 let made = 0;
 const freshFolder = () => join(root, String((made += 1)));

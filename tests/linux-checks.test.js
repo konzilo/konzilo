@@ -42,7 +42,7 @@ const pin = (key) => spawnSync('sh', [join(core, 'scripts/versions'), key], { en
 // scripts/linux.sh run with a stand-in for Docker first on the path, which writes the arguments it
 // was given, each ended by a NUL, and exits with `status`.
 const linux = (args, { status = 0 } = {}) => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-linux-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-linux-${process.pid}-`)));
   try {
     mkdirSync(join(folder, 'bin'));
     mkdirSync(join(folder, 'checkout'));

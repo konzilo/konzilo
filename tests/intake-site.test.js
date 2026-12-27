@@ -545,7 +545,7 @@ test('keeps its master while the term\'s file names it, a refused post\'s kept o
     assert.deepEqual(refused.keep, ['articles/a-story.md', 'authors/ada-lind.json', master]);
     const without = authored(undefined, {});
     assert.equal(stays(without), false);
-    const content = mkdtempSync(join(tmpdir(), 'konzilo-term-image-'));
+    const content = mkdtempSync(join(tmpdir(), `konzilo-term-image-${process.pid}-`));
     try {
       const contentSite = siteDescription(declared);
       const asFolder = (result) => ({ ...result, files: result.files.map(({ path, contents }) => ({ path, contents: Buffer.from(contents) })) });

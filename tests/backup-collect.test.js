@@ -22,7 +22,7 @@ import { purgeControl } from '../src/purge/control.js';
 import { claimWhileAsked } from '../src/trial/claim.js';
 import { git, ORIGINAL, sha256, siteVolumes } from './lib/site-volumes.mjs';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-collect-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-backup-collect-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const { folders, lfsPath } = siteVolumes(folder);

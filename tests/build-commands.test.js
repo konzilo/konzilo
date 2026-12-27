@@ -75,7 +75,7 @@ describe('a command a build waits for', () => {
   const started = [];
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-build-commands-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-build-commands-${process.pid}-`));
   });
   after(() => {
     for (const pid of started) if (alive(pid)) process.kill(pid, 'SIGKILL');
@@ -150,6 +150,14 @@ describe('a command a build waits for', () => {
     // The intake's own arguments follow the program; the stand-in prints at any of them.
     const ran = await intake('--print', { admins: 'a', reviewers: 'r', pushers: 'p' }, null);
     assert.deepEqual(ran, { status: 0, report: { baseline: true, concurrent: false } });
+  });
+
+  test('tells the log what an intake that ended well says of a file whose reading broke', async () => {
+    const root = newSite({ 'says.mjs': 'console.error("konzilo-intake: a.md could not be read"); console.log("{}");' }, 'true');
+    const told = [];
+    const intake = intakeCommand({ program: join(root, 'says.mjs'), siteFolder: root, contentFolder: root, environment: environment(root), limit: 60_000, warn: (words) => told.push(words) });
+    assert.equal((await intake(root, { admins: 'a', reviewers: 'r', pushers: 'p' }, null)).status, 0);
+    assert.deepEqual(told, ['konzilo-intake: a.md could not be read']);
   });
 
   test('runs the search documents with V8\'s baseline compiler on the main thread', async () => {

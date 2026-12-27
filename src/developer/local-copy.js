@@ -12,11 +12,10 @@ import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
-import { formerPackages } from '../former-packages.js';
-import { formerStyles } from '../former-styles.js';
+import { formerNamesTold, formerPackages } from '../former-packages.js';
+import { noSite, passwordsMissing, settingsMissing } from '../local-copy-files.js';
 import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { packagesRefusal, siteRefusal } from '../site-packages.js';
-import { passwordsMissing } from './local-passwords.js';
 import { composeTooOld, hasOverlay, letContainersRead, passwordElsewhere } from './person-overlay.js';
 import { thisPerson, userOn } from './person.js';
 
@@ -29,20 +28,6 @@ const RUNS_CODE = ['up', 'dev', 'build', 'run'];
 // Those of them that make the site's pages, which a former name in its own styles changes the look of.
 const MAKES_PAGES = ['up', 'dev', 'build'];
 
-// What the site at `site`, whose pages are made, is told that stops nothing, as lines: the former names
-// in its own styles, and the packages made for the core by its former name.
-export const formerNamesTold = (site) => [...formerStyles(site), ...formerPackages(site)];
-
-// Whether the folder `site` is one Konzilo's command takes for a site's (src/launcher/site.js).
-function isSites(site) {
-  if (existsSync(join(site, 'site-description.json'))) return true;
-  try {
-    return JSON.parse(readFileSync(join(site, 'package.json'), 'utf8'))?.engines?.konzilo !== undefined;
-  } catch {
-    return false;
-  }
-}
-
 // The site at `site`, checked before anything runs on it: a site's folder, holding its
 // package.json and `.env`, that lists neither the core nor Astro and, where its code is run, imports
 // the core by its package's name. `command` names what was run. One refused as its pages were to be made
@@ -50,8 +35,9 @@ function isSites(site) {
 // change at once.
 export function checkedSite(site, command) {
   const [manifest, settings] = ['package.json', '.env'].map((name) => existsSync(join(site, name)));
-  if (manifest && !settings && isSites(site)) throw new LocalCopyRefusal(`${site} holds no .env, the settings of the site's local copy: run konzilo new-site <the site's name> in another folder, and copy .env and local-secrets/ from the site it makes`);
-  if (!manifest || !settings) throw new LocalCopyRefusal(`${site} holds no site: run konzilo ${command} in a site's folder, which holds its package.json and .env`);
+  const missing = manifest ? settingsMissing(site) : null;
+  if (missing) throw new LocalCopyRefusal(missing);
+  if (!manifest || !settings) throw new LocalCopyRefusal(noSite(site, command));
   const refused = RUNS_CODE.includes(command) ? siteRefusal(site) : packagesRefusal(readFileSync(join(site, 'package.json'), 'utf8'));
   if (refused) throw new LocalCopyRefusal([...(MAKES_PAGES.includes(command) ? formerNamesTold(site) : []), refused].join('\n'));
   return site;

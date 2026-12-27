@@ -39,7 +39,7 @@ const scheduledDemo = (site) => {
 describe('a demo content file dated ahead, which is a scheduled post', () => {
   let site;
   before(() => {
-    site = mkdtempSync(join(tmpdir(), 'konzilo-demo-scheduled-'));
+    site = mkdtempSync(join(tmpdir(), `konzilo-demo-scheduled-${process.pid}-`));
     scheduledDemo(site);
   });
   after(() => rmSync(site, { recursive: true, force: true }));
@@ -74,7 +74,7 @@ describe('a demo content file dated ahead, which is a scheduled post', () => {
 
   // A copy that leaves the post out has no page at its address, which nothing else says.
   test('is named, where a copy leaves it out, by each link and menu entry of what it copies that leads to it, refusing nothing', () => {
-    const demo = mkdtempSync(join(tmpdir(), 'konzilo-demo-leading-'));
+    const demo = mkdtempSync(join(tmpdir(), `konzilo-demo-leading-${process.pid}-`));
     try {
       mkdirSync(join(demo, 'articles'));
       mkdirSync(join(demo, 'menus'));
@@ -114,7 +114,7 @@ const draftDemo = (site) => {
 describe('a demo content file that says it is a draft', () => {
   let site;
   before(() => {
-    site = mkdtempSync(join(tmpdir(), 'konzilo-demo-draft-'));
+    site = mkdtempSync(join(tmpdir(), `konzilo-demo-draft-${process.pid}-`));
     draftDemo(site);
   });
   after(() => rmSync(site, { recursive: true, force: true }));
@@ -156,7 +156,7 @@ describe('a demo content file that says it is a draft', () => {
   // Its date, where it has one, is its moment, as an editor's draft keeps the date it was given,
   // from which the live preview shows it; it stays a draft.
   test('is a draft dated ahead too, in the seed with its date and in a copy, which leaves it out as a draft', () => {
-    const demo = mkdtempSync(join(tmpdir(), 'konzilo-demo-draft-ahead-'));
+    const demo = mkdtempSync(join(tmpdir(), `konzilo-demo-draft-ahead-${process.pid}-`));
     try {
       mkdirSync(join(demo, 'demo-content/articles'), { recursive: true });
       writeFileSync(join(demo, 'demo-content/articles/the-spring-lamps.md'), draftFile('The spring lamps', MOMENT));
@@ -172,7 +172,7 @@ describe('a demo content file that says it is a draft', () => {
   // `draft` is the one status demo content says; the seed and a copy read any other as none, and
   // so agree on what a post is.
   test('is the one status demo content says, the seed reading another as none, as a copy does', () => {
-    const demo = mkdtempSync(join(tmpdir(), 'konzilo-demo-status-'));
+    const demo = mkdtempSync(join(tmpdir(), `konzilo-demo-status-${process.pid}-`));
     try {
       mkdirSync(join(demo, 'demo-content/articles'), { recursive: true });
       writeFileSync(join(demo, 'demo-content/articles/the-winter-lamps.md'), `---\ntitle: "The winter lamps"\nstatus: "published"\ndate: ${MOMENT}\n---\n\nThe lamps are lit.\n`);
@@ -202,7 +202,7 @@ test('the core\'s demo content holds one draft, an article, which the live previ
   const previewed = intake({ files, site: template, now, images: namedImages(), preview: [drafts[0].path] });
   assert.deepEqual(previewed.refusals, []);
   assert.match(previewed.files.find(({ path }) => path === 'articles/distant-workshops-and-the-river.md').contents, /^headline: "Distant workshops and the river"$/m);
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-core-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-core-${process.pid}-`));
   try {
     const copied = copyDemoContent(site, join(site, 'content'), { now });
     assert.deepEqual([copied.drafts, copied.scheduled], [['articles/distant-workshops-and-the-river.md'], []]);
@@ -216,7 +216,7 @@ test('the core\'s demo content holds one draft, an article, which the live previ
 // endings: the seed and a copy without Compose read each as the content format does, and agree
 // that the post is scheduled.
 test('reads a date dated ahead as the content format does, quoted singly, with a comment, or with Windows line endings', () => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-dates-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-dates-${process.pid}-`));
   try {
     mkdirSync(join(site, 'demo-content/articles'), { recursive: true });
     const forms = {
@@ -239,7 +239,7 @@ test('reads a date dated ahead as the content format does, quoted singly, with a
 // scheduled, whatever its date; the start page an Admin chose, dated ahead, waits in the seed and
 // is left out by a copy, as any post dated ahead.
 test('never schedules the page for addresses not found, dated ahead, in the seed or a copy, and schedules a chosen start page in both alike', () => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-root-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-root-${process.pid}-`));
   try {
     mkdirSync(join(site, 'demo-content/articles'), { recursive: true });
     writeFileSync(join(site, 'demo-content/articles/lamps-along-the-quay.md'), contentFile('Lamps along the quay', '2026-10-20T08:00:00Z'));
@@ -259,7 +259,7 @@ test('never schedules the page for addresses not found, dated ahead, in the seed
 // A chosen start page's file holds its own slug, so the seed gives it back to the source, and the
 // site puts it at its own address again once it is no longer chosen.
 test('takes a chosen start page through the seed with its own slug, which it has again once no longer chosen', () => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-start-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-start-${process.pid}-`));
   try {
     mkdirSync(join(site, 'demo-content/articles'), { recursive: true });
     writeFileSync(join(site, 'demo-content/articles/lamps-along-the-quay.md'), contentFile('Lamps along the quay', '2026-10-20T08:00:00Z'));
@@ -281,7 +281,7 @@ test('takes a chosen start page through the seed with its own slug, which it has
 
 // In a hierarchical type the start page keeps its parent too, and its children their parent.
 test('takes a chosen start page below another, with children of its own, through the seed to the same places', () => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-start-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-start-${process.pid}-`));
   const pages = siteDescription({ language: 'en_GB', types: { section: { label: 'Section', plural: 'Sections', collection: 'pages', address: '/{path}/', hierarchical: true, elements: ['paragraph'], fields: { date: {} } } } });
   try {
     mkdirSync(join(site, 'demo-content/pages/about/welcome'), { recursive: true });
@@ -314,7 +314,7 @@ describe('konzilo-demo-content', () => {
   };
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-demo-content-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-demo-content-${process.pid}-`));
   });
 
   after(() => rmSync(folder, { recursive: true, force: true }));
@@ -402,7 +402,7 @@ describe('konzilo-demo-content', () => {
 // An editor's menu entry or link to a term's page is a reference by the term's ID, as one to a post's is, so the seed
 // gives back the ID that the published file keeps, and the site tells the entry from a link to the same address.
 test('takes a menu entry and a body\'s link to a term\'s page through the seed as references by the term\'s ID', () => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-terms-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-terms-${process.pid}-`));
   const article = siteDescription({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1280 }, menus: { main: { label: 'Main menu' } }, types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } }, taxonomies: { category: { address: '/category/{path}/' } } });
   try {
     mkdirSync(join(site, 'demo-content/articles'), { recursive: true });
@@ -436,7 +436,7 @@ test('takes a menu entry and a body\'s link to a term\'s page through the seed a
 });
 
 test('starts the image library with each picture a post shows, its alt text and its focal point copied as the post holds them', () => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-library-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-library-${process.pid}-`));
   try {
     const article = siteDescription({ language: 'en_GB', images: { smallestWidth: 400, displayWidth: 1280 }, types: { article: { collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } } });
     mkdirSync(join(site, 'demo-content/articles'), { recursive: true });
@@ -491,7 +491,7 @@ describe('a document of the demo content', () => {
   const rotaOriginal = `documents/winter-rota-${sha(ROTA).slice(0, 10)}.pdf`;
   let site;
   before(() => {
-    site = mkdtempSync(join(tmpdir(), 'konzilo-demo-documents-'));
+    site = mkdtempSync(join(tmpdir(), `konzilo-demo-documents-${process.pid}-`));
     const demo = join(site, 'demo-content');
     for (const folder of ['articles', 'reports', 'documents', 'media']) mkdirSync(join(demo, folder), { recursive: true });
     writeFileSync(join(demo, 'media', COVER), 'a master');

@@ -14,7 +14,7 @@ import { backupMarks, collectionFor, collectionMark, HELD_AHEAD, HOLDER, holderO
 import { buildControl } from '../src/build/record.js';
 import { removeMarkIf } from '../src/mark-file.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-marks-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-backup-marks-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 test('lets one collection run at a time, and holds the saves for it alone', () => {
@@ -135,7 +135,7 @@ test('takes away a mark found left behind only where it still says what was read
 });
 
 test('keeps the word that an update took a backup until the update has ended, whatever collects and sweeps meanwhile', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-marks-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-backup-marks-${process.pid}-`));
   try {
     const marks = backupMarks(folder);
     assert.equal(marks.keepsEach(), false);

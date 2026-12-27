@@ -50,7 +50,7 @@ describe('a local copy\'s commands', () => {
   let core;
 
   before(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-local-copy-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-local-copy-${process.pid}-`)));
     site = join(root, 'lantern');
     bin = join(root, 'bin');
     core = join(root, 'release/core');
@@ -263,9 +263,10 @@ describe('a local copy\'s commands', () => {
     const cloned = join(root, 'cloned');
     mkdirSync(cloned, { recursive: true });
     writeFileSync(join(cloned, 'package.json'), '{ "name": "cloned", "engines": { "konzilo": "0.42" } }\n');
-    for (const args of [['up'], ['down'], ['dev']]) {
+    const every = [['up'], ['down'], ['code'], ['compose', 'ps'], ['dev'], ['build'], ['run', 'check'], ['eject'], ['export', '--scrubbed', '--unlocked'], ['import', 'archive.tar'], ['restore', '--list'], ['first-password', 'anna'], ['start'], ['design', 'import', 'package.json'], ['design', 'export'], ['design', 'previous']];
+    for (const args of every) {
       const refused = spawnSync(process.execPath, [command, ...args], { cwd: cloned, env: env({ KONZILO_SITE_DIR: cloned }), encoding: 'utf8' });
-      assert.equal(refused.status, 1, args[0]);
+      assert.equal(refused.status, 1, args.join(' '));
       assert.equal(refused.stderr, `konzilo: ${cloned} holds no .env, the settings of the site's local copy: run konzilo new-site <the site's name> in another folder, and copy .env and local-secrets/ from the site it makes\n`);
     }
     assert.deepEqual(calls(), []);
@@ -332,7 +333,7 @@ describe('a local copy\'s commands', () => {
       writeFileSync(join(site, 'compose.override.yaml'), 'services: {}\n');
       try {
         resolved(secrets(), own);
-        refuses([`the site's Compose files take the secret account-password-ebba from ${own}, which is not there: write it in that file, and run konzilo up again`]);
+        refuses([`the site's Compose files take the secret account-password-ebba from ${own}, which is not there: write it in that file, and run the command again`]);
         writeFileSync(own, 'known\n');
         assert.equal(run(['up']).status, 0);
       } finally {
@@ -387,9 +388,11 @@ describe('a local copy\'s commands', () => {
   test('refuses a folder that is no site\'s, and runs nothing', () => {
     const elsewhere = join(root, 'elsewhere');
     mkdirSync(elsewhere, { recursive: true });
-    const refused = spawnSync(process.execPath, [command, 'up'], { cwd: elsewhere, env: env({ KONZILO_SITE_DIR: '' }), encoding: 'utf8' });
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /^konzilo: .*\/elsewhere holds no site: run konzilo up in a site's folder, which holds its package\.json and \.env$/m);
+    for (const args of [['up'], ['export', '--scrubbed', '--unlocked'], ['import', 'archive.tar'], ['restore', '--list'], ['first-password', 'anna'], ['design', 'previous']]) {
+      const refused = spawnSync(process.execPath, [command, ...args], { cwd: elsewhere, env: env({ KONZILO_SITE_DIR: '' }), encoding: 'utf8' });
+      assert.equal(refused.status, 1, args[0]);
+      assert.equal(refused.stderr, `konzilo: ${elsewhere} holds no site: run konzilo ${args[0]} in a site's folder, which holds its package.json and .env\n`);
+    }
     assert.deepEqual(calls(), []);
   });
 

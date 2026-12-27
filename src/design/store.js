@@ -9,9 +9,10 @@
 //
 // The site takes a change to its design, and to its settings, from an Admin alone (ADR 0008), so what
 // somebody else has pushed is no design of the site's: not the one that stands, not the one an export
-// gives, and not the one before. Who pushed a save its message cannot say, so that is asked of whoever
-// can read Forgejo's feed. A design the site has once taken stays one, though who saved it is an Admin
-// no more.
+// gives, and not the one before. Whom each file is from is told by the rule the intake goes by
+// (whose.js), over the commits made since the last build, which says how the source stood before them.
+// Who pushed a save its message cannot say, so that is asked of whoever can read Forgejo's feed. A
+// design the site has once taken stays one, though who saved it is an Admin no more.
 //
 // Every save is made against the source as it stands: each file is held to the version that was read,
 // and where another save came first, everything is read and worked out again. So of two imports at the
@@ -21,6 +22,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 
+import { fileHistory } from '../file-history.js';
 import { filesAt } from '../forgejo.js';
 import { saveAgain } from '../forgejo-saves.js';
 import { MEDIA_FOLDER, mediaOriginal, uploadedName } from '../format/masters.js';
@@ -33,13 +35,14 @@ import { Refused, refuse } from './refused.js';
 import { savedCommit } from './saved-commit.js';
 import { broughtForward, runningRelease } from './steps.js';
 import { DEFAULT_DESIGN } from './whole.js';
+import { designSaves, inDesign, savedWhole, SETTINGS_PATH, settingsSave } from './whose.js';
 import { zipFiles } from './zip.js';
 
 const BRANCH = 'main';
-const SETTINGS_PATH = 'settings.json';
 const DEFAULT_FOLDER = new URL('./default/', import.meta.url);
-// How many of a file's commits are asked for at a time.
-const COMMITS = 20;
+// How many commits are asked for at a time, and how many of them are read at once.
+const COMMITS = 50;
+const AT_ONCE = 8;
 // How often a save looks whether it is held still, and for how long at most, in ms: a backup holds the
 // saves for a few seconds, and an update for as long as it moves the site's data.
 const LOOKS = 500;
@@ -151,9 +154,10 @@ async function* savedAs(files, about) {
  * @param {object} options.known Which saves the site takes, as Forgejo and the last build have it:
  *   `pushersOf(saves)`, who pushed each of the commits `{ sha, date }`, `{ [sha]: login | null }`, null
  *   where nobody is known to have; `admins()`, the accounts whose change the site takes as an Admin's;
- *   and `built()`, what the last build said, `{ taken, settings }`, or null before a first: `taken`, the
- *   mark of each save of a design the site has taken, the one it is drawn in last (savedMark()), and
- *   `settings`, the SHA-256 of the settings it last took.
+ *   and `built()`, what the last build said, `{ taken, settings, history }`, or null before a first:
+ *   `taken`, the mark of each save of a design the site has taken, the one it is drawn in last
+ *   (savedMark()), `settings`, the SHA-256 of the settings it last took, and `history`, as knownHistory()
+ *   of whose.js gives it.
  * @param {{ smallestWidth: number | null, displayWidth: number | null } | null} [options.images] The
  *   widths the site's description asks of an image.
  * @param {() => boolean} [options.paused] Whether nothing may be saved just now, since an Admin's
@@ -228,52 +232,137 @@ export function designStore({ forgejo, repository, token, known, images: widths 
     const beside = new Map([...versions].map(([path, version]) => [path.slice(DESIGN_FOLDER.length + 1), version]));
     return savedMark(by, versions.has(DESIGN_PATH) ? (await bytesAt(DESIGN_PATH, ref)).toString('utf8') : null, beside);
   };
-  // Whether the site has taken what the commit `ref` left, saved by `by`, who is no Admin.
-  const designTaken = async (ref, by) => {
-    const taken = known.built()?.taken ?? [];
-    return taken.length > 0 && taken.includes(await markOf(await standing(ref), by));
-  };
   const settingsTaken = async (ref) => {
     const accepted = known.built()?.settings ?? null;
     const bytes = accepted === null ? null : await bytesAt(SETTINGS_PATH, ref);
     return bytes !== null && createHash('sha256').update(bytes).digest('hex') === accepted;
   };
 
-  // The saves of `path`, a file or a folder of the source, up to the commit `head`, that the site takes,
-  // newest first, `most` at most: an Admin's, and one `taken(commit, login)` says it has taken. Gives
-  // `{ saves, passed }`, `passed` whether one it does not take is newer than them all. Each save is
-  // `{ commit, ref, parent, at, login, file, by }`, `ref` the commit to read it at: a migration step's
-  // save is no change of its own, and only wrote the one before it in a newer release's shape.
-  const savesOf = async (path, head, most, taken) => {
-    const saves = [];
-    const admins = new Set(await known.admins());
-    let passed = false;
-    let ref = null;
-    for (let page = 1; ; page += 1) {
-      const answer = await found(`/commits?sha=${encodeURIComponent(head)}&path=${encodeURIComponent(path)}&limit=${COMMITS}&page=${page}&stat=false&verification=false&files=false`);
-      const shown = answer === null ? [] : await answer.json();
-      const dated = shown.map(({ sha, created, commit, parents }) => ({ sha, date: created ?? commit?.committer?.date ?? null, parent: parents?.[0]?.sha ?? null, message: commit?.message }));
-      const pushers = dated.length === 0 ? {} : await known.pushersOf(dated.map(({ sha, date }) => ({ sha, date })));
-      for (const { sha, date, parent, message: about } of dated) {
-        const login = pushers[sha] ?? null;
-        ref ??= sha;
-        if (login === MIGRATOR) continue;
-        if (login !== null && (admins.has(login) || await taken(sha, login))) {
-          saves.push({ commit: sha, ref, parent, at: date, login, ...said(about) });
-          if (saves.length === most) return { saves, passed };
-        } else passed ||= saves.length === 0;
-        ref = null;
+  // The commits the source at `head` stands on, each `{ sha, parents, date, message }`: those made since
+  // `since`, or every one for null. null where `since` is not among what it stands on, as after a purge.
+  const commitsTo = async (head, since) => {
+    const listed = [];
+    for (let page = 1; head !== since; page += 1) {
+      const answer = await asked(`/commits?sha=${encodeURIComponent(head)}${since === null ? '' : `&not=${encodeURIComponent(since)}`}&limit=${COMMITS}&page=${page}&stat=false&verification=false&files=false`);
+      if (!answer.ok) {
+        await answer.arrayBuffer().catch(() => {});
+        if (since !== null) return null;
+        throw new Error(`Forgejo answered ${answer.status} to the source's commits`);
       }
-      if (shown.length < COMMITS) return { saves, passed };
+      const shown = await answer.json();
+      listed.push(...shown.map(saidBy));
+      if (shown.length < COMMITS) break;
     }
+    return since === null || head === since || listed.some(({ parents }) => parents.includes(since)) ? listed : null;
   };
-  // The saves of a design. Every one changes its folder (SAVED_PATH).
-  const designsOf = (head, most) => savesOf(DESIGN_FOLDER, head, most, designTaken);
+  const saidBy = ({ sha, created, commit, parents }) => ({ sha, parents: (parents ?? []).map((parent) => parent.sha), date: created ?? commit?.committer?.date ?? null, message: commit?.message });
+
+  // The design's and the settings' history up to the commit `head`, as whose.js reads it, from what the last
+  // build said on, `before`, or the whole of it where the build said nothing of what `head` stands on.
+  const historyTo = async (head) => {
+    const said = known.built()?.history ?? null;
+    const since = said === null ? null : await commitsTo(head, said.at);
+    const before = since === null ? null : said;
+    const listed = since ?? await commitsTo(head, null);
+    const shas = new Set(listed.map(({ sha }) => sha));
+    // What the listed ones stand on. The build's commit stands on every other of them.
+    const older = [...new Set(listed.flatMap(({ parents }) => parents))].filter((sha) => !shas.has(sha) && sha !== before?.at);
+    const all = [...listed, ...(before === null ? [] : [{ sha: before.at, parents: older }]), ...older.map((sha) => ({ sha, parents: [] }))];
+
+    // The version of each file of the design's folder, and of the settings, at each commit, and how large
+    // the design's own is.
+    const sizes = new Map();
+    const folders = new Map();
+    const held = new Map();
+    const at = new Map();
+    for (let from = 0; from < all.length; from += AT_ONCE) {
+      await Promise.all(all.slice(from, from + AT_ONCE).map(async ({ sha }) => {
+        const { tree = [] } = await (await there(`/git/trees/${encodeURIComponent(sha)}`)).json();
+        const id = (path, type) => tree.find((one) => one.path === path && one.type === type)?.sha ?? null;
+        const folder = id(DESIGN_FOLDER, 'tree');
+        if (!folders.has(folder)) folders.set(folder, folder === null ? [] : filesAt(there, folder));
+        const files = await folders.get(folder);
+        const settings = id(SETTINGS_PATH, 'blob');
+        // One map for all the commits that hold the same, since a long history has many of them.
+        const both = `${folder} ${settings}`;
+        if (!held.has(both)) held.set(both, new Map([...files.map(({ path, version }) => [`${DESIGN_FOLDER}/${path}`, version]), ...(settings === null ? [] : [[SETTINGS_PATH, settings]])]));
+        at.set(sha, held.get(both));
+        sizes.set(sha, files.find(({ path }) => path === DESIGN_FILE)?.size ?? 0);
+      }));
+    }
+    const versionsAt = (sha) => at.get(sha) ?? new Map();
+    const differing = ([one, other]) => {
+      const [here, now] = [versionsAt(one), versionsAt(other)];
+      return new Set([...new Set([...here.keys(), ...now.keys()])].filter((path) => here.get(path) !== now.get(path)));
+    };
+    const history = fileHistory(all.map((commit) => ({ ...commit, changed: shas.has(commit.sha) && commit.parents.length < 2 ? differing([commit.parents[0] ?? null, commit.sha]) : [] })), head, (pairs) => pairs.map(differing));
+
+    // Who pushed each commit that changed any of them.
+    const changing = history.commits.filter(({ sha, changed }) => shas.has(sha) && [...changed].length > 0);
+    const pushers = changing.length === 0 ? {} : await known.pushersOf(changing.map(({ sha, date }) => ({ sha, date })));
+    const admins = new Set(await known.admins());
+    const by = (sha) => pushers[sha] ?? null;
+    const admin = (login) => login !== null && admins.has(login);
+    const marks = new Map();
+    for (const { sha, changed } of changing) {
+      if (admin(by(sha)) && new Set(changed).has(SAVED_PATH)) marks.set(sha, (await bytesAt(SAVED_PATH, sha))?.toString('utf8') ?? null);
+    }
+    const every = new Set([...at.values()].flatMap((versions) => [...versions.keys()]));
+    const whole = savedWhole(history, { counts: (sha) => admin(by(sha)), markAt: (sha) => marks.get(sha) ?? null, files: [DESIGN_PATH, ...every].filter(inDesign) });
+    return {
+      history,
+      before,
+      options: {
+        from: head,
+        by,
+        admin,
+        reading: { passes: (sha) => by(sha) === MIGRATOR, covers: (commit) => (commit.sha === before?.at ? [DESIGN_PATH, ...every, SETTINGS_PATH] : whole(commit)) },
+      },
+      versionsAt,
+      sizeAt: (sha) => sizes.get(sha) ?? 0,
+    };
+  };
+  // Read once for each commit, which never changes, while the last build is the same.
+  let read = { head: null };
+  const historyAt = (head) => {
+    const built = known.built();
+    if (read.head !== head || read.at !== (built?.history?.at ?? null)) read = { head, at: built?.history?.at ?? null, history: historyTo(head) };
+    return read.history;
+  };
+
+  // The saves of a design that the site takes, up to the commit `head`, newest first, `most` at most, and
+  // whether the source as `head` left it holds the newest: `{ saves, stands }`. Each save is `{ commit, ref,
+  // parent, at, login, file, by }`, `ref` the commit to read it at.
+  const designsOf = async (head, most) => {
+    const { history, before, options, versionsAt, sizeAt } = await historyAt(head);
+    const takes = (path) => before.files.includes(path) || (path !== DESIGN_PATH && !versionsAt(before.at).has(path));
+    const { stands, saves } = await designSaves(history, {
+      ...options,
+      most,
+      versionsAt: async (sha) => new Map([...versionsAt(sha)].filter(([path]) => inDesign(path))),
+      textAt: async (sha) => (sizeAt(sha) > MOST_BYTES ? '' : (await bytesAt(DESIGN_PATH, sha)).toString('utf8')),
+      taken: known.built()?.taken ?? [],
+      known: before === null ? null : { ...before.design, at: before.at, takes },
+    });
+    const told = await Promise.all(saves.map(async ({ commit, ref }) => {
+      const { parents, date, message: about } = saidBy(await (await there(`/git/commits/${encodeURIComponent(commit)}?stat=false&verification=false&files=false`)).json());
+      return { commit, ref, parent: parents[0] ?? null, at: date, ...said(about) };
+    }));
+    const pushers = told.length === 0 ? {} : await known.pushersOf(told.map(({ commit, at }) => ({ sha: commit, date: at })));
+    return { stands, saves: told.map((save) => ({ ...save, login: pushers[save.commit] ?? null })) };
+  };
+
+  // The newest commit that holds the settings as the site takes them, null for none, and whether `head`
+  // holds them so.
+  const settingsOf = async (head) => {
+    const { history, before, options } = await historyAt(head);
+    return settingsSave(history, { ...options, takenAt: settingsTaken, known: before === null ? null : { ...before.settings, at: before.at } });
+  };
 
   // The site's settings as `source` holds them, refused where they are not the site's: its images are
   // changed by saving them whole, which would make an Admin's of whatever another had pushed.
   const ownSettings = async (source) => {
-    if (!await settingsTaken(source.ref) && (await savesOf(SETTINGS_PATH, source.ref, 1, settingsTaken)).passed) refuse('refusal.design-settings-held');
+    if (!(await settingsOf(source.ref)).stands) refuse('refusal.design-settings-held');
     return settingsIn(source);
   };
 
@@ -296,6 +385,12 @@ export function designStore({ forgejo, repository, token, known, images: widths 
     for (const one of marks) add(one);
     const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: Readable.from(savedAs(files, about), { objectMode: false }), duplex: 'half' });
     return answer.ok ? { commit: await savedCommit(answer) } : { turned: answer };
+  };
+
+  // Whether the commit holds each of `files` as it is here.
+  const holdsAll = async (commit, files) => {
+    const { versions } = await standing(commit);
+    return [...files].every(([path, bytes]) => versions.get(path) === versionOf(bytes));
   };
 
   // Saves what `plan(source)` makes of the source as it stands, `{ files, images, originals, about,
@@ -327,8 +422,12 @@ export function designStore({ forgejo, repository, token, known, images: widths 
         }
       }
       const { commit, turned } = await save(wanted, versions, about, { marks, even });
-      if (turned === undefined) return { commit, images: changed };
-      if (!await saveAgain(turned, tried, pause)) throw new Error(`Forgejo answered ${turned.status} to the save of the design`);
+      if (turned === undefined && (commit === null || await holdsAll(commit, files))) return { commit, images: changed };
+      // A file that was as the design has it as it was read may be another's now, which Forgejo is not told
+      // of and takes the save beside. So that is another save that came first too.
+      if (!await saveAgain(turned ?? new Response(null, { status: 409 }), tried, pause)) {
+        throw new Error(turned === undefined ? 'Somebody else changed the design at each save of it' : `Forgejo answered ${turned.status} to the save of the design`);
+      }
     }
   };
 
@@ -382,8 +481,8 @@ export function designStore({ forgejo, repository, token, known, images: widths 
         saved: await saved(async (source) => {
           if (Object.keys(images).length > 0) await ownSettings(source);
           // The same design as another has pushed is the site's once an Admin has saved it.
-          const { passed: even } = await designsOf(source.ref, 1);
-          return { files, images, originals, about, even };
+          const { stands } = await designsOf(source.ref, 1);
+          return { files, images, originals, about, even: !stands };
         }),
       };
     }),
@@ -396,12 +495,13 @@ export function designStore({ forgejo, repository, token, known, images: widths 
      */
     exportDesign: () => answered(async () => {
       const source = await latest();
-      const at = async ({ saves: [last] }) => (last === undefined ? null : standing(last.ref));
-      const designed = await at(await designsOf(source.ref, 1));
+      const { saves: [last] } = await designsOf(source.ref, 1);
+      const designed = last === undefined ? null : await standing(last.ref);
       const stored = designed === null ? null : await designAt(designed);
       const own = stored === null ? keptDesign(DEFAULT_DESIGN) : JSON.parse(stored.file.toString('utf8'));
       const files = new Map(filesNamed(own).map((path) => [path, stored === null ? readFileSync(new URL(path, DEFAULT_FOLDER)) : stored.files.get(path)]));
-      const kept = await settingsTaken(source.ref) ? source : await at(await savesOf(SETTINGS_PATH, source.ref, 1, settingsTaken));
+      const { commit: settled } = await settingsOf(source.ref);
+      const kept = settled === null ? null : await standing(settled);
       const settings = kept === null ? {} : settingsIn(kept);
       const images = {};
       const originals = new Map();
@@ -455,12 +555,14 @@ export function designStore({ forgejo, repository, token, known, images: widths 
      *   the commit of the design that stood as they were asked, so that no other is replaced.
      * @returns {Promise<{ saved: object } | { refusals: { name: string, values: object }[] }>}
      *   `saved` is as importDesign() gives it, with the design that came back as standingDesign() says it,
-     *   and `left`, the images the site keeps because the ones from before are gone.
+     *   `left`, the images the site keeps because the ones from before are gone, and `kept`, the logo it
+     *   keeps beside another that is, so that the two match.
      */
     previousDesign: ({ by, from } = {}) => answered(async () => {
       let leaving = from;
       let back;
       let left;
+      let kept;
       const done = await saved(async (source) => {
         const { saves: [now, before] } = await designsOf(source.ref, 2);
         if (now === undefined) refuse('refusal.design-first');
@@ -481,11 +583,11 @@ export function designStore({ forgejo, repository, token, known, images: widths 
         const settings = changed.length === 0 ? {} : await ownSettings(source);
         const moved = changed.filter((name) => srcOf(settings, name) === srcOf(put, name));
         const { gone, originals } = await broughtFor(moved.map((name) => srcOf(had, name)), { from: now.parent, to: source.ref });
-        const lost = moved.filter((name) => gone.has(srcOf(had, name)));
-        left = moved.filter((name) => lost.includes(name) || (MARKS.includes(name) && lost.some((one) => MARKS.includes(one))));
+        left = moved.filter((name) => gone.has(srcOf(had, name)));
+        kept = left.some((name) => MARKS.includes(name)) ? moved.filter((name) => MARKS.includes(name) && !left.includes(name)) : [];
         return {
           files,
-          images: Object.fromEntries(moved.filter((name) => !left.includes(name)).map((name) => [name, srcOf(had, name)])),
+          images: Object.fromEntries(moved.filter((name) => ![...left, ...kept].includes(name)).map((name) => [name, srcOf(had, name)])),
           originals,
           before: had,
           // The design before may be the one that stands but for an image that somebody has chosen since.
@@ -493,7 +595,7 @@ export function designStore({ forgejo, repository, token, known, images: widths 
           about: message(design === null ? STANDARD : back.file === null ? 'Bring back the design before' : BROUGHT_BACK, { file: back.file, by }, 'Brought back'),
         };
       });
-      return { saved: { ...done, left, ...back } };
+      return { saved: { ...done, left, kept, ...back } };
     }),
   };
 }

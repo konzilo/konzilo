@@ -12,7 +12,7 @@ import { openStore, STEPS, STORE_FILE } from '../src/service/store.js';
 import { copyData, copyVersions, liveVersions, stepService } from '../src/trial/data.js';
 
 function site({ service }) {
-  const at = mkdtempSync(join(tmpdir(), 'konzilo-trial-data-'));
+  const at = mkdtempSync(join(tmpdir(), `konzilo-trial-data-${process.pid}-`));
   const folders = { forgejo: join(at, 'forgejo'), service: join(at, 'service'), to: join(at, 'to') };
   for (const path of ['forgejo/data', 'forgejo/custom/conf', 'service', 'to']) mkdirSync(join(at, path), { recursive: true });
   const forgejo = new DatabaseSync(join(folders.forgejo, 'data/gitea.db'));

@@ -79,7 +79,7 @@ const sources = {
 // A site repository with Astro and Konzilo's package installed as a site
 // installs them, the design above and `files` over it.
 function siteRepository(files) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-search-astro-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-search-astro-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));

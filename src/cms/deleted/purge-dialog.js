@@ -9,6 +9,7 @@
 
 import { say } from '../interface-language.js';
 import { momentValue, wordsShown } from '../refusals.js';
+import { PURGE_WAITS_FOR } from '../purge-waits.js';
 import { fetchedEntry } from './client.js';
 import { purgeWords } from './words.js';
 
@@ -31,7 +32,8 @@ const asked = (purge, title, version) => {
 // What this tab purged before it loaded again, by `purge`, the last purge as the service tells it
 // to an Admin: { title, version }, as the tab kept them, where it is the purge this tab asked for
 // and is done, else null.
-// What the tab kept goes once that purge has ended, and is said for as long as the page is open.
+// What the tab kept goes once that purge has ended, which one given up on may yet do, and is said for
+// as long as the page is open.
 let purgedLast;
 export function purgedBefore(purge) {
   if (purgedLast !== undefined) return purgedLast;
@@ -42,7 +44,7 @@ export function purgedBefore(purge) {
     kept = null;
   }
   if (kept === null || purge?.id !== kept.id) return null;
-  if (!['done', 'failed'].includes(purge.state)) return null;
+  if (!['done', 'failed'].includes(purge.state) || purge.reason === 'unanswered') return null;
   try {
     globalThis.sessionStorage?.removeItem(PURGED_KEY);
   } catch { /* Said once all the same. */ }
@@ -59,8 +61,8 @@ function formShown({ form, name, since }, collectionOf) {
 }
 
 // Why a purge of an entry was not made, in words.
-const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', unfinished: 'deleted.purgeFailed-unfinished' };
-const failedWords = (reason) => say(FAILED[reason] ?? 'deleted.purgeFailed-broke');
+const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', 'not-begun': 'deleted.purgeFailed-not-begun', unfinished: 'deleted.purgeFailed-unfinished' };
+export const failedWords = (reason) => say(FAILED[reason] ?? 'deleted.purgeFailed-broke');
 
 // A deleted entry as the dialog purges it, `row` as the *Deleted* page lists and names it: what it
 // is called, what goes, and how it is confirmed and asked for, kept for the page from the moment it
@@ -89,19 +91,28 @@ function entrySubject(row, service) {
 const unfinishedSubject = () => ({ heading: say('deleted.purgeFinishTitle'), during: say('deleted.purgeFinishTitle'), failed: (purge) => failedWords(purge?.reason), doneWords: say('deleted.purgeDone') });
 
 // How the purge `purge` stands, as the service tells it, in words, `subject` what is purged, as below.
-// One that waits does so for the forms that are open, or for an update of the site (service/purge.js).
 export const standingWords = (purge, subject) => ({
-  waiting: () => say(purge.waitsFor === 'update' ? 'deleted.purgeWaitsForUpdate' : 'deleted.purgeWaiting'),
+  waiting: () => say(PURGE_WAITS_FOR[purge.waitsFor]?.dialog ?? 'deleted.purgeWaiting'),
   warning: () => say('deleted.purgeWarning'),
   running: () => say('deleted.purgeRunning'),
   done: () => subject.doneWords,
   stopped: () => say('deleted.purgeStopped'),
+  unknown: () => subject.unknownWords ?? say('deleted.purgeUnknown'),
   failed: () => subject.failed(purge),
   unfinished: () => say('deleted.purgeUnfinished'),
 }[purge.state]());
 
+// How the purge `id` stands, by what the service says, `now`, as purge.js gives it: as it is told, or
+// as it ended, where another has been asked for since; or `unknown`, where the service knows nothing of
+// it, as of one that ended before many others, or was stopped before the service last started. Null
+// where `id` is.
+export function standsNow(id, { purge, ended }) {
+  if (id === null) return null;
+  return [purge, ...ended].find((one) => one?.id === id) ?? { id, state: 'unknown' };
+}
+
 // Whether a purge has ended, so that the dialog that shows it may be closed.
-const hasEnded = (purge) => ['done', 'failed', 'stopped', 'unfinished'].includes(purge?.state);
+const hasEnded = (purge) => ['done', 'failed', 'stopped', 'unknown', 'unfinished'].includes(purge?.state);
 
 // How a purge asked for stands, `purge`, and the ways on from there: one that waits is stopped, one
 // that is unfinished finished, `onPurge(purge)` told how it then stands, and one that has ended closed.
@@ -149,7 +160,8 @@ export function PurgeStanding({ purge, subject, service, collectionOf, onPurge, 
 // doneWords }, its words, `matches(written)`, whether what is written confirms it, `start(course)`,
 // which asks for it as purge.js answers and keeps what the page says of it once it loads again,
 // `failed(purge)`, why it was not made, in words, and `failedFiles(purge)`, where it has one, the
-// files a refusal names, drawn; or `row`, the entry, as the *Deleted* page
+// files a refusal names, drawn, and `unknownWords`, where it has its own, what is said where the service
+// no longer knows of it; or `row`, the entry, as the *Deleted* page
 // lists it, which it is made from. `started`: a purge asked for already, as the service tells it,
 // whose progress alone it shows. `service`: as purge.js gives it. `onClose()`: closes it.
 export function PurgeDialog({ row = null, subject: given = null, started = null, service, collectionOf, onClose }) {
@@ -185,11 +197,8 @@ export function PurgeDialog({ row = null, subject: given = null, started = null,
     const look = async () => {
       const now = await service.status();
       if (gone || !now?.admin) return;
-      const shown = now.purge;
-      if (shown?.id !== ours.current) {
-        if (shown === null) setPurge({ id: ours.current, state: 'stopped' });
-        return;
-      }
+      const shown = standsNow(ours.current, now);
+      if (shown === null) return;
       setPurge(shown);
       if (shown.state === 'done') setTimeout(() => globalThis.location.reload(), LOOK);
     };

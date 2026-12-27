@@ -4,7 +4,7 @@
 import { serviceOf } from '../directives/actions.js';
 import { iconHtml } from '../directives/icons.js';
 import { surfaceOf } from '../directives/surfaces.js';
-import { escapeAttribute, escapeText, tag, voidTag } from './html.js';
+import { escapeAttribute, escapeText, headingName, tag, voidTag } from './html.js';
 
 // A piece's own class with those a template gives its component.
 const classed = (own, given) => [own, given].filter(Boolean).join(' ');
@@ -100,7 +100,7 @@ export function headingsMenu(stops, { label, name, loader = '' } = {}) {
  */
 export function asideBlock({ heading, level = 2, sticky = false, surface, class: className, ...attributes } = {}, html = '') {
   return tag('aside', { ...attributes, class: classed('kz-aside-block', className), 'data-konzilo-sticky': sticky ? 'true' : undefined, 'data-konzilo-surface': surface },
-    heading ? tag(`h${level}`, { 'data-konzilo-type': 'heading-6' }, heading) : '',
+    heading ? tag(headingName(level), { 'data-konzilo-type': 'heading-6' }, heading) : '',
     html);
 }
 
@@ -108,6 +108,8 @@ export function asideBlock({ heading, level = 2, sticky = false, surface, class:
 
 // The icon of each status.
 const STATUS_ICONS = Object.freeze({ info: 'info', success: 'circle-check', warning: 'triangle-alert', error: 'circle-x' });
+
+const CALLOUT_STYLES = new Set(['filled', 'outlined']);
 
 /**
  * A callout's `status` and `style`, each its first value where it is given none it takes, and the `surface` it stands on,
@@ -123,17 +125,19 @@ export function calloutLook({ status, style }) {
  * A callout, a note set apart from the text. The status is told by its icon's name where the callout has a heading, and
  * else in words in the heading's place, beside an icon that then is decoration.
  * @param {{ status?: string, style?: string, heading?: string, level?: number, role?: string, class?: string }} [props]
- *   `status`, `info`, `success`, `warning` or `error`; `style`, `filled` or `outlined`; `heading`, its words as HTML, and
- *   its `level`; any attribute besides, such as `role`, for one that is a live region.
+ *   `status`, `info`, `success`, `warning` or `error`; `style`, `filled` or `outlined`, or else CSS for the
+ *   callout, which is then filled; `heading`, its words as HTML, and its `level`; any attribute besides, such as `role`, for one that is a live region.
  * @param {{ html?: string, words: object, eyebrows?: object[], headingAttributes?: object }} parts `html`, what it holds;
  *   `words`, the page's own, each status's by its name; `eyebrows`, over the heading, as a heading group takes them; and
  *   `headingAttributes`, any attribute the heading has besides, such as its id.
  */
 export function callout({ status: given, style: styled, heading, level = 3, class: className, ...attributes } = {}, { html = '', words, eyebrows = [], headingAttributes = {} }) {
   const { status, style, surface } = calloutLook({ status: given, style: styled });
+  // The callout's own setting, and else a template's CSS, as on any element.
+  const css = CALLOUT_STYLES.has(styled) ? undefined : styled;
   const look = { class: 'kz-callout-title', 'data-konzilo-type': 'heading-6' };
-  const title = heading ? tag(`h${level}`, { ...look, ...headingAttributes }, heading) : tag('p', look, escapeText(words[status]));
-  return tag('div', { class: classed('kz-callout', className), role: 'note', ...attributes, 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
+  const title = heading ? tag(headingName(level), { ...look, ...headingAttributes }, heading) : tag('p', look, escapeText(words[status]));
+  return tag('div', { class: classed('kz-callout', className), role: 'note', style: css, ...attributes, 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
     tag('div', { class: 'kz-callout-heading' },
       iconHtml(STATUS_ICONS[status], 'kz-callout-icon', heading ? words[status] : undefined),
       eyebrows.length ? headingGroup({ eyebrows, heading: title }) : title),
@@ -150,7 +154,7 @@ export function callout({ status: given, style: styled, heading, level = 3, clas
  */
 export function sidenote({ heading, level = 3, surface = surfaceOf('sidenote'), class: className, ...attributes } = {}, { html = '', headingAttributes = {} } = {}) {
   return tag('aside', { class: classed('kz-sidenote', className), role: 'note', ...attributes, 'data-konzilo-type': 'small', 'data-konzilo-surface': surface },
-    heading ? tag(`h${level}`, { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes }, heading) : '',
+    heading ? tag(headingName(level), { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes }, heading) : '',
     html);
 }
 

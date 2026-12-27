@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
 import { purgeOnRequest } from '../src/purge/program.js';
@@ -36,6 +37,7 @@ const SITE = {
 };
 const ARTICLE = 'articles/aaaaaaaaaaaa.md';
 const KEPT = 'articles/bbbbbbbbbbbb.md';
+const KEPT_FORM = 'articles/bbbbbbbbbbbb';
 const TAB_A = 'tab-aaaaaaaa';
 const TAB_B = 'tab-bbbbbbbb';
 const TAB_C = 'tab-cccccccc';
@@ -55,7 +57,7 @@ describe('an Admin\'s purge', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-purge-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-purge-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -68,8 +70,10 @@ describe('an Admin\'s purge', () => {
   // With `before`, the saves after the first have the identities they had before a purge, O2 and
   // O3. With `storeFile`, the service's data is kept in that file, as across a restart.
   // With `later`, { commits, feed }, saves after those, as of coming versions. With `shares`, the
-  // service keeps share links, in its data, and knows a post's file from a coming version's.
-  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null, shares = false } = {}) => {
+  // service keeps share links, in its data, and knows a post's file from a coming version's. `built`:
+  // whether the site has been built. `after`: a service that ran before, as running() gave it, whose
+  // folders this one takes over, as where the service starts again.
+  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null, shares = false, built = true, after: earlier = null } = {}) => {
     const [s2, s3] = unpurged ? [O2, O3] : [C2, C3];
     const commits = [
       { sha: C1, date: '2026-11-01T08:00:00Z', files: { [ARTICLE]: '---\ntitle: The meadow\n---\n', [KEPT]: '---\ntitle: Kept\n---\n' } },
@@ -132,9 +136,10 @@ describe('an Admin\'s purge', () => {
       throw new Error(`nothing to say of ${pathname}`);
     };
     // What the service shares with the purge's program, which the tests stand in for.
-    const control = purgeControl(join(folder, `purge-control-${(count += 1)}`));
+    const control = earlier?.control ?? purgeControl(join(folder, `purge-control-${(count += 1)}`));
     // What it shares with the builder.
-    const builds = buildControl(join(folder, `control-${count}`));
+    const builds = earlier?.builds ?? buildControl(join(folder, `control-${count}`));
+    if (built && !earlier) builds.writeRecord({ at: '2026-11-26T09:00:00Z', outcome: 'published', posts: {} });
     if (ended) control.writePurgeState(ended);
     if (progress) control.writeProgress(progress);
     let notFoundShown = null;
@@ -229,7 +234,7 @@ describe('an Admin\'s purge', () => {
     assert.equal((await cancel('ebba')).status, 403);
     const own = await shown('anna');
     assert.equal(own.status, 200);
-    assert.deepEqual(own.body, { purge: null, purges: [], open: [] });
+    assert.deepEqual(own.body, { purge: null, purges: [], open: [], ended: [] });
   }));
 
   test('purges an entry the Deleted page lists, and no other', withService({}, async ({ purge }) => {
@@ -279,7 +284,7 @@ describe('an Admin\'s purge', () => {
     step();
     assert.equal((await hold(KEPT, 'ebba', TAB_B)).status, 423);
     assert.deepEqual([(await cancel('ebba')).status, (await cancel('anna')).status], [403, 200]);
-    assert.deepEqual([control.purgeRequest(), (await shown('anna')).body.purge, service.purging()], [null, null, false]);
+    assert.deepEqual([control.purgeRequest(), (await shown('anna')).body.purge.state, service.purging()], [null, 'stopped', false]);
     assert.equal((await hold(KEPT, 'ebba', TAB_B)).status, 200);
     claim.release();
     let left = 2;
@@ -289,28 +294,111 @@ describe('an Admin\'s purge', () => {
     assert.equal((await cancel('anna')).status, 409, 'nothing is left to stop');
   }));
 
+  for (const by of ['backup', 'export']) {
+    test(`says that it waits for ${by === 'export' ? 'an export' : 'a backup'} that collects the site's parts, is not given up on meanwhile, and can be stopped`, withService({}, async ({ purge, shown, hold, locks, cancel, step, control, builds, clock }) => {
+      const collection = collectionFor(by);
+      builds.takeBuilds(collectionMark(collection, clock.at));
+      await locks('ebba', TAB_B);
+      await purge('anna', { path: ARTICLE, course: 'anyway' });
+      let looks = 0;
+      const program = () => purgeOnRequest({ control: builds, purgeControl: control, purge: async () => assert.fail('a purge while a collection runs'), now: () => new Date(clock.at), sleep: async () => {
+        looks += 1;
+      }, going: () => looks < 3 });
+      await program();
+      clock.at += 45 * 60_000;
+      builds.holdBuilds(collectionMark(collection, clock.at));
+      step();
+      const { purge: waits } = (await shown('anna')).body;
+      assert.deepEqual([waits.state, waits.waitsFor, waits.forms], ['waiting', by, []]);
+      const told = (await locks('ebba', TAB_B)).body;
+      assert.deepEqual(told.purge, { id: waits.id, state: 'waiting', waitsFor: by, reload: false });
+      assert.deepEqual((await hold(KEPT, 'ebba', TAB_B)).body, { purge: told.purge });
+      assert.equal((await cancel('anna')).status, 200);
+      assert.deepEqual([control.purgeRequest(), (await hold(KEPT, 'ebba', TAB_B)).status], [null, 200]);
+      looks = 0;
+      await program();
+    }));
+  }
+
+  // Another Admin's dialog shows the purge until it hears how that one ended, whatever is asked for since.
+  test('says of a purge that was stopped that it was, also once another is asked for, after one that was done', withService({}, async ({ purge, shown, cancel, locks, step, control }) => {
+    const first = (await purge('anna', { path: ARTICLE, course: 'anyway' })).body.purge.id;
+    step();
+    control.writePurgeState({ id: first, state: 'done', at: '2026-11-26T10:01:00Z' });
+    control.takePurgeRequest(first);
+    step();
+    const second = (await purge('anna', { path: ARTICLE, course: 'anyway' })).body.purge.id;
+    await cancel('anna');
+    const { purge: last, ended } = (await shown('anna')).body;
+    assert.deepEqual([last, ended], [{ id: second, state: 'stopped' }, [{ id: first, state: 'done' }, { id: second, state: 'stopped' }]]);
+    assert.deepEqual((await locks('ebba', TAB_B)).body.purge, { id: second, state: 'stopped' });
+    const third = (await purge('anna', { path: ARTICLE, course: 'anyway' })).body.purge.id;
+    const now = (await shown('anna')).body;
+    assert.deepEqual([now.purge.id, now.ended.at(-1)], [third, { id: second, state: 'stopped' }]);
+  }));
+
+  test('is told as running, once a collection it waited for has let the builds go', withService({}, async ({ purge, shown, locks, step, builds, clock }) => {
+    builds.takeBuilds(collectionMark(collectionFor('export'), clock.at));
+    await purge('anna', { path: ARTICLE, course: 'anyway' });
+    step();
+    const { version } = (await locks('ebba', TAB_B)).body;
+    builds.releaseBuilds();
+    step();
+    const now = (await locks('ebba', TAB_B)).body;
+    assert.deepEqual([(await shown('anna')).body.purge.state, now.purge.state, now.version > version], ['running', 'running', true]);
+  }));
+
+  // A collection that was stopped is taken over by the purge's program as soon as it looks.
+  test('does not wait for a collection that was stopped, whose mark nothing renews', withService({}, async ({ purge, shown, builds, clock }) => {
+    builds.takeBuilds(collectionMark(collectionFor('backup'), clock.at - 5 * 60_000));
+    await purge('anna', { path: ARTICLE, course: 'anyway' });
+    assert.equal((await shown('anna')).body.purge.state, 'running');
+  }));
+
   // The purge holds the builds then, so that it is the update that waits (ADR 0013).
-  test('does not say that it waits for an update that claims the builds after its program took it up, and is not stopped then', withService({}, async ({ purge, shown, cancel, step, control, builds }) => {
+  test('says that it waits for a build that runs, not for an update that claims the builds after it held them, and can be stopped until the build has ended', withService({}, async ({ purge, shown, cancel, step, control, builds }) => {
     builds.building(true);
     await purge('anna', { path: ARTICLE, course: 'anyway' });
     let looks = 0;
     let claim;
     const seen = [];
-    await purgeOnRequest({ control: builds, purgeControl: control, purge: async () => ({}), going: () => looks < 3, sleep: async () => {
+    const program = (work) => purgeOnRequest({ control: builds, purgeControl: control, purge: work, going: () => looks < 4, sleep: async () => {
       looks += 1;
       if (looks === 1) claim = builds.beginUpdate();
       if (looks !== 2) return;
       step();
       seen.push((await shown('anna')).body.purge, (await cancel('anna')).status);
-      builds.building(false);
     } });
+    await program(async () => assert.fail('a purge that was stopped'));
+    assert.deepEqual([seen[0].state, seen[0].waitsFor, seen[1]], ['waiting', 'build', 200]);
+    assert.equal(builds.buildsHeld(), false, 'the builds go on once it is stopped');
     claim.release();
+    builds.building(false);
+  }));
+
+  test('says that it waits for a build where the site has not been built yet, and can be stopped', withService({ built: false }, async ({ purge, shown, cancel }) => {
+    await purge('anna', { path: ARTICLE, course: 'anyway' });
+    const { purge: waits } = (await shown('anna')).body;
+    assert.deepEqual([waits.state, waits.waitsFor, (await cancel('anna')).status], ['waiting', 'build', 200]);
+  }));
+
+  test('is told as running, and is not stopped, once its program has taken it up, whatever then claims the builds', withService({}, async ({ purge, shown, cancel, step, control, builds }) => {
+    await purge('anna', { path: ARTICLE, course: 'anyway' });
+    const seen = [];
+    let made = false;
+    await purgeOnRequest({ control: builds, purgeControl: control, sleep: async () => {}, going: () => !made, purge: async () => {
+      const claim = builds.beginUpdate();
+      step();
+      seen.push((await shown('anna')).body.purge, (await cancel('anna')).status);
+      claim.release();
+      made = true;
+      return {};
+    } });
     assert.deepEqual([seen[0].state, 'waitsFor' in seen[0], seen[1]], ['running', false, 409]);
     step();
     assert.equal((await shown('anna')).body.purge.state, 'done');
   }));
 
-  // A coming version whose file went because it went out was never deleted (ADR 0098).
   test('purges a deleted coming version as an entry of its own kind, and by itself none that went out', withService({ later: {
     commits: [
       { sha: C4, date: '2026-11-04T08:00:00Z', files: { [THROWN]: '---\ntitle: Thrown away\nversionOf: bbbbbbbbbbbb\n---\n', [WENT_OUT]: '---\ntitle: Kept, renewed\nversionOf: bbbbbbbbbbbb\nstatus: published\n---\n' } },
@@ -412,7 +500,7 @@ describe('an Admin\'s purge', () => {
     assert.equal((await hold('articles/cccccccccccc', 'ebba', TAB_C)).status, 423, 'nobody may open a form');
     assert.equal((await hold('articles/bbbbbbbbbbbb', 'ebba', TAB_B)).status, 200, 'the form that is open stays so');
     assert.equal((await cancel('anna')).status, 200);
-    assert.equal((await shown('anna')).body.purge, null);
+    assert.equal((await shown('anna')).body.purge.state, 'stopped');
     assert.equal((await hold('articles/cccccccccccc', 'ebba', TAB_C)).status, 200, 'forms open again once it is stopped');
     await release('articles/cccccccccccc', 'ebba', TAB_C);
 
@@ -426,6 +514,73 @@ describe('an Admin\'s purge', () => {
     assert.equal((await cancel('anna')).status, 409, 'a purge its program has taken up is not stopped');
     assert.equal((await hold('articles/cccccccccccc', 'ebba', TAB_C)).status, 423);
   }));
+
+  // An update starts the service again, whether it passes or is undone (ADR 0013).
+  const startedAgain = async (first, { later = 0 } = {}, work) => {
+    await first.close();
+    first.clock.at += later;
+    const second = await running({ after: first, clock: first.clock });
+    try {
+      await work(second);
+    } finally {
+      await second.close();
+    }
+  };
+
+  test('goes on waiting for the forms it waited for once the service starts again, whose tabs keep them, and then runs', async () => {
+    const first = await running();
+    await first.hold(KEPT_FORM, 'ebba', TAB_B);
+    const { id } = (await first.purge('anna', { path: ARTICLE, course: 'wait' })).body.purge;
+    await startedAgain(first, { later: 60_000 }, async ({ shown, hold, release, locks, step, control }) => {
+      step();
+      const { purge: waits } = (await shown('anna')).body;
+      assert.deepEqual(waits, { id, state: 'waiting', path: ARTICLE, forms: [{ form: KEPT_FORM, name: 'Ebba Editor', since: '2026-11-26T10:00:00.000Z' }] });
+      assert.deepEqual((await locks('ebba', TAB_B)).body.locks.map(({ form, mine }) => ({ form, mine })), [{ form: KEPT_FORM, mine: true }], 'what is not saved in it can be');
+      assert.equal((await hold(KEPT_FORM, 'ebba', TAB_B)).status, 200);
+      assert.equal((await hold('articles/cccccccccccc', 'ebba', TAB_C)).status, 423);
+      await release(KEPT_FORM, 'ebba', TAB_B);
+      step();
+      assert.deepEqual(control.purgeRequest(), { id, path: ARTICLE, collection: 'articles', kind: 'post', by: { login: 'anna', name: 'Anna Admin' }, at: '2026-11-26T10:00:00.000Z' });
+      assert.equal(control.waitingPurge(), null);
+    });
+  });
+
+  test('runs once a tab it waited for has not come back after the service started again, and is of a passage as it was asked for', async () => {
+    const first = await running();
+    await first.hold(KEPT_FORM, 'ebba', TAB_B);
+    await first.purge('anna', { passage: 'Ebba Svensson', course: 'wait' });
+    await startedAgain(first, {}, async ({ service, step, control, clock }) => {
+      service.sweepLocks();
+      step();
+      assert.equal(control.purgeRequest(), null);
+      clock.at += 91_000;
+      service.sweepLocks();
+      step();
+      assert.equal(control.purgeRequest().passage, 'Ebba Svensson');
+    });
+  });
+
+  test('can be stopped after the service started again, and is then not taken up by a later start', async () => {
+    const first = await running();
+    await first.hold(KEPT_FORM, 'ebba', TAB_B);
+    await first.purge('anna', { path: ARTICLE, course: 'wait' });
+    await startedAgain(first, {}, async (second) => {
+      assert.equal((await second.cancel('anna')).status, 200);
+      assert.equal((await second.hold('articles/cccccccccccc', 'ebba', TAB_C)).status, 200);
+      await startedAgain(second, {}, async ({ service }) => assert.equal(service.purging(), false));
+    });
+  });
+
+  // One an earlier release passed over, which keeps no such purge, is found by a later one.
+  test('is not taken up where it was asked for more than a day before the service starts again, and is told as one that never began', async () => {
+    const first = await running();
+    await first.hold(KEPT_FORM, 'ebba', TAB_B);
+    const { id } = (await first.purge('anna', { path: ARTICLE, course: 'wait' })).body.purge;
+    await startedAgain(first, { later: 25 * 60 * 60_000 }, async ({ service, control, shown }) => {
+      assert.deepEqual([service.purging(), control.waitingPurge()], [false, null]);
+      assert.deepEqual((await shown('anna')).body.ended, [{ id, state: 'failed', reason: 'not-begun' }]);
+    });
+  });
 
   test('takes the entry\'s addresses out of the counts of addresses not found once it is done, with and without their last slash, and keeps them no longer', withService({ notFound: true }, async ({ purge, control, step, notFound }) => {
     for (const path of ['/the-meadow/', '/the-meadow', '/old-meadow/', '/kept/']) notFound.asked(path);
@@ -441,12 +596,14 @@ describe('an Admin\'s purge', () => {
     assert.deepEqual(control.purgeState(), { id, state: 'done', at: '2026-11-26T10:00:30Z', forgotten: true }, 'and what its program said names them no longer');
   }));
 
-  test('takes them out at its first step where the purge ended while the service was stopped', withService({ notFound: true, ended: { id: 'p1', state: 'done', at: '2026-11-26T09:59:00Z', addresses: ['/the-meadow'] } }, async ({ control, step, notFound, shown }) => {
+  test('takes them out at its first step where the purge ended while the service was stopped', withService({ notFound: true, ended: { id: 'p1', state: 'done', at: '2026-11-26T09:59:00Z', addresses: ['/the-meadow'] } }, async ({ control, step, notFound, shown, locks }) => {
     for (const path of ['/the-meadow/', '/kept/']) notFound.asked(path);
     await step();
     assert.deepEqual(Object.keys(notFound.counts()), ['/kept/']);
     assert.deepEqual(control.purgeState(), { id: 'p1', state: 'done', at: '2026-11-26T09:59:00Z', forgotten: true });
-    assert.equal((await shown('anna')).body.purge, null, 'a purge it did not see is no news to an Admin');
+    const { purge, ended } = (await shown('anna')).body;
+    assert.deepEqual([purge, ended], [{ id: 'p1', state: 'done' }, [{ id: 'p1', state: 'done' }]], 'the dialog that shows it hears that it is done');
+    assert.deepEqual((await locks('ebba', TAB_B)).body.purge, { id: 'p1', state: 'done' }, 'and so does each tab that saw it');
   }));
 
   test('keeps the forms shut while its program says the purge is unfinished, and asks the program to finish it when an Admin says so', withService({}, async ({ purge, control, step, hold, locks, shown, cancel, forgotten }) => {
@@ -487,7 +644,7 @@ describe('an Admin\'s purge', () => {
     notFound.asked('/the-meadow/');
     notFound.log.fold();
     await purge('anna', { path: ARTICLE, course: 'anyway' });
-    const { id } = control.purgeRequest();
+    const { id } = control.takeUpPurge();
     clock.at += 30 * 60_000;
     await step();
     assert.deepEqual((await shown('anna')).body.purge, { id, state: 'failed', reason: 'unanswered' });
@@ -499,6 +656,86 @@ describe('an Admin\'s purge', () => {
     assert.deepEqual(Object.keys(notFound.counts()), [], 'its addresses go all the same');
     assert.equal(forgotten.length, 1, 'and the small pictures');
     assert.deepEqual((await shown('anna')).body.purge, { id, state: 'done' }, 'and an Admin is told');
+  }));
+
+  // A purge given up on, which its program had taken up and goes on with, as on a large site.
+  const givenUp = async ({ purge, control, step, clock }) => {
+    await purge('anna', { path: ARTICLE, course: 'anyway' });
+    const request = control.takeUpPurge();
+    control.writeProgress({ id: request.id, request, steps: ['planned'] });
+    control.writePurgeState({ id: request.id, state: 'running', at: '2026-11-26T10:00:01Z' });
+    step();
+    clock.at += 30 * 60_000;
+    step();
+    return request;
+  };
+
+  test('tells one it gave up on as it ended after all, refused among them, to every tab too, and asks for no other until then', withService({}, async (one) => {
+    const { purge, control, step, shown, locks } = one;
+    const { id } = await givenUp(one);
+    assert.deepEqual((await locks('ebba', TAB_B)).body.purge, { id, state: 'failed' });
+    assert.equal((await purge('anna', { path: ARTICLE, course: 'anyway' })).status, 409, 'its program is still at it');
+    const { version } = (await locks('ebba', TAB_B)).body;
+    control.writePurgeState({ id, state: 'failed', reason: 'not-deleted', at: '2026-11-26T10:31:00Z' });
+    step();
+    assert.deepEqual((await shown('anna')).body.ended, [{ id, state: 'failed', reason: 'not-deleted' }]);
+    assert.notEqual((await locks('ebba', TAB_B)).body.version, version, 'the tabs that wait for news are told');
+    assert.equal((await purge('anna', { path: ARTICLE, course: 'anyway' })).status, 202);
+  }));
+
+  test('tells one it gave up on as it ended, by its ID, also once the service has started again and another has been stopped', async () => {
+    const first = await running();
+    const { id } = await givenUp(first);
+    await startedAgain(first, {}, async ({ control, step, shown, purge, cancel }) => {
+      step();
+      control.writePurgeState({ id, state: 'done', at: '2026-11-26T10:31:00Z' });
+      step();
+      assert.deepEqual((await shown('anna')).body.ended, [{ id, state: 'done' }]);
+      const { id: second } = (await purge('anna', { path: ARTICLE, course: 'anyway' })).body.purge;
+      await cancel('anna');
+      step();
+      assert.deepEqual((await shown('anna')).body.ended, [{ id, state: 'done' }, { id: second, state: 'stopped' }], 'and once');
+    });
+  });
+
+  test('shuts the forms again, unfinished, where one it gave up on pushed the source since', withService({}, async (one) => {
+    const { purge, control, step, hold, shown } = one;
+    const request = await givenUp(one);
+    assert.equal((await hold('articles/bbbbbbbbbbbb', 'ebba', TAB_B)).status, 200);
+    control.writeProgress({ id: request.id, request, steps: ['planned', 'source'] });
+    control.writePurgeState({ id: request.id, state: 'unfinished', at: '2026-11-26T10:31:00Z' });
+    step();
+    assert.deepEqual((await shown('anna')).body.purge, { id: request.id, state: 'unfinished', path: ARTICLE, forms: [] });
+    assert.equal((await hold('articles/bbbbbbbbbbbb', 'ebba', TAB_B)).status, 423, 'a form that was open too, as its save would go to a history half rewritten');
+    assert.equal((await purge('anna', { finish: true })).status, 202);
+    step();
+    assert.equal((await shown('anna')).body.purge.state, 'running', 'before its program has taken that up too');
+    control.writePurgeState({ id: request.id, state: 'done', at: '2026-11-26T10:32:00Z' });
+    control.takeProgress(request.id);
+    step();
+    assert.deepEqual((await shown('anna')).body.purge, { id: request.id, state: 'done' });
+    assert.equal((await hold('articles/bbbbbbbbbbbb', 'ebba', TAB_B)).status, 200);
+  }));
+
+  test('deletes the share links of a post it gave up on purging, once that is done after all', withService({ shares: true }, async (one) => {
+    const { control, step, store } = one;
+    store.prepare("INSERT INTO share_link (id, kind, post, path, secret_hash, made_by, made_at, ends_at) VALUES ('A', 'open', 'aaaaaaaaaaaa', ?, ?, 'ebba', '2026-11-25T10:00:00.000Z', '2026-11-28T10:00:00.000Z')").run(ARTICLE, Buffer.from('A'));
+    const { id } = await givenUp(one);
+    const links = () => store.prepare('SELECT id FROM share_link').all().length;
+    assert.equal(links(), 1);
+    control.writePurgeState({ id, state: 'done', at: '2026-11-26T10:31:00Z', entry: { path: ARTICLE, collection: 'articles', kind: 'post' } });
+    step();
+    assert.equal(links(), 0);
+    assert.deepEqual(control.purgeState(), { id, state: 'done', at: '2026-11-26T10:31:00Z', forgotten: true }, 'and what it was is kept no longer');
+  }));
+
+  test('says of one its program never took up in half an hour that it never began, and takes its request back', withService({}, async ({ purge, control, step, hold, shown, clock }) => {
+    const { id } = (await purge('anna', { path: ARTICLE, course: 'anyway' })).body.purge;
+    clock.at += 30 * 60_000;
+    step();
+    assert.deepEqual((await shown('anna')).body.purge, { id, state: 'failed', reason: 'not-begun' });
+    assert.equal(control.purgeRequest(), null);
+    assert.equal((await hold('articles/bbbbbbbbbbbb', 'ebba', TAB_B)).status, 200);
   }));
 
   test('keeps the forms shut, unfinished, where its program says nothing in half an hour after it pushed the source', withService({}, async ({ purge, control, step, hold, shown, clock }) => {

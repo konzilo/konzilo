@@ -39,7 +39,8 @@ export function makeCopy(work, site, shared, { gives = false, origin } = {}) {
     clearParts(site, killed);
     const stood = gives ? standingOf(site) : null;
     openFolder(copyIn(work));
-    for (const built of ['dist', '.astro']) {
+    // What Astro has made in `.astro` a dev server beside reads for every page.
+    for (const built of shared.met().followed ? ['dist'] : ['dist', '.astro']) {
       openFolders(join(copyIn(work), built));
       rmSync(join(copyIn(work), built), { recursive: true, force: true });
     }

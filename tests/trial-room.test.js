@@ -37,7 +37,7 @@ test('counts a backup as the disk meets it, what it holds twice', () => {
 
 // Forgejo's data and the builder's work are those of a site that runs, whose files come and go.
 test('sizes a folder by all that can be read of it, though something of it is gone or shut by then', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-trial-size-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-trial-size-${process.pid}-`));
   try {
     writeFileSync(join(folder, 'read'), Buffer.alloc(2 ** 20, 1));
     const whole = sizeOf(folder);

@@ -133,6 +133,16 @@ test('the styles are the design\'s and every fixed one, with nothing left to imp
   assert.ok(readdirSync(folder).includes('surfaces.css') && css.includes('kz-design.surfaces'));
 });
 
+test('the styles lead to the design\'s files below the folder they are served from, where it is given', async () => {
+  const typeface = { ...design.assets.typefaces[0], family: 'Own', upright: 'fonts/own.woff2' };
+  const own = { ...design, values: { ...design.values, '--kz-link-line': 'url("pictures/line.svg")' }, assets: { ...design.assets, typefaces: [typeface] } };
+  const led = (css) => [...css.matchAll(/url\("(?!data:)([^"]+)"\)/g)].map(([, address]) => address);
+  assert.deepEqual(new Set(led(designStyles(own, '/look/'))), new Set(['/look/fonts/own.woff2', '/look/pictures/line.svg', ...(typeface.italic ? [`/look/${typeface.italic}`] : [])]));
+  const { css } = await draw(own, { body: 'Words.' }, { title: 'T', folder: 'https://tool.example/look/' });
+  assert.equal(css, designStyles(own, 'https://tool.example/look/'));
+  assert.ok(led(designStyles(own)).includes('pictures/line.svg'), 'as the design has them where no folder is given');
+});
+
 test('what cannot be drawn is refused in words that say what to give', async () => {
   await assert.rejects(draw(design, {}), /draws a body, a list or a frame, and was given none/);
   await assert.rejects(draw(undefined, { body: 'Words.' }, { title: 'T' }), /needs the site's design as `design`/);

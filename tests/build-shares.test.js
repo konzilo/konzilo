@@ -28,7 +28,7 @@ describe('share links\' builds', () => {
   let work;
 
   before(() => {
-    root = mkdtempSync(join(tmpdir(), 'konzilo-share-builds-'));
+    root = mkdtempSync(join(tmpdir(), `konzilo-share-builds-${process.pid}-`));
   });
   after(() => rmSync(root, { recursive: true, force: true }));
   beforeEach(() => {

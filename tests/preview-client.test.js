@@ -76,7 +76,7 @@ describe('the pane\'s client', () => {
     assert.equal(calls[1].url, `${ORIGIN}/_konzilo/preview/draft`);
     assert.equal(calls[1].init.credentials, 'include');
     assert.equal(calls[1].init.headers.authorization, undefined, 'a draft carries no token');
-    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [], marked: [], leads: null, stopped: null, moment: null, due: null, longWait: false, drawn: false });
+    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [], marked: [], leads: null, stopped: null, moment: null, due: null, latest: null, longWait: false, drawn: false });
   });
 
   // The pane shows the moment the post being edited goes out, and asks at it where a link leads
@@ -102,6 +102,28 @@ describe('the pane\'s client', () => {
       one.update(draft(title));
       await run();
       assert.deepEqual([states.at(-1).moment, states.at(-1).due], [page.moment, due]);
+    }
+  });
+
+  // The page in the frame is told of the last draft answered, and draws itself again where it is of
+  // an earlier one (ADR 0032).
+  test('keeps which files the preview showed as it answered the last draft whose page the frame has', async () => {
+    const page = { address: '/a/', refusals: [], moment: null };
+    const of = (turn) => ({ version: `v${turn}`, turn });
+    answers.draft = [json(200, { ...page, of: of(1) }), json(200, { ...page, of: of(2) }), json(200, { ...page, address: null, of: of(3) }), json(200, { ...page, address: '/moved/', of: of(4) }), json(200, { ...page, of: of(5) }), json(200, page)];
+    answers.where = [json(200, { status: 200, redirect: null, loop: false }), json(200, { status: null, redirect: { status: 301, to: '/b/' }, loop: false })];
+    const one = client();
+    for (const [title, latest, what] of [
+      ['A', of(1)],
+      ['B', of(2)],
+      ['C', of(2), 'a draft with no page leaves the frame the page it has'],
+      ['D', of(2), 'and so does one whose address leads elsewhere'],
+      ['E', of(5)],
+      ['F', of(5), 'an answer that does not say'],
+    ]) {
+      one.update(draft(title));
+      await run();
+      assert.deepEqual(states.at(-1).latest, latest, what ?? title);
     }
   });
 
@@ -285,7 +307,7 @@ describe('the pane\'s client', () => {
     answers.draft = [json(200, { address: null, refusals: [{ field: 'title', reason: 'a title' }] })];
     one.update(draft(''));
     await run();
-    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [{ field: 'title', reason: 'a title' }], marked: [], leads: null, stopped: null, moment: null, due: null, longWait: false, drawn: false });
+    assert.deepEqual(states.at(-1), { phase: 'shown', address: '/a/', refusals: [{ field: 'title', reason: 'a title' }], marked: [], leads: null, stopped: null, moment: null, due: null, latest: null, longWait: false, drawn: false });
   });
 
   // A draft refused for blocks of its body alone is drawn with those blocks marked (ADR 0032).

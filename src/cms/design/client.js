@@ -66,5 +66,9 @@ const IMAGES = { logo: 'design.logo', 'logo-dark': 'design.logoDark', icon: 'des
 const imagesShown = (images) => new Intl.ListFormat(languageTag(), { type: 'conjunction' }).format(images.map((name) => say(IMAGES[name])));
 // What a design changed of the site's own images, or nothing.
 export const replacedShown = (images) => (images.length === 0 ? '' : say('design.replaced', { images: imagesShown(images) }));
-// Those the design before had, and that could not come back with it, or nothing.
-export const leftShown = (images = []) => (images.length === 0 ? '' : say('design.left', { images: imagesShown(images) }));
+// Those the design before had, and that could not come back with it, with the logo the site keeps for the
+// sake of the other, or nothing.
+export function leftShown(images = [], kept = []) {
+  if (images.length === 0) return '';
+  return kept.length === 0 ? say('design.left', { images: imagesShown(images) }) : say('design.leftWithLogo', { images: imagesShown(images), kept: imagesShown(kept) });
+}

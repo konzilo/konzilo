@@ -162,7 +162,7 @@ describe('share links', () => {
   const listed = () => JSON.parse(readFileSync(requests, 'utf8'));
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-shares-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-shares-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   beforeEach(async () => {

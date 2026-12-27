@@ -5,8 +5,23 @@
 export const escapeText = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export const escapeAttribute = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
+const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
+// What a template gives as `style`, as CSS, as Astro writes it on an element: an object by its properties, a custom
+// property by its name as it stands and any other in kebab case, those with no value left out; a pair of one and of CSS;
+// and CSS as it is.
+function styleText(given) {
+  if (given === null || typeof given !== 'object') return given;
+  if (Array.isArray(given)) return given.map(styleText).filter(Boolean).join(';');
+  return Object.entries(given)
+    .filter(([, value]) => typeof value === 'number' || (typeof value === 'string' && value.trim() !== ''))
+    .map(([name, value]) => `${name.startsWith('--') ? name : kebab(name)}:${value}`)
+    .join(';') || undefined;
+}
+
 // Attributes from an object, by their HTML names: undefined, null and false are left out, true and '' are written bare.
 export const attributes = (values = {}) => Object.entries(values)
+  .map(([name, value]) => [name, name === 'style' ? styleText(value) : value])
   .filter(([, value]) => value !== undefined && value !== null && value !== false)
   .map(([name, value]) => (value === true || value === '' ? ` ${name}` : ` ${name}="${escapeAttribute(value)}"`))
   .join('');
@@ -14,6 +29,9 @@ export const attributes = (values = {}) => Object.entries(values)
 const joined = (content) => content.flat(Infinity).filter((part) => part !== undefined && part !== null && part !== false && part !== '').join('');
 export const tag = (name, values, ...content) => `<${name}${attributes(values)}>${joined(content)}</${name}>`;
 export const voidTag = (name, values) => `<${name}${attributes(values)}>`;
+
+// The element of a heading at the level a template gives it, the nearest HTML has.
+export const headingName = (level) => `h${Math.min(6, Math.max(1, Math.trunc(Number(level)) || 1))}`;
 
 // ---------- Reading the tree ----------
 
@@ -59,8 +77,6 @@ const RAW = new Set(['script', 'style']);
 // stroke-width.
 const SVG_CAMEL = new Set(['viewBox', 'preserveAspectRatio', 'gradientUnits', 'gradientTransform', 'patternUnits', 'patternContentUnits', 'patternTransform', 'clipPathUnits', 'maskUnits', 'maskContentUnits', 'markerWidth', 'markerHeight', 'markerUnits', 'refX', 'refY', 'pathLength', 'spreadMethod', 'stdDeviation', 'textLength', 'lengthAdjust', 'startOffset', 'baseFrequency', 'numOctaves', 'kernelMatrix', 'kernelUnitLength', 'tableValues', 'filterUnits', 'primitiveUnits', 'xChannelSelector', 'yChannelSelector', 'diffuseConstant', 'specularExponent', 'specularConstant', 'surfaceScale', 'attributeName', 'attributeType', 'calcMode', 'keyTimes', 'keySplines', 'keyPoints', 'repeatCount', 'repeatDur', 'limitingConeAngle', 'pointsAtX', 'pointsAtY', 'pointsAtZ', 'edgeMode', 'targetX', 'targetY', 'requiredExtensions', 'systemLanguage']);
 const NAMED = { className: 'class', htmlFor: 'for', httpEquiv: 'http-equiv', acceptCharset: 'accept-charset', xlinkHref: 'xlink:href', xmlLang: 'xml:lang', xmlnsXlink: 'xmlns:xlink' };
-const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-
 // A hast property's name as HTML writes it: className is class, data and aria properties are in kebab case, an SVG
 // property is in kebab case unless SVG writes it in camelCase, and every other name is in lower case, tabIndex as tabindex.
 function attributeName(name, svg) {

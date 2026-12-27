@@ -5,15 +5,19 @@
 // (compose/README.md), since a site's own scripts read them there.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { listedReleases, releasesIn } from '../src/launcher/address.js';
+import { launch } from '../src/launcher/main.js';
 import { FORMER, PACKAGE } from '../src/launcher/release-package.js';
 import { commandOf, fetchRelease } from '../src/launcher/store.js';
-import { makeRelease, releaseAddress, signingKey } from './lib/launcher-releases.js';
+import { makeRelease, releaseAddress, signingKey, silentAddress } from './lib/launcher-releases.js';
 
 const VERSION = '0.45.0';
 // A release as an address lists it, with a file of each of `names`, each beside its signature's bundle.
@@ -39,7 +43,7 @@ describe('a release in the store', () => {
   let folder;
   let key;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-release-package-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-release-package-${process.pid}-`));
     key = signingKey();
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
@@ -78,11 +82,55 @@ describe('a release in the store', () => {
     assert.equal(nameAt(join(store, 'releases', VERSION, 'cli/node_modules/@konzilo/core')), PACKAGE);
   });
 
-  test('that an earlier launcher took, which knows the former path alone, has its command found there', async () => {
-    const { store, modules } = await taken('earlier', [FORMER]);
-    unlinkSync(join(modules, '@kntnt/konzilo'));
-    renameSync(join(modules, '@konzilo/core'), join(modules, '@kntnt/konzilo'));
-    assert.equal(commandOf(store, VERSION), join(modules, '@kntnt/konzilo/bin/konzilo.js'));
+  describe('that an earlier launcher took, which knows the former path alone,', () => {
+    const earlier = async (name) => {
+      const { store, modules } = await taken(name, [FORMER]);
+      unlinkSync(join(modules, '@kntnt/konzilo'));
+      renameSync(join(modules, '@konzilo/core'), join(modules, '@kntnt/konzilo'));
+      rmSync(join(modules, '@konzilo'), { recursive: true });
+      return { store, modules };
+    };
+    // As a site's own script finds the package, by the guide.
+    const found = (modules) => createRequire(join(modules, '@konzilo/core/package.json')).resolve('@konzilo/core/package.json');
+    const COMMAND = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
+
+    test('has its command found there', async () => {
+      const { store, modules } = await earlier('earlier');
+      assert.equal(commandOf(store, VERSION), join(modules, '@kntnt/konzilo/bin/konzilo.js'));
+      assert.throws(() => found(modules), { code: 'MODULE_NOT_FOUND' });
+    });
+
+    test('is found by its own name once this launcher has run, whichever release it runs', async () => {
+      const { store, modules } = await earlier('launched');
+      const keyFile = join(folder, 'key.pub');
+      writeFileSync(keyFile, key.publicKey);
+      const env = { PATH: process.env.PATH, KONZILO_STORE: store, KONZILO_RELEASE_ADDRESS: await silentAddress(), KONZILO_SIGNING_PUBLIC_KEY: keyFile };
+      for (let time = 0; time < 2; time += 1) {
+        const { command } = await launch({ args: ['--version'], cwd: folder, env, say: () => {} });
+        assert.equal(realpathSync(command), realpathSync(join(modules, '@kntnt/konzilo/bin/konzilo.js')));
+        assert.equal(found(modules), realpathSync(join(modules, '@kntnt/konzilo/package.json')));
+      }
+    });
+
+    // The launcher is renewed by a person alone, and the releases it takes go on coming.
+    test('is found by its own name once its own command has run, though the launcher is not renewed', async () => {
+      const { store, modules } = await earlier('ran');
+      const version = execFileSync(process.execPath, [COMMAND, '--version'], { cwd: folder, env: { ...process.env, KONZILO_STORE: store, KONZILO_RELEASE: VERSION }, encoding: 'utf8' });
+      assert.match(version, /^\d+\.\d+\.\d+/);
+      assert.equal(found(modules), realpathSync(join(modules, '@kntnt/konzilo/package.json')));
+    });
+
+    test('has its command run all the same where the store takes no file', { skip: process.getuid() === 0 && 'root writes everywhere' }, async () => {
+      const { store, modules } = await earlier('closed');
+      chmodSync(modules, 0o555);
+      try {
+        const env = { ...process.env, KONZILO_STORE: store, KONZILO_RELEASE: VERSION };
+        assert.match(execFileSync(process.execPath, [COMMAND, '--version'], { cwd: folder, env, encoding: 'utf8' }), /^\d+\.\d+\.\d+/);
+        assert.ok(!existsSync(join(modules, '@konzilo')));
+      } finally {
+        chmodSync(modules, 0o755);
+      }
+    });
   });
 
   test('is refused where the package\'s own manifest has the other name than its file', async () => {

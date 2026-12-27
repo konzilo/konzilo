@@ -1,7 +1,7 @@
 // The footer as HTML, from its props as footerFromDesign() gives them (footer.js): what Footer.astro writes, and what
 // draws a frame with no site (../draw.js), in Node and in a browser alike. footer.css draws it.
 
-import { escapeText, tag } from '../render/html.js';
+import { escapeText, headingName, tag } from '../render/html.js';
 import { FOOTER_CELLS, layoutFooter } from './footer.js';
 import { FETCH, polyfillScript } from './scripts.js';
 
@@ -12,7 +12,7 @@ const isGiven = (html) => typeof html === 'string' && html.trim() !== '';
 function cellContents(cell, slot) {
   const { heading, level = 2, text, links = [], content } = cell !== null && typeof cell === 'object' ? cell : {};
   return [
-    heading ? tag(`h${level}`, { 'data-konzilo-type': 'heading-5' }, escapeText(heading)) : '',
+    heading ? tag(headingName(level), { 'data-konzilo-type': 'heading-5' }, escapeText(heading)) : '',
     text ? tag('p', { class: 'kz-footer-muted' }, escapeText(text)) : '',
     links.length ? tag('ul', { class: 'kz-footer-links' }, links.map((link) => tag('li', {},
       tag('a', { href: link.href, 'data-konzilo-consent-open': link.consentOpen || undefined, 'aria-current': link.current ? 'page' : undefined }, escapeText(link.label))))) : '',

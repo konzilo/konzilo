@@ -59,7 +59,7 @@ describe('a build that took a coming version out', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-build-version-save-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-build-version-save-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

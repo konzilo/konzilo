@@ -18,6 +18,7 @@ import { isObject, label, onlyKeys } from '../checks.js';
 import { COLUMN_TYPES, readCell, withPoint } from './column-types.js';
 import { momentOf } from './moment.js';
 import { DRAFT, POST_STATUSES, SCHEDULED } from './post-status.js';
+import { MOST_FAULTS } from './reading-limits.js';
 
 // Where the source repository keeps the datasets' files, and the content folder its own, which no
 // type or taxonomy may take.
@@ -193,13 +194,15 @@ export function headerOf(dataset, languages) {
 const not = (name, values = {}) => ({ name, values });
 
 // A file's records, after any byte-order mark, its line ends taken as `\n` whichever it has: each
-// { line, cells, blank }, where cells are divided by `separator`, a comma unless another is given,
+// { line, cells }, where cells are divided by `separator`, a comma unless another is given,
 // a cell that starts with a quote runs to the next lone quote, with a doubled quote in it one, and
-// a record ends at a line end outside quotes; `blank` where the line holds nothing. Gives
-// { records } or { unclosed }, the line of the record whose quote is never closed.
-export function recordsOf(text, separator = ',') {
+// a record ends at a line end outside quotes. A line that holds nothing is no record. Gives
+// { records, count }, the first `most` of them and how many there are, or { unclosed }, the line of
+// the record whose quote is never closed.
+export function recordsOf(text, separator = ',', most = Infinity) {
   const plain = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const records = [];
+  let count = 0;
   let cells = [];
   let cell = '';
   let quoted = false;
@@ -214,7 +217,10 @@ export function recordsOf(text, separator = ',') {
   };
   const endRecord = () => {
     endCell();
-    records.push({ line: start, cells, blank: !touched && cells.length === 1 && cells[0] === '' });
+    if (touched || cells.length > 1 || cells[0] !== '') {
+      count += 1;
+      if (count <= most) records.push({ line: start, cells });
+    }
     cells = [];
     touched = false;
   };
@@ -245,7 +251,7 @@ export function recordsOf(text, separator = ',') {
   }
   if (quoted) return { unclosed: start };
   if (cell !== '' || cells.length > 0 || touched) endRecord();
-  return { records };
+  return { records, count };
 }
 
 // A dataset's rows read from the text of its file, `text`, against its declaration, on a site in
@@ -270,9 +276,10 @@ export function recordsOf(text, separator = ',') {
 // `anySize`.
 export function readDataset(text, dataset, languages, { states = false, separator = ',', anySize = false } = {}) {
   if (text.replace(/^﻿/, '').trim() === '') return { rows: [], problems: [], header: [] };
-  const read = recordsOf(text, separator);
+  // The header, and a row more than a dataset holds.
+  const read = recordsOf(text, separator, anySize ? Infinity : MOST_DATASET_ROWS + 2);
   if (read.unclosed) return { rows: [], problems: [{ reason: not('refusal.dataset-quote'), line: read.unclosed }], header: [] };
-  const [head, ...body] = read.records.filter((record) => !record.blank);
+  const [head, ...body] = read.records;
   const wanted = headerOf(dataset, languages);
   const given = head.cells.map((cell) => cell.trim());
   // A header that holds a semicolon, which no column's name can, is a file whose values are
@@ -281,19 +288,20 @@ export function readDataset(text, dataset, languages, { states = false, separato
   if (given.some((cell) => cell.includes(';'))) return { rows: [], problems: [{ reason: not('refusal.dataset-semicolons'), line: head.line }], header: given };
   const problems = [];
   const stated = states && dataset.source === null;
-  given.forEach((cell, index) => {
+  for (const [index, cell] of given.entries()) {
+    if (problems.length >= MOST_FAULTS) break;
     const declared = wanted.find((one) => one.cell === cell);
     if (states && STATE_COLUMNS.includes(cell)) {
       if (!stated) problems.push({ reason: not('refusal.dataset-state-source', { column: cell }), line: head.line, column: { name: cell } });
       else if (given.indexOf(cell) !== index) problems.push({ reason: not('refusal.dataset-column-twice', { column: cell }), line: head.line, column: { name: cell } });
     } else if (!declared) problems.push({ reason: not('refusal.dataset-column-undeclared', { column: cell }), line: head.line });
     else if (given.indexOf(cell) !== index) problems.push({ reason: not('refusal.dataset-column-twice', { column: cell }), line: head.line, column: declared.column });
-  });
+  }
   for (const one of wanted) {
     if (!given.includes(one.cell)) problems.push({ reason: not('refusal.dataset-column-missing', { column: one.cell }), line: head.line, column: one.column });
   }
   if (problems.length > 0) return { rows: [], problems, header: given };
-  const over = anySize ? null : pastLimit({ rows: body.length });
+  const over = anySize ? null : pastLimit({ rows: read.count - 1 });
   if (over) return { rows: [], problems: [{ reason: not('refusal.dataset-rows', { rows: { number: over.size }, most: { number: over.most } }) }], header: given };
   const decimalMark = separator === ';' ? ',' : '.';
   const at = new Map(wanted.map((one) => [one.cell, given.indexOf(one.cell)]));
@@ -301,6 +309,7 @@ export function readDataset(text, dataset, languages, { states = false, separato
   const rows = [];
   const keys = new Map();
   for (const record of body) {
+    if (problems.length >= MOST_FAULTS) break;
     const cells = record.cells.map((cell) => cell.trim());
     const shown = keyCells.map((index) => cells[index] ?? '').filter((cell) => cell !== '').join(KEY_JOINT);
     const where = { line: record.line, ...(shown === '' ? {} : { row: shown }) };
@@ -358,7 +367,7 @@ export function contentRows(text, dataset, languages) {
   if (text.replace(/^\uFEFF/, '').trim() === '') return [];
   const read = recordsOf(text);
   if (read.unclosed) return null;
-  const [head, ...body] = read.records.filter((record) => !record.blank);
+  const [head, ...body] = read.records;
   const given = head.cells.map((cell) => cell.trim());
   const wanted = headerOf(dataset, languages);
   const rows = [];
@@ -447,7 +456,7 @@ export function rowKey(dataset, values) {
 export function rowsOfFile(text, key) {
   const read = recordsOf(text);
   if (read.unclosed) return [];
-  const [head, ...body] = read.records.filter((record) => !record.blank);
+  const [head, ...body] = read.records;
   if (!head) return [];
   const at = key === null ? [-1] : key.map((name) => head.cells.indexOf(name));
   const keyed = !at.includes(-1);

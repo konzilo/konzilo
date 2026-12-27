@@ -48,7 +48,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   });
 
   test(`removes what a run made on ${signal} where it has taken the machine's turn`, async () => {
-    const turn = mkdtempSync(join(tmpdir(), 'konzilo-server-run-'));
+    const turn = mkdtempSync(join(tmpdir(), `konzilo-server-run-${process.pid}-`));
     try {
       assert.equal(await removedOn([signal], { turn }), 'removed');
     } finally {

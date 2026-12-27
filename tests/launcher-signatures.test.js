@@ -20,7 +20,7 @@ const CORE_KEY = readFileSync(fileURLToPath(new URL('../compose/image-signing-ke
 
 let folder;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-launcher-signatures-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-launcher-signatures-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

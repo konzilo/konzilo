@@ -4,7 +4,9 @@
 // browser sent it and without its query, after everything else in the order
 // of addresses, in the list's order; the first that matches
 // answers, and a redirect's target may hold `$1` to `$9`, what the pattern's
-// groups matched.
+// groups matched, as the browser sent it too. Where none matches it so, the web
+// server holds them against the path with its percent signs read
+// (build/web-server.js), so that `\s` matches a `%20` there.
 //
 // A pattern is written in RE2's syntax, which Caddy matches online in linear
 // time, and only in the part of it that JavaScript's and Go's regular
@@ -20,7 +22,11 @@
 // the values that fill it (refusals.js), which the intake gives the Admin and
 // the build writes in British English.
 
+import { ANOTHER_HOST_SENT } from './site-path.js';
+
 const said = (name, values = {}) => ({ name, values });
+
+const anotherHost = new RegExp(ANOTHER_HOST_SENT);
 
 // The most patterns a site has, and the longest a pattern is.
 export const PATTERNS = 100;
@@ -269,11 +275,11 @@ export function patternTargetProblem(pattern, target, groups, { targetProblem, o
 // Where a pattern's redirect sends a request at `path`, with `query` (null
 // for none): its target with each `$n` what group n matched, and the
 // request's query unless the target has one of its own, placed before the
-// target's fragment. Null when the target would begin with `//`, an address
-// on another host, which a pattern never leads to.
+// target's fragment. Null when the target would begin as an address on
+// another host does, `//`, which a pattern never leads to (site-path.js).
 export function patternLocation(match, to, query) {
   const filled = to.replace(/\$([1-9])/g, (_, n) => match[Number(n)] ?? '');
-  if (filled.startsWith('//')) return null;
+  if (anotherHost.test(filled)) return null;
   if (query === null || query === '' || filled.includes('?')) return filled;
   const hash = filled.indexOf('#');
   const [before, fragment] = hash === -1 ? [filled, ''] : [filled.slice(0, hash), filled.slice(hash)];

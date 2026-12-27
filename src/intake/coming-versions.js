@@ -26,7 +26,7 @@ import { SOURCE_ITEM } from '../format/source-post.js';
 import { TRIGGERS, triggersGiven } from '../format/triggers.js';
 import { givenId } from './chosen-posts.js';
 import { heldByOf } from './publishing-sets.js';
-import { groupBy, isLive, ofPost, stateOf } from './run.js';
+import { aboutEach, groupBy, isLive, ofPost, readFrom, stateOf } from './run.js';
 import { heldChange, heldReason, sourceHolding } from './source-accounts.js';
 import { publishedMoment, scheduleOf, shownTriggers } from './triggers.js';
 import { notAnAdmin } from './unconfirmed.js';
@@ -61,7 +61,7 @@ function postOf(version, run) {
  */
 export function readVersions(run) {
   run.versionRefusals = new Map(run.failedVersions);
-  for (const version of run.source.versions) ownStateOf(version, run);
+  aboutEach(run.source.versions, readFrom, (version) => ownStateOf(version, run));
 }
 
 function ownStateOf(version, run) {

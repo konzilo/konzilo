@@ -15,7 +15,7 @@ after(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 const newFolder = () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-purge-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-purge-${process.pid}-`));
   folders.push(folder);
   return folder;
 };

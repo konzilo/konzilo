@@ -6,6 +6,7 @@
 //   use-release NAME  /public: makes the release NAME the one in use
 //   first-password NAME  /state, in the seed's container: gives the person NAME the password on
 //                     its standard input through Forgejo's API, and forgets their key
+//   asked-purge       /purge-control: keeps the purge asked for and not made alone, and says it
 //   design NAME ABOUT  /state, /site, /control, /backup-control and /work, in the seed's container: takes in
 //                     the design on its standard input, gives the site's, or brings back the one
 //                     before, by the NAME import, export or previous, told ABOUT as JSON
@@ -16,6 +17,7 @@ import { text } from 'node:stream/consumers';
 import { arrangement } from '../arrangement.js';
 import { designStep, storeInProject } from '../design/step.js';
 import { forgetKey } from '../people.js';
+import { purgeControl } from '../purge/control.js';
 import { givePassword } from './first-password.js';
 import { useRelease } from './volumes.js';
 
@@ -32,6 +34,9 @@ switch (step) {
     say(given.missing ? given : { ...given, ...forgetKey('/state', given.login) });
     break;
   }
+  case 'asked-purge':
+    say(purgeControl('/purge-control').keepAsked());
+    break;
   case 'design':
     say(await designStep(rest, { store: storeInProject({ token: token() }) }));
     break;

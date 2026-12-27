@@ -16,7 +16,7 @@ import { sourceForgejo } from './lib/source-forgejo.js';
 
 let folder;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-design-command-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-design-command-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -104,6 +104,7 @@ test('the design before says which it is', async () => {
   assert.deepEqual(await back({ file: 'harbour.zip', images: ['logo'] }), ['the site has the design before, harbour.zip, from its next build, which begins now, and with it its logo']);
   assert.deepEqual(await back({ file: null, left: ['logo', 'logo-dark'] }), ['the site has the design before from its next build, which begins now. The site keeps its logo and its logo for dark backgrounds as they are, since those from before are gone, from the site\'s history too']);
   assert.deepEqual(await back({ file: null, left: ['icon'] }), ['the site has the design before from its next build, which begins now. The site keeps its site icon as it is, since the one from before is gone, from the site\'s history too']);
+  assert.deepEqual(await back({ file: null, left: ['logo'], kept: ['logo-dark'] }), ['the site has the design before from its next build, which begins now. The site keeps its logo as it is, since the one from before is gone, from the site\'s history too, and its logo for dark backgrounds as it is, so that the two logos match']);
   assert.deepEqual(await back({ file: null }), ['the site has the design before from its next build, which begins now']);
   assert.deepEqual(await back({ standard: true }), ['the site has Konzilo\'s default design from its next build, which begins now']);
   await refused(asking(docker({ refusals: [{ name: 'refusal.design-first', values: {} }] })).previous(), 'no design is brought back, and nothing is changed:\n  the site has had no other design to bring back');

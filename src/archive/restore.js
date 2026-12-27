@@ -17,7 +17,8 @@
 //      snapshot's archive, last, so that whatever the backup does meanwhile, no purge made since
 //      that snapshot is missed.
 //   4. It takes that in by `konzilo import`, and keeps the volume those purges are in, so that they
-//      stay on disk until the backup has sent them.
+//      stay on disk until the backup has sent them, and a purge that an Admin has asked for and that
+//      was not made, so that the purge's program makes it once the site has been built.
 //   5. It takes the release in use away where a purge was made since the snapshot, which it may hold;
 //      then starts Forgejo alone, and has the purge's program, in a container of its own, make again
 //      each purge the snapshot does not note, by the instance's token the snapshot holds, so that
@@ -39,7 +40,7 @@ import { purgesRecord, recordWith } from '../backup/purges.js';
 import { momentOf } from '../format/moment.js';
 import { restoreArguments } from './command.js';
 import { dockerOf, startOf } from './compose-project.js';
-import { ImportBroke, importSite } from './import.js';
+import { ImportBroke, importSite, PURGE_ASKED } from './import.js';
 import { onStop, ownFolder } from './own-folder.js';
 import { heldIn, mayTakeFiles, projectFilled } from './project-filled.js';
 import { Refusal } from './refusal.js';
@@ -252,7 +253,7 @@ export async function restoreSite({ folder, destination = 1, snapshot, replace =
     reader.done();
     let manifest;
     try {
-      manifest = await importArchive({ folder, file, source: 'backup', replace, refusedBy, keep: isItsOwn ? ['purges-made'] : [], ...files, ...(files.laterOf ? { laterOf: (given) => files.laterOf({ ...given, snapshot: shortOf(chosen) }) } : {}), changing: () => {
+      manifest = await importArchive({ folder, file, source: 'backup', replace, refusedBy, keep: isItsOwn ? ['purges-made', PURGE_ASKED] : [], ...files, ...(files.laterOf ? { laterOf: (given) => files.laterOf({ ...given, snapshot: shortOf(chosen) }) } : {}), changing: () => {
         purgesLetGo();
         changing();
       }, docker, log });

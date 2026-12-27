@@ -16,7 +16,7 @@ describe('the service, for editors', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

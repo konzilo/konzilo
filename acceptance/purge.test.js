@@ -5,9 +5,9 @@
 // addresses answer as unknown, every other form's History reads as before, the role check reads
 // the same pushers, and the next build and the live preview work on the rewritten history. And: an
 // image library entry's original goes from LFS unless a current file names it, an Editor sees no
-// way to purge, and others' open forms are run over or waited for. Chromium alone runs it, since a
-// purge is the service's, seen through a browser (ADR 0014); its dialog, by the keyboard through
-// its steps, is the one purge-passage.test.js takes in each engine.
+// way to purge, others' open forms are run over or waited for, and a purge says that it waits for a
+// backup. Chromium alone runs it, since a purge is the service's, seen through a browser (ADR 0014);
+// its dialog, by the keyboard through its steps, is the one purge-passage.test.js takes in each engine.
 
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -374,7 +374,18 @@ describe('an Admin\'s purge', () => {
           await new Promise((go) => setTimeout(go, 5000));
           assert.equal((await service('anna', '/_konzilo/purge')).body.purge.state, 'waiting', 'not while the form is open');
 
+          // A backup that holds the builds as the form closes is what the purge then waits for, and the
+          // Admin may still stop it.
+          const holds = (does) => site.compose('exec', '-T', 'builder', 'node', '--input-type=module', '--eval', `import { collectionMark } from '/konzilo/src/backup/marks.js';
+            import { buildControl } from '/konzilo/src/build/record.js';
+            const control = buildControl('/control');
+            const mark = (at) => collectionMark({ by: 'backup', id: 'a-backup' }, at);
+            ${does}`);
+          holds('if (!control.takeBuilds(mark(Date.now()))) throw new Error("the builds are held already");');
           await go(ebba.page, '#/collections/articles');
+          await anna.page.getByText('A backup of the site is being taken. The purge runs once the backup is done.').waitFor({ timeout: 60_000 });
+          await anna.page.getByRole('button', { name: 'Stop waiting' }).waitFor();
+          holds('control.releaseBuilds();');
           await purgedOnPage(anna.page, post.title);
           await third.close();
         });

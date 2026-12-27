@@ -107,7 +107,7 @@ function builtSite(files) {
     },
   };
   before(() => {
-    repository = mkdtempSync(join(tmpdir(), 'konzilo-chosen-'));
+    repository = mkdtempSync(join(tmpdir(), `konzilo-chosen-${process.pid}-`));
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
       if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));

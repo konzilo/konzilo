@@ -20,7 +20,7 @@ import { BUILT_IN_TAXONOMIES } from '../../format/built-in-types.js';
 import { heroBand, heroHtml } from './hero.js';
 import { contactOf } from '../directives/cards.js';
 import { surfaceOf } from '../directives/surfaces.js';
-import { escapeText, tag, voidTag } from './html.js';
+import { escapeText, headingName, tag, voidTag } from './html.js';
 import { actionLink, actionsRow, asideBlock, breakable, card, cardContact, cardContacts, cardGrid, cardLink, cardPicture, cardText, cardTextLook, deckLook, eyebrowLook, grouped, headingGroup, headingLook, headingsMenu, readingArea } from './pieces.js';
 import { breadcrumbsHtml, groupEyebrows, sectionAttributes, sectionPhoto, withBodySizes, withCardSizes, withSeriesSizes } from './render.js';
 import { allElements, classesOf, hasClass, innerHtml, retagged, textOfHtml, topElements } from './scan.js';
@@ -226,9 +226,6 @@ export const looseSection = (html, ctx) => sectionFrom(blocksOfHtml(String(html 
 // spaces hyphens.
 export const headingIdOf = (text) => String(text ?? '').toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
 
-// The element of a heading of a level a template gives, `usual` where it gives none.
-const headingName = (level, usual) => `h${Math.min(6, Math.max(1, Number(level) || usual))}`;
-
 /**
  * A section a template writes itself, with the markup a :::section in a body gets: its eyebrows, heading, deck and
  * actions, and its body, read together by the section's rules, so that a deck before a form stands in the body, and
@@ -253,7 +250,7 @@ export function section({ surface, anchor, align, eyebrow, heading, level = 2, h
   if (heading) {
     const own = headingId ?? headingIdOf(heading);
     const id = own && own !== anchor ? own : undefined;
-    const name = headingName(level, 2);
+    const name = headingName(Number(level) || 2);
     blocks.push({ kind: 'heading', plain: tag(name, { id }, escapeText(heading)), head: () => tag(name, { ...headingLook('heading-2'), id }, escapeText(heading)) });
   }
   if (deck) {
@@ -345,7 +342,7 @@ export function siteCard({ picture = null, eyebrow, heading, level = 3, headingI
     picture: cardPicture(picture),
     eyebrows: lines(eyebrow).map((line) => ({ html: escapeText(line) })),
     heading: heading ? {
-      name: headingName(level, 3),
+      name: headingName(Number(level) || 3),
       attributes: { id: (headingId ?? headingIdOf(heading)) || undefined },
       html: whole ? cardLink(href, words) : href ? tag('a', { href }, words) : words,
     } : undefined,

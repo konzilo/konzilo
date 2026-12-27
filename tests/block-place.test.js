@@ -155,7 +155,7 @@ after(() => {
 // A site repository with the site's files, built; { status, output, main(path), page(path) },
 // `main` the HTML of a page's main, its lines joined, and `page` that HTML as written.
 async function build(env = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-block-place-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-block-place-${process.pid}-`));
   repositories.push(repository);
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const write = (path, contents) => {

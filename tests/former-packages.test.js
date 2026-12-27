@@ -12,7 +12,7 @@ import { formerPackages } from '../src/former-packages.js';
 
 let site;
 beforeEach(() => {
-  site = mkdtempSync(join(tmpdir(), 'konzilo-former-packages-'));
+  site = mkdtempSync(join(tmpdir(), `konzilo-former-packages-${process.pid}-`));
 });
 afterEach(() => rmSync(site, { recursive: true, force: true }));
 

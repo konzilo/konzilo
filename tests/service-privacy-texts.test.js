@@ -173,7 +173,7 @@ describe('the Privacy texts page, for Admins', () => {
   const copy = (authorization, { id, digest }, contentLanguage = undefined) => read(authorization, { method: 'POST', contentLanguage, body: { section: id, digest } });
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-privacy-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-privacy-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   beforeEach(() => {
