@@ -53,7 +53,10 @@ export function ask({ title, words, answers }) {
       answer(chosen);
     };
     const buttons = answers.map((one) => madeButton(`kz-question-button${one.danger ? ' kz-question-button-danger' : ''}`, one.words, actions, () => done(one.answer)));
-    dialog.onclose = () => done(null);
+    // Told a moment after the dialog closes, so what comes while it is open is of the question before.
+    dialog.onclose = () => {
+      if (!dialog.open) done(null);
+    };
     if (!dialog.isConnected) document.body.append(dialog);
     dialog.showModal();
     buttons[Math.max(0, answers.findIndex((one) => one.first))].focus();
