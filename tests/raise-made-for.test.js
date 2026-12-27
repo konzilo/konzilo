@@ -60,3 +60,9 @@ test('writes the major alone where the release tells of nothing else', async () 
   assert.deepEqual(await makeFor(site, '1'), { written: {}, step: null });
   assert.equal(JSON.parse(read('package.json')).engines.konzilo, '1');
 });
+
+test('writes the major alone on a site that runs the built-in templates, which has no site description of its own', async () => {
+  holds({ 'package.json': SITE['package.json'] });
+  assert.deepEqual(await makeFor(site, '0.45'), { written: {}, step: null });
+  assert.equal(JSON.parse(read('package.json')).engines.konzilo, '0.45');
+});

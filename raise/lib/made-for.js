@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { holdsOwnTemplates } from '../../src/built-in-templates.js';
 import { formerImports } from '../../src/former-name.js';
 import { formerStyleNames } from '../../src/former-styles.js';
 import { guideStep } from '../../tests/lib/guide-step.js';
@@ -40,6 +41,8 @@ export async function makeFor(folder, major) {
   // A name with nothing in its place goes on being the site's own.
   for (const { file, former, now } of formerStyleNames(folder)) if (now !== null) write(file, read(file).replace(new RegExp(`(?<![\\w-])${former}(?![\\w-])`, 'g'), now));
 
+  // On the built-in templates the site has no description of its own, nor a component.
+  if (!holdsOwnTemplates(folder)) return { written, step: null };
   const { components, types, ...rest } = JSON.parse(read('site-description.json'));
   if (!components || !Object.hasOwn(components, FORMER)) return { written, step: null };
   const { [FORMER]: component, ...others } = components;
