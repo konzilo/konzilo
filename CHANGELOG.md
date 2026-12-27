@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
+- Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
+
 ## [0.45.0] – 2026-12-27
 
 ### Before you update from 0.44.1
