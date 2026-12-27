@@ -3,7 +3,7 @@
 
 import { escapeText, tag } from '../render/html.js';
 import { FOOTER_CELLS, layoutFooter } from './footer.js';
-import { polyfillScript } from './scripts.js';
+import { FETCH, polyfillScript } from './scripts.js';
 
 const isGiven = (html) => typeof html === 'string' && html.trim() !== '';
 
@@ -62,6 +62,6 @@ export function footerHtml(props, { slots = {}, fit, scrollTimeline } = {}) {
   const atEdge = attachment === 'reveal';
   return tag('footer', { ...attributes, class: ['kz-footer', className].filter(Boolean).join(' '), 'data-konzilo-attachment': attachment, 'data-konzilo-rules': rules, 'data-konzilo-b-align': bAlign === 'end' ? 'end' : undefined },
     bands.map((band) => bandHtml(band, contents)),
-    atEdge && scrollTimeline ? polyfillScript('scroll-timeline', scrollTimeline, 'if (!CSS.supports(\'animation-timeline: scroll()\')) import(src);') : '',
+    atEdge && scrollTimeline ? polyfillScript('scroll-timeline', scrollTimeline, `if (!CSS.supports('animation-timeline: scroll()')) ${FETCH}`) : '',
     atEdge && fit ? tag('script', { type: 'module', src: fit, 'data-konzilo-footer-fit': true }) : '');
 }

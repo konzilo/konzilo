@@ -96,7 +96,7 @@ describe('the Users page', () => {
       // What the sign-in window reports, on its way through Forgejo and back, kept apart from the
       // editor's tab.
       const inWindow = { outside: [], refused: [], errors: [] };
-      them.watch(enrolling, { closing: true, into: inWindow });
+      them.watch(enrolling, { into: inWindow });
       await landed(enrolling, `${site.origin.git}/user/settings/security`);
       const goOn = enrolling.getByRole('link', { name: GO_ON });
       assert.equal(await goOn.count(), 0, 'no way on before a second factor is set up');
