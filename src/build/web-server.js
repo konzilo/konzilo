@@ -8,6 +8,7 @@ import { ACCEPT_LENGTH, ACCEPT_RANGES, markdownAddress } from '../markdown-negot
 import { ADMIN_ADDRESS_SHAPE } from '../format/admin-path.js';
 import { CONSENT_SCRIPTS } from '../consent/registry.js';
 import { DOCUMENT_HASH, DOCUMENT_HEADERS, DOCUMENT_TYPES, documentAddress, documentOfAddress, documentTag, documentTypeHeaders, SPLAT } from '../format/documents.js';
+import { ANOTHER_HOST } from '../format/site-path.js';
 
 // The names a release may set, and nothing the web server reads as its own.
 const HEADER_NAMES = new Set(['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Content-Security-Policy', 'Reporting-Endpoints', 'X-Frame-Options', 'Permissions-Policy', 'Cross-Origin-Opener-Policy']);
@@ -230,11 +231,12 @@ const mapOf = (key, names, rows) => [
   '}',
 ];
 
-// What a row found is answered with, and a matcher's name is that of what it looks at.
+// What a row found is answered with, and a matcher's name is that of what it looks at. A pattern whose groups would lead a
+// visitor to another host answers nothing, as in the dev server.
 const answering = (name, to, status, keeps) => [
-  `@${name}-keeps expression \`{${to}} != "" && {${keeps}} == "1" && {http.request.uri.query} != ""\``,
+  `@${name}-keeps expression \`{${to}} != "" && !{${to}}.matches(${celString(ANOTHER_HOST)}) && {${keeps}} == "1" && {http.request.uri.query} != ""\``,
   `redir @${name}-keeps {${to}}?{http.request.uri.query} {${status}}`,
-  `@${name}-goes expression \`{${to}} != ""\``,
+  `@${name}-goes expression \`{${to}} != "" && !{${to}}.matches(${celString(ANOTHER_HOST)})\``,
   `redir @${name}-goes {${to}} {${status}}`,
   ...[...NOTHING_THERE].flatMap((code) => [
     `@${name}-${code} expression \`{${to}} == "" && {${status}} == "${code}"\``,

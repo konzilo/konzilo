@@ -10,11 +10,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A post with a very long text, a very long list or table, or many blocks is read and checked in a moment, where some took minutes. (ADR 0027)
 - In the editor, a coming version whose file cannot be read no longer hides the others from the check at Save of two that go out at the same moment. (ADR 0098)
+- For a developer: `style` given as an object to `<Sidenote>`, `<AsideBlock>`, `<ReadingArea>` or `<Callout>` is written as CSS, as Astro writes it on an element. `<Callout style="outlined">` is its own setting still, and any other `style` is CSS. A `level` HTML has no heading for becomes the nearest it has. (ADR 0100)
+- For whoever makes a tool that shows a design: `draw()` takes `folder`, the address the design's files are served below, which the stylesheet's addresses then begin with. Without it they are paths from the design's file, as before, which a browser may misread where another stylesheet uses the design's values. (ADR 0100)
 
 ### Security
 
 - One file can no longer keep a whole site from being built. Whatever a post, a term, a menu, the settings or a dataset holds, however deep, long or broken it is, the site takes it or refuses that file alone, says what to do, and keeps what it last published of it, in the build, in the live preview and in the editor's lists. Quotes, lists, components, formats and a formula's parts may go 100 levels deep inside one another, a post may hold two million characters, and a table 1,000 columns, and a file with very much wrong in it is told of its first 1,000 faults. Where a fault in Konzilo or in the site's own code keeps a file from being read, that file alone is refused, and the log names it. (ADR 0027)
 - One item of an incoming feed can no longer keep the feed's other items from being read. What an item nests very deep is taken as its text. (ADR 0079)
+- A redirect pattern leads nobody to another website by what a visitor asks for, on the web server as in the local copy. Such an address is answered as one the site does not have. (ADR 0036)
+- An address that begins with `/\`, which a browser reads as another website's, is no link on the site any more: in a post and in a menu it is refused, and in a text of the footer it stands as it is written. (ADR 0100)
 
 ## [0.45.0] – 2026-12-27
 

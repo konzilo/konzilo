@@ -1173,7 +1173,7 @@ On a line of its own.
 The shell runs `` echo `date` `` first.
 ```
 
-**A link's address** is `http://` or `https://`, `mailto:`, `tel:`, or a path on the site, `/…`, never `//`. A link to another post of the site is its target's current address, a path, and a link to a heading's anchor that address with `#<anchor>`; so is a link to a term of a taxonomy with an address, its page's current address.
+**A link's address** is `http://` or `https://`, `mailto:`, `tel:`, or a path on the site, `/…`, never `//`, nor `/\`, which a browser reads as `//`. A link to another post of the site is its target's current address, a path, and a link to a heading's anchor that address with `#<anchor>`; so is a link to a term of a taxonomy with an address, its page's current address.
 
 ```markdown body
 Read [the guide](https://example.com/guide), [about us](/pages/about-us/), [our team](/pages/about-us/team/#the-start), [write](mailto:hello@example.com), [call](tel:+46701234567) or see [Lund](<https://example.com/wiki/Lund_(city)>).

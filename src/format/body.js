@@ -1,8 +1,8 @@
 // The body check: a post's body as its source file holds it, read through the
 // site's reader, against the rule data, and written in the exact form of the
 // content format, block by block, until the reader reads the written body as it
-// read the source. It imports nothing but acts.js, focal-point.js, internal-link.js and
-// reading-limits.js, which import nothing either, and is handed its reader and the rule
+// read the source. It imports nothing but acts.js, focal-point.js, internal-link.js,
+// reading-limits.js and site-path.js, which import nothing either, and is handed its reader and the rule
 // data, so that the field can run this same implementation in the browser and give one
 // verdict in one wording. Exact bytes are its job, not the editor's: table padding,
 // bullet characters or a bare address in angle brackets make no difference. It takes a
@@ -75,6 +75,7 @@ import { actsAt, MARKS as UNMARKABLE, nearestLevel, onLevel, settingActs, unmark
 import { focalPointIn, focalPointText } from './focal-point.js';
 import { internalAddress, isInternal } from './internal-link.js';
 import { BodyBeyondReading, DEEPEST, MOST_COLUMNS, MOST_READ_AGAIN, tooDeep } from './reading-limits.js';
+import { isSitePath } from './site-path.js';
 
 const ALNUM = /[\p{L}\p{N}]/u;
 // A directive's name: a letter or a digit, then letters, digits, `_` and `-`.
@@ -554,7 +555,7 @@ function linkProblem(href, scope) {
   if (isInternal(href)) return null;
   if (href.startsWith('#')) return { key: 'link-fragment', values: { address: href } };
   const { schemes, paths } = scope.rules.links;
-  if (paths && href.startsWith('/') && !href.startsWith('//')) return null;
+  if (paths && isSitePath(href)) return null;
   const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(href)?.[1]?.toLowerCase();
   if (!scheme || !schemes.includes(scheme)) return { key: 'link-address', values: { address: href, schemes: { and: schemes.map((one) => quoted(`${one}:`)) } } };
   if (scope.adminHost && (scheme === 'http' || scheme === 'https')) {

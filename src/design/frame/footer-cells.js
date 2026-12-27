@@ -6,12 +6,13 @@
 
 import { serviceOf } from '../directives/actions.js';
 import { iconHtml } from '../directives/icons.js';
+import { isSitePath } from '../../format/site-path.js';
 import { escapeText, tag } from '../render/html.js';
 
 const asWritten = (address) => address;
 
-// An address a text of the settings may link to.
-const ADDRESS = /^(?:https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i;
+// Whether a text of the settings may link to an address.
+const mayLead = (address) => /^(?:https?:\/\/|mailto:|tel:|#)/i.test(address) || isSitePath(address);
 
 // A setting's text as a cell of the footer shows it: its lines kept, and a link written as Markdown
 // writes one, `[Konzilo](https://www.konzilo.com/)`, drawn as a link. Nothing for an empty text.
@@ -21,7 +22,7 @@ export function footerLines(text, based = asWritten) {
     let html = '';
     let at = 0;
     for (const { index, 0: whole, 1: label, 2: href } of words.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
-      if (!ADDRESS.test(href)) continue;
+      if (!mayLead(href)) continue;
       html += escapeText(words.slice(at, index)) + tag('a', { href: based(href) }, escapeText(label));
       at = index + whole.length;
     }
