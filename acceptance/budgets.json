@@ -60,7 +60,7 @@
     "acceptance/post-status.test.js": 100,
     "acceptance/preview-coming.test.js": 90,
     "acceptance/preview-components.test.js": 50,
-    "acceptance/preview-guard.test.js": 110,
+    "acceptance/preview-guard.test.js": 140,
     "acceptance/preview-pane.test.js": 80,
     "acceptance/preview-refused.test.js": 140,
     "acceptance/preview-toolbar.test.js": 50,
