@@ -32,8 +32,17 @@ test('holds what a module names by its own address, as a migration step\'s child
   assert.ok(files.includes('src/sources/child.js'));
 });
 
+// A folder a module names by its own address, as the design's store does the default design's, whose
+// files a design is given back with (ADR 0100), is there whole.
+test('holds each file of a folder a module names by its own address, as the default design\'s', () => {
+  for (const file of ['design.json', 'logo.svg', 'logo-dark.svg']) assert.ok(files.includes(`src/design/default/${file}`), file);
+  assert.ok(files.some((file) => /^src\/design\/default\/typefaces\/.+\.woff2$/.test(file)), 'its typefaces');
+});
+
 test('holds the packages the service imports, with what they depend on, sharp for the small pictures among them', () => {
   for (const name of ['yaml', 'parse5', 'satteri', 'sax', 'temml', 'sharp']) assert.ok(packages.has(name), name);
+  // The check of an SVG, which a design's logo is held to before it is saved (ADR 0100).
+  assert.ok(packages.has('svgo'));
   // parse5's own dependency, which it names in its manifest.
   assert.ok(packages.has('entities'));
   assert.ok(files.includes('node_modules/yaml/package.json'));
@@ -41,7 +50,7 @@ test('holds the packages the service imports, with what they depend on, sharp fo
 
 test('holds nothing the service does not load: no other program, no build, no package it never imports', () => {
   for (const program of ['bin/konzilo-builder.js', 'bin/konzilo-preview.js', 'bin/konzilo-purge.js', 'bin/konzilo.js']) assert.ok(!files.includes(program), program);
-  for (const name of ['lightningcss', 'svgo', 'age-encryption', 'astro']) assert.ok(!packages.has(name), name);
+  for (const name of ['lightningcss', 'age-encryption', 'astro']) assert.ok(!packages.has(name), name);
   assert.ok(!files.some((file) => file.startsWith('src/cms/')), 'none of the editor\'s');
   assert.ok(!files.some((file) => file.startsWith('compose/')));
   // Of the site template, the built-in templates' site description alone, which a site with no

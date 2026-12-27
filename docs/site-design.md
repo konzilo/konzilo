@@ -8,7 +8,7 @@ Every class and every custom property the core writes begins with `kz-`, and so 
 
 Every page whose head `Head.astro` writes loads, in this order:
 
-1. The design's stylesheet, which holds each of the design's values as a custom property on `:root`, exactly as the design has it, and the design's typefaces. It is served under a name made from its contents, with the typefaces beside it.
+1. The design's stylesheet, which holds each of the design's values as a custom property on `:root`, exactly as the design has it, and the design's typefaces. It is served under a name made from its contents, with the typefaces beside it. Astro's dev server, and so the live preview, gives it within the page instead.
 2. Konzilo's own stylesheets, which are the same on every site and take every colour, size and space from those values: they draw the components ([Konzilo's components](#konzilos-components)) and what the core writes in a body.
 3. The site's `bodyStyles`, and what its templates import.
 

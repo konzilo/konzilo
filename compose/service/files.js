@@ -1,7 +1,7 @@
 // The files of the core that the service's image holds (ADR 0005): from a checkout with its
 // dependencies installed, every file the given programs load, at any depth, by `import … from`,
 // `import(…)` of a string or `new URL(…, import.meta.url)`, which is how a module names a file it
-// runs at run time; the core's package.json, which makes them modules; and each package they
+// runs or reads at run time, or, with a slash last, a folder it reads, which is then there whole; the core's package.json, which makes them modules; and each package they
 // import, whole but for its own node_modules, with each package it depends on and has installed,
 // found as Node finds it. Nothing else of the core, so that the role that faces visitors holds
 // Node and the service's code alone.
@@ -23,6 +23,7 @@ export const namedIn = (text) => [...text.matchAll(NAMED)].map((match) => match.
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
+const isFolder = (path) => existsSync(path) && statSync(path).isDirectory();
 
 // The package a bare specifier names: `name` or `@scope/name`.
 const packageOf = (specifier) => (specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]);
@@ -75,6 +76,10 @@ export function serviceFiles(root, programs) {
       if (specifier.startsWith('node:')) continue;
       if (specifier.startsWith('.') || specifier.startsWith('/')) {
         const target = resolve(dirname(file), specifier);
+        if (specifier.endsWith('/') && isFolder(target)) {
+          for (const below of filesBelow(target)) files.add(below);
+          continue;
+        }
         if (!isFile(target)) throw new Error(`${relative(top, file)} names ${specifier}, which is no file`);
         if (!files.has(target)) addModule(target);
         continue;

@@ -157,7 +157,7 @@ export function zipFiles(files, { date = new Date() } = {}) {
   let offset = 0;
   for (const { name, content } of files) {
     const called = Buffer.from(name, 'utf8');
-    const bytes = Buffer.from(content);
+    const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content);
     const packed = deflateRawSync(bytes, { level: 9 });
     const local = Buffer.alloc(LOCAL_SIZE);
     local.writeUInt32LE(LOCAL, 0);

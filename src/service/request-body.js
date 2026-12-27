@@ -20,6 +20,22 @@ export function bodyOf(incoming, limit) {
   });
 }
 
+// A request's body of `length` bytes, as it declares, read into one buffer of that size, so that a
+// large one is never held twice, as its pieces and whole. Rejects where the request ends or breaks off
+// before it is whole; Node lets none be longer than it declares.
+export function bodyOfLength(incoming, length) {
+  return new Promise((resolve, reject) => {
+    const body = Buffer.allocUnsafeSlow(length);
+    let read = 0;
+    incoming.on('data', (chunk) => {
+      read += chunk.copy(body, read);
+    });
+    incoming.on('end', () => (read === length ? resolve(body) : reject(new Error('the request ended before its body was whole'))));
+    incoming.on('error', reject);
+    incoming.on('close', () => reject(new Error('the request broke off')));
+  });
+}
+
 // How long a connection stays open after a body too long was refused, for the client to send the
 // rest: long enough for a client near the service, such as the web server, to send what it had
 // begun, and short enough that one that sends slowly holds nothing open for long.
