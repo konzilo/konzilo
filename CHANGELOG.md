@@ -8,10 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A site's own template can draw its fields as cards, in the design's one look of a card, with no stylesheet of its own. The parts `page-parts/CardGrid.astro` and `page-parts/Card.astro` in `@konzilo/core/astro/` take a picture or none, an eyebrow, a heading with its level, lines of text, contacts, each a telephone number, an email address or a postal address, and actions. A card of the site's and one of a post stand side by side in one grid, and both change when an Admin imports another design. [How they are used](docs/site-design.md#cards-of-a-templates-own).
+- For a developer: a site's own template can draw its fields as cards, in the design's one look of a card, with no stylesheet of its own. The parts `page-parts/CardGrid.astro` and `page-parts/Card.astro` in `@konzilo/core/astro/` take a picture or none, an eyebrow, a heading with its level, lines of text, contacts, each a telephone number, an email address or a postal address, and actions. A card of the site's and one of a post stand side by side in one grid, and both change when an Admin imports another design. [How they are used](docs/site-design.md#cards-of-a-templates-own).
+- For a developer: `konzilo up`, `konzilo dev`, `konzilo build` and an update name each package a site depends on that is made for `@kntnt/konzilo`, the name Konzilo's package had, as the site's `package-lock.json` says. It is a warning, which stops nothing by itself, but what such a package imports by that name is not there. (ADR 0011)
+- For a developer: [the guide](compose/README.md#where-a-releases-files-lie) says where a release's files lie on the computer, which a site's own scripts may count on within a major, below 1.0.0 a minor; where the public key is that a release's signatures are checked against; and how to run a script that needs both Konzilo and a browser. (ADR 0011)
+
+### Changed
+
+- Whoever makes a design from Konzilo's default design may keep it private, license it on any terms or sell it, whether it is written by hand, exported from a site or made in Konzilo Design. Konzilo's license asks nothing of it. The typefaces in the default design are the work of others, and keep their own license. [The site exception](SITE-EXCEPTION.md) says so in its version 2. (ADR 0058)
 
 ### Fixed
 
+- In a site's folder with no `.env`, as one that `konzilo new-site` did not make, `konzilo up` and Konzilo's other commands say that the site lacks its settings and how to get them. They said that the folder held no site. Where only `local-secrets/` is missing, or a file in it that the local copy takes, `konzilo up` starts nothing and says the same of that. It started Docker Compose, which named a path and nothing more. (ADR 0011)
 - A page with many tables opens without a wait in Chrome and Edge. Tables that stand after one another and have the same headings line up their columns, and working that out took time by the square of how many tables the page has: two seconds for 200 tables, now two tenths of a second.
 - A printed page has the site's name beside its logo at the top, also where the header has so many links that the name gives way to them on a screen as wide as the paper. A long name goes on in a second line, beside the whole logo.
 
