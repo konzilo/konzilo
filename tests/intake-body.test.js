@@ -511,6 +511,9 @@ test('a formula Temml cannot read is named with the LaTeX it could not read, and
   assert.deepEqual(refusalsOf('Here $\\foo + 1$ stops'), [{ name: 'refusal.math-unreadable', block: 'paragraph', values: { formula: '\\foo + 1', unread: '\\foo', problem: 'Unsupported function name: \\foo' } }]);
   assert.deepEqual(refusalsOf('$$\na & b\n$$')[0].values.unread, '&');
   // One that ends before it is whole has nothing to point at.
+  const roots = (levels) => `$$\n${'\\sqrt{'.repeat(levels)}x${'}'.repeat(levels)}\n$$`;
+  assert.deepEqual(refusalsOf(roots(50)), []);
+  for (const levels of [200, 5000]) assert.deepEqual(refusalsOf(roots(levels)), [{ name: 'refusal.math-deep', block: 'block-math', values: {} }], `${levels} levels`);
   assert.deepEqual(refusalsOf('$$\n\\frac{1}{\n$$'), [{ name: 'refusal.math-unfinished', block: 'block-math', values: { formula: '\\frac{1}{', problem: 'Unexpected end of input in a macro argument, expected \'}\'' } }]);
   // Where Temml stops at an error of its own, the whole formula is what it could not read.
   assert.deepEqual(refusalsOf('Here $x^$ stops')[0].values, { formula: 'x^', unread: 'x^', problem: { name: 'about.math-error', values: {} } });
