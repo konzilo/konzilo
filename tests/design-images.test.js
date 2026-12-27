@@ -141,6 +141,17 @@ describe('a picture the core draws', () => {
     assert.deepEqual(imageSizes({ width: '40', height: '40' }, defaultDesign, 'badge'), {}, 'an SVG, which has no versions');
   });
 
+  test('is worked out once for a design, however many times a site draws it', () => {
+    const design = designOf({ '--kz-layout-wide': '71rem' });
+    const timed = (times) => {
+      const from = performance.now();
+      for (let i = 0; i < times; i += 1) for (const options of [{ count: 3, ratio: 1.5 }, { count: 4, ratio: 1.5, within: ['accordion'] }]) pictureSizes(design, 'series', options);
+      return performance.now() - from;
+    };
+    const [once, again] = [timed(1), timed(100)];
+    assert.ok(again < 10 * once, `${again} ms for a hundred times what took ${once} ms`);
+  });
+
   test('is asked for in no width within a tenth below its master, the master\'s own in its place', () => {
     assert.deepEqual(masterWidths([360, 509, 720, 1018], 1100), [360, 509, 720, 1100]);
     assert.deepEqual(masterWidths([360, 509], 1100), [360, 509]);

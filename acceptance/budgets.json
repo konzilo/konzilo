@@ -25,6 +25,7 @@
     "acceptance/developer-commands.test.js": 170,
     "acceptance/document-upload.test.js": 40,
     "acceptance/documents.test.js": 540,
+    "acceptance/drawn.test.js": 400,
     "acceptance/editor-release.test.js": 50,
     "acceptance/editor-trail.test.js": 40,
     "acceptance/event.test.js": 50,

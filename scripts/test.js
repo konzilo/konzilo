@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Run the test suite, or the test files given, three at a time, with the
-// system's temporary folder pointed at one of the run's own, which goes when the
-// run ends: a site repository a test makes stays behind nowhere, also when a test
+// Run the test suite, every test file straight below tests/, or the test files given, three at a
+// time, with no browser and no container: the drawn tests, tests/design/, are the acceptance suite's
+// (acceptance/drawn.test.js). The system's temporary folder is pointed at one of the run's own, which
+// goes when the run ends: a site repository a test makes stays behind nowhere, also when a test
 // stops half way. A test takes away what it makes all the same, since its file may
 // run alone, where nothing does it for it: what is left in the folder is named, and
 // fails the run. A run that is stopped stops its tests, and its folder goes once
@@ -29,7 +30,7 @@ sweepFolders();
 const folder = realpathSync(runFolder('tests'));
 const given = process.argv.slice(2);
 const first = `--import=${new URL('../src/node-exit.js', import.meta.url).href}`;
-const run = spawn(process.execPath, ['--test', '--test-concurrency=3', ...(given.length > 0 ? given : ['tests/**/*.test.js'])], {
+const run = spawn(process.execPath, ['--test', '--test-concurrency=3', ...(given.length > 0 ? given : ['tests/*.test.js'])], {
   stdio: 'inherit',
   env: { ...process.env, TMPDIR: folder, ASTRO_TELEMETRY_DISABLED: '1', NODE_OPTIONS: [process.env.NODE_OPTIONS, first].filter(Boolean).join(' ') },
 });
