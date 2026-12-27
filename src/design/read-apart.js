@@ -19,7 +19,7 @@ const CHILD = fileURLToPath(new URL('./read-child.js', import.meta.url));
 // container of 384 MB. Six photographs of 24 megapixels take 220 MB, or 290 as progressive JPEGs of full
 // colour, the kind that takes the most; a photograph of 50 takes 270, but as one of those 420.
 const LONGEST = 60_000;
-const MEMORY = 288;
+const MEMORY = 304;
 // Of it, what JavaScript may hold, in MB, so that it clears up after itself in time.
 const HEAP = 160;
 
