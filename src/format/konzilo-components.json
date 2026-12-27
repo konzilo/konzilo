@@ -178,14 +178,14 @@
         "label": { "en": "Status", "sv": "Status" },
         "values": ["info", "success", "warning", "error"],
         "default": "info",
-        "refusal": "A callout's status is info, success, warning or error, and info where this is left out, not {value}."
+        "refusal": { "name": "refusal.component-callout-status" }
       },
       "style": {
         "type": "string",
         "label": { "en": "Style", "sv": "Stil" },
         "values": ["filled", "outlined"],
         "default": "filled",
-        "refusal": "A callout's style is filled or outlined, and filled where this is left out, not {value}."
+        "refusal": { "name": "refusal.component-callout-style" }
       }
     }
   },

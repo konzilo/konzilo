@@ -102,8 +102,10 @@ test('a callout takes a status and a style, info and filled where they are left 
   assert.deepEqual(components.callout.label, { en: 'Callout', sv: 'Meddelanderuta' });
   assert.deepEqual([status.values, status.default], [['info', 'success', 'warning', 'error'], 'info']);
   assert.deepEqual([style.values, style.default], [['filled', 'outlined'], 'filled']);
-  assert.equal(status.refusal.replaceAll('{value}', 'danger'), 'A callout\'s status is info, success, warning or error, and info where this is left out, not danger.');
-  assert.equal(style.refusal.replaceAll('{value}', 'boxed'), 'A callout\'s style is filled or outlined, and filled where this is left out, not boxed.');
+  assert.match(told(status, 'danger'), /status is ‘info’, ‘success’, ‘warning’ or ‘error’, not ‘danger’/);
+  assert.match(told(status, 'danger', 'sv'), /statusen för en meddelanderuta är .*, inte ”danger”/);
+  assert.match(told(style, 'boxed'), /a callout is ‘filled’ or ‘outlined’, not ‘boxed’/);
+  assert.match(told(style, 'boxed', 'sv'), /en meddelanderuta är fylld, .*, inte ”boxed”/);
 });
 
 test('a sidenote is a container with no setting', () => {

@@ -10,7 +10,9 @@
 // gives as a text as written; and in the field's Markdown the refused directive has the red line
 // down its side, its refusals are told under the text while the caret is in it, and a button
 // there puts one right with the caret left in the block. The component, its check and its texts
-// are this test's own.
+// are this test's own. And a callout and a sidenote of Konzilo's, on the same page: a click on each
+// leads to its block in the tree, what they do not take is told on them, and the body comes back as
+// it was written.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -78,6 +80,10 @@ const DEEP = [section('##### Deep down\n\nWords under it.'), section('## The oth
 const BARE = section('Bara ord.\n\n- En punkt');
 // The same in English, with a paragraph after the section.
 const WRITTEN = `${section('Only words.\n\n- One item')}\n\nAfter.`;
+// A callout and a sidenote as the site takes them.
+const CALLOUT = ':::callout{status="warning"}\n\n### Save first\n\nAn import replaces every value.\n\n:::';
+const SIDENOTE = ':::sidenote\n\n### Hardening off\n\nA week outdoors.\n\n:::';
+const NOTED = `${CALLOUT}\n\nWords between.\n\n${SIDENOTE}`;
 
 describe('a refused block in the structure field\'s tree', () => {
   let site;
@@ -362,6 +368,48 @@ describe('a refused block in the structure field\'s tree', () => {
         await tree().locator('.kz-tree-modes button').nth(0).click();
         assert.equal(await selectedRow().getAttribute('data-kind'), 'container');
         assert.equal(await markOf(rows().nth(0)).textContent(), '1 problem');
+      }, { timeout: 300_000 });
+
+      test('leads a click on a callout and on a sidenote to its block, tells on each what it does not take, and writes the body as it was', async () => {
+        await openNew(page, 'canvases', '.kz-tree-host');
+        await page.getByRole('textbox', { name: 'Title', exact: true }).fill(`A callout in ${engine}`);
+        await write(NOTED);
+        await shows('A week outdoors.', 240_000);
+        await noCount();
+        assert.equal(await written(), NOTED);
+        const [callout, sidenote] = [rows().nth(0), rows().nth(2)];
+        const kidOf = (item, at) => item.locator('> .kz-tree-kids > li').nth(at);
+        const selected = (item) => until(async () => assert.equal(await item.getAttribute('data-selected'), 'true'));
+        // The words of each, and its own edge, outside the blocks it holds.
+        await frameOf(page).getByText('An import replaces every value.', { exact: true }).click();
+        await selected(kidOf(callout, 1));
+        await frameOf(page).locator('.kz-callout').click({ position: { x: 8, y: 6 } });
+        await selected(callout);
+        assert.equal(await nameOf(callout).textContent(), 'Callout');
+        await frameOf(page).getByText('A week outdoors.', { exact: true }).click();
+        await selected(kidOf(sidenote, 1));
+        await frameOf(page).locator('.kz-sidenote').click({ position: { x: 8, y: 6 } });
+        await selected(sidenote);
+        assert.equal(await nameOf(sidenote).textContent(), 'Sidenote');
+
+        // A status it does not take, and a list in a note.
+        await change('{status="warning"}', '{status="danger"}');
+        await counts('1 problem on the page');
+        await change('A week outdoors.', 'A week outdoors.\n\n- One item');
+        await counts('2 problems on the page');
+        await marked(frameOf(page), [['0', '1 problem', 'dashed'], ['2', '1 problem', 'dashed']]);
+        await nameOf(callout).click();
+        const [told] = await toldIn(callout);
+        assert.equal(told.at, 'status');
+        assert.ok(told.parts.some((part) => part.includes('‘danger’')), told.parts.join(' | '));
+        await act(callout, 'Change Status to error').click();
+        await counts('1 problem on the page');
+        await folded(sidenote, false);
+        assert.equal(await markOf(kidOf(sidenote, 2)).textContent(), 'More than text in a sidenote');
+        await change('\n\n- One item', '');
+        await noCount();
+        await marked(frameOf(page), []);
+        assert.equal(await written(), NOTED.replace('"warning"', '"error"'));
       }, { timeout: 300_000 });
 
       test('tells a reason the site gives by name in the interface language, and one it gives as a text as written, and adds a block by its button', async () => {

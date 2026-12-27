@@ -42,7 +42,9 @@ const freePort = async () => {
 // a wrapper between them would break. Then a deck, which draws its body from its tree, `content`,
 // rather than its slot, and passes the rest of its props, its mark among them, to its root. Then
 // items, which splits its body at its headings, each item a `<details>` of one group whose summary
-// is its heading's words and whose blocks the core draws through their slots.
+// is its heading's words and whose blocks the core draws through their slots. Last a callout and a
+// sidenote of Konzilo's own, with room of their own around what they hold, and under them, where the
+// development server's toolbar lies.
 const SITE = {
   language: 'en_GB',
   components: {
@@ -51,16 +53,18 @@ const SITE = {
     'site-deck': { label: 'Deck', form: 'container', body: 'blocks' },
     'site-items': { label: 'Items', form: 'container', body: 'blocks' },
   },
-  types: { post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading', 'site-section', 'site-kicker', 'site-deck', 'site-items'], fields: {} } },
+  types: { post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading', 'site-section', 'site-kicker', 'site-deck', 'site-items', 'callout', 'sidenote'], fields: {} } },
 };
 const BODY = [
   'Before', '::::site-section', '::site-kicker[A kicker]', '## Inside', ':::site-section', 'Deep inside', ':::', '::::', ':::site-deck', '## A question', 'An answer from the tree', ':::', 'After',
   '::::site-items', '## First', 'An answer through its slot', '## Second', ':::site-section', 'Deep in an item', ':::', '::::',
+  ':::callout{status="warning"}', '### Save first', 'Words in a callout', ':::', ':::sidenote', '### Hardening off', 'Words in a sidenote', ':::',
 ].join('\n\n');
 const DESIGN = `
 .site-section { padding: 24px; }
 .site-section > .site-band > .site-kicker { color: rgb(200, 0, 0); }
 .site-section > .site-band > .site-section { border-left: 7px solid rgb(0, 0, 200); }
+.kz-callout, .kz-sidenote { padding: 24px; margin-bottom: 120px; }
 `;
 const FILES = {
   'astro.config.mjs': astroConfig(integration, { directives: { 'site-section': './src/components/Section.astro', 'site-kicker': './src/components/Kicker.astro', 'site-deck': './src/components/Deck.astro', 'site-items': './src/components/Items.astro' } }),
@@ -278,6 +282,32 @@ describe('a page of the live preview with components within components', () => {
         await answer().waitFor({ state: 'visible' });
         await answer().click();
         assert.deepEqual(await toldBy(1), [{ block: 4, path: '4.1' }]);
+      });
+
+      test('tells the editor which block a click on a callout, on a sidenote and on a block in either is, and marks each a field asks for', async () => {
+        const callout = () => frame().locator('.kz-callout');
+        const sidenote = () => frame().locator('.kz-sidenote');
+        const within = (part, words) => () => part().getByText(words, { exact: true });
+        const [title, words] = [within(callout, 'Save first'), within(callout, 'Words in a callout')];
+        const [heading, note] = [within(sidenote, 'Hardening off'), within(sidenote, 'Words in a sidenote')];
+        for (const [element, path] of [[title, '5.0'], [words, '5.1'], [heading, '6.0'], [note, '6.1']]) {
+          await element().click();
+          assert.deepEqual(await toldBy(1), [{ block: Number(path[0]), path }], path);
+        }
+        // The room of its own round the blocks it holds, and the icon, which stands for its status.
+        await callout().click({ position: { x: 4, y: 4 } });
+        assert.deepEqual(await toldBy(1), [{ block: 5, path: '5' }]);
+        await callout().locator('.kz-callout-icon').click();
+        assert.deepEqual(await toldBy(1), [{ block: 5, path: '5' }]);
+        await sidenote().click({ position: { x: 4, y: 4 } });
+        assert.deepEqual(await toldBy(1), [{ block: 6, path: '6' }]);
+        const marked = (element) => element().evaluate((one) => one.style.boxShadow !== '');
+        for (const [path, element] of [['5', callout], ['5.0', title], ['5.1', words], ['6', sidenote], ['6.0', heading], ['6.1', note]]) {
+          await page.evaluate(([to, origin]) => window.show(to, origin), [path, preview]);
+          for (let waited = 0; waited < 3000 && !(await marked(element)); waited += 50) await page.waitForTimeout(50);
+          assert.equal(await marked(element), true, `${path}: the block itself is marked`);
+          assert.equal(await frame().locator('[style*="box-shadow"]').count(), 1, `${path}: and nothing else`);
+        }
       });
 
       test('shows a nested component, and a block a component drew from its tree, a field asks for, marked, and tells the design', async () => {
