@@ -520,13 +520,22 @@ function componentsOf(declared, problems) {
 }
 
 // One of Konzilo's components with the labels the site gives it under `componentLabels`, `given`, over its
-// own: its label, its attributes' and the texts of its reasons.
+// own: its label, its attributes' and their values', and the texts of its reasons.
 function labelled(component, given, problems) {
   const at = `componentLabels.${component.name}`;
   const attributes = { ...component.attributes };
-  for (const [name, { label: over }] of Object.entries(given.attributes)) {
-    if (Object.hasOwn(attributes, name)) attributes[name] = { ...attributes[name], label: labelOver(attributes[name].label, over) };
-    else problems.push(`${at}.attributes.${name}: Konzilo's ${component.name} has no attribute ${name}`);
+  for (const [name, { label: over, valueLabels: overs }] of Object.entries(given.attributes)) {
+    if (!Object.hasOwn(attributes, name)) {
+      problems.push(`${at}.attributes.${name}: Konzilo's ${component.name} has no attribute ${name}`);
+      continue;
+    }
+    const own = attributes[name];
+    const valueLabels = { ...own.valueLabels };
+    for (const [value, one] of Object.entries(overs)) {
+      if (Object.hasOwn(valueLabels, value)) valueLabels[value] = labelOver(valueLabels[value], one);
+      else problems.push(`${at}.attributes.${name}.valueLabels.${value}: Konzilo's ${component.name} does not take the value ${value} for ${name}`);
+    }
+    attributes[name] = { ...own, ...(over === undefined ? {} : { label: labelOver(own.label, over) }), ...(own.valueLabels ? { valueLabels } : {}) };
   }
   const reasons = { ...component.reasons };
   for (const [name, texts] of Object.entries(given.reasons)) {
@@ -537,7 +546,7 @@ function labelled(component, given, problems) {
 }
 
 // The labels a site gives Konzilo's components, as declared: { <component>: { label,
-// attributes: { <attribute>: { label } }, reasons: { <reason>: { short, what, how } } } }, each
+// attributes: { <attribute>: { label, valueLabels: { <value>: … } } }, reasons: { <reason>: { short, what, how } } } }, each
 // label, and each text of a reason the component's check gives by name, as overLabel() takes it.
 function componentLabelsOf(declared, problems) {
   if (declared === undefined) return {};
@@ -553,11 +562,15 @@ function componentLabelsOf(declared, problems) {
     const attributes = {};
     for (const [attribute, setting] of entries(given.attributes ?? {}, `${at}.attributes`, problems, false)) {
       if (!isObject(setting)) {
-        problems.push(`${at}.attributes.${attribute}: must be an object of the attribute's label`);
+        problems.push(`${at}.attributes.${attribute}: must be an object of the attribute's label and its values'`);
         continue;
       }
-      onlyKeys(setting, ['label'], `${at}.attributes.${attribute}`, problems, 'the label of an attribute of one of Konzilo\'s components');
-      if (setting.label !== undefined) attributes[attribute] = { label: overLabel(setting.label, `${at}.attributes.${attribute}.label`, problems) };
+      const where = `${at}.attributes.${attribute}`;
+      onlyKeys(setting, ['label', 'valueLabels'], where, problems, 'the labels of an attribute of one of Konzilo\'s components');
+      attributes[attribute] = {
+        label: setting.label === undefined ? undefined : overLabel(setting.label, `${where}.label`, problems),
+        valueLabels: Object.fromEntries(entries(setting.valueLabels, `${where}.valueLabels`, problems, false).map(([value, one]) => [value, overLabel(one, `${where}.valueLabels.${value}`, problems)])),
+      };
     }
     const reasons = {};
     for (const [reason, texts] of entries(given.reasons ?? {}, `${at}.reasons`, problems, false)) {

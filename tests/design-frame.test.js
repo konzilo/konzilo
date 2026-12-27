@@ -8,7 +8,7 @@ import { headerHtml } from '../src/design/frame/header-html.js';
 import { pageHtml } from '../src/design/frame/page-html.js';
 import { designPage } from '../src/design/render/context.js';
 import { render } from './lib/astro-component.js';
-import { testDesign } from './lib/design.js';
+import { renderMarkdown, testDesign } from './lib/design.js';
 
 const read = (html) => new JSDOM(html).window.document;
 const header = (settings) => testDesign({ header: settings }).settings.header;
@@ -198,20 +198,46 @@ test('a text with an aside beside it, an aside with a heading and an icon take a
   await assert.rejects(icon({ name: 'no-such-icon' }), /Unknown icon/);
 });
 
-test('a callout names what it is by an icon with words in the page\'s language, and is a live region only on request', async () => {
-  const callout = async (props, page) => read(await render('components/Callout', props, { default: '<p>Bring a notebook.</p>' }, page)).querySelector('.kz-callout');
-  for (const [variant, name] of [['info', 'Information'], ['success', 'Success'], ['warning', 'Warning'], ['error', 'Error']]) {
-    const one = await callout({ variant, title: 'A useful note', level: 4 });
-    assert.deepEqual([one.dataset.konziloVariant, one.dataset.konziloSurface, one.hasAttribute('role')], [variant, `status-${variant}`, false]);
+test('a template\'s callout is an editor\'s: a note with a status and a style, which says its status by its icon under a heading and in words without one', async () => {
+  const callout = async (props, page, slots = { default: '<p>Bring a notebook.</p>' }) => read(await render('components/Callout', props, slots, page)).querySelector('.kz-callout');
+  for (const [status, name] of [['info', 'Information'], ['success', 'Success'], ['warning', 'Warning'], ['error', 'Error']]) {
+    const one = await callout({ status, heading: 'Soil & sand', level: 4 });
+    assert.deepEqual([one.dataset.konziloVariant, one.dataset.konziloSurface, one.getAttribute('role')], [status, `status-${status}`, 'note']);
     assert.deepEqual([one.querySelector('svg').getAttribute('role'), one.querySelector('svg').getAttribute('aria-label')], ['img', name]);
-    assert.equal(one.querySelector('h4').textContent, 'A useful note');
+    assert.equal(one.querySelector('h4.kz-callout-title').textContent, 'Soil & sand');
     assert.equal(one.querySelector('.kz-body-text p').textContent, 'Bring a notebook.');
+    const bare = await callout({ status });
+    assert.deepEqual([bare.querySelector('p.kz-callout-title').textContent, bare.querySelector('svg').getAttribute('aria-hidden')], [name, 'true'], 'the word itself, for one who sees no more in the icon than a shape');
   }
-  const outlined = await callout({ role: 'status', style: 'outlined' });
-  assert.deepEqual([outlined.getAttribute('role'), outlined.dataset.konziloSurface, outlined.querySelector('.kz-callout-title')], ['status', undefined, null]);
+  // A live region only on request, as for what a form answers; and a template's own class and attributes.
+  const outlined = await callout({ role: 'status', style: 'outlined', class: 'own', id: 'answer' });
+  assert.deepEqual([outlined.getAttribute('role'), outlined.dataset.konziloStyle, outlined.dataset.konziloSurface, outlined.className, outlined.id], ['status', 'outlined', undefined, 'kz-callout own', 'answer']);
+  assert.equal((await callout({ heading: 'Alone' }, undefined, {})).querySelector('.kz-callout-content'), null, 'nothing under a heading that stands alone');
   const locals = {};
   designPage({ locals }, { design: testDesign(), title: 'T', language: 'sv-SE' });
-  assert.equal((await callout({ variant: 'warning' }, { locals })).querySelector('svg').getAttribute('aria-label'), 'Varning');
+  assert.equal((await callout({ status: 'warning' }, { locals })).querySelector('.kz-callout-title').textContent, 'Varning');
+});
+
+test('a template\'s sidenote is an editor\'s: a note and no landmark, on a plate where it stands in the text, under a heading where it has one', async () => {
+  const sidenote = async (props) => read(await render('components/Sidenote', props, { default: '<p>A week outdoors.</p>' })).querySelector('aside');
+  const one = await sidenote({ heading: 'Soil & sand', level: 4, class: 'own', id: 'soil' });
+  assert.deepEqual([one.className, one.getAttribute('role'), one.dataset.konziloSurface, one.dataset.konziloType, one.id], ['kz-sidenote own', 'note', 'tint', 'small', 'soil']);
+  assert.deepEqual([...one.children].map((part) => [part.localName, part.className, part.textContent]), [['h4', 'kz-sidenote-heading', 'Soil & sand'], ['p', '', 'A week outdoors.']]);
+  assert.deepEqual([...(await sidenote({})).children].map((part) => part.localName), ['p']);
+});
+
+test('a callout and a sidenote are drawn the same from a template and from a body', async () => {
+  const same = (html) => html.trim().replace(/ id="save-first"/, '').replace(/>\s+</g, '><');
+  for (const [component, props, opening] of [
+    ['Callout', { status: 'warning', heading: 'Save first' }, 'callout{status="warning"}'],
+    ['Callout', { status: 'error', style: 'outlined', heading: 'Save first' }, 'callout{status="error" style="outlined"}'],
+    ['Callout', {}, 'callout'],
+    ['Sidenote', { heading: 'Save first' }, 'sidenote'],
+    ['Sidenote', {}, 'sidenote'],
+  ]) {
+    const body = renderMarkdown(`:::${opening}\n\n${props.heading ? '### Save first\n\n' : ''}Words.\n\n:::`);
+    assert.equal(same(await render(`components/${component}`, props, { default: '<p>Words.</p>' })), same(body), opening);
+  }
 });
 
 test('a video is the browser\'s own player in a figure, which does not play by itself, with its captions and a link where it cannot play', async () => {

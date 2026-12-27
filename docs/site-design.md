@@ -240,7 +240,7 @@ These stand on elements of every kind:
 
 | Attribute | What it says |
 |---|---|
-| `data-konzilo-surface` | The Surface the element is, `page`, `raised`, `inverse`, `tint`, `brand` or `accent`, the last three also with `-secondary` and `-tertiary`, a notice's `status-info`, `status-success`, `status-warning` or `status-error`, or, over a picture, `picture-light` or `picture-dark`. Everything within takes its colours from it: `--kz-background`, `--kz-text`, `--kz-text-muted`, `--kz-link`, `--kz-accent` and `--kz-border` |
+| `data-konzilo-surface` | The Surface the element is, `page`, `raised`, `inverse`, `tint`, `brand` or `accent`, the last three also with `-secondary` and `-tertiary`, a callout's `status-info`, `status-success`, `status-warning` or `status-error`, or, over a picture, `picture-light` or `picture-dark`. Everything within takes its colours from it: `--kz-background`, `--kz-text`, `--kz-text-muted`, `--kz-link`, `--kz-accent` and `--kz-border` |
 | `data-konzilo-type` | The text style the element is set in, `heading-1` to `heading-6`, `lead`, `small` or `label`, each by its `--kz-type-<style>-size`, `-line-height`, `-weight` and `-letter-spacing` |
 | `data-konzilo-beside` | A part of the page's main content that is not the post's own, such as the posts to read next, which the page's Markdown alternate and its printed notes leave out |
 
