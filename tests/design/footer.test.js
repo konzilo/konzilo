@@ -339,7 +339,10 @@ test('the buttons that open the consent again have room in the footer: at the pa
         await tab.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
         await settle(tab);
         const controls = await tab.evaluate(() => [...document.querySelectorAll('.kz-consent-controls :is(a, button)')].map((control) => {
-          const box = control.getBoundingClientRect();
+          // Its words: a button's own box holds the separator before it too, which is clipped at the start of a line.
+          const words = document.createRange();
+          words.selectNodeContents(control);
+          const box = words.getBoundingClientRect();
           const band = control.closest('.kz-footer-band').getBoundingClientRect();
           const inside = (rect) => box.left >= rect.left && box.right <= rect.right && box.top >= rect.top && box.bottom <= rect.bottom;
           const hits = [[0.5, 0.5], [0.02, 0.5], [0.98, 0.5], [0.5, 0.1], [0.5, 0.9]].map(([x, y]) => document.elementFromPoint(box.left + x * box.width, box.top + y * box.height));
