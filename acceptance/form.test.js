@@ -15,6 +15,9 @@ import { openFieldPage } from './lib/field-page.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 
+// A post's body in its form: a text field, or the tree of a type edited as one, as a landing page is.
+const BODY = '.kz-body-visual .ProseMirror, .kz-tree-host';
+
 // The sections of the form a page shows that take room, in order, by their places in the post's
 // values: the list of a post's coming versions takes none in the form of a post that has none to
 // show (ADR 0098).
@@ -26,7 +29,7 @@ describe('the form in Sveltia', () => {
   let seen;
 
   const bar = (name) => page.locator('button[aria-expanded]', { hasText: name }).first();
-  const newEntry = (collection) => openNew(page, collection);
+  const newEntry = (collection) => openNew(page, collection, BODY);
   // A saved entry stays open, under an address of its own, and an editor leaves it for the list.
   const save = async () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -170,7 +173,7 @@ describe('field groups in Sveltia', () => {
   let page;
   let seen;
 
-  const open = (collection) => openNew(page, collection);
+  const open = (collection) => openNew(page, collection, BODY);
   const group = (name) => page.locator(`section.field[data-key-path="${name}"]`);
   const textbox = (name) => page.getByRole('textbox', { name, exact: true });
   // A group's menu, opened, as an editor opens it: what it offers, and whether each is greyed.
@@ -524,7 +527,7 @@ describe('the interface language in Sveltia', () => {
       ['pages', ['group-name', 'group-status', 'parent', 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']],
       ['canvases', ['group-name', 'group-status', 'body', 'teaser', 'search', 'sharing', 'structured', 'otherAddresses']],
     ]) {
-      await openNew(page, collection);
+      await openNew(page, collection, BODY);
       assert.deepEqual(await sectionsOf(page), order, collection);
       const name = page.locator('section.field[data-key-path="group-name"]');
       for (const label of ['Titel', 'Brödsmula', 'Slug']) await name.getByText(label, { exact: true }).first().waitFor();
@@ -756,7 +759,7 @@ describe('the body field, the preview and the publish status in the interface la
   let seen;
 
   const origin = () => new URL(page.url()).origin;
-  const open = (collection) => openNew(page, collection, '.kz-body-visual .ProseMirror, .kz-tree-host');
+  const open = (collection) => openNew(page, collection, BODY);
   // Sveltia's own choice of language, in its preferences, from the list of pages, which shows
   // again, named in the language chosen, `to`, once Sveltia has signed in anew.
   const choose = async ({ sveltia }, option, to) => {
