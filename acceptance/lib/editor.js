@@ -33,6 +33,10 @@ const HERE = liveCopy?.browsers ? Intl.DateTimeFormat().resolvedOptions().timeZo
 // Whether the browsers' keys are a Mac's, by the machine they run on.
 export const MAC_KEYS = process.platform === 'darwin' && !liveCopy?.browsers;
 
+// What Firefox and Vite's client write of a socket to the dev server that a page was still opening as
+// it was left: the client tries the gate's address first, and then the server's own.
+const SOCKET_LEFT = /^\[JavaScript Error: "Firefox can’t establish a connection to the server at wss?:\/\/[^"]*" \{file: "[^"]*\/@vite\/client"|^\[vite\] failed to connect to websocket\./;
+
 // `timeZone`: the browser's, by its IANA name, this machine's where none is given. `start`: the
 // address the page first goes to, the editor's own by default. `launch`: the browser of `engine`,
 // one this machine starts where none is given, as a server's test has one on its server. `held`:
@@ -108,6 +112,11 @@ export async function openEditor(engine, site, { locale = 'en-GB', timeZone = HE
       // which is the page going, not a fault: the sign-in's popup, which loads the editor and closes
       // at once, and a page in the live preview, which gives way to the next.
       if (/downloadable font: download failed .*status=2152398850 /.test(text)) return;
+      // It also reports a socket to the dev server that a page of the live preview was still opening
+      // as its frame was sent on, and Vite's client then says that it cannot connect. A dev server
+      // that cannot be reached at all still fails the test, whose page never shows the change it
+      // waits for, and the other engines report it too.
+      if (engine === 'firefox' && SOCKET_LEFT.test(text)) return;
       // Sveltia's viewport says how a phone's keyboard takes its room, a key WebKit does not know,
       // and which WebKit on Linux, as a live copy's browsers are, reports and WebKit on macOS does not.
       if (/^Viewport argument key "interactive-widget" not recognized/.test(text)) return;
