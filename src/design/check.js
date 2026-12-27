@@ -9,7 +9,7 @@ import { readValue } from './css-value.js';
 import { DESIGN_SCHEMA, ruleOf, SETTINGS, VALUE_NAMES } from './format.js';
 import { dividesByLength } from './lengths.js';
 import { refusal } from './refused.js';
-import { wholeDesign } from './whole.js';
+import { FILLED_IN, wholeDesign } from './whole.js';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const shown = (value) => (typeof value === 'string' ? value : JSON.stringify(value) ?? String(value));
@@ -17,6 +17,17 @@ const shown = (value) => (typeof value === 'string' ? value : JSON.stringify(val
 const parts = DESIGN_SCHEMA.properties;
 const known = new Set(VALUE_NAMES);
 const matches = (rule, value) => typeof value === 'string' && new RegExp(rule.pattern).test(value);
+
+// The fault of a file the design names by a plain path, `missing` where it did not come: that it stands
+// in the folder of those a design takes from the default design (whole.js), in whatever letters, since
+// a disk may take a small and a large one for the same.
+const KEPT = 'refusal.design-folder';
+const fileRefusals = (path, files, missing) => {
+  if (path.toLowerCase().startsWith(FILLED_IN)) return [refusal(KEPT, { folder: FILLED_IN.slice(0, -1) })];
+  return files.has(path) ? [] : [missing];
+};
+// `found` with that fault once, however many files stand there.
+const keptOnce = (found) => found.filter(({ name }, index) => name !== KEPT || index === found.findIndex((one) => one.name === KEPT));
 
 // What a value leaves open, by what it is.
 const OPEN = {
@@ -37,7 +48,10 @@ function valueRefusals(name, value, files) {
   if (fault) return [refusal('refusal.design-value-unreadable', { value: name, given: value })];
   return [
     ...[...new Set(properties)].filter((one) => !known.has(one)).map((property) => refusal('refusal.design-value-reference', { value: name, property })),
-    ...[...new Set(addresses)].filter((one) => !files.has(one)).map((address) => refusal('refusal.design-value-address', { value: name, address })),
+    // A path that a browser reads as nothing else: what is no such path may lead off the site.
+    ...[...new Set(addresses)].flatMap((address) => (matches(DESIGN_SCHEMA.$defs.path, address)
+      ? fileRefusals(address, files, refusal('refusal.design-value-address', { value: name, address }))
+      : [refusal('refusal.design-value-path', { value: name, address })])),
   ];
 }
 
@@ -109,7 +123,7 @@ function typefaceRefusals(given, index, files) {
       const about = { typeface, key, given: shown(value) };
       if (!matches(rule, value)) return [refusal(key === 'upright' || key === 'italic' ? 'refusal.design-typeface-font' : 'refusal.design-typeface-value', about)];
       const named = ['upright', 'italic', 'license'].includes(key);
-      return named && !files.has(value) ? [refusal('refusal.design-typeface-missing', about)] : [];
+      return named ? fileRefusals(value, files, refusal('refusal.design-typeface-missing', about)) : [];
     }),
   ];
 }
@@ -121,7 +135,7 @@ function assetRefusals(assets, files) {
       return Array.isArray(value) ? value.flatMap((one, index) => typefaceRefusals(one, index, files)) : [refusal('refusal.design-list', { part: TYPEFACES })];
     }
     if (!matches(ruleOf(parts.assets.properties[key]), value)) return [refusal('refusal.design-asset-path', { asset: key, given: shown(value) })];
-    return files.has(value) ? [] : [refusal('refusal.design-asset-missing', { asset: key, given: value })];
+    return fileRefusals(value, files, refusal('refusal.design-asset-missing', { asset: key, given: value }));
   });
 }
 
@@ -153,5 +167,5 @@ export function checkDesign(design, files = []) {
   found.push(...settingRefusals(settings, parts.settings, []));
   found.push(...(isObject(assets) ? assetRefusals(assets, came) : [refusal('refusal.design-object', { part: 'assets' })]));
   if (design.tool !== undefined && !isObject(design.tool)) found.push(refusal('refusal.design-object', { part: 'tool' }));
-  return found;
+  return keptOnce(found);
 }

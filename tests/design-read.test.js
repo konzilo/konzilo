@@ -43,6 +43,17 @@ test('reads a zip, with the files the design names and no other', async () => {
   assert.ok(files.get('typefaces/quay.woff2').equals(FONT));
 });
 
+test('takes a file by a plain name alone, and passes over one of any name that the design does not name', async () => {
+  const other = { 'Läs mig först.txt': 'Hej', '.gitignore': '*.bak', 'http:/elsewhere.example/a.svg': MARK, 'bild å.svg': MARK };
+  const { files } = await read(zip({ assets: { logo: 'mark.svg' } }, { 'mark.svg': MARK, ...other }, 'Min design (2)/'));
+  assert.deepEqual([...files.keys()], ['mark.svg']);
+  for (const address of ['http:/elsewhere.example/a.svg', 'bild å.svg']) {
+    const [said, ...more] = await refusals(zip({ values: { '--kz-page-background-light': `url("${address}")` } }, other));
+    assert.match(said, /, which is no path to a file of the design’s; .* with a to z, digits, hyphens, underscores and full stops alone in its names$/);
+    assert.deepEqual(more, []);
+  }
+});
+
 test('takes the paths from the design\'s file, wherever in the zip it lies', async () => {
   const { files } = await read(zip({ assets: { logo: 'mark.svg' } }, { 'mark.svg': MARK }, 'harbour/'));
   assert.deepEqual([...files.keys()], ['mark.svg']);

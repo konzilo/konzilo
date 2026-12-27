@@ -82,8 +82,19 @@ test('refuses values that lead round to themselves, once for each circle, those 
 test('refuses an address that is no file of the design\'s, and takes one that is', () => {
   const fill = (text, files) => refusals({ values: { '--kz-page-fill-light': text } }, files);
   assert.deepEqual(fill('url("images/grain.svg") repeat, #fff', ['design.json', 'images/grain.svg']), []);
-  for (const address of ['https://elsewhere.example/grain.svg', '//elsewhere.example/a', '/grain.svg', '../grain.svg', 'grain.svg?v=2', 'data:image/svg+xml,x', '#grain', 'images/other.svg']) {
-    assert.deepEqual(fill(`url("${address}")`, ['design.json', 'images/grain.svg']), [`the value ‘--kz-page-fill-light’ leads to ‘${address}’, which is no file that came with the design; put the file beside the design, and name it by its path from there`], address);
+  assert.deepEqual(fill('url("images/other.svg")', ['design.json', 'images/grain.svg']), ['the value ‘--kz-page-fill-light’ leads to ‘images/other.svg’, which is no file that came with the design; put the file beside the design, and name it by its path from there']);
+});
+
+// A browser reads an address by rules of its own, so that one may lead elsewhere than to the file whose
+// name it is, and off the site.
+test('refuses an address that is no plain path from the design, though a file of that name came with it', () => {
+  for (const address of [
+    'https://elsewhere.example/grain.svg', 'http:/elsewhere.example/grain.svg', 'http:elsewhere.example/grain.svg', '//elsewhere.example/a', '/grain.svg', '../grain.svg', 'a/./grain.svg',
+    'grain.svg?v=2', 'a#b.svg', 'a%2fb.svg', '%2e%2e/grain.svg', 'bild å.svg', 'a b.svg', '.grain.svg', 'data:image/svg+xml,x', '#grain', '',
+  ]) {
+    assert.deepEqual(refusals({ values: { '--kz-page-fill-light': `url("${address}")` } }, [address]), [
+      `the value ‘--kz-page-fill-light’ leads to ‘${address}’, which is no path to a file of the design’s; put the file beside the design, and name it by its path from there, with a to z, digits, hyphens, underscores and full stops alone in its names`,
+    ], address);
   }
 });
 
@@ -119,9 +130,24 @@ test('refuses a typeface without its files, its family or its licence', () => {
   assert.deepEqual(typefaces({ ...face, italic: 'italic.woff2' }), ['the design names the file ‘italic.woff2’ as the ‘italic’ of ‘Own Sans’, but it did not come with it; put it beside the design']);
   assert.deepEqual(typefaces({ ...face, weight: 'bold' }), ['the typeface ‘Own Sans’ cannot have ‘bold’ as its ‘weight’; correct it']);
   assert.deepEqual(typefaces({ ...face, family: 'Own "Sans' }), ['the typeface ‘Own "Sans’ cannot have ‘Own "Sans’ as its ‘family’; correct it']);
+  // One the stylesheet has where it stands in a page's own HTML.
+  assert.deepEqual(typefaces({ ...face, family: 'Own</style>' }), ['the typeface ‘Own</style>’ cannot have ‘Own</style>’ as its ‘family’; correct it']);
   assert.deepEqual(typefaces({ ...face, source: 'x' }), ['the typeface ‘Own Sans’ has no ‘source’; take it out']);
   assert.deepEqual(typefaces('own.woff2'), ['the design’s ‘assets.typefaces.1’ must be a JSON object; write it between { and }']);
   assert.deepEqual(refusals({ assets: { typefaces: {} } }), ['the design’s ‘assets.typefaces’ must be a JSON list; write it between [ and ]']);
+});
+
+test('refuses a file of the design\'s own in the folder of those it takes from the default design, saying so once', () => {
+  const words = 'the design names files in the folder ‘konzilo-default’, which Konzilo keeps for those of its default design; put them in another folder, and name them there';
+  const files = ['a.svg', 'konzilo-default/a.svg', 'Konzilo-Default/a.svg', 'own.woff2', 'konzilo-default/own.woff2', 'OFL.txt', 'konzilo-default/OFL.txt', 'konzilo-defaults/a.svg'];
+  const face = { family: 'Own Sans', weight: '400', upright: 'own.woff2', license: 'OFL.txt' };
+  const typeface = (own) => ({ assets: { typefaces: [{ ...face, ...own }] } });
+  const fill = (text) => ({ values: { '--kz-page-fill-light': text } });
+  for (const parts of [
+    { assets: { logo: 'konzilo-default/a.svg' } }, { assets: { icon: 'Konzilo-Default/a.svg' } }, typeface({ upright: 'konzilo-default/own.woff2' }), typeface({ italic: 'konzilo-default/own.woff2' }),
+    typeface({ license: 'konzilo-default/OFL.txt' }), fill('url(konzilo-default/a.svg)'), { ...fill('url(konzilo-default/a.svg)'), assets: { logo: 'konzilo-default/a.svg' } },
+  ]) assert.deepEqual(refusals(parts, files), [words], JSON.stringify(parts));
+  assert.deepEqual(refusals({ assets: { logo: 'konzilo-defaults/a.svg' }, ...fill('url(a.svg)') }, files), []);
 });
 
 test('names every fault of a design at once', () => {
