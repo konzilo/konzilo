@@ -45,15 +45,21 @@ const AS_BEFORE = `services:
 
 // Says each command line it has not said before, a JSON array a line, of every process there is, over
 // and over: in a container that sees each process of Docker's machine, or, given a process, on this
-// machine, of those that come of it alone.
+// machine, of those that come of it alone. In Docker's, a look comes round within a millisecond on a
+// machine at rest, since it leaves out the kernel's own threads, which have no command line and are
+// most of what there is.
 const IN_DOCKER = `
 const { readdirSync, readFileSync } = require('node:fs');
+const lineOf = (one) => {
+  try { return readFileSync('/proc/' + one + '/cmdline', 'utf8'); } catch { return ''; }
+};
+const all = () => readdirSync('/proc').filter((one) => /^[0-9]+$/.test(one));
+const kernel = new Set(all().filter((one) => lineOf(one) === ''));
 const said = new Set();
 const look = () => {
-  for (const one of readdirSync('/proc')) {
-    if (!/^[0-9]+$/.test(one)) continue;
-    let line = '';
-    try { line = readFileSync('/proc/' + one + '/cmdline', 'utf8'); } catch {}
+  for (const one of all()) {
+    if (kernel.has(one)) continue;
+    const line = lineOf(one);
     if (line === '' || said.has(line)) continue;
     said.add(line);
     process.stdout.write(JSON.stringify(line.split('\\0')) + '\\n');
@@ -172,7 +178,9 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
 
   test('a new site starts with a key of its own, and hands none of its secrets to a process in an argument', async () => {
     const lines = await commandLinesDuring(() => site.up());
-    assert.ok(lines.some((line) => line.join(' ').includes('forgejo admin user create')), 'Forgejo\'s command that makes the account was seen');
+    // Forgejo's own process, which hashes a password, and not the script of its image that turns into it
+    // within a few milliseconds.
+    assert.ok(lines.some((line) => /forgejo .*admin user create/.test(line.join(' '))), `Forgejo's command that makes the account was seen, among\n${lines.map((line) => line.join(' ').slice(0, 100)).filter((line) => /forgejo/.test(line)).join('\n')}`);
     assert.ok(lines.some((line) => /git-remote-http/.test(line.join(' '))), 'the seed\'s Git was seen');
     const secrets = secretsOf();
     for (const what of ['local-secrets/instance-password', 'state/instance-token', 'Forgejo\'s INTERNAL_TOKEN']) assert.ok(Object.hasOwn(secrets, what), `${what}, among ${Object.keys(secrets).join(', ')}`);
