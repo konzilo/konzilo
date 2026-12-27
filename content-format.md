@@ -1805,7 +1805,8 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
 - **The source and the content hold the same design.** The build writes the source's design into the content folder with `konzilo`, the release it is made for, as the release that runs, and brought forward where a release has changed a name. `design.json` is written last, so that whatever reads it finds the files it names.
 - **A collection cannot have its folder.** No type and no taxonomy has `design` as its `collection`.
 - **Each save of a design is marked,** in the source alone: `design/saved.json` holds `on`, the commit the save was made on, which no other save has. So the history of the folder tells one design from the next, also where they differ in nothing but a logo, whose file is not there. No export holds it, and an import that changes nothing leaves it.
-- **It is taken whole or not at all.** A design with a fault, or one that somebody other than an Admin changed, is refused, and the one the site was drawn in before stays. So does a file in the folder that the design does not name, but the build leaves it out.
+- **It is taken whole or not at all.** A design with a fault, or one that somebody other than an Admin changed, is refused, and the one the site was drawn in before stays.
+- **A file in the folder that the design does not name** stays in the source, and the build leaves it out.
 - **It is the same in every language.**
 
 A design outside a site is a zip of `design.json` and the files it names, or `design.json` alone. The design is the `design.json` nearest the top of the zip, and paths are read from there. A zip holds at most 500 files, which unpack to at most 50 MB, and none whose name leads out of its folder. A typeface is a WOFF2, a picture an SVG, PNG, JPEG or WebP, and a licence plain text, with no ending or `.txt` or `.md`: each is told by its bytes, not by its name.
