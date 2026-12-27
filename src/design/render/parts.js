@@ -316,13 +316,49 @@ export const smallPrint = (html) => (String(html ?? '').trim() ? tag('p', { clas
 const isBand = (element) => hasClass(element, 'kz-band');
 const isHero = (element) => isBand(element) && hasClass(element, 'kz-hero');
 
-// Where the design puts the page's H1 under the hero: the band after the hero takes the breadcrumbs first in its head,
-// and its heading is the H1, with the H1's look. Where that band has no heading, or is a call to action, whose heading
-// calls for an action and names no page, a title band of the page's title stands between them.
-function headingBelow(html, ctx) {
+/**
+ * A page has one H1, so of the heroes in `html`, each of whose headings is the page's title, one draws it at the most:
+ * `owner`, by where it starts. Every other has its heading at the level its place gives it, with the look of a hero's:
+ * the second in a band of its own, and within a part one below the heading it stands under.
+ * @param {string} html
+ * @param {number} [owner] Where the hero starts whose heading stands as it was drawn; none by default.
+ */
+function heroLevels(html, owner) {
+  if (!html.includes('kz-hero')) return html;
+  const all = allElements(html);
+  const heroes = all.filter(isHero);
+  const top = topElements(html);
+  const levels = new Map();
+  const levelOf = (one) => levels.get(one) ?? (/^h[1-6]$/.test(one.name) ? Number(one.name[1]) : null);
+  const within = (one, element) => one.start > element.start && one.end <= element.end;
+  const changes = [];
+  for (const hero of heroes) {
+    if (hero.start === owner) continue;
+    const group = all.find((one) => within(one, hero) && hasClass(one, 'kz-heading-group'));
+    const heading = group && all.find((one) => within(one, group) && hasClass(one, 'kz-heading-group-heading'));
+    // A site's own hero may have no such heading.
+    if (!heading) continue;
+    const band = top.find((one) => within(hero, one));
+    // The last heading before it in its band, those of the heroes that ended before it apart.
+    const under = band && all.findLast((one) => within(one, band) && one.start < hero.start && levelOf(one) && !heroes.some((other) => other.end <= hero.start && within(one, other)));
+    levels.set(heading, under ? Math.min(6, levelOf(under) + 1) : 2);
+    changes.push({ group, heading });
+  }
+  // From the end, so that the places before stay.
+  return changes.reduceRight((written, { group, heading }) => {
+    const inner = innerOf(written, group);
+    const from = group.open.end;
+    const words = `${inner.slice(0, heading.start - from)}${retagged(written, heading, { name: `h${levels.get(heading)}` })}${inner.slice(heading.end - from)}`;
+    return `${written.slice(0, group.open.start)}${tag('hgroup', group.attributes, words)}${written.slice(group.end)}`;
+  }, html);
+}
+
+// Where the design puts the page's H1 under the hero, at `at` among what stands at the top of `html`: the band after the
+// hero takes the breadcrumbs first in its head, and its heading is the H1, with the H1's look. Where that band has no
+// heading, or is a call to action, whose heading calls for an action and names no page, or a hero, whose heading is the
+// title once more, a title band of the page's title stands between them.
+function headingBelow(html, ctx, at) {
   const elements = topElements(html);
-  const at = elements.findIndex(isHero);
-  if (at < 0) return html;
   const next = elements.slice(at + 1).find(isBand);
   const inner = next ? innerOf(html, next) : '';
   const heading = next ? allElements(inner).find((one) => one.name === 'h2' && classesOf(one).includes('kz-heading-group-heading')) : null;
@@ -346,7 +382,8 @@ function headingBelow(html, ctx) {
 /**
  * A body as the design's bands, from what the core drew of it: each hero and section as it is, every run of other
  * blocks at its top in a section of its own; the title band first where the body opens with no hero; and the page's H1
- * under the hero where the design puts it there.
+ * under the hero where the design puts it there. The page has one H1: the title band's where there is one, and else the
+ * first hero's or the one under it (heroLevels()).
  * @param {string} html The body, as `<Body>` drew it.
  * @param {object} ctx The page's context.
  * @param {{ title?: boolean, metaLine?: Array }} [options] `title` false leaves the title band out, for a template that
@@ -375,9 +412,14 @@ export function pageBody(html, ctx, { title = true, metaLine = [] } = {}) {
   if (first && isHero(first)) {
     const line = metaLineHtml(metaLine);
     if (line) out.splice(1, 0, looseSection(line, ctx));
-  } else if (title) out.unshift(titleBand(ctx, { metaLine }));
+  } else if (title) return heroLevels([titleBand(ctx, { metaLine }), ...out].join('\n'));
   const bands = out.join('\n');
-  return ctx.design.settings.hero.h1 === 'below' ? headingBelow(bands, ctx) : bands;
+  const at = topElements(bands).findIndex(isHero);
+  const below = ctx.design.settings.hero.h1 === 'below';
+  // A hero within a part has the H1 only where none stands in a band of its own, and never under it.
+  const owner = at >= 0 ? topElements(bands)[at] : below ? undefined : allElements(bands).find(isHero);
+  const levelled = heroLevels(bands, owner?.start);
+  return below && at >= 0 ? headingBelow(levelled, ctx, at) : levelled;
 }
 
 // ---------- An article ----------
@@ -492,7 +534,8 @@ export function articleOpening(ctx, { data = {}, eyebrow, picture, metaLine = []
  *   `loader` the polyfill's loader the menu ends with, which only a component can give (ArticleBody.astro).
  */
 export function articleBody(html, ctx, { label = ctx.words.articleMenu, menu = true, aside, loader = '' } = {}) {
-  const source = withTableRuns(html);
+  // The headline is the page's H1, which its opening draws.
+  const source = heroLevels(withTableRuns(html));
   const elements = topElements(source);
   const stops = [];
   let flow = '';

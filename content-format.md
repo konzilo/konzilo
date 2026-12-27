@@ -467,7 +467,7 @@ Two  spaces and a	tab stay, as typed.
 
 ### Headings
 
-A heading is ATX, `##` to `######` and a space, at levels 2 to 6; level 1 is the page's title, never in the body. Its text takes the inline elements but the line break and the footnote mark. An anchor, which a link can lead to, is an empty raw `<a>` with its id before the text, of lowercase letters `a` to `z`, digits, hyphens and underscores; the site gives the heading that id. No two headings of a post hold one anchor, and none takes an id of the footnotes', `footnote-label` or one starting `user-content-fn`, since a link to it would land elsewhere.
+A heading is ATX, `##` to `######` and a space, at levels 2 to 6; level 1 is the page's title, never in the body, where Konzilo's component `hero` alone draws it, once on a page ([`docs/site-design.md`](docs/site-design.md#how-a-page-is-drawn)). Its text takes the inline elements but the line break and the footnote mark. An anchor, which a link can lead to, is an empty raw `<a>` with its id before the text, of lowercase letters `a` to `z`, digits, hyphens and underscores; the site gives the heading that id. No two headings of a post hold one anchor, and none takes an id of the footnotes', `footnote-label` or one starting `user-content-fn`, since a link to it would land elsewhere.
 
 ```markdown body
 ## <a id="the-start"></a>The start

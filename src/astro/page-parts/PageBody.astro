@@ -5,8 +5,9 @@
 //
 // Each hero and section stands as it is; a run of other blocks at the top stands in a section of its own; a body that
 // opens with no hero has the title band first, unless `title={false}`; and where the design puts the page's H1 under
-// the hero, the band after it holds the H1 and the breadcrumbs. `metaLine`, as metaLine() of helpers.js gives it, stands
-// under the title, for a type an Admin has given a format, and after the hero of a body that opens with one.
+// the hero, the band after it holds the H1 and the breadcrumbs. The page has one H1, so any other hero has its heading
+// at the level of its place. `metaLine`, as metaLine() of helpers.js gives it, stands under the title, for a type an
+// Admin has given a format, and after the hero of a body that opens with one.
 import { contextOf } from '../../design/render/context.js';
 import { pageBody } from '../../design/render/parts.js';
 

@@ -24,7 +24,7 @@ function dateIn(language, timeZone) {
  * A page's context, as designPage() keeps it.
  * @param {object} options
  * @param {object} options.design The site's design, whole, `{ values, settings, assets }`, as siteDesign() gives it.
- * @param {string} [options.title] The post's title, which a hero draws as the page's H1.
+ * @param {string} [options.title] The post's title, which a hero draws as its heading, the page's H1 in the first.
  * @param {{ name: string, href: string, hidden?: boolean }[]} [options.breadcrumbs] The page's levels, as the core's
  *   breadcrumbs(entry, Astro.url) gives them: the start page first and the page itself last; none on the start page.
  * @param {string} [options.siteName] The site's name, the breadcrumbs' first step where the design has it there.
