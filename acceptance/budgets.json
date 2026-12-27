@@ -3,7 +3,7 @@
   "seconds": {
     "acceptance/archive.test.js": 700,
     "acceptance/authors.test.js": 40,
-    "acceptance/backup-destination.test.js": 330,
+    "acceptance/backup-destination.test.js": 150,
     "acceptance/backup.test.js": 710,
     "acceptance/chosen-posts.test.js": 80,
     "acceptance/collections.test.js": 220,
