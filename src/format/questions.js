@@ -39,7 +39,7 @@ export function questionsIn(tree, names) {
       const { items } = itemsOf(node.children ?? []);
       const asked = items.map(({ heading, blocks }) => ({ name: mdastPlainText(heading), answer: blocks.map(mdastPlainText).filter(Boolean).join('\n\n') }));
       if (allQuestions(asked.map(({ name }) => name))) {
-        found.push(...asked);
+        for (const question of asked) found.push(question);
         return;
       }
     }

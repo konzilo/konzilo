@@ -392,6 +392,24 @@ describe('the public host\'s web server', () => {
       assert.equal((await get(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${NEW_HASH}"` } })).status, 304);
     });
   });
+  // ADR 0036: a pattern leads a visitor where its groups say, but to no other host, which a browser reads in an address
+  // that begins with two slashes, `/\` or a slash, a tab and a slash.
+  test('leads nobody to another host by what a redirect pattern\'s groups matched', async () => {
+    publish(BUILT, LIST, { redirects: '^/old/(.*)$ /$1 301\n' });
+    const answer = async (address) => {
+      const response = await get(`${site}${address}`, { redirect: 'manual' });
+      await response.arrayBuffer();
+      return [response.status, response.headers.get('location')];
+    };
+    const deadline = Date.now() + 30_000;
+    while ((await answer('/old/about/'))[1] !== '/about/') {
+      assert.ok(Date.now() < deadline, 'the web server did not take the release');
+      await new Promise((go) => setTimeout(go, 250));
+    }
+    assert.deepEqual(await answer('/old/about/?from=a-link'), [301, '/about/?from=a-link']);
+    for (const address of ['/old//other.example/', '/old//other.example/?from=a-link', '/old/%2Fother.example/', '/old/%5Cother.example/', '/old/%09/other.example/']) assert.deepEqual(await answer(address), [404, null], address);
+  });
+
   // ADR 0093: the site's admin path, from the release's rules, before the release's own redirects.
   describe('with the site\'s admin path', () => {
     const answer = async (address) => {

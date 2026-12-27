@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - For a developer: `konzilo up`, `konzilo dev`, `konzilo build` and an update name each package a site depends on that is made for `@kntnt/konzilo`, the name Konzilo's package had, as the site's `package-lock.json` says. It is a warning, which stops nothing by itself, but what such a package imports by that name is not there. (ADR 0011)
 - For a developer: [the guide](compose/README.md#where-a-releases-files-lie) says where a release's files lie on the computer, which a site's own scripts may count on within a major, below 1.0.0 a minor; where the public key is that a release's signatures are checked against; and how to run a script that needs both Konzilo and a browser. (ADR 0011)
+- For whoever makes a tool that shows a design: `draw()` takes `folder`, the address the design's files are served below, which the stylesheet's addresses then begin with. Without it they are paths from the design's file, as before, which a browser may misread where another stylesheet uses the design's values. (ADR 0100)
 
 ### Changed
 
@@ -22,6 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - For a developer: a site's own script finds a release's package in the release store by its name, `@konzilo/core`, also where a command from 0.44 or earlier took the release. That command lays it down by its former name alone, and the release now adds the other. (ADR 0011)
 - A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
 - Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
+- A post with a very long text, a very long list or table, or many blocks is read and checked in a moment, where some took minutes. (ADR 0027)
+- Thousands of redirects that each lead to the next are checked in a moment, where 20,000 took a minute. (ADR 0036)
+- In the editor, a coming version whose file cannot be read no longer hides the others from the check at Save of two that go out at the same moment. (ADR 0098)
+- The Markdown of a page, for AI services and agents, has one main heading: the main headline of an article, where it had the post's working name over it too, and the page's title where the design puts another heading first under the hero. (ADR 0047)
+- For a developer: `style` given as an object to `<Sidenote>`, `<AsideBlock>`, `<ReadingArea>` or `<Callout>` is written as CSS, as Astro writes it on an element. `<Callout style="outlined">` is its own setting still, and any other `style` is CSS. A `level` HTML has no heading for becomes the nearest it has. (ADR 0100)
+- For a developer: `konzilo up`, `konzilo dev` and `konzilo build` find Konzilo's former names in more of the places a site writes them: a class in a selector by attribute, in what `clsx()` and its like are given and after `//` in a template's text, and an import of `@kntnt/konzilo` after a regular expression with a quote in it and within a template string. (ADR 0011, ADR 0100)
 - A purge that waits for a backup, an export or a build can be stopped until it begins. It was said to be running, with no way to stop it. (ADR 0078)
 - A purge that an Admin has asked for, and that has not been made, is made after an update that was undone, and after a restore of one of the site's own backups. One that waits for open forms goes on waiting where the editing service starts again. Before, it was forgotten, and the post stayed on *Deleted*. (ADR 0078)
 - A dialog left open about a purge that another Admin stops, or that ends, says so. It could go on saying that the purge waited. (ADR 0078)
@@ -42,6 +49,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - What only an Admin may change, such as the site's settings, menus, redirects, services and design, stays as it was whichever way an Editor pushes a change of it by Git. In some cases such a change was taken as an Admin's. An Editor who works in the editor alone could not make one. (ADR 0008, ADR 0100)
 - The account a data source saves by changes nothing but what the source writes, also where a file's name has other letters than a to z. (ADR 0008)
+- One file can no longer keep a whole site from being built. Whatever a post, a term, a menu, the settings or a dataset holds, however deep, long or broken it is, the site takes it or refuses that file alone, says what to do, and keeps what it last published of it, in the build, in the live preview and in the editor's lists. Quotes, lists, components, formats and a formula's parts may go 100 levels deep inside one another, a post may hold two million characters, and a table 1,000 columns, and a file with very much wrong in it is told of its first 1,000 faults. Where a fault in Konzilo or in the site's own code keeps a file from being read, that file alone is refused, and the log names it. (ADR 0027)
+- One item of an incoming feed can no longer keep the feed's other items from being read. What an item nests very deep is taken as its text. (ADR 0079)
+- A redirect pattern leads nobody to another website by what a visitor asks for, on the web server as in the local copy. Such an address is answered as one the site does not have. (ADR 0036)
+- An address that begins with `/\`, which a browser reads as another website's, is no link on the site any more: in a post and in a menu it is refused, and in a text of the footer it stands as it is written. (ADR 0100)
 
 ## [0.45.0] – 2026-12-27
 

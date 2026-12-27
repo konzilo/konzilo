@@ -152,6 +152,14 @@ describe('a command a build waits for', () => {
     assert.deepEqual(ran, { status: 0, report: { baseline: true, concurrent: false } });
   });
 
+  test('tells the log what an intake that ended well says of a file whose reading broke', async () => {
+    const root = newSite({ 'says.mjs': 'console.error("konzilo-intake: a.md could not be read"); console.log("{}");' }, 'true');
+    const told = [];
+    const intake = intakeCommand({ program: join(root, 'says.mjs'), siteFolder: root, contentFolder: root, environment: environment(root), limit: 60_000, warn: (words) => told.push(words) });
+    assert.equal((await intake(root, { admins: 'a', reviewers: 'r', pushers: 'p' }, null)).status, 0);
+    assert.deepEqual(told, ['konzilo-intake: a.md could not be read']);
+  });
+
   test('runs the search documents with V8\'s baseline compiler on the main thread', async () => {
     const root = newSite({ 'probe.mjs': PROBE }, 'true');
     const documents = searchDocumentsCommand({ program: join(root, 'probe.mjs'), site: '--print', content: root, environment: environment(root), limit: 60_000 });

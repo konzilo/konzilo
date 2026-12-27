@@ -86,6 +86,7 @@ import { foresee } from '../src/intake/foresee.js';
 import { deletion, intake } from '../src/intake/index.js';
 import { grantedLeft } from '../src/intake/granted-left.js';
 import { STOPPED_BY_GUARD } from '../src/intake/guard.js';
+import { brokenSaid } from '../src/intake/run.js';
 import { postParts, sha256 } from '../src/intake/source.js';
 import { askVideoFacts, videosToAsk } from '../src/intake/videos.js';
 import { exitOnceWritten } from '../src/exit-once-written.js';
@@ -390,6 +391,7 @@ try {
     await exitOnceWritten(0);
   }
   const result = intake({ ...given, share: parsed.values.share ?? null });
+  for (const broken of result.broken) console.error(`konzilo-intake: ${brokenSaid(broken)}`);
 
   const present = postFiles(content, site);
   const guard = deletion(present, result, { confirmed: parsed.values.confirm ?? null, datasets, declared: site.datasets, granted });

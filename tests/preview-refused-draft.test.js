@@ -6,6 +6,7 @@ import { describe, test } from 'node:test';
 
 import { reader } from '../src/intake/reader.js';
 import { bodyBlocks, drawnAround, STAND_IN } from '../src/preview/refused-draft.js';
+import { working } from './lib/worked.js';
 
 const tree = (source) => reader.tree(source, { math: true });
 const refusalAt = (path, more = {}) => ({ field: null, block: { path, name: 'section' }, name: 'refusal.directive-value', values: {}, reason: 'it cannot', ...more });
@@ -280,5 +281,28 @@ describe('a refused draft, drawn', () => {
     assert.equal(shown.body, null);
     assert.deepEqual(shown.marked, []);
     assert.equal(shown.refusals.length, 1);
+  });
+});
+
+describe('a draft longer than anyone writes', () => {
+  // Longer than either takes on a slow machine, and shorter than each took that went over every block for each.
+  const within = async (work) => {
+    const worked = working();
+    const shown = await work();
+    assert.ok(worked() < 20_000);
+    return shown;
+  };
+
+  test('of 40,000 equal paragraphs is known again in a moment', async () => {
+    const body = 'Words.\n\n'.repeat(40_000);
+    const shown = await within(() => drawn(`${body}One more.`, body));
+    assert.equal(shown.remembered.blocks.length, 40_001);
+    assert.equal(shown.remembered.blocks[39_999].id, 40_000);
+  });
+
+  test('of 40,000 paragraphs, each changed, is new in a moment', async () => {
+    const paragraphs = (word) => Array.from({ length: 40_000 }, (_, at) => `${word} ${at}.`).join('\n\n');
+    const shown = await within(() => drawn(paragraphs('More'), paragraphs('Words')));
+    assert.equal(shown.remembered.blocks[0].id, 40_001);
   });
 });

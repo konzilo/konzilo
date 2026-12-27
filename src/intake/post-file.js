@@ -269,7 +269,7 @@ export function fieldsOf(post, context, derived = {}) {
     const refusal = MAPPED_REFUSALS[kind];
     problems.push({ field: fields[0], reason: say(refusal.name, refusal.values(fields.map(named))) });
   }
-  warnings.push(...undeclaredIn(post.fields, sourceKeysOf(post.type)));
+  for (const warning of undeclaredIn(post.fields, sourceKeysOf(post.type))) warnings.push(warning);
   return { lines, problems, warnings };
 }
 

@@ -1026,7 +1026,7 @@ In the editor, the structure field tells such a refusal in the form of the block
 
 A place is counted among `blocks` as the check is handed them. A block the core has refused already, such as a heading on a level the type does not take, is not among them, and neither is an empty comment. The core gives each place as the body's own path, which counts those too, so a check needs to know nothing of them.
 
-Anything else breaks the build, with an error that names the component and says what is wrong:
+Anything else is a fault in the check: the site refuses the post, or the page, whose body holds the component, alone, and the log of the build, and of the live preview, names the file and the component and says what is wrong:
 
 - a list that holds anything but texts and such objects, a reason with no name, and a key that is none of the five;
 - a reason by a name the component declares no texts for, and a text of its three, in any language it is given in, with a `{key}` the reason's `values` have no value for;
@@ -1173,7 +1173,7 @@ On a line of its own.
 The shell runs `` echo `date` `` first.
 ```
 
-**A link's address** is `http://` or `https://`, `mailto:`, `tel:`, or a path on the site, `/…`, never `//`. A link to another post of the site is its target's current address, a path, and a link to a heading's anchor that address with `#<anchor>`; so is a link to a term of a taxonomy with an address, its page's current address.
+**A link's address** is `http://` or `https://`, `mailto:`, `tel:`, or a path on the site, `/…`, never `//`, nor `/\`, which a browser reads as `//`. A link to another post of the site is its target's current address, a path, and a link to a heading's anchor that address with `#<anchor>`; so is a link to a term of a taxonomy with an address, its page's current address.
 
 ```markdown body
 Read [the guide](https://example.com/guide), [about us](/pages/about-us/), [our team](/pages/about-us/team/#the-start), [write](mailto:hello@example.com), [call](tel:+46701234567) or see [Lund](<https://example.com/wiki/Lund_(city)>).
@@ -2433,6 +2433,16 @@ The source files are what the intake reads: what editors save, one file per thin
 A post's frontmatter holds `title`; `slug`, made from the title if left empty; `parent`, the ID of a post of its type, in a hierarchical type; `status`, `draft`, `scheduled` or `published`, a draft when left out; `date`, which also says when a scheduled post goes live, and a scheduled post whose moment had passed when the intake first read it goes live at once, with that moment as its date and a warning; `triggers`, in place of `date`, on a scheduled post that waits for more than a moment alone ([Triggers](#triggers)); each field its type declares, a taxonomy's terms by their IDs, a list or, for a field of one term at most, the ID alone, a field of the type `document` its documents by their entries' IDs in the document library, in the same way, a field of the type `post` the posts it chooses by their IDs, in the same way, an image by `/media/<name>`, a featured image and a teaser's image `{ "src", "alt" }` with `focalPoint`, `{ "x", "y" }`, where it has one; where the type has the search and sharing fields, `search` (`title`, `description`, `canonical`, `noindex`, `nofollow`), `sharing` (`image`, `{ "src", "alt" }`, with `focalPoint` where it has one, `title`, `description`) and `structured` (`schema`), three groups the intake writes as the one `seo` map, and never `seo` itself, which is refused; `otherAddresses`, each `{ "address", "answer" }`, each translation's own on a site in several languages; on a site in several languages `translationKey` where the same ID does not tie a translation set; `originalAddress`, the address of the original, which the content file holds as it is; `translationsTogether`, on a site in several languages, `false` where an Editor uncoupled the post's translations, written alike in each and left out while they are coupled ([Publishing sets](#publishing-sets)); `feed`, on a post made from a feed alone ([A post made from a feed](#a-post-made-from-a-feed)); and `source`, on a post made from a data source alone ([A post made from a source](#a-post-made-from-a-source)). What the intake derives is in no source file: `modified`, `oldAddresses`, masters, `consent.json` and `not-found.md`.
 
 A key nothing declares is left out with a warning. A key in a post's frontmatter that neither its type's fields nor the core read, such as a misspelt field or one the site description no longer declares, is published without its value, which stays in the source file; `parent` outside a hierarchical type and `search`, `sharing` and `structured` in a type without the search and sharing fields are such keys. So is a key in a term's file but its `name`, `slug`, `description`, `image` and, in a hierarchical taxonomy, `parent`; in a menu's file or one of its entries; in `redirects.json` beside `rules` and `released`, or in a rule; in `services.json` beside `services`; and in `settings.json` at its top, in a group, a group's part, its part per type, a type in it or its part for each form. Each such key gives one warning, `warning.key-undeclared`, naming the file and the key, and the entry or the setting it is in, at every build while the file holds it; the file is not refused for it. A key declared again shows its value at the next build. A file that is refused gives no such warning, since it publishes nothing, and the page for addresses not found, which publishes a post's title and body alone, gives none. `seo` in a post, a service's other key and an entry of `released` with another key are refused.
+
+### What a source file may hold
+
+A source file is read alone, and one that is past a limit is refused alone, with what to do. Each limit is far above what anybody writes:
+
+- At most 100 levels one within another: quotes, lists, components and styles of text in a body, the MathML of a formula, a post's fields, and what a file of JSON holds.
+- At most two million characters in a post, and ten million in a file of JSON, which are some 80,000 redirect rules.
+- At most 30 MB, 30,000,000 bytes, in a dataset's source file, three times what its content file may take ([Datasets](#datasets)).
+- At most 1,000 columns in a table.
+- Not more marks in one text than the reader goes through in a few seconds. A mark is one the reader looks from to the end of its text, for what would end it: a colon above all, and a `$` that opens no formula, a `_`, a bracket or `www.`. A text is a paragraph, a list's item, or a whole table or quote. A table of 3,000 rows with a time in each is taken, and one of 10,000 is not: divide it, or make it a [dataset](#datasets).
 
 ### A post made from a feed
 
