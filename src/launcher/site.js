@@ -42,15 +42,15 @@ function majorNamed(folder, { file, manifest, error }) {
   return named;
 }
 
+// Whether `folder` is a site's folder, by what it holds, as above, its `package.json` read as `read`.
+export const isSite = (folder, read = manifestIn(folder)) => ['server.env', 'site-description.json'].some((name) => existsSync(join(folder, name))) || read.manifest?.engines?.konzilo !== undefined;
+
 // The site whose folder holds `start`, or is it: { folder, major, server }, `server` where its folder
 // holds server.env; or null where no folder from `start` upward is a site's.
 export function siteOf(start) {
   for (let folder = start; ; folder = dirname(folder)) {
     const read = manifestIn(folder);
-    const server = existsSync(join(folder, 'server.env'));
-    if (server || existsSync(join(folder, 'site-description.json')) || read.manifest?.engines?.konzilo !== undefined) {
-      return { folder, major: majorNamed(folder, read), server };
-    }
+    if (isSite(folder, read)) return { folder, major: majorNamed(folder, read), server: existsSync(join(folder, 'server.env')) };
     if (dirname(folder) === folder) return null;
   }
 }

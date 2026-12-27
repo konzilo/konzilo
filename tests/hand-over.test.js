@@ -451,7 +451,7 @@ test('starts no site an import left half replaced, naming the import to run agai
 test('says at an import\'s end, and where one breaks, how to start the site: on a server, and on a computer, whose site\'s folder holds no Compose file', async () => {
   for (const [server, start] of [[true, 'konzilo start'], [false, 'konzilo up']]) {
     const { site, archive, bin, runIn } = await serverSite({ listed: [] });
-    if (!server) rmSync(join(site, 'server.env'));
+    if (!server) renameSync(join(site, 'server.env'), join(site, '.env'));
     const brings = () => runIn(server ? {} : { KONZILO_ON_SERVER: '' }, 'import', '--replace', archive);
     writeFileSync(join(bin, 'fails'), 'service-data:/service-data');
     const broke = await brings();

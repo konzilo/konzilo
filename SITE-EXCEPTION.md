@@ -55,7 +55,7 @@ These are no Change: Content, Site Material, setting the Core up through its set
 
 **2.1 Starting Material.** You may copy Starting Material into files for a Site, change it there or leave it as it is, and use and share those files on any terms. The License puts no condition on them.
 
-A design made from the default design is such a file, whether it is written by hand, exported from a Site or made in Konzilo Design. Whoever makes it may keep it private, license it on any terms or sell it.
+The same holds for a design made from the default design, whether it is written by hand, exported from a Site or made in Konzilo Design. Whoever makes it may keep it private, license it on any terms or sell it.
 
 **2.2 Site Material.** You may combine Site Material with the Core, and build, run, host and convey the combination, and the License does not apply to the Site Material because of it. In particular:
 
@@ -125,7 +125,7 @@ The exception goes with the Core under any later version of the License as well.
 | Konzilo's consent script, edited after the build to work differently | 3.4 |
 | Konzilo's scripts, taken from a built site into another product | 3.4 |
 | Another website, not built by Konzilo, that imports Konzilo's functions or copies Konzilo's files into its own code | 3.5 |
-| The site template's files, used to make something that is not a site on Konzilo | 3.3 |
+| The site template's files or the default design, used to make something that is not a site on Konzilo | 3.3 |
 
 **No Change, and not for this exception to say:**
 

@@ -30,7 +30,7 @@ import { join } from 'node:path';
 
 import { autoUpdateRequest, designRequest, exportRequest, firstPasswordRequest, importRequest, lockFor, lockWarning, optionsOf, restoreArguments, restoreRequest, serverRequest, unlockFor, usageOf, UsageError } from '../src/archive/command.js';
 import { exportSite } from '../src/archive/export.js';
-import { dockerOf, startOf } from '../src/archive/compose-project.js';
+import { dockerOf, ProjectRefusal, startOf } from '../src/archive/compose-project.js';
 import { firstPassword } from '../src/archive/first-password.js';
 import { ImportBroke, importSite, LaterRelease, OtherMajor } from '../src/archive/import.js';
 import { PassphraseRefusal } from '../src/archive/passphrase.js';
@@ -41,6 +41,8 @@ import { designOf } from '../src/design/command.js';
 import { momentOf } from '../src/format/moment.js';
 import { doesToSite } from '../src/launcher/owner.js';
 import { shellWord } from '../src/launcher/shell-word.js';
+import { nameByBoth } from '../src/launcher/store.js';
+import { whyNotHere } from '../src/local-copy-files.js';
 import { commandHandOver, handedArgs } from '../src/update/hand-over.js';
 import { markedWhile } from '../src/update/restore-mark.js';
 import { mustOwn, mustRead, mustRunSites } from '../src/update/site-account.js';
@@ -74,6 +76,12 @@ const changing = async (at = folder) => {
   mustOwn(at, args);
   held = await holdSite(at, `konzilo ${command}`, { log, release: process.env.KONZILO_HANDED_ON ? undefined : process.env.KONZILO_RELEASE });
 };
+// A command that reaches the site's Compose project from the folder it is run in, once what it was asked
+// is one it can take: refused where that is no site's, or lacks the site's settings.
+const inSite = () => {
+  const refused = whyNotHere(folder, command, process.env);
+  if (refused) throw new ProjectRefusal(refused);
+};
 const endAs = ({ status, signal }) => {
   if (signal) process.kill(process.pid, signal);
   process.exit(status ?? 1);
@@ -82,6 +90,9 @@ const atFitting = async () => {
   const ended = await handing.toFitting();
   if (ended) endAs(ended);
 };
+
+// Before anything else, `--version` too, by which a site's own script asks where this release lies.
+if (process.env.KONZILO_STORE && process.env.KONZILO_RELEASE) nameByBoth(process.env.KONZILO_STORE, process.env.KONZILO_RELEASE);
 
 const options = optionsOf(args);
 // The usage of `command`, a developer's among them, or of every command.
@@ -116,6 +127,7 @@ try {
   if (existsSync(join(site, 'server.env')) && process.env.KONZILO_RELEASE && doesToSite(args) === 'reads') mustRunSites(site, args);
   if (command === 'export') {
     const request = exportRequest(rest);
+    inSite();
     const warning = lockWarning(request);
     if (warning) log(warning);
     const lock = request.lock && await lockFor(request.lock);
@@ -124,6 +136,7 @@ try {
     process.stdout.write(`${made.file}\n`);
   } else if (command === 'import') {
     const { file, replace, identities } = importRequest(rest);
+    inSite();
     await changing();
     await atFitting();
     const unlock = await unlockFor(file, identities);
@@ -140,6 +153,7 @@ try {
     if (manifest.kind === 'scrubbed') log('the archive held no password: at that start, on a local copy, people get its known password; elsewhere, where Forgejo sends mail, each gets a link to choose one; otherwise give each a first password with: konzilo first-password <name>');
   } else if (command === 'restore') {
     const request = restoreRequest(rest);
+    inSite();
     // What only lists the backups runs as any account that can read what it needs.
     if (request.list) {
       if (onServer) mustRead(folder, args, { key: request.key });
@@ -172,6 +186,7 @@ try {
     }
   } else if (command === 'start') {
     const { key, replace } = serverRequest(command, rest);
+    inSite();
     await changing();
     await startSite(serverOf({ folder, key }), { log, replace });
     log('the site is started');
@@ -186,11 +201,13 @@ try {
     process.exitCode = await autoUpdate(request, { folder, log, say: (text) => process.stdout.write(text) });
   } else if (command === 'first-password') {
     const { name } = firstPasswordRequest(rest);
+    inSite();
     const given = await firstPassword({ folder, name, server: onServer });
     log(`${given.login} signs in with this password once, then chooses their own and sets up a second factor:`);
     process.stdout.write(`${given.password}\n`);
   } else if (command === 'design') {
     const { step, file } = designRequest(rest);
+    inSite();
     const design = designOf({ folder, by: gitConfig('user.name'), server: onServer });
     if (step === 'export') {
       const made = await design.export(file);

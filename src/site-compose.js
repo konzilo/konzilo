@@ -19,6 +19,7 @@
 // KONZILO_SITE_STATE, by which a start makes the containers that read them anew where they have
 // changed. A server never has it.
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,4 +94,16 @@ export function siteComposeEnvironment({ site, env = process.env, exists = exist
     COMPOSE_ENV_FILES: [...settings.filter((file) => file !== pins), pins].join(','),
     ...(inContainer ? { KONZILO_PERSON_USER: `${inContainer.uid}:${inContainer.gid}`, KONZILO_SITE_STATE: stateOf(site) } : {}),
   };
+}
+
+// Whether the release's Compose files are the only ones the site at `site` is run by, in the shell's
+// environment `env`, the overlay for a person's own user left out.
+export const releaseAlone = (site, env) => siteComposeEnvironment({ site, env, user: null }).COMPOSE_FILE.split(':').length === 1;
+
+// The project of the site at `site` as Compose resolves it from the shell's environment `env`, that
+// overlay left out, with Compose's `options`; or null where Compose cannot read it, which is Compose's
+// to tell of.
+export function composedProject(site, env, options = []) {
+  const done = spawnSync('docker', siteCompose(site, [...options, 'config', '--format', 'json']), { cwd: site, env: siteComposeEnvironment({ site, env, user: null }), encoding: 'utf8', maxBuffer: 1 << 28 });
+  return done.status === 0 ? JSON.parse(done.stdout) : null;
 }

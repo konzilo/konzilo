@@ -50,7 +50,7 @@ import { compareMajors, majorOf, releaseToTake } from './pick.js';
 import { PACKAGE_NAMES } from './release-package.js';
 import { SignatureRefusal } from './signatures.js';
 import { LauncherRefusal, MAJOR, siteOf } from './site.js';
-import { commandOf, coreOf, FetchFailure, fetchRelease, nodeFromImage, pinOf, recordUse, removeUnused, siteRecord, stored, storedReleases, storeOf } from './store.js';
+import { commandOf, coreOf, FetchFailure, fetchRelease, nameByBoth, nodeFromImage, pinOf, recordUse, removeUnused, siteRecord, stored, storedReleases, storeOf } from './store.js';
 
 // How long a computer takes the address's last answer for its own before asking again.
 export const KEPT_FOR = 10 * 60_000;
@@ -252,6 +252,7 @@ export async function launch({ args, cwd, env, say }) {
     if (does !== 'timer' || !error.code || siteRecord(store, site.folder)?.release !== version) throw error;
     say(`the store ${store} takes no file, ${error.message}: running Konzilo ${version}, the release in use, all the same`);
   }
+  for (const one of storedReleases(store)) nameByBoth(store, one);
   const core = coreOf(store, version);
   let node = process.execPath;
   if (server) {

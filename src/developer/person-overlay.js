@@ -7,8 +7,7 @@ import { realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { readableByAll } from '../launcher/readable.js';
-import { coreOf } from '../site-compose.js';
-import { composedProject, releaseAlone } from './local-passwords.js';
+import { composedProject, coreOf, releaseAlone } from '../site-compose.js';
 import { OWN_PASSWORD } from './person-copy.js';
 
 // Has the containers' user read the Compose files of the release in use, where a launcher that kept
