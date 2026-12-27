@@ -40,7 +40,7 @@ export class WorkFailed extends Error {
 // Node keeps small ones several to a piece of memory, which stay.
 const letGo = (values) => {
   for (const { buffer, byteLength } of values.flatMap((value) => (value instanceof Map ? [...value.values()] : Buffer.isBuffer(value) ? [value] : []))) {
-    if (byteLength === buffer.byteLength) buffer.transfer(0);
+    if (byteLength === buffer.byteLength && !buffer.detached) buffer.transfer(0);
   }
 };
 
@@ -137,7 +137,8 @@ export function apart(module, { memory, heap, work = null, within = null, alone 
     if (one !== null) await one.end();
   };
 
-  const attempt = async (name, values) => {
+  // `handed` takes the promise of each time the values have gone over to a process.
+  const attempt = async (name, values, handed) => {
     clearTimeout(timer);
     if (alone && endResting !== end) await endResting?.();
     const one = held ?? started(module, { memory, heap, work });
@@ -150,8 +151,8 @@ export function apart(module, { memory, heap, work = null, within = null, alone 
       one.end();
     }, within);
     const answer = one.next().catch(() => null);
-    // Kept where they may be needed again, below.
-    one.give([name, ...values]).then(() => gives && one.calls === 1 && letGo(values), () => {});
+    // Let go of at once, while the process does its work, but where they may be needed again, below.
+    handed.push(one.give([name, ...values]).then(() => gives && one.calls === 1 && letGo(values), () => {}));
     const given = await Promise.race([answer, one.ended.then(() => answer)]);
     clearTimeout(clock);
     if (given !== null) {
@@ -166,9 +167,19 @@ export function apart(module, { memory, heap, work = null, within = null, alone 
     if (signal === null) throw new Error(`the process ended with ${code} and no answer: ${one.said()}`);
     const over = signal === OVER.work ? 'work' : signal === 'SIGKILL' ? 'system' : 'memory';
     // What it held from the calls before counts against none of them.
-    if (over !== 'work' && one.calls > 1) return attempt(name, values);
+    if (over !== 'work' && one.calls > 1) return attempt(name, values, handed);
     throw new TookTooMuch(over);
   };
 
-  return { call: (name, ...values) => turn(() => attempt(name, values)), end: () => turn(end) };
+  const call = async (name, values) => {
+    const handed = [];
+    try {
+      return await attempt(name, values, handed);
+    } finally {
+      await Promise.all(handed);
+      if (gives) letGo(values);
+    }
+  };
+
+  return { call: (name, ...values) => turn(() => call(name, values)), end: () => turn(end) };
 }

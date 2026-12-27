@@ -120,10 +120,15 @@ describe('work done apart', { timeout: 60_000 }, () => {
   });
 
   test('gives the bytes away where it is told to, so that the program holds them once', async () => {
-    const bytes = Buffer.alloc(1_000_000, 3);
-    await apart(module, { ...LIMITS, gives: true }).call('twice', bytes, {});
-    assert.equal(bytes.length, 0);
-    // One that a process does which has done others is given again where that one is ended for what it held.
+    const resting = apart(module, { ...LIMITS, rests: Infinity, gives: true });
+    for (const call of ['the first', 'a later one']) {
+      const bytes = Buffer.alloc(1_000_000, 3);
+      await resting.call('twice', bytes, {});
+      assert.equal(bytes.length, 0, call);
+    }
+    await resting.end();
+    // What a process that has done others is given is kept until it is done, and given again where that one is
+    // ended for what it held.
     const work = apart(module, { memory: 250, heap: 100, rests: Infinity, gives: true });
     for (let at = 0; at < 2; at += 1) assert.deepEqual(await work.call('hold', Buffer.alloc(1_000_000)), { length: 1_000_000 });
     await work.end();

@@ -2,6 +2,7 @@
 // one is, and how seldom an original is fetched.
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -172,6 +173,37 @@ describe('small pictures of originals', () => {
     try {
       for (let times = 0; times < 2; times += 1) assert.equal((await one.picture('wide.png')).status, 413);
       assert.equal(one.asked.filter(({ pathname }) => pathname.endsWith('/media/media/wide.png')).length, 1);
+    } finally {
+      await one.close();
+    }
+  });
+
+  // As Linux ends one where the service's memory runs out, which may be for what the service itself holds.
+  test('are tried again of a file whose process the system ended, and no more once it has ended two', async () => {
+    const one = await running({ originals: { 'a photo.jpg': { sha: 'abc4', bytes: large } } });
+    const fetched = () => one.asked.filter(({ pathname }) => pathname.includes('/media/media/')).length;
+    const processes = () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' }).split('\n').map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => Number(found?.[2]) === process.pid && found[3].includes('apart/child.js'));
+    const endedMeanwhile = async () => {
+      let answer = null;
+      const asking = one.picture('a photo.jpg').then((given) => (answer = given));
+      while (answer === null) {
+        for (const [, pid] of processes()) {
+          try {
+            process.kill(Number(pid), 'SIGKILL');
+          } catch { /* It has ended by itself. */ }
+        }
+        await new Promise((go) => { setTimeout(go, 5); });
+      }
+      return (await asking).status;
+    };
+    try {
+      assert.equal(await endedMeanwhile(), 413);
+      assert.equal((await one.picture('a photo.jpg')).status, 200);
+      one.asked.length = 0;
+      rmSync(one.kept, { recursive: true });
+      for (let times = 0; times < 2; times += 1) assert.equal(await endedMeanwhile(), 413);
+      assert.equal((await one.picture('a photo.jpg')).status, 413);
+      assert.equal(fetched(), 2);
     } finally {
       await one.close();
     }

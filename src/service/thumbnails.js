@@ -25,16 +25,25 @@ const pathOf = (name) => [MEDIA_FOLDER, ...name.split('/')].map(encodeURICompone
 
 // What an answer holds, or null where that is more than an original's bytes, of which no more is read.
 async function bytesOf(answer) {
-  const pieces = [];
-  let size = Number(answer.headers.get('content-length') ?? 0);
-  if (size <= MOST_BYTES) {
-    size = 0;
+  const length = Number(answer.headers.get('content-length') ?? 0);
+  if (length <= MOST_BYTES) {
+    // Each piece is copied in its place and let go of at once: Node would keep them, a library's pictures one
+    // after another, until they took the room the next picture needs to be opened in.
+    let bytes = Buffer.allocUnsafeSlow(length || 1024 * 1024);
+    let size = 0;
     for await (const piece of answer.body) {
+      if (size + piece.length > MOST_BYTES) return null;
+      if (size + piece.length > bytes.length) {
+        const larger = Buffer.allocUnsafeSlow(Math.min(MOST_BYTES, Math.max(2 * bytes.length, size + piece.length)));
+        bytes.copy(larger, 0, 0, size);
+        bytes.buffer.transfer(0);
+        bytes = larger;
+      }
+      bytes.set(piece, size);
       size += piece.length;
-      if (size > MOST_BYTES) return null;
-      pieces.push(piece);
+      if (piece.byteLength === piece.buffer.byteLength) piece.buffer.transfer(0);
     }
-    return Buffer.concat(pieces);
+    return size === bytes.length ? bytes : bytes.subarray(0, size);
   }
   await answer.body.cancel();
   return null;
@@ -74,14 +83,22 @@ export function thumbnails({ forgejo, repository, token, folder, get = fetch, li
     renameSync(`${named}.part`, named);
   };
 
-  // The small picture, or that the file takes too much to open, the same each time. One that ran out of time
-  // by the clock may do better when the server has less to do, and is told of as a fault.
-  const smallPicture = async (bytes) => {
+  // The versions whose process the system has ended once, which it may do for what the service itself holds.
+  const endedOnce = new Set();
+
+  // The small picture, or that the file takes too much to open, `uncertain` where the system has ended its
+  // process and had not before. One that ran out of time by the clock may do better when the server has less
+  // to do, and is told of as a fault.
+  const smallPicture = async (version, bytes) => {
     try {
-      return await making.call('smallPicture', bytes);
+      const made = await making.call('smallPicture', bytes);
+      endedOnce.delete(version);
+      return made;
     } catch (error) {
-      if (error instanceof TookTooMuch && error.by !== 'clock') return { tooLarge: true };
-      throw error;
+      if (!(error instanceof TookTooMuch) || error.by === 'clock') throw error;
+      const uncertain = error.by === 'system' && !endedOnce.has(version);
+      if (uncertain) endedOnce.add(version);
+      return { tooLarge: true, uncertain };
     }
   };
 
@@ -99,9 +116,9 @@ export function thumbnails({ forgejo, repository, token, folder, get = fetch, li
       return { status: 200, type: 'image/svg+xml', version, bytes };
     }
     if (!TAKEN.has(kind)) return { status: 415 };
-    const { picture, tooLarge = false } = await smallPicture(bytes);
+    const { picture, tooLarge = false, uncertain = false } = await smallPicture(version, bytes);
     if (tooLarge) {
-      keep(version, 'too-large', coreVersion());
+      if (!uncertain) keep(version, 'too-large', coreVersion());
       return { status: 413 };
     }
     if (picture === undefined) return { status: 415 };
