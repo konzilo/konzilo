@@ -24,7 +24,7 @@ export const siteRuns = (containers) => containers.some((one) => isWeb(one) && i
 export const purgesRun = (containers) => containers.some((one) => one.Service === 'purge' && isUp(one));
 
 // What a restore starts by itself, Forgejo and the purge's program, with no web server beside it.
-const OF_A_RESTORE = ['forgejo', 'forgejo-init', 'purge'];
+const OF_A_RESTORE = ['forgejo', 'forgejo-init', 'forgejo-secrets', 'purge'];
 
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 

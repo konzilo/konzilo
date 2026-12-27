@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { pbkdf2Sync } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -172,4 +173,20 @@ test('gives the site\'s organisation the importing folder\'s name, where the sit
   const same = join(folder, 'same-volume');
   await forgejoVolume(into, same, { site: { from: 'acme', to: 'acme' } });
   assert.equal(refsOf(join(same, 'git/repositories/acme/source.git')), refs, 'a site of the same name, as it was');
+});
+
+test('gives the instance\'s account this machine\'s password, and leaves everybody else theirs', async () => {
+  const into = join(folder, 'accounts');
+  await forgejoParts(raw, into, { keys: false });
+  const archived = new DatabaseSync(join(into, 'forgejo/forgejo.db'));
+  archived.exec("DROP TABLE user; CREATE TABLE user (id INTEGER PRIMARY KEY, name TEXT, lower_name TEXT, type INTEGER, passwd TEXT, passwd_hash_algo TEXT, salt TEXT, must_change_password INTEGER); INSERT INTO user (name, lower_name, type, passwd, passwd_hash_algo, salt, must_change_password) VALUES ('konzilo', 'konzilo', 0, 'theirs', 'pbkdf2$320000$50', '00', 0), ('anna', 'anna', 0, 'as it was', 'pbkdf2$320000$50', '01', 0)");
+  archived.close();
+  const volume = join(folder, 'accounts-volume');
+  await forgejoVolume(into, volume, { instancePassword: 'this machine\'s own' });
+  const database = new DatabaseSync(join(volume, 'data/gitea.db'), { readOnly: true });
+  const [konzilo, anna] = database.prepare('SELECT passwd, salt FROM user ORDER BY id').all();
+  database.close();
+  assert.equal(konzilo.passwd, pbkdf2Sync('this machine\'s own', Buffer.from(konzilo.salt, 'hex'), 320_000, 50, 'sha256').toString('hex'));
+  assert.deepEqual({ ...anna }, { passwd: 'as it was', salt: '01' });
+  assert.equal(existsSync(join(volume, '.konzilo-import')), false, 'the password is in no file');
 });
