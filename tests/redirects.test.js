@@ -17,6 +17,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { get } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -344,6 +345,26 @@ describe('the dev server', () => {
     assert.equal((await answer('/_konzilo/search.php')).location, null);
     assert.equal((await answer('/out/evil.example/')).status, 404);
     assert.deepEqual(await answer('/outside'), { status: 302, location: '/side' });
+  });
+
+  // As the web server does (acceptance/web-server.test.js): sent as they are written, which fetch() would not.
+  test('finds nothing at an address with a control character, a part that is . or .., or a \\ first, and leads nowhere from it', async () => {
+    const asked = (path) => new Promise((resolve, reject) => {
+      const { hostname, port } = new URL(origin);
+      get({ hostname, port, path }, (response) => {
+        response.resume();
+        response.on('end', () => resolve([response.statusCode, response.headers.location ?? null]));
+      }).on('error', reject);
+    });
+    const up = '%2e%2e%2f%2e%2e%2f%2e%2e';
+    const other = [];
+    for (const before of ['/%09/x', '/%0a/x', '/%5Cx', '//%5Cx', '/%5Cx/%25zz', '/third-name/x/%2e%2e%2f%5Cx%3F']) {
+      for (const end of ['', '/', `/${up}`, `/${up}%2fthird-name`, `/${up}%2fthird-name//`, '/404.html/', '/index.html/']) {
+        const answer = await asked(`${before}${end}`);
+        if (answer[1] !== null || ![400, 404].includes(answer[0])) other.push([`${before}${end}`, ...answer]);
+      }
+    }
+    assert.deepEqual(other, []);
   });
 
   test('follows the next change of the content at once: a new old address redirects, and an address taken again shows its post', async () => {

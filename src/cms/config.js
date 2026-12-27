@@ -15,6 +15,7 @@ import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENT_SLUG, DOCUMENTS_FOLDER } fr
 import { isOwnField, POST } from '../format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { MENU_DESCRIPTION_LENGTH, menuFile } from '../format/menus.js';
+import { LONGEST_SLUG } from '../format/slug.js';
 import { DRAFT, POST_STATUSES } from '../format/post-status.js';
 import { PUBLISHED_WITH, TRANSLATIONS_TOGETHER } from '../format/publishing-sets.js';
 import { DATASET_ATTRIBUTE } from '../format/components.js';
@@ -844,7 +845,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       { name: 'name', label: say('name'), widget: 'string', ...within(TRANSLATED) },
       // A term's slug is its own in each language, made from its name there where it is left
       // empty (ADR 0042).
-      { name: 'slug', label: say('slug'), widget: 'string', required: false, hint: say('slugHint'), ...within(TRANSLATED) },
+      { name: 'slug', label: say('slug'), widget: 'string', required: false, maxlength: LONGEST_SLUG, hint: say('slugHint'), ...within(TRANSLATED) },
       ...(taxonomy.hierarchical
         ? [{ name: 'parent', label: say('parent'), ...relation(taxonomy.collection, 'name'), required: false, ...within(SAME_IN_EACH) }]
         : []),
@@ -915,7 +916,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       several
         ? { name: 'title', label: say('title'), widget: 'object', required: true, [GIVEN_ONCE]: true, fields: description.languages.map((language) => ({ name: language.locale, label: language.tag, widget: 'string', required: language.main === true })) }
         : { name: 'title', label: say('title'), widget: 'string', required: true },
-      { name: 'slug', label: say('slug'), widget: 'string', required: true, hint: say('documentSlugHint'), pattern: [DOCUMENT_SLUG.source, say('documentSlugPattern')] },
+      { name: 'slug', label: say('slug'), widget: 'string', required: true, maxlength: LONGEST_SLUG, hint: say('documentSlugHint'), pattern: [DOCUMENT_SLUG.source, say('documentSlugPattern')] },
     ],
   });
 

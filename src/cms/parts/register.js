@@ -40,6 +40,7 @@ import { signedInCredential } from '../credential.js';
 import { sourceOf, sourceReader } from '../source.js';
 import { filesOf, languageOf, readStatus } from '../publishing/status.js';
 import { termIdOf } from '../../format/addresses.js';
+import { LONGEST_SLUG } from '../../format/slug.js';
 import { formAddress, termPathReader } from './address.js';
 import { menuLabelReader } from './menu-label.js';
 import { SCHEMA_WIDGET, SLUG_WIDGET, TEXT_WIDGET } from './widgets.js';
@@ -229,7 +230,8 @@ export function registerParts(CMS, config, { timeZone } = {}) {
 
   // The slug: shown, and changed only on purpose, with a button that makes it editable and then
   // saves it, and a link to the post's page. A new post's follows its name in breadcrumbs, its
-  // title by default, until it is changed, and an emptied slug is that proposal again. On a site
+  // title by default, until it is changed, and an emptied slug is that proposal again. One longer
+  // than the site takes is not taken, and the field says so while it stands there. On a site
   // in several languages each pane's is its translation's own, made from that pane's values, and
   // links to the page in that pane's language (ADR 0042).
   CMS.registerFieldType(SLUG_WIDGET, function KonziloSlug({ value, onChange, field, forID, entry }) {
@@ -256,13 +258,16 @@ export function registerParts(CMS, config, { timeZone } = {}) {
       if (proposed) onChange(proposed);
     }, [value]);
     const page = formAddress(site, template, { ...dataOf(entry), slug: value }, { terms, live, timeZone });
+    const made = slugFrom(draft, Infinity);
+    const { length } = editing ? made : value ?? '';
+    const tooLong = length > LONGEST_SLUG;
     const press = () => {
       if (!editing) {
         setDraft(value ?? '');
         setEditing(true);
         return;
       }
-      const made = slugFrom(draft);
+      if (tooLong) return;
       following.current = false;
       setEditing(false);
       if (made && made !== value) onChange(made);
@@ -275,6 +280,7 @@ export function registerParts(CMS, config, { timeZone } = {}) {
         type: 'text',
         value: editing ? draft : value ?? '',
         readOnly: !editing,
+        ...(tooLong ? { 'aria-invalid': true, 'aria-describedby': `${forID}-too-long` } : {}),
         onChange: (event) => setDraft(event.target.value),
         onKeyDown: (event) => {
           if (editing && event.key === 'Enter') {
@@ -284,7 +290,8 @@ export function registerParts(CMS, config, { timeZone } = {}) {
         },
       }),
       h('button', { type: 'button', className: 'kz-part-button', onClick: press }, say(editing ? 'parts.slugSave' : 'parts.slugChange')),
-      page ? newTabLink(page, say('parts.slugShow'), say('parts.newTab'), { className: 'kz-part-button' }) : null);
+      page ? newTabLink(page, say('parts.slugShow'), say('parts.newTab'), { className: 'kz-part-button' }) : null,
+      tooLong ? h('p', { id: `${forID}-too-long`, role: 'alert', className: 'kz-part-refusal' }, say('parts.slugTooLong', { count: length, most: LONGEST_SLUG })) : null);
   });
 
   // The structured data type, among those the post's type offers, each named as the Admin's setting
