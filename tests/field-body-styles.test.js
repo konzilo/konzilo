@@ -174,7 +174,7 @@ const STYLES = {
 // A site's folder with Astro and Konzilo installed and the package of styles above, whose Astro
 // configuration is `config`, Konzilo's integration in it as `konzilo`.
 function siteWith(config, files = STYLES) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-field-styles-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-field-styles-${process.pid}-`));
   mkdirSync(join(folder, 'node_modules'));
   for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(folder, 'node_modules', name));
   for (const [path, contents] of Object.entries({ ...files, 'astro.config.mjs': `import konzilo from ${JSON.stringify(integration)};\n${config}` })) {
@@ -296,7 +296,7 @@ function writeConfiguration(site, out) {
 describe('the editor\'s generated configuration', () => {
   test('has the site\'s body styles beside it, as body.css, which each language\'s names with the classes a body stands in', (t) => {
     const site = siteWith("export default { integrations: [konzilo({ bodyStyles: ['./src/styles/body.css'], bodyClass: 'body-text' })] };\n");
-    const out = mkdtempSync(join(tmpdir(), 'konzilo-cms-out-'));
+    const out = mkdtempSync(join(tmpdir(), `konzilo-cms-out-${process.pid}-`));
     t.after(() => [site, out].forEach((one) => rmSync(one, { recursive: true, force: true })));
     const ran = writeConfiguration(site, out);
     assert.equal(ran.status, 0, ran.stderr);
@@ -310,7 +310,7 @@ describe('the editor\'s generated configuration', () => {
   // The builder writes it again after a build in another design, while editors load it.
   test('follows the site\'s design where it is written again, and an editor who reads it meanwhile has the one before whole', (t) => {
     const site = siteWith('export default { integrations: [konzilo()] };\n', {});
-    const out = mkdtempSync(join(tmpdir(), 'konzilo-cms-out-'));
+    const out = mkdtempSync(join(tmpdir(), `konzilo-cms-out-${process.pid}-`));
     t.after(() => [site, out].forEach((one) => rmSync(one, { recursive: true, force: true })));
     const inDesign = (size) => {
       mkdirSync(join(site, 'content/design'), { recursive: true });
@@ -335,7 +335,7 @@ describe('the editor\'s generated configuration', () => {
 
   test('has none for a site without Konzilo in its configuration, and takes away one an earlier start wrote', (t) => {
     const site = siteWith('export default {};\n', {});
-    const out = mkdtempSync(join(tmpdir(), 'konzilo-cms-out-'));
+    const out = mkdtempSync(join(tmpdir(), `konzilo-cms-out-${process.pid}-`));
     t.after(() => [site, out].forEach((one) => rmSync(one, { recursive: true, force: true })));
     writeFileSync(join(out, 'body.css'), 'p { color: red; }');
     const ran = writeConfiguration(site, out);

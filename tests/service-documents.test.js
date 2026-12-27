@@ -49,7 +49,7 @@ describe('the document library\'s entries', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-documents-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-documents-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

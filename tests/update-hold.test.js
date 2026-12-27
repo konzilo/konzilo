@@ -16,7 +16,7 @@ import { buildControl } from '../src/build/record.js';
 const at = (iso) => Date.parse(iso);
 
 test('holds the saves for as long as it is renewed, ends by itself within seconds of its holder, and stands while a backup lets its own hold go', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-hold-${process.pid}-`));
   try {
     let now = at('2026-12-23T03:00:00.400Z');
     const hold = updateHold(folder, { now: () => now });
@@ -46,7 +46,7 @@ test('holds the saves for as long as it is renewed, ends by itself within second
 });
 
 test('goes on holding where a file cannot be written for a moment, and says so from then on where a second passed unheld', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-hold-${process.pid}-`));
   try {
     let now = at('2026-12-23T03:00:00.400Z');
     const hold = updateHold(folder, { now: () => now });
@@ -77,7 +77,7 @@ const heldAlone = (go) => (line) => line === 'held' && go(line);
 
 // The program that holds them, asked by a line on its standard input, over a clock of its own.
 test('holds the saves once the site\'s builds and backups are at rest, answers whether it has held unbroken, and lets go once nobody asks any more', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-hold-${process.pid}-`));
   try {
     const [backups, builds] = ['backup-control', 'build-control'].map((name) => join(folder, name));
     const control = buildControl(builds);
@@ -124,7 +124,7 @@ test('holds the saves once the site\'s builds and backups are at rest, answers w
 // The backup taken under the hold would wait for restic's lock while another is sent or prunes, for half
 // an hour at the most, with every save held.
 test('waits for a backup that has collected and is still sent to a destination, before it holds the saves', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-hold-${process.pid}-`));
   const input = new PassThrough();
   try {
     const [builds, backups] = ['build-control', 'backup-control'].map((name) => join(folder, name));
@@ -148,7 +148,7 @@ test('waits for a backup that has collected and is still sent to a destination, 
 });
 
 test('holds the saves all the same where builds follow on each other for longer than it waits, and refuses where it cannot begin', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-hold-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-hold-${process.pid}-`));
   try {
     const builds = join(folder, 'build-control');
     buildControl(builds).building(true);

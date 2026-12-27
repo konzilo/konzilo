@@ -457,6 +457,16 @@ describe('the keeper of a tab\'s lock', () => {
       assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge: 'running' });
     });
 
+    test('says of a form it shuts that a purge waits for a backup, an export or a build, and refuses a save as of one that waits', async () => {
+      const { keeper, last } = keeping({ shut: 'waiting' });
+      await keeper.open('articles/aaaaaaaaaaaa');
+      for (const [waitsFor, purge] of [['backup', 'waitingForBackup'], ['export', 'waitingForExport'], ['build', 'waitingForBuild']]) {
+        await keeper.seen({ version: 2, locks: [], purge: { id: 'p1', state: 'waiting', waitsFor, reload: false } });
+        assert.deepEqual(last(), { form: 'articles/aaaaaaaaaaaa', mode: 'shut', purge });
+        assert.deepEqual(await keeper.beforeSave(), { name: 'lock.refusedPurgeWaiting' });
+      }
+    });
+
     test('lets a new entry save where the service does not answer, as a form does', async () => {
       const { keeper } = keeping({ down: true });
       assert.equal(await keeper.beforeSave(), null);

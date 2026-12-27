@@ -15,7 +15,7 @@ import { parsersAt } from '../scripts/gate-effect.js';
 import { changesBetween, collectReach, editorSources, gateCode, imageSources, importsOf, reachedBy, reachEnv, reachFrom, reachStore, recordsIn, unmeasured, versionOnly } from '../scripts/gate-reach.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
-const temporary = (name) => mkdtempSync(join(tmpdir(), `konzilo-gate-reach-${name}-`));
+const temporary = (name) => mkdtempSync(join(tmpdir(), `konzilo-gate-reach-${name}-${process.pid}-`));
 
 test('what no measure reaches: the Compose files, the images, the pins, the lock, the shared harness and the gate', () => {
   for (const path of ['compose/compose.yaml', 'compose/web/Caddyfile', 'compose/builder/Dockerfile', 'compose/seed/seed.js', 'versions.env', 'scripts/versions', 'package-lock.json', 'package.json', 'acceptance/lib/site.js', 'tests/lib/astro.js', 'site-template/files/compose.yaml', '.dockerignore']) {

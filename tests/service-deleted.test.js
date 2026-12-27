@@ -70,7 +70,7 @@ describe('the deleted posts, terms and image library entries', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-deleted-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-deleted-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

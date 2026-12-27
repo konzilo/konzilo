@@ -40,7 +40,7 @@ test('finds a machine ready for a gate, and notes a Node apart from the pin that
 });
 
 test('stops at a versions.env that its one reader refuses, in that reader\'s words', () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-machine-check-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-machine-check-${process.pid}-`)));
   try {
     cpSync(fileURLToPath(new URL('../scripts', import.meta.url)), join(folder, 'scripts'), { recursive: true });
     writeFileSync(join(folder, 'package.json'), '{ "type": "module" }\n');

@@ -44,7 +44,7 @@ describe('a file of counts', () => {
   let file;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-not-found-counts-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-not-found-counts-${process.pid}-`));
     file = join(folder, 'counts.json');
   });
 

@@ -91,7 +91,7 @@ const withContact = {
 // given. A repository whose content or build fails is removed, unless
 // `fails` says the build is to fail, when it gives what Astro printed.
 function build({ language = 'en_GB', languages, declared = forms, siteSettings = withContact, options, base, pages = {}, fails = false } = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-form-component-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-form-component-${process.pid}-`));
   try {
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {

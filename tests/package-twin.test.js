@@ -15,7 +15,7 @@ import { tar } from './lib/tar.js';
 
 let folder;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-package-twin-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-package-twin-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

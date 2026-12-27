@@ -34,7 +34,7 @@ const back = (more = {}) => giveBack({ copy, site, before, stood, laid: ['src'],
 // A site's folder, and the copy made of it, which holds the built-in templates besides, as the script
 // finds them.
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-give-back-')));
+  root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-give-back-${process.pid}-`)));
   site = join(root, 'site');
   copy = join(root, 'copy');
   stood = null;

@@ -262,7 +262,7 @@ describe('who pushed what', () => {
     let folder;
 
     before(() => {
-      folder = mkdtempSync(join(tmpdir(), 'konzilo-roles-'));
+      folder = mkdtempSync(join(tmpdir(), `konzilo-roles-${process.pid}-`));
     });
     after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -533,7 +533,7 @@ describe('the build request', () => {
   let folder;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-requests-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-requests-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

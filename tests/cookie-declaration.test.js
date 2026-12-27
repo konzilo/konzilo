@@ -120,7 +120,7 @@ const departures = [{ departure: 'necessaryService', service: 'vimeo', reason: '
 // by Astro, below `base` as a preview is. A repository whose export or build
 // fails is removed.
 function build({ language = 'en_GB', posts = [videos, privacy, cookies], settings = siteSettings, consent = { departures }, base = '/' } = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-cookie-declaration-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-cookie-declaration-${process.pid}-`));
   try {
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {

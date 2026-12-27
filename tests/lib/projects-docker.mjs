@@ -17,8 +17,10 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
+import { purgeControl } from '../../src/purge/control.js';
+
 const at = process.env.STAND_IN;
-const VOLUMES = ['forgejo-data', 'service-data', 'state', 'site-public', 'purges-made', 'caddy-data'];
+const VOLUMES = ['forgejo-data', 'service-data', 'state', 'site-public', 'purge-control', 'purges-made', 'caddy-data'];
 const HOSTS = { KONZILO_SITE_ORIGIN: 'https://example.org', KONZILO_ADMIN_ORIGIN: 'https://cms.example.org', KONZILO_FORGEJO_ORIGIN: 'https://git.cms.example.org', KONZILO_PREVIEW_ORIGIN: 'https://preview.cms.example.org' };
 
 let args = process.argv.slice(2);
@@ -75,13 +77,16 @@ if (existsSync(join(at, 'meanwhile'))) {
 const ofProject = (one) => one.project === project;
 const [command, ...rest] = args;
 
-// Fills the volume a throwaway container mounts with the tar it is handed, as the import's steps do.
+// Fills the volume a throwaway container mounts with the tar it is handed, as the import's steps do, or
+// has it keep the purge that is asked for alone, by the step's own code.
 function throwaway() {
   const [volume] = given('--volume').map((one) => one.split(':')[0]);
   make(volume);
-  if (!args.includes('-i')) return;
+  if (args.includes('asked-purge')) return say(`${JSON.stringify(purgeControl(folderOf(volume)).keepAsked())}\n`);
+  if (!args.includes('-i')) return undefined;
   const { status, stderr } = spawnSync('tar', ['-x', '-f', '-', '-C', folderOf(volume)], { input: readFileSync(0), encoding: 'utf8' });
   if (status !== 0) fail(stderr);
+  return undefined;
 }
 
 function serviceRun() {

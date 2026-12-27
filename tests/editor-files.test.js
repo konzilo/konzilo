@@ -23,7 +23,7 @@ const put = (path, contents) => {
 const design = (size) => put('design/design.json', JSON.stringify({ konzilo: '0.45', values: { '--kz-type-body-size': size } }));
 
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-editor-files-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-editor-files-${process.pid}-`));
   written = 0;
   warned = [];
   fails = false;

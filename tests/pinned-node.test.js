@@ -23,7 +23,7 @@ const HERE = `${process.platform}-${process.arch}`;
 
 // A folder of the test's own, by its real path, as a Node says where it runs from.
 const inFolder = async (work) => {
-  const folder = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'konzilo-pinned-node-')));
+  const folder = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), `konzilo-pinned-node-${process.pid}-`)));
   try {
     return await work(folder);
   } finally {

@@ -66,7 +66,7 @@ const declared = {
 // A site repository with that description and check, the package the check imports in its node_modules
 // unless `installed` is false, and these files.
 function siteRepository({ installed = true, files = {} } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'konzilo-site-checks-'));
+  const root = mkdtempSync(join(tmpdir(), `konzilo-site-checks-${process.pid}-`));
   folders.push(root);
   const all = { 'package.json': JSON.stringify({ name: 'site', private: true, type: 'module' }), 'site-description.json': JSON.stringify(declared), 'component-checks.js': CHECKS, ...(installed ? PACKAGE : {}), ...files };
   for (const [path, contents] of Object.entries(all)) {

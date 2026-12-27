@@ -81,7 +81,7 @@ const article = [
 // package of styles above, Konzilo's integration given `options`, and its
 // posts written as a build writes them.
 function siteRepository(options, files = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-body-styles-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-body-styles-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules'));
   for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
   const sources = {

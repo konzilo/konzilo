@@ -9,10 +9,11 @@
 // Each file is written beside its place and moved there once it is whole, so that none is ever half
 // there, however the run ends.
 
-import { closeSync, existsSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { lstat, mkdir, readdir, rename, rm, stat as statOf } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
+import { alike } from '../files-alike.js';
 import { copyTo } from './copy-file.js';
 import { sumOf } from './demo-laid.js';
 import { asideOf, filesOf, nameAside, NEVER, partOf, stampOf } from './follow.js';
@@ -78,24 +79,6 @@ async function namedAsBefore(site, renamedFrom) {
     }
   }
   return [...names].map(([path, is]) => ({ path, is })).sort(byPath);
-}
-
-// Whether two files hold the same.
-export function alike(one, other) {
-  const files = [];
-  try {
-    for (const path of [one, other]) files.push(openSync(path, 'r'));
-    const chunks = files.map(() => Buffer.alloc(1 << 16));
-    for (;;) {
-      const [first, second] = files.map((file, at) => readSync(file, chunks[at], 0, chunks[at].length, null));
-      if (first !== second || !chunks[0].subarray(0, first).equals(chunks[1].subarray(0, second))) return false;
-      if (first === 0) return true;
-    }
-  } catch {
-    return false;
-  } finally {
-    files.forEach(closeSync);
-  }
 }
 
 const pause = (ms) => new Promise((go) => setTimeout(go, ms));

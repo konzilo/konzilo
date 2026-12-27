@@ -16,7 +16,7 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 
 // A repository with `files`, each path and its text, committed.
 const repository = (files) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-gate-identity-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-gate-identity-${process.pid}-`));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(folder, path, '..'), { recursive: true });
     writeFileSync(join(folder, path), text);
@@ -88,7 +88,7 @@ test('the versions a lock names change with any package, but not with where the 
 });
 
 test("reads a clone's browsers", () => {
-  const clone = mkdtempSync(join(tmpdir(), 'konzilo-gate-identity-'));
+  const clone = mkdtempSync(join(tmpdir(), `konzilo-gate-identity-${process.pid}-`));
   try {
     assert.equal(browsersOf(clone), null);
     mkdirSync(join(clone, 'node_modules/playwright-core'), { recursive: true });

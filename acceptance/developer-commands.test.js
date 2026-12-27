@@ -3,7 +3,7 @@
 // the built-in templates, where a person signs in and a save is published; `konzilo dev` answers at
 // the site's port and follows the site's folder; `konzilo eject` writes the built-in templates out,
 // and the dev server and the next build take a change to one of them; `konzilo run` beside it gives back
-// nothing of the demo content, which the dev server goes on showing; `konzilo run` runs a script
+// nothing of the demo content, which the dev server goes on showing, and does not have that start again; `konzilo run` runs a script
 // of the site's own that imports the core, and gives back files that are the person's own, whatever
 // their user ID on Linux; a command that a signal ends takes its container with it, once a script has
 // had its time to end and what it wrote is given back; `konzilo down --volumes` leaves nothing, but
@@ -40,6 +40,8 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
   let said = '';
   // How many times Astro's dev server has said it is ready, at its start and at each start again.
   let readies = 0;
+  // How many times it has said that it starts again, for a configuration written anew.
+  let restarts = 0;
   let reloads = 0;
   let stopHearing = () => {};
 
@@ -139,6 +141,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
       stream.on('data', (chunk) => {
         said = (said + chunk).slice(-20_000);
         readies += (String(chunk).match(/ready in/g) ?? []).length;
+        restarts += (String(chunk).match(/Restarting/g) ?? []).length;
       });
     }
     assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 300_000), new RegExp(ARTICLE), said);
@@ -175,6 +178,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
   // Making the copy ready writes its configuration file anew, at which Astro starts again and answers
   // nothing for about a second, so the page is asked for once the run is over.
   test('konzilo run beside konzilo dev finds the demo content, which the dev server goes on showing, and gives back none of it', async () => {
+    const before = restarts;
     const ran = konzilo('run', 'count');
     assert.equal(ran.status, 0, ran.stderr);
     assert.match(ran.stderr, /finds the demo content there, which is not given back/);
@@ -182,7 +186,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.ok(Number(readFileSync(file('count.txt'), 'utf8')) > 0, 'the script found the demo content');
     assert.equal(existsSync(file('content')), false, ran.stderr);
     assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 60_000), new RegExp(ARTICLE), said);
-    assert.equal(readies, 2, 'by the server that was there');
+    assert.deepEqual([readies, restarts], [2, before], 'by the server that was there, which answered all the while');
   });
 
   test('konzilo build writes the site\'s pages, the changed component among them, into its dist/', async () => {

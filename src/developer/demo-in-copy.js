@@ -10,9 +10,9 @@ import { dirname, join, relative } from 'node:path';
 
 import { copyDemoContent } from '../demo-content.js';
 import { saidOfDemoContent } from '../demo-content-said.js';
+import { alike } from '../files-alike.js';
 import { isLocalOrigin } from '../local-names.js';
 import { CONTENT_FOLDER, demoIn, hasContent, noteDemo } from './demo-laid.js';
-import { alike } from './give-back.js';
 
 // Whether `path`, in the site's folder or its copy, is of the site's content.
 export const isContent = (path) => path === CONTENT_FOLDER || path.startsWith(`${CONTENT_FOLDER}/`);

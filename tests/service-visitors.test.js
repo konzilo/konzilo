@@ -117,7 +117,7 @@ describe('the service, for visitors', () => {
   };
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-visitors-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-visitors-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

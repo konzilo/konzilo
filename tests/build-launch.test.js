@@ -17,7 +17,7 @@ const MATOMO = { manager: 'Matomo Tag Manager', address: 'https://matomo.example
 // The tag manager a page of a public build loads, whose environment the builder's `environment`
 // gives it.
 function loaded(environment) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-launch-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-launch-${process.pid}-`));
   try {
     writeFileSync(join(folder, 'settings.json'), JSON.stringify({ tagManager: MATOMO }));
     writeFileSync(join(folder, 'consent.json'), JSON.stringify({ services: [{ id: 'matomo' }], departures: [] }));

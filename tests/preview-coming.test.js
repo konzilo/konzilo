@@ -75,7 +75,7 @@ describe('a coming version in the runs', () => {
   const read = (path) => readFileSync(join(content, path), 'utf8');
 
   beforeEach(() => {
-    content = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-preview-coming-')));
+    content = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-preview-coming-${process.pid}-`)));
     folders.push(content);
     files = { [POST]: post(), [VERSION]: version() };
     moment = '2026-11-03T12:00:00Z';

@@ -74,7 +74,7 @@ const article = post({ ID: 1, slug: 'harbour-lights', title: 'Harbour lights', b
 // installs them, and the design above, with the files `own` in place of
 // its own or beside them.
 function siteRepository(own = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-site-icons-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-site-icons-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
@@ -154,7 +154,7 @@ describe('the icons a build makes from the site icon', () => {
 
   before(async () => {
     repository = siteRepository();
-    uploads = mkdtempSync(join(tmpdir(), 'konzilo-uploads-'));
+    uploads = mkdtempSync(join(tmpdir(), `konzilo-uploads-${process.pid}-`));
     writeFileSync(join(uploads, 'disc.svg'), DISC);
     writeFileSync(join(uploads, 'disc.png'), await sharp(DISC, { density: 72 * 5.12 }).png().toBuffer());
     const svgIcon = { title: 'Lantern &amp; Co', logo: null, icon: { id: 13, original: join(uploads, 'disc.svg') } };
@@ -337,7 +337,7 @@ describe('the site\'s colours, from the tokens it names', () => {
   };
 
   before(() => {
-    uploads = mkdtempSync(join(tmpdir(), 'konzilo-uploads-'));
+    uploads = mkdtempSync(join(tmpdir(), `konzilo-uploads-${process.pid}-`));
     writeFileSync(join(uploads, 'disc.svg'), DISC);
     icon = { id: 13, original: join(uploads, 'disc.svg') };
     const named = { primary: '--brand', base: '--paper' };
@@ -412,7 +412,7 @@ describe('the dev server', () => {
 
   before(async () => {
     repository = siteRepository();
-    uploads = mkdtempSync(join(tmpdir(), 'konzilo-uploads-'));
+    uploads = mkdtempSync(join(tmpdir(), `konzilo-uploads-${process.pid}-`));
     writeFileSync(join(uploads, 'disc.svg'), DISC);
     built = build(repository, { title: 'Lantern &amp; Co', logo: null, icon: { id: 13, original: join(uploads, 'disc.svg') } });
     const port = await freePort();

@@ -37,7 +37,7 @@ function line(args, commands, { input = '', ask = false, root, env = {} } = {}) 
 
 // A folder of the test's own, which goes after `use`.
 function inFolder(use) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-install-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-install-${process.pid}-`));
   try {
     return use(folder);
   } finally {
@@ -91,7 +91,7 @@ test('writes server.env from the flags alone, with no terminal', () => {
 });
 
 test('names each setting a flag gives that is not asked for by default, and any other setting', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-install-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-install-${process.pid}-`));
   try {
     for (const file of ['password', 'access', 'ssh-key', 'known-hosts', 'roots.pem']) writeFileSync(join(folder, file), 'x\n');
     const { status, out, err } = line([...FLAGS.slice(0, -2), '--backup', 'sftp:backup@backup.example.net:/srv/backups/site', '--backup-level', 'extended',

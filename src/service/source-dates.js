@@ -65,10 +65,12 @@ export async function postsDated({ given, withdrawn, now, posted, writer, pathsI
     }
   };
   const passedOver = async (path, commit, version) => {
-    if (taken.has(path)) return false;
-    if (commit === null || version === await versionOf(path)) return dated.has(path);
-    await look([path]);
-    return dated.has(path) && await dateOf(version, async () => (await writer.fileOf(path, commit))?.text) !== null;
+    const asNow = commit === null || version === await versionOf(path);
+    // One this run takes was to come only where that build found it so.
+    if (taken.has(path) && asNow) return await dateNow(path) !== null;
+    if (asNow) return dated.has(path);
+    if (!taken.has(path)) await look([path]);
+    return (taken.has(path) || dated.has(path)) && await dateOf(version, async () => (await writer.fileOf(path, commit))?.text) !== null;
   };
   return { taken, dated, read, look, passedOver };
 }

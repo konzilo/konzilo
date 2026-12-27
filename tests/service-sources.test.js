@@ -128,7 +128,7 @@ describe('the data sources\' duty', () => {
   const changed = (commit) => commit.files.map(({ operation, path }) => `${operation} ${path}`).sort();
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-sources-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   beforeEach(() => {
@@ -1111,7 +1111,7 @@ describe('an Admin\'s confirmation of a held run', () => {
   };
 
   before(async () => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-confirm-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-sources-confirm-${process.pid}-`));
     const sources = { confirm: async (name, by, at) => {
       if (typeof held === 'object') return held;
       if (!held) return { none: true };

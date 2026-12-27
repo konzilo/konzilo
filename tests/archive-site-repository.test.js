@@ -14,7 +14,7 @@ import { after, test } from 'node:test';
 import { archiveFiles, bundleHead, bundleSite, holdsCommit, holdsNewSiteAlone, isCopyOf, takeArchiveFiles, trackedChanges, UPDATE_REMOTE } from '../src/archive/site-repository.js';
 import { newSite } from '../src/developer/new-site.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-site-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-site-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com' } }).trim();
 

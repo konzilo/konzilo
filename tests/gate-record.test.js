@@ -21,7 +21,7 @@ test('lies outside any clone, ~/.konzilo/gate-record.jsonl, unless the setting n
 });
 
 test('adds each event whole, with when, and passes over a line a killed run left cut', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-gate-record-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-gate-record-${process.pid}-`));
   try {
     const record = recordAt(join(folder, 'deeper', 'record.jsonl'));
     assert.deepEqual(record.events(), []);
@@ -39,7 +39,7 @@ test('adds each event whole, with when, and passes over a line a killed run left
 });
 
 test('records what was found of a red, closes it, and says why a red gate is not settled in part', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-gate-record-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-gate-record-${process.pid}-`));
   const env = { ...process.env, KONZILO_GATE_RECORD: join(folder, 'record.jsonl') };
   const cli = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: folder, env, encoding: 'utf8' });
   try {

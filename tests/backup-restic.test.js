@@ -16,7 +16,7 @@ import { after, test } from 'node:test';
 import { accessOf } from '../src/backup/destinations.js';
 import { readySsh, resticCalls, resticOf } from '../src/backup/restic.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-restic-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-backup-restic-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 // The stand-in: a repository is a folder, `config` its mark, each call noted in `calls.jsonl`.

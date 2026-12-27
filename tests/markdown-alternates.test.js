@@ -218,7 +218,7 @@ function contentFiles(ai = AI) {
 // A site repository of the design, with the core's npm package as a site
 // installs it.
 function siteRepository(design = DESIGN) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-markdown-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-markdown-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
@@ -260,7 +260,7 @@ function linked(html) {
 let disk;
 
 before(async () => {
-  disk = mkdtempSync(join(tmpdir(), 'konzilo-uploads-'));
+  disk = mkdtempSync(join(tmpdir(), `konzilo-uploads-${process.pid}-`));
   writeFileSync(join(disk, 'lantern.webp'), await plainImage(sharp, { width: 900, height: 600, format: 'webp' }));
   writeFileSync(join(disk, 'tower.webp'), await plainImage(sharp, { width: 800, height: 1000, format: 'webp' }));
 });

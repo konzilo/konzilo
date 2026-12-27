@@ -90,7 +90,7 @@ describe('the moment a dataset\'s rows last changed', () => {
 
 // A content folder of its own, with the files given by path.
 function folderWith(files) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-dataset-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-dataset-${process.pid}-`));
   for (const [path, contents] of Object.entries(files)) {
     mkdirSync(join(folder, path, '..'), { recursive: true });
     writeFileSync(join(folder, path), contents);

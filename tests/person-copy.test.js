@@ -17,7 +17,7 @@ describe('the copy of a person\'s own', () => {
   let site;
   let to;
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-person-copy-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-person-copy-${process.pid}-`)));
     site = join(root, 'site');
     to = join(root, 'to');
     for (const folder of [site, to]) mkdirSync(folder);

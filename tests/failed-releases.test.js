@@ -17,7 +17,7 @@ const AT = '2027-01-04T03:12:09.000Z';
 const TRIAL = { files: FILES, by: 'trial', why: 'articles/one.md is refused: the headline is too long', at: AT };
 
 function inStore(work) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-failed-releases-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-failed-releases-${process.pid}-`));
   const site = join(folder, 'site');
   mkdirSync(site);
   try {

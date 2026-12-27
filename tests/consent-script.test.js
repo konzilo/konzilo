@@ -56,7 +56,7 @@ const registry = {
 // one language, or of each; with `bannerText: false`, as a build leaves it
 // where no Admin has written the banner's text.
 function contentFolder(languages, { bannerText = true } = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-consent-script-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-consent-script-${process.pid}-`));
   const { text: _, ...banner } = registry.texts.banner;
   writeFileSync(join(folder, 'consent.json'), JSON.stringify(bannerText ? registry : { ...registry, texts: { ...registry.texts, banner } }));
   const consent = (language) => {
@@ -324,7 +324,7 @@ test('where the site counts visits without storage before consent, a page of its
 });
 
 test('a content folder with no registry has no consent script', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-consent-script-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-consent-script-${process.pid}-`));
   try {
     assert.equal(consentScriptFiles({ folder, origin: 'https://www.example.com' }).size, 0);
   } finally {
