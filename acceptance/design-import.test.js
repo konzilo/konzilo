@@ -60,7 +60,7 @@ const { readdirSync, readFileSync } = require('node:fs');
 const read = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
 const until = Date.now() + 30000;
 const look = () => {
-  const found = readdirSync('/proc').filter((name) => /^[0-9]+$/.test(name) && Number(name) !== process.pid && read('/proc/' + name + '/cmdline').includes('read-child.js')).map((name) => Number(read('/proc/' + name + '/oom_score_adj')));
+  const found = readdirSync('/proc').filter((name) => /^[0-9]+$/.test(name) && Number(name) !== process.pid && read('/proc/' + name + '/cmdline').includes('apart/child.js')).map((name) => Number(read('/proc/' + name + '/oom_score_adj')));
   if (found.includes(1000) || Date.now() > until) process.stdout.write(JSON.stringify(found));
   else setTimeout(look, 20);
 };
