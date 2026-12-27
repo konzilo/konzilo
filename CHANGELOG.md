@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- A picture that takes very much memory to open no longer stops the editor's service when the image library is opened. The library says *Too large to show here* in its place, and the picture can be chosen all the same. (ADR 0055, ADR 0114)
+- One image can no longer keep the whole site from being published, or the live preview from being shown. A file that is not whole, and one that takes too much memory or time to open or to prepare, is refused alone, and the refusal says what to do. The same holds for the design in the site's source. (ADR 0022, ADR 0023, ADR 0100, ADR 0114)
+- An SVG whose style reaches for something outside the file is refused however the style is written. (ADR 0023)
+
+### Fixed
+
+- An image of more pixels than the site takes is refused for that, with how many it has and the most there may be. It was told that it is no image. (ADR 0022)
+- An SVG far wider than it is high, or the other way, can be the image a page is shared with. It stopped the build. (ADR 0023)
+
 ## [0.45.0] – 2026-12-27
 
 ### Before you update from 0.44.1

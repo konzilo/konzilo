@@ -360,8 +360,9 @@ services:
   # read who is an Admin, and the feed reader's, which writes the posts made from a feed and
   # nothing else may change. It runs the site's migration steps over a form's save and a page of
   # revisions, two processes at most at once, each held to 64 MB of memory, which its own limit
-  # makes room for (ADR 0091). It reads a design an Admin imports in a process of its own too, held
-  # to 304 MB, which is the first to end where the memory here runs out (ADR 0100).
+  # makes room for (ADR 0091). It reads a design an Admin imports, and makes each small picture the
+  # image library shows, in a process of its own too, one of either at a time, held to 304 MB, which
+  # is the first to end where the memory here runs out (ADR 0100, ADR 0114).
   editors:
     <<: *hardened
     # Node and the service's code alone, the image of the service's two roles (ADR 0005).
