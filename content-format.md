@@ -107,9 +107,9 @@ A built-in type that names no `elements` holds the core's, Konzilo's components 
 
 | Type | What its posts' bodies hold by default |
 |---|---|
-| `canvas` | `paragraph`, `heading`, `list`, `embed`, `image`, `gallery`, `post-list`, `form`, and all twelve of Konzilo's components |
+| `canvas` | `paragraph`, `heading`, `list`, `embed`, `image`, `gallery`, `post-list`, `form`, and all fourteen of Konzilo's components |
 | `page` | What a canvas holds, and `quote`, `code`, `table` and `consent-objection` |
-| `article` | `paragraph`, `heading`, `list`, `quote`, `code`, `table`, `footnotes`, `embed`, `image`, `gallery`, and of Konzilo's components `aside`, `eyebrow` and `list-directive` |
+| `article` | `paragraph`, `heading`, `list`, `quote`, `code`, `table`, `footnotes`, `embed`, `image`, `gallery`, and of Konzilo's components `aside`, `callout`, `sidenote`, `eyebrow` and `list-directive` |
 
 A canvas and a page offer every structured data type, `WebPage`, `AboutPage`, `ContactPage`, `CollectionPage`, `Article`, `BlogPosting` and `NewsArticle`, `WebPage` their default, and an article the kinds of article, `Article`, `BlogPosting` and `NewsArticle`, `Article` its default.
 
@@ -888,6 +888,8 @@ Konzilo has components of its own, which every site has without declaring them: 
 | An opening, with the page's heading | `:::hero` | `surface`, `height`, `logoColors` |
 | A section | `:::section` | `surface`, `anchor`, `body`, `align`, `type` |
 | A fact box | `:::aside` | `anchor` |
+| A callout, a message a reader should not miss | `:::callout` | `status`, `style` |
+| A sidenote, a short note beside the text | `:::sidenote` | |
 | A styled list, round a list | `:::list`, in `elements` as `list-directive`, since Markdown's list is `list` | `type`, `markers`, `colors` |
 | Cards, one from each heading | `:::cards` | `type`, `markers`, `picture`, `symbol` |
 | An accordion, one item from each heading | `:::accordion` | `first`, `expand` |
@@ -898,7 +900,9 @@ Konzilo has components of its own, which every site has without declaring them: 
 | Small print | `::small[Text]` | |
 | Breadcrumbs, the page's place on the site | `::breadcrumbs` | |
 
-The first nine are containers, which hold blocks: each an element the type takes, images and other components among them, with a blank line after the opening fence and before the closing one, and a fence one colon longer than the longest fence inside it. The last three are leaves, on a line of their own, and the label of `eyebrow` and `small` holds the inline elements of a heading. A setting at its default is left out, and the others are written in the order above. Konzilo's declarations, `src/format/konzilo-components.json`, hold each setting's values and the reasons a component is refused for what it holds, such as cards with no heading to begin a card at.
+The first eleven are containers, which hold blocks: each an element the type takes, images and other components among them, with a blank line after the opening fence and before the closing one, and a fence one colon longer than the longest fence inside it. The last three are leaves, on a line of their own, and the label of `eyebrow` and `small` holds the inline elements of a heading. A setting at its default is left out, and the others are written in the order above. Konzilo's declarations, `src/format/konzilo-components.json`, hold each setting's values and the reasons a component is refused for what it holds, such as cards with no heading to begin a card at.
+
+A callout's first heading is its title. Its `status` is `info`, the default, `success`, `warning` or `error`, and its `style` `filled`, the default, or `outlined`; a callout with no heading is titled by its status. A sidenote belongs to the block before it, and holds paragraphs, with a heading first where it has one, and no other block. Any other is refused, naming the block to move out of it.
 
 A section on its raised surface, holding an eyebrow, a heading and a styled list:
 

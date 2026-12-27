@@ -295,10 +295,10 @@ describe('the built-in types', () => {
   test('take their body elements by default, Konzilo\'s components among them, where the site names none', () => {
     const type = (collection) => ({ collection, address: `/${collection}/{slug}/` });
     const { types } = siteDescription(site({ page: type('pages'), canvas: type('canvases'), article: type('articles') }));
-    const konzilos = ['hero', 'section', 'aside', 'list-directive', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs'];
+    const konzilos = ['hero', 'section', 'aside', 'callout', 'sidenote', 'list-directive', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs'];
     assert.deepEqual(types.page.elements, ['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'embed', 'image', 'gallery', 'post-list', 'form', 'consent-objection', ...konzilos]);
     assert.deepEqual(types.canvas.elements, ['paragraph', 'heading', 'list', 'embed', 'image', 'gallery', 'post-list', 'form', ...konzilos]);
-    assert.deepEqual(types.article.elements, ['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'footnotes', 'embed', 'image', 'gallery', 'aside', 'eyebrow', 'list-directive']);
+    assert.deepEqual(types.article.elements, ['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'footnotes', 'embed', 'image', 'gallery', 'aside', 'callout', 'sidenote', 'eyebrow', 'list-directive']);
     assert.deepEqual(siteDescription(site({ page: { ...type('pages'), elements: ['paragraph', 'hero'] } })).types.page.elements, ['paragraph', 'hero'], 'a site that names them has those alone');
     assert.throws(() => siteDescription(site({ note: { ...type('notes'), label: 'Note', plural: 'Notes' } })), /types\.note\.elements: must list the elements the type takes, by name/);
     assert.throws(() => siteDescription(site({ page: { ...type('pages'), elements: null } })), /types\.page\.elements: must list the elements the type takes, by name/);

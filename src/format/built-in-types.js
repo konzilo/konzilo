@@ -52,7 +52,7 @@ export const EVERY_STRUCTURED_DATA_TYPE = Object.freeze([...WEB_PAGE_KINDS, ...A
 
 // Konzilo's components (konzilo-components.js), by their elements in the rule data: a page and a canvas
 // may hold them all, and an article those that stand in a column of text.
-const KONZILO_ELEMENTS = ['hero', 'section', 'aside', 'list-directive', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs'];
+const KONZILO_ELEMENTS = ['hero', 'section', 'aside', 'callout', 'sidenote', 'list-directive', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs'];
 
 // Each built-in type: its label and plural, by their names in the catalogues; the elements its
 // posts' bodies may hold where a site names none; whether a site may make it hierarchical; the
@@ -81,7 +81,7 @@ export const BUILT_IN_TYPES = Object.freeze({
   [ARTICLE]: Object.freeze({
     label: 'form.article',
     plural: 'form.articles',
-    elements: Object.freeze(['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'footnotes', 'embed', 'image', 'gallery', 'aside', 'eyebrow', 'list-directive']),
+    elements: Object.freeze(['paragraph', 'heading', 'list', 'quote', 'code', 'table', 'footnotes', 'embed', 'image', 'gallery', 'aside', 'callout', 'sidenote', 'eyebrow', 'list-directive']),
     hierarchical: false,
     taxonomies: Object.freeze([AUTHORS, CATEGORY, TOPICS]),
     structuredDataTypes: ARTICLE_KINDS,

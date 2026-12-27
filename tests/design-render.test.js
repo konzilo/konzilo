@@ -714,14 +714,14 @@ Words.
 
 :::
 
-::note[Hello]
+::site-note[Hello]
 
 ::::`);
   assert.match(html, /<form class="kz-form" data-name="contact"><\/form>/);
   assert.match(html, /<dialog[^>]*>/, 'the picture opens in the lightbox');
   assert.match(html, /<div class="test-post-list" data-presentation="rows"><\/div>/);
   assert.match(html, /<div class="kz-card-grid kz-cards">/);
-  assert.match(html, /<p class="test-own" data-component="note">/);
+  assert.match(html, /<p class="test-own" data-component="site-note">/);
 });
 
 test('a post list in a callout is told that it stands in one, which its presentation takes as a place', () => {

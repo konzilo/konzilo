@@ -810,7 +810,7 @@ describe('the site template of a site that draws the hero itself, with the demo 
   // The other eleven of Konzilo's components in one body.
   const others = [
     '::::section{surface="tint"}', '::breadcrumbs', '::eyebrow[Every evening]', '## The rounds', ':::list{type="values"}', '- **40** lamps', ':::', '::small[Counted in May.]', '::::',
-    ':::aside', '## The oil', 'It comes by boat.', ':::', '::::cards', '### The keeper', 'Lights them.', '### The boat', 'Brings the oil.', '::::',
+    ':::aside', '## The oil', 'It comes by boat.', ':::', ':::callout{status="warning"}', '### Mind the steps', 'They are wet.', ':::', ':::sidenote', 'Forty of them.', ':::', '::::cards', '### The keeper', 'Lights them.', '### The boat', 'Brings the oil.', '::::',
     ':::accordion', '### When are they lit?', 'At dusk.', ':::', ':::tabs', '### Summer', 'Late.', '### Winter', 'Early.', ':::',
     ':::choice', '### By foot', 'Along the wall.', '### By boat', 'Past the light.', ':::', ':::toc', '## The first lamp', 'By the steps.', '## The last lamp', 'By the slip.', ':::',
   ].join('\n\n');
@@ -863,7 +863,7 @@ describe('the site template of a site that draws the hero itself, with the demo 
       assert.match(html, /<aside class="kz-fact-box"/, `${path} has Konzilo's fact box`);
     }
     const rounds = pages.find(([path]) => path === 'pages/the-rounds/index.html')[1];
-    for (const name of ['section', 'fact-box', 'value-list', 'card', 'accordion', 'tabs', 'choice', 'toc', 'heading-group-eyebrow', 'fine-print', 'breadcrumbs']) assert.match(rounds, new RegExp(`class="(?:[^"]* )?kz-${name}[ "]`), name);
+    for (const name of ['section', 'fact-box', 'callout', 'sidenote', 'value-list', 'card', 'accordion', 'tabs', 'choice', 'toc', 'heading-group-eyebrow', 'fine-print', 'breadcrumbs']) assert.match(rounds, new RegExp(`class="(?:[^"]* )?kz-${name}[ "]`), name);
     assert.doesNotMatch(rounds, /data-directive=/, 'none is left as the core\'s plain rendering');
   });
 
