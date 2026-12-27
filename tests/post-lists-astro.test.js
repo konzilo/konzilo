@@ -511,10 +511,10 @@ describe('lists inside components', () => {
   const described = {
     ...site,
     components: {
-      panel: { label: 'Panel', form: 'container', body: 'blocks' },
-      fold: { label: 'Fold', form: 'container', body: 'blocks' },
+      'site-panel': { label: 'Panel', form: 'container', body: 'blocks' },
+      'site-fold': { label: 'Fold', form: 'container', body: 'blocks' },
     },
-    types: { ...site.types, page: { ...site.types.page, elements: [...site.types.page.elements, 'panel', 'fold'] } },
+    types: { ...site.types, page: { ...site.types.page, elements: [...site.types.page.elements, 'site-panel', 'site-fold'] } },
   };
   const page = (title, blocks) => `---\ntitle: ${JSON.stringify(title)}\ndate: 2026-01-01T08:00:00Z\nmodified: 2026-01-01T08:00:00Z\n---\n\n${blocks.join('\n\n')}\n`;
   const news = (number) => `::post-list{type="post" include="section:news" order="title" number="${number}" presentation="list"}`;
@@ -528,18 +528,18 @@ describe('lists inside components', () => {
     'src/components/Fold.astro': '<div class="fold"></div>\n',
     'content/sections/paged.json': term('Paged'),
     ...articles,
-    'content/pages/below.md': page('Below', [':::panel', news(2), ':::', news(2)]),
-    'content/pages/panels.md': page('Panels', [1, 2, 3, 4].flatMap(() => [':::panel', news(1), ':::'])),
-    'content/pages/deep.md': page('Deep', [news(1), '::::panel', ':::panel', news(1), ':::', news(1), '::::', news(1)]),
-    'content/pages/folded.md': page('Folded', [':::fold', news(1), ':::', news(1)]),
+    'content/pages/below.md': page('Below', [':::site-panel', news(2), ':::', news(2)]),
+    'content/pages/panels.md': page('Panels', [1, 2, 3, 4].flatMap(() => [':::site-panel', news(1), ':::'])),
+    'content/pages/deep.md': page('Deep', [news(1), '::::site-panel', ':::site-panel', news(1), ':::', news(1), '::::', news(1)]),
+    'content/pages/folded.md': page('Folded', [':::site-fold', news(1), ':::', news(1)]),
     'content/pages/framed.md': page('Framed', [
-      ':::panel',
+      ':::site-panel',
       '::post-list{type="post" include="section:paged" order="title" number="2" presentation="list"}',
       ':::',
       '::post-list{type="post" include="section:paged" order="title" pages="true" presentation="list"}',
     ]),
   };
-  const options = { presentations, directives: { panel: './src/components/Panel.astro', fold: './src/components/Fold.astro' } };
+  const options = { presentations, directives: { 'site-panel': './src/components/Panel.astro', 'site-fold': './src/components/Fold.astro' } };
   const builds = [build(files, options), build(files, options)];
   const preview = build(files, options, { env: { KONZILO_PREVIEW: '1' } });
   const listed = (...titles) => `<ul class="list" data-date="false">${titles.map((title) => `<li><a href="/${title.toLowerCase()}/">${title}</a></li>`).join('')}</ul>`;

@@ -64,7 +64,7 @@ A site that has ejected its templates changes how it looks in one of these ways,
 1. **Another design** changes colours, typefaces, sizes, spaces, and how the header, the footer and the components are laid out, with no code.
 2. **Styles of its own** go in a stylesheet named under `bodyStyles` in `astro.config.mjs`, for what stands in a body, or imported by the layout, for the rest. They win over Konzilo's without a stronger selector, and take the design's values, `var(--kz-link)`, `var(--kz-space-band)`, so that they follow the design ([*How a page is drawn*](../docs/site-design.md#how-a-page-is-drawn)). The editor's body field shows a body's text in `bodyStyles` too.
 3. **Templates of its own** in place of a built-in one, with Konzilo's parts where they fit: another opening for an article, a page for a type of the site's own.
-4. **A component or a presentation of its own**, declared in `site-description.json` and drawn by a component named under `directives` or `presentations` ([`content-format.md`](../content-format.md#a-sites-own-components)). A presentation by the name of one of Konzilo's is drawn in its place.
+4. **A component or a presentation of its own**, declared in `site-description.json` and drawn by a component named under `directives` or `presentations` ([`content-format.md`](../content-format.md#a-sites-own-components)). A presentation by the name of one of Konzilo's is drawn in its place, and so is a component, which the site names under `directives` alone ([below](#components-in-a-sites-own-templates)).
 
 An image is drawn in the widths and the ratio of the design, by where it stands. A template of the site's own that draws one takes them from `imageVersions()`, with the image, for its focal point, and `images` in `astro.config.mjs` gives a context others ([ADR 0022](../docs/adr/0022-make-each-images-master-from-its-original-and-write-images-and-galleries-in-markdown.md)).
 
@@ -81,6 +81,30 @@ An image is drawn in the widths and the ratio of the design, by where it stands.
 ## The start page
 
 An Admin may choose a page as the start page in the editor's *Site settings*, under *Start page*, and edit it as any page. `src/pages/[...start].astro` draws it at the root, through Konzilo's `Body`, from the `entry` that Konzilo's `startPages()` gives it, a canvas without header and footer, and its post list's later pages at `/page/2/` and on; where none is chosen, as on a site in several languages, it draws a start page of its own, with the site's title, its description and the newest articles ([ADR 0033](../docs/adr/0033-keep-menus-settings-and-the-sites-identity-in-files-an-admin-edits.md)). A site whose start route draws only a page of its own shows that, and the chosen page nowhere, so a start route draws `entry` where it has one.
+
+## Components in a site's own templates
+
+Every site has Konzilo's components, `hero`, `section`, `aside`, `list`, `cards`, `accordion`, `tabs`, `toc`, `choice`, `eyebrow`, `small` and `breadcrumbs`, drawn in its design, with nothing to declare ([`content-format.md`](../content-format.md#konzilos-components), [ADR 0100](../docs/adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)). A type's `elements` says which of them its posts may hold, and a built-in type that names no `elements` has the core's. A site with templates of its own may add to them in three ways:
+
+- **Give one of them another label,** under `componentLabels` in `site-description.json`, by the component's name, its own label, its settings' and the texts an editor reads where what it holds is refused.
+- **Draw one of them itself,** by its name under `konzilo({ directives })` in `astro.config.mjs`, such as `directives: { hero: './src/components/Hero.astro' }`. The component is given the settings as props, and what the hero holds as its slot, as a slot for each block and as a tree, `content` ([what a site's design can count on](../docs/site-design.md)). What a hero may hold stays Konzilo's, so every page that has one stays valid. The site's component takes no later fix of Konzilo's.
+- **Have a component of its own,** declared under `components` by a name that begins with `site-`, such as `site-booking`, named in the `elements` of each type that may hold it, and drawn by the component the site gives under `directives`. No component of Konzilo's ever takes a name that begins so. What it holds may be checked by a module of the site's own files, which `componentChecks` names ([`content-format.md`](../content-format.md#a-sites-own-components), [ADR 0060](../docs/adr/0060-let-a-site-declare-its-components-and-check-what-they-hold.md)).
+
+**A site from before Konzilo had components of its own** may have taken them from a package, by `componentsFrom`, or declared one by a name without `site-`. `konzilo up`, `konzilo dev`, `konzilo build` and `konzilo run` refuse such a site before anything of it runs, and name each line to change. An update refuses it too, says what to change, and leaves the site on the version it runs:
+
+1. **Leave out `componentsFrom`,** `componentChecks` where it names a package, and the package's drawings under `directives` and `presentations`. The posts that hold `hero`, `section` and the rest stay as they are. Labels under `componentLabels` stay too.
+2. **Begin each name of the site's own components with `site-`,** under `components`, in each type's `elements` and in `konzilo({ directives })`, and in the module `componentChecks` names.
+3. **Write a migration step** that gives the posts the new names ([below](#a-sites-migration-steps)), in the same change:
+
+   ```js
+   // migrations/0001-name-the-sites-components.js
+   const NAMES = /^(:{2,})(booking|price)(?=[[{\s]|$)/gm;
+   const named = ({ data, body }) => ({ data, body: body.replace(NAMES, '$1site-$2') });
+
+   export const posts = { article: named, page: named };
+   ```
+
+   Name the site's own components between the parentheses, and each type that may hold one. A site with demo content of its own changes the names there too, which no step reads.
 
 ## A site's data sources
 

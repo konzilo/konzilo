@@ -26,10 +26,10 @@ const containers = ['band', 'column', 'box', 'note', 'plain', 'peek', 'wrap'];
 const site = {
   language: 'en_GB',
   images: { smallestWidth: 400, displayWidth: 1280 },
-  components: Object.fromEntries(containers.map((name) => [name, { label: name, form: 'container', body: 'blocks' }])),
+  components: Object.fromEntries(containers.map((name) => [`site-${name}`, { label: name, form: 'container', body: 'blocks' }])),
   types: {
     post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph'], fields: {} },
-    sheet: { label: 'Sheet', plural: 'Sheets', collection: 'sheets', address: '/sheets/{slug}/', elements: ['paragraph', 'image', 'post-list', ...containers], fields: {} },
+    sheet: { label: 'Sheet', plural: 'Sheets', collection: 'sheets', address: '/sheets/{slug}/', elements: ['paragraph', 'image', 'post-list', ...containers.map((name) => `site-${name}`)], fields: {} },
   },
   presentations: { list: { label: 'List' } },
 };
@@ -99,7 +99,7 @@ const components = {
   'src/components/List.astro': `---\nconst { posts } = Astro.props;\n---\n<ul class="list" ${given}>{posts.map(({ entry }) => <li>{entry.data.title}</li>)}</ul>\n`,
 };
 const options = {
-  directives: Object.fromEntries(containers.map((name) => [name, `./src/components/${name[0].toUpperCase()}${name.slice(1)}.astro`])),
+  directives: Object.fromEntries(containers.map((name) => [`site-${name}`, `./src/components/${name[0].toUpperCase()}${name.slice(1)}.astro`])),
   presentations: { list: './src/components/List.astro' },
 };
 
@@ -124,12 +124,12 @@ const titles = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'];
 // In each sheet, a list in the component's slot, a note and a box within it, each with a list of
 // its own, an image, and a list below the component.
 const sheet = (name) => post(name, [
-  `::::${name}`,
+  `::::site-${name}`,
   list,
-  ':::note',
+  ':::site-note',
   list,
   ':::',
-  ':::box',
+  ':::site-box',
   list,
   ':::',
   '![A barn](../media/barn.webp)',
@@ -143,8 +143,8 @@ const content = {
   'content/sheets/column.md': sheet('column'),
   'content/sheets/plain.md': sheet('plain'),
   'content/sheets/note.md': sheet('note'),
-  'content/sheets/peek.md': post('peek', [':::peek', 'First.', ':::'].join('\n\n')),
-  'content/sheets/wrap.md': post('wrap', [':::wrap', 'In <konzilo>a</konzilo> box.', ':::', 'Out <konzilo>b</konzilo> box.'].join('\n\n')),
+  'content/sheets/peek.md': post('peek', [':::site-peek', 'First.', ':::'].join('\n\n')),
+  'content/sheets/wrap.md': post('wrap', [':::site-wrap', 'In <konzilo>a</konzilo> box.', ':::', 'Out <konzilo>b</konzilo> box.'].join('\n\n')),
 };
 
 const repositories = [];

@@ -46,16 +46,16 @@ const freePort = async () => {
 const SITE = {
   language: 'en_GB',
   components: {
-    section: { label: 'Section', form: 'container', body: 'blocks' },
-    kicker: { label: 'Kicker', form: 'leaf', body: 'text' },
-    deck: { label: 'Deck', form: 'container', body: 'blocks' },
-    items: { label: 'Items', form: 'container', body: 'blocks' },
+    'site-section': { label: 'Section', form: 'container', body: 'blocks' },
+    'site-kicker': { label: 'Kicker', form: 'leaf', body: 'text' },
+    'site-deck': { label: 'Deck', form: 'container', body: 'blocks' },
+    'site-items': { label: 'Items', form: 'container', body: 'blocks' },
   },
-  types: { post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading', 'section', 'kicker', 'deck', 'items'], fields: {} } },
+  types: { post: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph', 'heading', 'site-section', 'site-kicker', 'site-deck', 'site-items'], fields: {} } },
 };
 const BODY = [
-  'Before', '::::section', '::kicker[A kicker]', '## Inside', ':::section', 'Deep inside', ':::', '::::', ':::deck', '## A question', 'An answer from the tree', ':::', 'After',
-  '::::items', '## First', 'An answer through its slot', '## Second', ':::section', 'Deep in an item', ':::', '::::',
+  'Before', '::::site-section', '::site-kicker[A kicker]', '## Inside', ':::site-section', 'Deep inside', ':::', '::::', ':::site-deck', '## A question', 'An answer from the tree', ':::', 'After',
+  '::::site-items', '## First', 'An answer through its slot', '## Second', ':::site-section', 'Deep in an item', ':::', '::::',
 ].join('\n\n');
 const DESIGN = `
 .site-section { padding: 24px; }
@@ -63,7 +63,7 @@ const DESIGN = `
 .site-section > .site-band > .site-section { border-left: 7px solid rgb(0, 0, 200); }
 `;
 const FILES = {
-  'astro.config.mjs': astroConfig(integration, { directives: { section: './src/components/Section.astro', kicker: './src/components/Kicker.astro', deck: './src/components/Deck.astro', items: './src/components/Items.astro' } }),
+  'astro.config.mjs': astroConfig(integration, { directives: { 'site-section': './src/components/Section.astro', 'site-kicker': './src/components/Kicker.astro', 'site-deck': './src/components/Deck.astro', 'site-items': './src/components/Items.astro' } }),
   'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
   'site-description.json': JSON.stringify(SITE),
   'src/components/Section.astro': '<section class="site-section" data-konzilo-block={Astro.props["data-konzilo-block"]}><div class="site-band"><slot /></div></section>\n',

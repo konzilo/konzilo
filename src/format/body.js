@@ -55,7 +55,7 @@
 // A problem has more where there is more to say:
 //
 //   label      the element's label, where its name in the rule data is not the name it
-//              is written by, as a site's component named as an element of the core's
+//              is written by, as Konzilo's component named as an element of the core's
 //              is, `list-directive`, so that whoever shows the block names it by this
 //   attribute  the setting it is about, a directive's attribute by its name, where it
 //              is about one
@@ -174,7 +174,7 @@ function sorted(problems) {
   return problems.map((problem, index) => [problem, index]).sort(([a, i], [b, j]) => before(a, b) || i - j).map(([problem]) => problem);
 }
 
-// The label of an element whose name in the rule data is not the name it is written by: a site's
+// The label of an element whose name in the rule data is not the name it is written by: Konzilo's
 // component named as an element of the core's is, its `list` being `list-directive` there
 // (components.js). { label }, or nothing for any other element.
 function ownLabel(rules, name) {

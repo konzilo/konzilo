@@ -40,7 +40,7 @@ import { keepPurgesProtected } from '../../src/purge/record.js';
 import { keepClient, keepHook } from '../../src/seed-addresses.js';
 import { GIT_ATTRIBUTES, keepLfsAttributes } from '../../src/source-attributes.js';
 import { siteDescriptionFileOf } from '../../src/built-in-templates.js';
-import { readSiteDescriptionWithoutTakenComponents } from '../../src/site-description.js';
+import { readSiteDescription } from '../../src/site-description.js';
 import { totp } from '../../src/totp.js';
 
 const { forgejo: FORGEJO, editors: EDITORS } = arrangement();
@@ -213,7 +213,7 @@ async function pushSource(token, files, message) {
 // The demo content as source files, the site repository's own where it has any, else the core's;
 // its bodies are copied as they are, so the seed reads none. A mark of a publishing set the seed
 // reads as none it says, naming the post (ADR 0025).
-const demoContent = () => sourceOfDemoContent(readSiteDescriptionWithoutTakenComponents(siteDescriptionFileOf(SITE)));
+const demoContent = () => sourceOfDemoContent(readSiteDescription(siteDescriptionFileOf(SITE)));
 
 // A machine's account and credential, in a volume of its own, so that it holds nothing else of
 // what the seed knows (src/machine-account.js): made once, and made again for an account Forgejo
@@ -352,7 +352,7 @@ async function publishing(call, instancePassword, instanceKey) {
   // 0079): one for every source the site description declares at this start, so that a source added
   // later gets its account at the next, a collaborator who may write the source, and no person in a
   // team. The account of a source taken out stays, so that the History still names it.
-  const { sources } = readSiteDescriptionWithoutTakenComponents(siteDescriptionFileOf(SITE));
+  const { sources } = readSiteDescription(siteDescriptionFileOf(SITE));
   for (const name of Object.keys(sources)) {
     const account = sourceAccount(name);
     await machineAccount(call, {

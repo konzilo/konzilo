@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { arrangement } from '../src/arrangement.js';
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
 import { prepareSiteCode } from '../src/site-code.js';
-import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
+import { readSiteDescription } from '../src/site-description.js';
 import { devServer } from '../src/preview/dev-server.js';
 import { previewGate } from '../src/preview/gate.js';
 import { firstRun, runnerOncePrepared } from '../src/preview/runner.js';
@@ -90,8 +90,8 @@ const source = gitSource({
 });
 
 // The site description as the gate reads it at once, from the site's folder, and the runs of the
-// intake, once the site's code is prepared, with the components it takes.
-const described = readSiteDescriptionWithoutTakenComponents(siteDescriptionFileOf('/site'));
+// intake, once the site's code is prepared, with its check of what its components hold.
+const described = readSiteDescription(siteDescriptionFileOf('/site'));
 const runner = runnerOncePrepared({ described, prepared, folder: SITE_FOLDER, source, content: `${SITE_FOLDER}/content`, adminHost, publicHosts: [new URL(siteOrigin).host] });
 // The first run over the site as it stands now, made once the site's code is prepared, while the
 // dev server waits for someone to look (ADR 0032).
