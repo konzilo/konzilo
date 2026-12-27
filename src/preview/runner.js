@@ -271,6 +271,14 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return images.of;
   };
 
+  // The site's design as the source holds it at `head`, checked, as designIn() of intake/design.js
+  // gives it, read once for each commit, since no draft changes it: null where it holds none.
+  let design = { head: null, of: null };
+  const designFor = async (head) => {
+    if (design.head !== head) design = { head, of: await source.design?.() ?? null };
+    return design.of;
+  };
+
   // The IDs a draft has named that nothing saved had, each of which had the source asked again at
   // once, as an entry of the document library just uploaded may be, and the head they were asked
   // at: once each while the head stays, so that a mistyped ID, or a deleted post's, costs no ask at
@@ -362,7 +370,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const unsaved = [...[...drafts.values()].flatMap(({ images: own }) => own), ...lastImages()].map((image) => ({ ...image, unsaved: true }));
     const named = new Set(unsaved.map(({ path }) => path));
     const originals = [...source.originals().filter(({ path }) => !named.has(path)), ...unsaved];
-    input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, naming), source.head()), documents: await documentsFor(namedDocumentOriginals(naming)) };
+    input = { from, files, drafts: [...drafts.keys()], images: await imagesFor(namedOriginals(originals, naming), source.head()), documents: await documentsFor(namedDocumentOriginals(naming)), design: await designFor(source.head()) };
   };
 
   // The run a run goes on from: its own last one, else that with the same file asked for, else its
@@ -435,7 +443,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const lastGood = drafts.get(staying)?.lastGood ?? null;
     const files = lastGood === null ? input.files : input.files.map((file) => (file.path === staying ? { path: staying, contents: lastGood.contents } : file));
     const before = runBefore(key, moment, coming);
-    const given = { files, site, now: clock, ledger: ledgerFrom(before), images: input.images, documents: input.documents, adminHost, publicHosts, components, assume: now(), coming };
+    const given = { files, site, now: clock, ledger: ledgerFrom(before), images: input.images, documents: input.documents, design: input.design, adminHost, publicHosts, components, assume: now(), coming };
     // Every saved post, as it stands at this moment. Should its check break on one, the preview
     // goes on as it was before it showed them, with the drafts someone looks at alone.
     let result;

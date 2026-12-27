@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "title": "LinkedIn",
+      "url": "https://www.linkedin.com/"
+    },
+    {
+      "title": "YouTube",
+      "url": "https://www.youtube.com/"
+    },
+    {
+      "title": "Email",
+      "url": "mailto:valley@example.com"
+    }
+  ]
+}

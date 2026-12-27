@@ -166,7 +166,7 @@ describe('a site made by konzilo new-site, run by a developer\'s commands', () =
     assert.match(await answering(`${site.origin.dev}${PAGE}`, ARTICLE, 120_000), new RegExp(ARTICLE), said);
     const layout = readFileSync(file('src/layouts/Site.astro'), 'utf8');
     const heard = reloads;
-    writeFileSync(file('src/layouts/Site.astro'), layout.replace('<footer>', '<footer><p data-changed>Changed by the developer</p>'));
+    writeFileSync(file('src/layouts/Site.astro'), layout.replace('<slot />', '<slot /><p data-changed>Changed by the developer</p>'));
     assert.match(await answering(`${site.origin.dev}${PAGE}`, 'Changed by the developer', 60_000), /Changed by the developer/, said);
     for (let tries = 0; reloads === heard && tries < 50; tries += 1) await new Promise((go) => setTimeout(go, 100));
     assert.ok(reloads > heard, `the dev server told its pages to reload: ${said}`);

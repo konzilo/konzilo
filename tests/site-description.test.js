@@ -528,8 +528,9 @@ describe('a field of kind document', () => {
     assert.throws(() => siteDescription({ language: 'en_GB', types: { report: { label: 'Report', plural: 'Reports', collection: 'document-library', address: '/reports/{slug}/', elements: ['paragraph'] } } }), /document-library is the collection of the document library/);
   });
 
-  test('keeps the documents\' folder, which a template reads their facts from, from every type and taxonomy', () => {
+  test('keeps the documents\' folder, which a template reads their facts from, and the design\'s from every type and taxonomy', () => {
     assert.throws(() => siteDescription({ language: 'en_GB', types: { report: { label: 'Report', plural: 'Reports', collection: 'documents', address: '/reports/{slug}/', elements: ['paragraph'] } } }), /documents is the collection of the documents' facts/);
+    assert.throws(() => siteDescription({ language: 'en_GB', types: { report: { label: 'Report', plural: 'Reports', collection: 'design', address: '/reports/{slug}/', elements: ['paragraph'] } } }), /design is the collection of the site's design/);
   });
 });
 

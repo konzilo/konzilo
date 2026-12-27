@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { gitEnvironment } from '../forgejo.js';
 import { MEDIA_FOLDER } from '../format/masters.js';
 import { sourceFilesIn, walk } from '../intake/content-folder.js';
+import { designIn } from '../intake/design.js';
 import { checkOutLeavingDocuments, documentsIn, fetchDocuments } from '../source-checkout.js';
 
 const run = promisify(execFile);
@@ -66,6 +67,7 @@ export function gitSource({ remote, user, token, folder, home, now = Date.now, c
       return documentsIn(folder);
     },
     files: () => sourceFilesIn(folder),
+    design: () => designIn(folder),
     originals: () => walk(join(folder, MEDIA_FOLDER)).map((path) => ({ path: relative(folder, path), contents: () => readFileSync(path) })),
   };
 }

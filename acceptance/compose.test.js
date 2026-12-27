@@ -910,7 +910,7 @@ describe('a site in Compose', () => {
         const slugs = `authors: ["author-from-${engine}","ines-holm","rafael-berg"]`;
         assert.ok(taken.files.some(({ contents }) => String(contents).includes(`title: "${title}"`) && String(contents).includes(slugs)), `a content file with ${slugs}`);
         const shown = await onTheSite(addressOf(saved.text), newName);
-        assert.match(shown, new RegExp(`<p class="meta-line">[^<]*(?:<time [^>]*>[^<]*</time>[^<]*)? by ${newName}, Ines Holm, Rafael Berg</p>`));
+        assert.match(shown, new RegExp(` by <span class="kz-article-byline">${newName}, Ines Holm, Rafael Berg</span>`));
       });
 
       test('asks nothing outside this copy of the site, and breaks no policy', () => {
@@ -2531,8 +2531,8 @@ describe('a site whose demo content holds a publishing set, in Compose', { skip:
       await page.getByRole('radio', { name: 'Publishing' }).click();
       await page.getByRole('row', { name: new RegExp(DEMO_SET.release.title) }).getByText(new RegExp(`^Held back: goes live .+ with its publishing set, when .${DEMO_SET.report.title}. is due\\.$`)).waitFor({ timeout: 30_000 });
       await page.getByRole('row', { name: new RegExp(DEMO_SET.report.title) }).getByText(/^Scheduled: goes live .+\.$/).waitFor();
-      // The forms look for the menu, of which this site's own demo content holds none.
-      assert.deepEqual([...new Set(errorsMet(session.seen))], [`404 ${site.origin.git}/api/v1/repos/${site.name}/source/contents/menus/main.json?ref=main`]);
+      // The forms look for the menus, of which this site's own demo content holds none.
+      assert.deepEqual([...new Set(errorsMet(session.seen))].sort(), ['main', 'social'].map((menu) => `404 ${site.origin.git}/api/v1/repos/${site.name}/source/contents/menus/${menu}.json?ref=main`));
       assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();

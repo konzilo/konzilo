@@ -13,12 +13,13 @@ import { fileURLToPath } from 'node:url';
 import { runSteps } from '@konzilo/core/migrations';
 
 const template = fileURLToPath(new URL('../site-template/files/', import.meta.url));
-// The example steps of site-template/README.md, *A site's migration steps* and *Components in a site's
-// own templates*, as the guide gives them.
+// The example steps of site-template/README.md, *A site's migration steps*, *Components in a site's own
+// templates* and what it says of a site from before Konzilo drew every site, as the guide gives them.
 const guide = readFileSync(fileURLToPath(new URL('../site-template/README.md', import.meta.url)), 'utf8');
 const stepOf = (name) => new RegExp(`\`\`\`js\\n {3}// migrations/${name}\\.js\\n([\\s\\S]*?) {3}\`\`\``).exec(guide)[1].replace(/^ {3}/gm, '');
 const exampleStep = stepOf('0001-rename-summary');
 const namingStep = stepOf('0001-name-the-sites-components');
+const listsStep = stepOf('0001-name-the-lists');
 
 describe('the helper a site\'s tests run its migration steps with', () => {
   let folder;
@@ -93,6 +94,18 @@ describe('the helper a site\'s tests run its migration steps with', () => {
     const page = (slug, body) => ({ path: `pages/${slug}.md`, text: `---\ntitle: "::booking"\nslug: ${slug}\nstatus: published\ndate: 2026-11-01T08:00:00Z\n---\n\n${body}\n` });
     const given = page('aaaaaaaaaaaa', '::booking{quay="Quay"}\n\n::::section\n\n:::price\n\nA price, and a booking by the quay.\n\n:::\n\n::::\n\n::booking');
     const named = page('aaaaaaaaaaaa', '::site-booking{quay="Quay"}\n\n::::section\n\n:::site-price\n\nA price, and a booking by the quay.\n\n:::\n\n::::\n\n::site-booking');
+    const { failed, files, refusals } = await runSteps({ site, files: [given] });
+    assert.equal(failed, undefined);
+    assert.equal(files[0].text, named.text);
+    assert.deepEqual(refusals, []);
+    assert.deepEqual((await runSteps({ site, files: [named] })).changed, []);
+  });
+
+  test('the guide\'s step that names the lists of a site from before gives them Konzilo\'s presentations, once, and leaves every other setting and the text as they are', async () => {
+    const site = siteWith({ '0001-name-the-lists.js': listsStep });
+    const page = (body) => ({ path: 'pages/aaaaaaaaaaaa.md', text: `---\ntitle: "A presentation=\\"list\\""\nslug: lists\nstatus: published\ndate: 2026-11-01T08:00:00Z\n---\n\n${body}\n` });
+    const given = page('::post-list{type="article" where="date>2026-01-01" presentation="list" date="true" empty="No date yet"}\n\nWords of a presentation="list".\n\n::post-list{type="article" number="3" presentation="cards" columns="3"}');
+    const named = page('::post-list{type="article" where="date>2026-01-01" presentation="rows" empty="No date yet"}\n\nWords of a presentation="list".\n\n::post-list{type="article" number="3" presentation="cards"}');
     const { failed, files, refusals } = await runSteps({ site, files: [given] });
     assert.equal(failed, undefined);
     assert.equal(files[0].text, named.text);

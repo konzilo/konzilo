@@ -5,8 +5,8 @@
 // content/<collection>/<tag>/,
 // `menus`, one entry per menu from content/menus/<menu>.json,
 // `settings`, whose one entry, `site`, is the site settings from
-// content/settings.json: the site's identity, its title, logo and
-// icon, its own settings, and each of Konzilo's own settings
+// content/settings.json: the site's identity, its title, logo, logo
+// for a dark background and icon, its own settings, and each of Konzilo's own settings
 // groups that applies to the site under its name. On a site in
 // several languages, `menus` has an entry `<tag>/<menu>` per
 // language and menu, from content/menus/<tag>/<menu>.json, and `settings`
@@ -379,13 +379,14 @@ const menuEntry = z.strictObject({
 });
 
 // The site's identity, each part only when it is set: its title,
-// its logo, an image with its alt text when the attachment has one, and its
-// icon, an image. `image` is Astro's helper for an image's address, next to
+// its logo, an image with its alt text when the attachment has one, its logo
+// for a dark background, an image, and its icon, an image. `image` is Astro's helper for an image's address, next to
 // settings.json in content/media/.
 function identitySchema(image) {
   return {
     title: z.string().min(1).optional(),
     logo: z.strictObject({ src: image(), alt: z.string().min(1).optional() }).optional(),
+    logoDark: z.strictObject({ src: image() }).optional(),
     icon: z.strictObject({ src: image() }).optional(),
   };
 }

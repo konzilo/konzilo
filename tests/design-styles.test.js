@@ -67,7 +67,7 @@ test('each style stands in a layer: the reset first, and what the core writes in
   const imported = (entry) => [...read(entry).matchAll(/@import "\.\/([\w-]+\.css)";/g)].map(([, name]) => name);
   assert.deepEqual(imported('index.css').sort(), [...OURS].sort(), 'a page has them all');
   assert.equal(imported('index.css').at(-1), 'core.css');
-  assert.deepEqual(imported('body-styles.css'), ['base.css', 'body-text.css', 'table.css', 'core.css'], 'and the body field what a text takes');
+  assert.deepEqual(imported('body-styles.css'), ['base.css', 'body-text.css', 'table.css', 'article-text.css', 'core.css'], 'and the body field what a text takes');
 });
 
 // What draws them, without what is said in a comment.

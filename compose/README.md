@@ -622,6 +622,25 @@ Each volume's data is one of: *authoritative*, the one record of something; *der
 | `person-site` | Derived | On a local copy on Linux for a person of another user ID than 1000 or whose Docker runs rootless, and there alone, the site's folder as the last `konzilo up` found it, which the services mount in its place ([A developer's day](#a-developers-day)) | Copied again at the next start | Nothing: copied again at the next start |
 | `person-secrets` | Secret | On the same local copy, the local passwords in the site's `local-secrets/`, for the seed and Forgejo's first start | Copied again at the next start | Nothing: copied again at the next start |
 
+## A site's design
+
+A site's design gives it its colours, typefaces, sizes and spacing, its logo and its icon ([ADR 0100](../docs/adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)). It is a zip of a `design.json` and the files it names, or the `design.json` alone. While the site runs, in the site's folder:
+
+```bash
+konzilo design import harbour.zip    # the site has this design, in the place of the one before
+konzilo design export                # the site's design, its logos and its icon, as a zip here
+konzilo design export harbour.zip    # the same, by a name of your own
+konzilo design previous              # the design before this one is brought back
+```
+
+- **An import takes the whole design or nothing.** A design with a fault is refused, each fault is said, and the site stays as it was. One made for an older Konzilo is brought forward, and one made for a newer is refused, naming the Konzilo it needs.
+- **What it replaces:** every value, typeface and setting of the design before. Its logo, its logo for dark backgrounds and its icon take the place of the site's, where the design has them. An alt text stays. A design with no logo of either kind leaves the site's logos, and one with no icon leaves its icon.
+- **What `previous` brings back:** the design before the last import, or Konzilo's default design where there was no other. A logo or an icon goes back with it, unless somebody has chosen another since the import. Given again, `previous` brings back the design it replaced.
+- **When it shows:** the site is built from the new design at once, as after any save. Where the site cannot be built, visitors go on seeing it as it was, and the *Publishing* page tells an Admin why.
+- **Who did it:** each import is one commit in the source repository, by Konzilo's own account, whose message names the file and the name Git has for you on the computer.
+
+An export says the file it wrote on its standard output, never writes over a file, and holds everything another site needs to look the same. The commands exit 0 where they did what was asked, 1 where they refuse, having changed nothing, and 2 where they were asked wrongly.
+
 ## Moving a site
 
 One archive moves a site ([ADR 0006](../docs/adr/0006-move-a-site-with-one-archive.md)), made and taken by the `konzilo` command, run in the site's folder on the machine whose Docker runs its project, with Git and Node.js there. On a server it reads `server.env` after `.env`, where the site's folder holds one and `COMPOSE_ENV_FILES` is not set, as the server's own `docker compose` is told to, so that it runs the project with the server overlay ([A site on a server of its own](#a-site-on-a-server-of-its-own)):

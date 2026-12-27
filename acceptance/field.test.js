@@ -18,7 +18,8 @@ import { formulaReason } from '../src/format/mathml.js';
 import { reader } from '../src/intake/reader.js';
 import { british } from '../src/refusals.js';
 import { readSiteDescription, siteDescription } from '../src/site-description.js';
-import { fieldStyles } from '../src/field-body-styles.js';
+import konzilo from '../src/astro/index.js';
+import { fieldBodyStyles } from '../src/field-body-styles.js';
 import { contentFormat, exampleFile, markedExamples } from '../tests/lib/content-format.js';
 import { everyElement, pageFile, pagePath, pageSource, run, written } from '../tests/lib/intake.js';
 import { ENGINES } from './lib/editor.js';
@@ -26,7 +27,6 @@ import { openFieldPage } from './lib/field-page.js';
 import { drawn } from './lib/waits.js';
 import { sharp } from '../tests/lib/images.js';
 import { JSDOM } from 'jsdom';
-import postcss from 'postcss';
 import { markdownToHtml } from 'satteri';
 import { blockMarks } from '../src/astro/block-marks.js';
 import { directiveReader, registryOf } from '../src/astro/directives.js';
@@ -558,12 +558,13 @@ describe('the body field, alone', () => {
   });
 
   describe('the text box and its block handle', () => {
-    // The site template's body styles, as konzilo-cms builds them for the field.
-    const BODY_STYLES = { stylesheet: 'site-body.css', bodyClass: 'body-text' };
+    // The body styles of a site in the default design, as konzilo-cms builds them for the field.
+    const BODY_STYLES = { stylesheet: 'site-body.css', bodyClass: 'kz-body-text' };
     const BLOCKS = [['A paragraph', 'p'], ['## A heading', 'h2'], ['- An item', 'li'], ['> A quote', 'blockquote'], ['| A |\n| --- |\n| 1 |', 'td']];
 
     before(async () => {
-      const css = fieldStyles(readFileSync(join(core, 'site-template/files/src/styles/body.css'), 'utf8'), { postcss });
+      const { css, bodyClass } = await fieldBodyStyles(core, { name: 'astro.config.mjs', config: {}, drawn: konzilo().drawn(core) });
+      assert.equal(bodyClass, BODY_STYLES.bodyClass);
       await page.route('**/site-body.css', (route) => route.fulfill({ status: 200, contentType: 'text/css', body: css }));
     });
 
@@ -604,7 +605,7 @@ describe('the body field, alone', () => {
       await page.evaluate(([value, options]) => globalThis.structurePage.open(value, options), ['A paragraph', { bodyStyles: BODY_STYLES }]);
       try {
         await page.locator('.kz-tree-name', { hasText: 'A paragraph' }).click();
-        await page.locator('.kz-tree-body .ProseMirror.body-text').waitFor();
+        await page.locator('.kz-tree-body .ProseMirror.kz-body-text').waitFor();
         const { padding, height, line } = await box('.kz-tree-body');
         assert.equal(padding[0], padding[1]);
         assert.ok(height <= 4 * line + 34, `${height} px for a line of ${line} px`);

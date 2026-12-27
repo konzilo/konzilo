@@ -92,7 +92,11 @@ export function sourceForgejo(files = {}) {
     if (path === '/branches/main') return answer(200, { commit: { id: head().sha } });
     if (path.startsWith('/git/trees/')) return treeAnswer(path.slice('/git/trees/'.length), url.searchParams.get('recursive') === 'true');
     if (path === '/commits') {
-      const changed = commits.filter((one, index) => !same(one.tree.get(url.searchParams.get('path')), commits[index - 1]?.tree.get(url.searchParams.get('path')))).reverse();
+      // A file's commits, or every one that changed a file of a folder, as Git lists them by a path.
+      const asked = url.searchParams.get('path');
+      const below = (tree) => new Map([...tree ?? []].filter(([one]) => one === asked || one.startsWith(`${asked}/`)));
+      const alike = (one, other) => one.size === other.size && [...one].every(([at, bytes]) => same(bytes, other.get(at)));
+      const changed = commits.filter((one, index) => !alike(below(one.tree), below(commits[index - 1]?.tree))).reverse();
       if (changed.length === 0) return answer(404);
       const [limit, page] = [Number(url.searchParams.get('limit')), Number(url.searchParams.get('page') ?? 1)];
       return answer(200, changed.slice((page - 1) * limit, page * limit).map((one) => ({

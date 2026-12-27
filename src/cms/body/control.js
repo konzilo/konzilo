@@ -79,6 +79,7 @@ export function bodyControl({ adminHost, library = null, terms = null, titles = 
             library,
             smallestWidth: plain(field.get('smallestWidth')) ?? null,
             frames: plain(field.get('frames')) ?? [],
+            textClass: plain(field.get('textClass')) ?? null,
           });
           made.setChanged = (to) => {
             changedTo = to;
