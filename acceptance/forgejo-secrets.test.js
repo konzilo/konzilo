@@ -16,9 +16,9 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { lockedIn } from '../raise/lib/locked.js';
 import { signIn } from '../raise/lib/person.js';
 import { enrolSecondFactor } from '../src/forgejo.js';
-import { opened, PUBLIC_KEY } from '../src/forgejo-secrets/sealed.js';
 import { machineNeeded } from './lib/live-copy.js';
 import { buildImages, makeSite } from './lib/site.js';
 
@@ -94,7 +94,7 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
   const konzilo = (...args) => spawnSync(process.execPath, [join(core, 'bin/konzilo.js'), ...args], { cwd: site.directory, env: site.env, encoding: 'utf8', maxBuffer: 1 << 26 });
   const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
 
-  // Every command line there was while `work()` ran, each as its arguments.
+  // Every command line there was while `run()` ran, each as its arguments.
   async function commandLinesDuring(run) {
     docker('run', '--detach', '--name', watcher, '--pid', 'host', '--network', 'none', `konzilo-backup:${site.name}`, 'node', '--eval', IN_DOCKER);
     const file = join(work, `lines-${Date.now()}`);
@@ -145,24 +145,14 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
   // Forgejo's settings, as they are now.
   const settings = () => docker('run', '--rm', '--network', 'none', '--volume', `${site.project}_forgejo-data:/v:ro`, `konzilo-builder:${site.name}`, 'cat', '/v/custom/conf/app.ini');
   const keyNow = () => /^SECRET_KEY *= *(.*)$/m.exec(settings())[1].trim();
-  // Whose second factors `key` opens, of all that Forgejo holds, and whose it does not: { opens, shut },
-  // each the accounts' names, the machine accounts' (ADR 0007) among them.
-  const secondFactors = (key) => JSON.parse(docker('run', '--rm', '--network', 'none', '--user', '1000:1000', '--volume', `${site.project}_forgejo-data:/v`, `konzilo-builder:${site.name}`, 'node', '--eval', `
-    const { DatabaseSync } = require('node:sqlite');
-    const rows = new DatabaseSync('/v/data/gitea.db').prepare('SELECT two_factor.id, user.lower_name AS login, two_factor.secret FROM two_factor JOIN user ON user.id = two_factor.uid ORDER BY login').all();
-    process.stdout.write(JSON.stringify(rows.map((row) => ({ ...row, secret: Buffer.from(row.secret).toString('hex') }))));
-  `)).reduce((found, { id, login, secret }) => {
-    const bound = Buffer.concat([Buffer.from('secret:'), Buffer.alloc(8)]);
-    bound.writeBigUInt64BE(BigInt(id), bound.length - 8);
-    found[opened(Buffer.from(secret, 'hex'), { key, context: 'totp', bound }) === null ? 'shut' : 'opens'].push(login);
-    return found;
-  }, { opens: [], shut: [] });
+  // By which key it keeps people's second factors locked (raise/lib/locked.js).
+  const locked = () => lockedIn(site.project, (script) => execFileSync('sh', ['-c', script], { encoding: 'utf8' }));
   const holds = (logins, wanted) => assert.deepEqual(wanted.filter((login) => !logins.includes(login)), [], `among ${logins.join(', ')}`);
 
   async function hasItsOwnKey(when) {
-    assert.ok(keyNow().length >= 32, `${when}: a key of its own`);
-    assert.deepEqual(secondFactors(PUBLIC_KEY).opens, [], `${when}: what the public key opens`);
-    assert.deepEqual(secondFactors(keyNow()).shut, [], `${when}: what the site's own does not open`);
+    const { people: held, ...how } = await locked();
+    holds(held, ['anna', 'ebba', 'erik', 'konzilo']);
+    assert.deepEqual(how, { hasOwnKey: true, openToAll: [], shut: [] }, when);
     for (const person of people) await assert.doesNotReject(signIn({ origin: site.origin, get: fetch }, person), `${when}: ${person.login} signs in with the authenticator they had`);
   }
 
@@ -185,11 +175,10 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
     const secrets = secretsOf();
     for (const what of ['local-secrets/instance-password', 'state/instance-token', 'Forgejo\'s INTERNAL_TOKEN']) assert.ok(Object.hasOwn(secrets, what), `${what}, among ${Object.keys(secrets).join(', ')}`);
     assert.deepEqual(shownIn(lines, secrets), []);
-    assert.ok(Object.hasOwn(secrets, 'Forgejo\'s SECRET_KEY'), 'a key of its own');
-    assert.deepEqual(secondFactors(PUBLIC_KEY).opens, [], 'what the public key opens');
-    const { opens, shut } = secondFactors(keyNow());
-    assert.deepEqual(shut, [], 'what the site\'s own does not open');
-    holds(opens, ['anna', 'ebba', 'konzilo']);
+    const { people: held, ...how } = await locked();
+    holds(held, ['anna', 'ebba', 'konzilo']);
+    assert.deepEqual(how, { hasOwnKey: true, openToAll: [], shut: [] });
+    assert.ok(Object.hasOwn(secrets, 'Forgejo\'s SECRET_KEY'), 'its key among what was looked for');
   }, { timeout: 900_000 });
 
   test('a site whose Forgejo had the public key takes one of its own at its next start, and each person signs in with the authenticator they had', async () => {
@@ -209,10 +198,10 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
       { login: 'ebba', password: seeded, key: site.state('people/ebba-totp') },
       { login: 'erik', password, key },
     ];
-    assert.equal(keyNow(), '');
-    const { opens, shut } = secondFactors(PUBLIC_KEY);
-    assert.deepEqual(shut, [], 'what the public key does not open');
-    holds(opens, ['anna', 'ebba', 'erik', 'konzilo']);
+    const { hasOwnKey, people: held, openToAll } = await locked();
+    assert.equal(hasOwnKey, false);
+    assert.deepEqual(openToAll, held, 'the public key opens each');
+    holds(held, ['anna', 'ebba', 'erik', 'konzilo']);
     const exported = konzilo('export', '--whole', '--unlocked', join(work, 'before.konzilo'));
     assert.equal(exported.status, 0, exported.stderr);
     archive = join(work, 'before.konzilo');

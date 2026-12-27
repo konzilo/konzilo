@@ -6,8 +6,10 @@
 // name the new one in a commit of their own; and held to what a raise keeps (raise/lib/kept.js): what
 // the site answers its people and its visitors (raise/lib/held.js), its backup's snapshots
 // (raise/lib/backed-up.js) and its own files; each service the release starts runs, on the image it
-// names; its pages hold no name of a class or a custom property that Konzilo had before; and a save
-// reaches the public page. Two sites, one after the other:
+// names; its pages hold no name of a class or a custom property that Konzilo had before; a save reaches
+// the public page; and Forgejo keeps people's second factors locked with a key of the site's own
+// (raise/lib/locked.js), by which they sign in with the authenticators they had, after a restart too,
+// and once the backup made before the raise is restored. Two sites, one after the other:
 //
 //   on templates of its own     the built-in ones written out by `konzilo eject`, with a dataset and a
 //                               component of its own declared in them; across a major, its developer
@@ -54,6 +56,7 @@ import { formerlyNamed } from './lib/drawn.js';
 import { fill, ownFiles, publishes } from './lib/filled.js';
 import { countOf, heldBy } from './lib/held.js';
 import { lostIn, notWhole, servicesOff } from './lib/kept.js';
+import { lockedIn } from './lib/locked.js';
 import { makeFor, nameMajor } from './lib/made-for.js';
 import { signIn } from './lib/person.js';
 import { pathOf } from './lib/plan.js';
@@ -166,7 +169,15 @@ describe('sites on a computer, raised from the release before', () => {
       manifest: JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')),
     });
     const everything = async () => ({ ...await heldBy(site, known), backup: await backupOf(compose), ...filesOf() });
-    const running = () => runningIn(name, (script) => execFileSync('sh', ['-c', script], { encoding: 'utf8' }));
+    const shell = (script) => execFileSync('sh', ['-c', script], { encoding: 'utf8' });
+    const running = () => runningIn(name, shell);
+    // Holds the site to a key of its own, by which each person signs in.
+    const signedInByItsOwnKey = async (when) => {
+      const { hasOwnKey, people, openToAll, shut } = await lockedIn(name, shell);
+      assert.deepEqual({ hasOwnKey, openToAll, shut }, { hasOwnKey: true, openToAll: [], shut: [] }, when);
+      assert.deepEqual(known.people.map(({ login }) => login).filter((login) => !people.includes(login)), [], when);
+      for (const person of known.people) await signIn(site, person);
+    };
     // What of the site's services is not the release whose images are `wanted`, once they have settled.
     const off = (wanted, services, from) => settled('every service', async () => servicesOff({ running: await running(), before: from, wanted, services }), { within: 120_000, say });
     const servicesNow = async () => (await compose('config --services')).trim().split('\n');
@@ -210,6 +221,8 @@ describe('sites on a computer, raised from the release before', () => {
       credential = await signIn(site, known.people[0]);
       brought = await broughtForward(site, credential, held.source, { builtIn: design === 'built-in' });
       say(`${called(design)} holds ${countOf(held)}`);
+      const { hasOwnKey, people, openToAll } = await lockedIn(name, shell);
+      say(`Forgejo keeps ${people.length} second factors locked with ${hasOwnKey ? 'a key of the site\'s own' : 'no key of the site\'s own'}, ${openToAll.length} of them open to anyone`);
     }, { timeout: 2_400_000 });
 
     after(async () => assert.deepEqual(await remove(), []), { timeout: 300_000 });
@@ -260,6 +273,21 @@ describe('sites on a computer, raised from the release before', () => {
 
     test('publishes a save', async () => {
       await publishes(site, await signIn(site, known.people[1]), 'Written after the raise');
+    });
+
+    test('locks people\'s second factors with a key of the site\'s own, by which they sign in, after a restart too', async () => {
+      await signedInByItsOwnKey('after the raise');
+      await runs(['compose', 'stop']);
+      await runs(['up', '--wait-timeout', '600']);
+      await signedInByItsOwnKey('after a restart');
+    });
+
+    if (design === 'built-in') test('does so once the backup made before the raise is restored', async () => {
+      const [{ snapshots }] = held.backup;
+      say(`restoring ${called(design)} from the backup made before the raise`);
+      await runs(['restore', snapshots.at(-1).id, '--replace']);
+      await runs(['up', '--wait-timeout', '600']);
+      await signedInByItsOwnKey('after the restore');
     });
 
     if (design === 'own') test('would be told of, had it lost a consent record', async () => {
