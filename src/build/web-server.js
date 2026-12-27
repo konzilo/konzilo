@@ -8,7 +8,7 @@ import { ACCEPT_LENGTH, ACCEPT_RANGES, markdownAddress } from '../markdown-negot
 import { ADMIN_ADDRESS_SHAPE } from '../format/admin-path.js';
 import { CONSENT_SCRIPTS } from '../consent/registry.js';
 import { DOCUMENT_HASH, DOCUMENT_HEADERS, DOCUMENT_TYPES, documentAddress, documentOfAddress, documentTag, documentTypeHeaders, SPLAT } from '../format/documents.js';
-import { ANOTHER_HOST } from '../format/site-path.js';
+import { ANOTHER_HOST, ANOTHER_HOST_SENT } from '../format/site-path.js';
 
 // The names a release may set, and nothing the web server reads as its own.
 const HEADER_NAMES = new Set(['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Content-Security-Policy', 'Reporting-Endpoints', 'X-Frame-Options', 'Permissions-Policy', 'Cross-Origin-Opener-Policy']);
@@ -193,7 +193,7 @@ function redirectRows(text) {
     if (parts.length < 2 || parts.length > 3) refuse('_redirects', number, 'a line is a source, perhaps a target, and a status');
     const [source, target, status] = parts.length === 3 ? parts : [parts[0], '', parts[1]];
     if (target === '' ? !NOTHING_THERE.has(status) : !REDIRECTS.has(status)) refuse('_redirects', number, `a status of ${status} does not go with ${target === '' ? 'no target' : 'a target'}`);
-    if (target !== '' && !TARGET.test(target.replace(/\$[1-9]/g, ''))) refuse('_redirects', number, 'its target holds what the web server would read as its own');
+    if (target !== '' && !TARGET.test(target.replace(/\$[1-9]/g, 'x'))) refuse('_redirects', number, 'its target holds what the web server would read as its own');
     const keeps = target.includes('?') ? '' : '1';
     if (source.startsWith('^')) {
       if (PATTERN_HIS_OWN.test(source)) refuse('_redirects', number, 'its pattern holds what the web server would read as its own');
@@ -216,33 +216,60 @@ function redirectRows(text) {
     row(byPath, plain, { to: target, status, keeps });
     if (plain.endsWith('/') && plain !== '/') slashless.push([plain.slice(0, -1), { to: target, status, keeps }]);
   });
-  // A rule's own source goes before what another's slash adds. A pattern answers last.
+  // A rule's own source goes before what another's slash adds.
   const exact = [...byPath].filter(([input]) => !input.startsWith('~'));
   const patterns = [...byPath].filter(([input]) => input.startsWith('~'));
   const ordered = new Map(exact);
   for (const [input, output] of slashless) row(ordered, input, output);
-  return { path: [...ordered, ...patterns], address: [...byAddress] };
+  return { address: [...byAddress], path: [...ordered], patterns };
 }
 
-const mapOf = (key, names, rows) => [
-  `map ${key} ${names.map((name) => `{${name}}`).join(' ')} {`,
+// A release's redirects looked up, in the order of addresses, each lookup { name, key, rows, off }: `key` what it
+// looks at, and `off` which targets of its it leaves unanswered, those that lead to another host. A pattern is held
+// against the path as the browser sent it, `{konzilo.sent_path}`, so that its groups are handed over so; and where none
+// answers it so, against the path as Caddy has decoded it, which a pattern with `\s` in it is written for, and its
+// groups then are what that path holds.
+function lookups({ address, path, patterns }) {
+  return [
+    { name: 'asked', key: '{http.request.orig_uri}', rows: address, off: ANOTHER_HOST },
+    { name: 'path', key: '{http.request.orig_uri.path}', rows: path, off: ANOTHER_HOST },
+    { name: 'sent', key: '{konzilo.sent_path}', rows: patterns, off: ANOTHER_HOST_SENT },
+    { name: 'read', key: '{http.request.orig_uri.path}', rows: patterns, off: ANOTHER_HOST },
+  ].filter(({ rows }) => rows.length > 0);
+}
+
+const SENT_PATH = ['map {http.request.orig_uri} {konzilo.sent_path} {', `\t${quoted('~^([^?]*)')} ${quoted('${1}')}`, '}'];
+
+const mapOf = ({ name, key, rows }) => [
+  `map ${key} {konzilo.${name}} {konzilo.${name}_status} {konzilo.${name}_keeps} {`,
   ...rows.map(([input, output]) => `\t${quoted(input)} ${quoted(output.to)} ${output.status} ${quoted(output.keeps)}`),
   '\tdefault "" "" ""',
   '}',
 ];
 
 // What a row found is answered with, and a matcher's name is that of what it looks at. A pattern whose groups would lead a
-// visitor to another host answers nothing, as in the dev server.
-const answering = (name, to, status, keeps) => [
-  `@${name}-keeps expression \`{${to}} != "" && !{${to}}.matches(${celString(ANOTHER_HOST)}) && {${keeps}} == "1" && {http.request.uri.query} != ""\``,
-  `redir @${name}-keeps {${to}}?{http.request.uri.query} {${status}}`,
-  `@${name}-goes expression \`{${to}} != "" && !{${to}}.matches(${celString(ANOTHER_HOST)})\``,
-  `redir @${name}-goes {${to}} {${status}}`,
-  ...[...NOTHING_THERE].flatMap((code) => [
-    `@${name}-${code} expression \`{${to}} == "" && {${status}} == "${code}"\``,
-    `error @${name}-${code} ${code}`,
-  ]),
-];
+// visitor to another host answers nothing, as in the dev server. Caddy goes through every `redir` before it comes to an
+// `error`, so each looks for what the lookups before it, `before`, have found.
+function answering({ name, off }, before) {
+  const [to, status, keeps] = [`{konzilo.${name}}`, `{konzilo.${name}_status}`, `{konzilo.${name}_keeps}`];
+  const first = before.map((one) => `{konzilo.${one.name}_status} == "" && `).join('');
+  const leads = `${first}${to} != "" && !${to}.matches(${celString(off)})`;
+  return [
+    `@${name}-keeps expression \`${leads} && ${keeps} == "1" && {http.request.uri.query} != ""\``,
+    `redir @${name}-keeps ${to}?{http.request.uri.query} ${status}`,
+    `@${name}-goes expression \`${leads}\``,
+    `redir @${name}-goes ${to} ${status}`,
+    ...[...NOTHING_THERE].flatMap((code) => [
+      `@${name}-${code} expression \`${first}${to} == "" && ${status} == "${code}"\``,
+      `error @${name}-${code} ${code}`,
+    ]),
+  ];
+}
+
+function redirectRules(redirects) {
+  const all = lookups(redirectRows(redirects));
+  return all.flatMap((lookup, at) => [...(lookup.name === 'sent' ? SENT_PATH : []), ...mapOf(lookup), ...answering(lookup, all.slice(0, at))]);
+}
 
 // The rules of the site's admin path (ADR 0093), from the addresses the site answers it at,
 // `paths`, as adminPaths() gives them, none where it is switched off: each, with and without its
@@ -273,13 +300,11 @@ export function webRules({ headers = '', redirects = '', origin = null, document
   if (documents.length > 0 && header.documents.length === 0) refuse('_headers', null, `${DOCUMENTS_SECTION} has no headers, and the release holds documents`);
   const untyped = documents.find(({ type }) => !header.types.has(type));
   if (untyped) refuse('_headers', null, `${documentTypeHeaders(untyped.type).path} has no headers, and the release holds a document of that type`);
-  const { path, address } = redirectRows(redirects);
   return [
     ...adminPathRules(adminPaths),
     ...pageAndDocumentRules(header.every, header.documents, header.types, documents),
     ...(header.consent.length > 0 ? [`@konzilo-consent path ${CONSENT_SECTION}`, 'header @konzilo-consent {', ...header.consent.map(headerRule), '}'] : []),
-    ...(address.length > 0 ? [...mapOf('{http.request.orig_uri}', ['konzilo.asked', 'konzilo.asked_status', 'konzilo.asked_keeps'], address), ...answering('asked', 'konzilo.asked', 'konzilo.asked_status', 'konzilo.asked_keeps')] : []),
-    ...(path.length > 0 ? [...mapOf('{http.request.orig_uri.path}', ['konzilo.to', 'konzilo.status', 'konzilo.keeps'], path), ...answering('path', 'konzilo.to', 'konzilo.status', 'konzilo.keeps')] : []),
+    ...redirectRules(redirects),
     ...(origin === null ? [] : alternateRules(origin)),
     '',
   ].join('\n');

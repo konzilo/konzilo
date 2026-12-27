@@ -392,6 +392,26 @@ describe('the public host\'s web server', () => {
       assert.equal((await get(`${site}/documents/annual-report.pdf`, { headers: { 'If-None-Match': `"${NEW_HASH}"` } })).status, 304);
     });
   });
+  // ADR 0036: a pattern is held against the path as the browser sent it, and its groups are handed over so; where none
+  // answers it so, against the path with its percent signs read. It answers last, also after what is gone.
+  test('leads by a redirect pattern as the browser sent the address', async () => {
+    publish(BUILT, LIST, { redirects: ['/old/gone/ 410', '/old/list?page=2 410', '^/old/(.*)$ /new/$1 301', '^/g%C3%A4st/([^/]+)/$ /$1/ 302', '^/room\\s(\\d+)$ /rooms/$1 301', '^/shut(.*)$ 410', ''].join('\n') });
+    const answer = async (address) => {
+      const response = await get(`${site}${address}`, { redirect: 'manual' });
+      await response.arrayBuffer();
+      return [response.status, response.headers.get('location')];
+    };
+    const deadline = Date.now() + 30_000;
+    while ((await answer('/old/about/'))[1] !== '/new/about/') {
+      assert.ok(Date.now() < deadline, 'the web server did not take the release');
+      await new Promise((go) => setTimeout(go, 250));
+    }
+    for (const sent of ['x%20y', 'r%C3%A4v/', 'r%c3%a4v/', 'r%E4v', 'a%3Fb', 'a%2Fb', 'a%23b', '100%25', 'a%3Fb?c=%20d']) assert.deepEqual(await answer(`/old/${sent}`), [301, `/new/${sent}`], sent);
+    assert.deepEqual(await answer('/g%C3%A4st/anna%20b/?from=a-link'), [302, '/anna%20b/?from=a-link']);
+    assert.deepEqual(await answer('/room%2012'), [301, '/rooms/12']);
+    for (const address of ['/old/gone/', '/old/list?page=2', '/shut%20down']) assert.deepEqual(await answer(address), [410, null], address);
+  });
+
   // ADR 0036: a pattern leads a visitor where its groups say, but to no other host, which a browser reads in an address
   // that begins with two slashes, `/\` or a slash, a tab and a slash.
   test('leads nobody to another host by what a redirect pattern\'s groups matched', async () => {
