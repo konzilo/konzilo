@@ -28,6 +28,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { previewDrawn } from '../src/astro/preview-drawn.js';
 import { DRAWN_MESSAGE } from '../src/cms/preview/paths.js';
+import { DEFAULT_DESIGN } from '../src/design/whole.js';
 import { copyDemoContent, demoContentOf } from '../src/demo-content.js';
 import { demoSource } from '../src/demo-source.js';
 import { siteDescription } from '../src/site-description.js';
@@ -233,6 +234,28 @@ describe('the site template, built by Astro', () => {
     const logoAlone = build(repository, { title: '', logo: { id: 12, original: logo, alt: '' }, icon: null });
     assert.doesNotMatch(header(logoAlone('index.html')), /lantern|@NAME@/i);
     assert.deepEqual([identity(logoAlone('index.html')).href, identity(logoAlone('index.html')).name], ['/', 'Home']);
+  });
+
+  // What a design's `header.identity` shows of the brand, with a name and without, is held in
+  // design-frame.test.js, for each; a build holds that a site without a title is built at all.
+  test('shows its logo in the header and the footer where it has no title and its design shows the name, and says "undefined" nowhere', () => {
+    const design = (identity) => ({ 'design/design.json': JSON.stringify({ konzilo: DEFAULT_DESIGN.konzilo, settings: { header: { identity } } }) });
+    for (const [shows, own, address] of [
+      ['name', { id: 12, original: logo, alt: '' }, /^\/_astro\/logo-[^"]+\.svg$/],
+      ['both', null, /^\/_astro\/design\.[0-9a-f]+\/konzilo-default\/logo\.svg$/],
+    ]) {
+      const page = build(repository, { title: '', logo: own, icon: null }, { files: design(shows) });
+      for (const path of ['index.html', 'harbour-lights/index.html', 'pages/about/index.html', '404.html', 'search/index.html']) {
+        const { logos, name, title: beside } = identity(page(path));
+        assert.deepEqual([name, beside], ['Home', undefined], `${shows}, ${path}`);
+        assert.match(logos[0], address, `${shows}, ${path}`);
+        const brand = /<span class="kz-brand"[^>]*>(.*?)<\/span><\/span>/s.exec(footer(page(path)))?.[1] ?? '';
+        assert.match(brand, /<img [^>]*alt="Home"/, `${shows}, ${path}`);
+        assert.doesNotMatch(brand, /kz-brand-name/, `${shows}, ${path}`);
+        assert.doesNotMatch(page(path).replace(/<script\b.*?<\/script>/gs, ''), /undefined/, `${shows}, ${path}`);
+      }
+    }
+    rmSync(join(repository, 'content/design'), { recursive: true });
   });
 
   test('shows the cookie declaration after the body of the post chosen as the cookie policy, a page or an article, and of no other', () => {
@@ -1344,6 +1367,25 @@ describe('the site template in Swedish and English, built by Astro', () => {
       assert.match(head(page(path)), /<link rel="icon" href="\/icon\.svg" type="image\/svg\+xml">/, path);
     }
     assert.equal(JSON.parse(page('site.webmanifest')).name, 'Lyktan');
+  });
+
+  test('shows the logo alone in a language the title is not given in, and the title where it is, in a design that shows the name', () => {
+    const file = join(repository, 'site-settings.json');
+    writeFileSync(file, JSON.stringify({ menus: {}, settings: {}, redirects: [], identity: { title: 'Lyktan', logo: null, icon: null }, languages: { en_GB: { title: '' } } }));
+    const again = writeContent(repository, given);
+    assert.equal(again.status, 0, again.stderr);
+    const design = join(repository, 'content/design/design.json');
+    mkdirSync(join(design, '..'), { recursive: true });
+    writeFileSync(design, JSON.stringify({ konzilo: DEFAULT_DESIGN.konzilo, settings: { header: { identity: 'name' } } }));
+    const rebuilt = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+    rmSync(design);
+    assert.equal(rebuilt.status, 0, rebuilt.stderr + rebuilt.stdout);
+    const [swedish, english] = [page('sv/hamnljus/index.html'), page('en/harbour-lights/index.html')];
+    assert.deepEqual([identity(swedish).name, identity(swedish).title, identity(swedish).logos], ['Lyktan', 'Lyktan', []]);
+    assert.deepEqual([identity(english).name, identity(english).title, identity(english).logos.length], ['Home', undefined, 2]);
+    assert.match(footer(swedish), /<span class="kz-brand-name"><span>Lyktan<\/span>/);
+    assert.match(footer(english), /<img [^>]*alt="Home"/);
+    for (const html of [swedish, english]) assert.doesNotMatch(html.replace(/<script\b.*?<\/script>/gs, ''), /undefined/);
   });
 
   // The chosen 404 page is a page in the main language, and an

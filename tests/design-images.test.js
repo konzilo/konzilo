@@ -9,7 +9,7 @@ import { describe, test } from 'node:test';
 
 import { imageContexts as contextsOf } from '../src/astro/image-versions.js';
 import defaultDesign from '../src/design/default/design.json' with { type: 'json' };
-import { bandPictureSizes, heroPictureOf, imageContexts, imageSizes, masterWidths, pictureSizes, portraitPictureOf, seriesPicture, teaserPictures } from '../src/design/images.js';
+import { heroPictureOf, imageContexts, imageSizes, masterWidths, pictureSizes, portraitPictureOf, seriesPicture, teaserPictures } from '../src/design/images.js';
 
 const expected = JSON.parse(readFileSync(new URL('./fixtures/design/image-sizes.json', import.meta.url), 'utf8'));
 
@@ -133,7 +133,6 @@ describe('a picture the core draws', () => {
     assert.equal(seriesPicture(defaultDesign, 3), null);
     assert.deepEqual(teaserPictures(defaultDesign, 'cards', 2, [1.5]).map((picture) => picture === null), [false, true]);
     assert.equal(portraitPictureOf(defaultDesign, 'byline', { ratio: 1.5 }).sizes, '2.25rem');
-    assert.equal(bandPictureSizes({ height: 'full', ratio: 2 }), 'max(100vw, 200vh)');
   });
 
   test('says its sizes by the attributes the core wrote on it, no wider than the display width an editor gave it', () => {

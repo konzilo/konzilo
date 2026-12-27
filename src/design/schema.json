@@ -390,7 +390,7 @@
                 "name",
                 "both"
               ],
-              "description": "What names the site: its logo, its name or both."
+              "description": "What names the site: its logo, its name or both; its logo where it has no name."
             },
             "brand-axis": {
               "type": "string",

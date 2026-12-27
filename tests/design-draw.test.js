@@ -76,6 +76,13 @@ test('a post list is drawn by itself, by the name of its presentation', async ()
   assert.match((await draw(design, { list: { presentation: 'cards', posts: [], empty: 'Nothing yet.' } })).html, /Nothing yet\./);
 });
 
+test('a frame of a site with no name shows its logo, named by the start page\'s word in the page\'s language', async () => {
+  const { html } = await draw(testDesign({ header: { identity: 'name' } }), { frame: { site: { logo: { light: '/logo.svg' } } } }, { language: 'sv-SE' });
+  const link = read(html).querySelector('.kz-header-identity');
+  assert.deepEqual([link.getAttribute('aria-label'), link.querySelector('img').alt, link.textContent], ['Startsida', 'Startsida', '']);
+  assert.doesNotMatch(html, /undefined/);
+});
+
 test('a frame is a whole page\'s content, by the design\'s settings and what the site gives, in the page\'s language', async () => {
   const frame = {
     site: { name: 'Example', logo: { light: '/logo.svg', placeholder: true } },

@@ -9,22 +9,16 @@
 // Nothing here is Astro's own, so that a design is drawn without a site too (../draw.js).
 
 import { interfaceLanguageTag, SOURCE_LANGUAGE } from '../../catalogues.js';
+import { longDateIn } from '../../format/time-zone.js';
 import { componentWords } from '../words.js';
 
 const KEY = Symbol.for('konzilo-page');
-
-// A long date in the language of the tag `language`, its day in the time zone `timeZone`, as longDate() writes
-// a post's date: "5 October 2026" in en-GB, "5 oktober 2026" in sv-SE.
-function dateIn(language, timeZone) {
-  const format = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone });
-  return (date) => format.format(date);
-}
 
 /**
  * A page's context, as designPage() keeps it.
  * @param {object} options
  * @param {object} options.design The site's design, whole, `{ values, settings, assets }`, as siteDesign() gives it.
- * @param {string} [options.title] The post's title, which a hero draws as the page's H1.
+ * @param {string} [options.title] The post's title, which a hero draws as its heading, the page's H1 in the first.
  * @param {{ name: string, href: string, hidden?: boolean }[]} [options.breadcrumbs] The page's levels, as the core's
  *   breadcrumbs(entry, Astro.url) gives them: the start page first and the page itself last; none on the start page.
  * @param {string} [options.siteName] The site's name, the breadcrumbs' first step where the design has it there.
@@ -53,9 +47,9 @@ export function pageContext({ design, title, breadcrumbs = [], siteName, search,
       throw new TypeError(`A page's context takes the page's language as a language tag, such as sv-SE, not ${JSON.stringify(language)}.`);
     }
   }
-  let date;
+  const date = (value) => longDateIn(value, language ?? interfaceLanguageTag(SOURCE_LANGUAGE), timeZone);
   try {
-    date = dateIn(language ?? interfaceLanguageTag(SOURCE_LANGUAGE), timeZone);
+    date(0);
   } catch {
     throw new TypeError(`A page's context takes the site's time zone by its IANA name, such as Europe/Stockholm, not ${JSON.stringify(timeZone)}.`);
   }
@@ -72,7 +66,7 @@ export function pageContext({ design, title, breadcrumbs = [], siteName, search,
     // The zone a row's date and its year are reckoned in.
     timeZone,
     words: { ...words, taxonomies: { ...taxonomies, ...words.taxonomies } },
-    // A date as a visitor reads it.
+    // A date as a visitor reads it, as the core writes every long date.
     date,
     // The Surface of the band around a part, for a part drawn from a tree within it; the page's at the top.
     ground: undefined,

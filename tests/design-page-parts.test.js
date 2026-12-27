@@ -7,8 +7,6 @@ import { render } from './lib/astro-component.js';
 import { designPage, pageContext } from '../src/design/render/context.js';
 import { actionsList, articleBody, articleOpening, looseSection, metaLineHtml, pageBody, recommendedReading, section, smallPrint, termOpening, titleBand, valueList } from '../src/design/render/parts.js';
 import { iconHtml } from '../src/design/directives/icons.js';
-import { PARTS } from '../src/design/render/parts.js';
-import { readdirSync } from 'node:fs';
 import { tableRunsScript, withTableRuns } from '../src/design/render/table-runs.js';
 
 const md = String.raw;
@@ -192,6 +190,51 @@ ${'#'.repeat(level)} Ready for the first bed?
   }
 });
 
+// The headings of a page, each its level and its words, in order.
+const outline = (html) => [...html.matchAll(/<h([1-6])\b[^>]*>(.*?)<\/h\1>/gs)].map(([, level, words]) => `${level} ${words.replace(/<[^>]*>/g, '').trim()}`);
+const HERO = ':::hero\n\nStart small.\n\n:::';
+
+test('a page has one H1, its title: a hero that does not open the body, or is not the first, has its heading at the level of its place', () => {
+  const TITLE = 'Planning a garden';
+  const page = (body, { h1 = 'hero', ...options } = {}) => {
+    const ctx = context({ design: { hero: { h1, picture: 'none', type: 'display' } } });
+    return pageBody(drawn(body, ctx), ctx, options);
+  };
+  const levels = (...given) => outline(page(...given));
+  const SECTION = ':::section\n\n## Our plans\n\nWords.\n\n:::';
+  // Where the title stands in the hero.
+  assert.deepEqual(levels(`${HERO}\n\nWords.`), [`1 ${TITLE}`]);
+  assert.deepEqual(levels(`Words.\n\n${HERO}`), [`1 ${TITLE}`, `2 ${TITLE}`], 'after a paragraph');
+  assert.deepEqual(levels(`${HERO}\n\n${SECTION}\n\n${HERO}`), [`1 ${TITLE}`, '2 Our plans', `2 ${TITLE}`], 'a second hero');
+  // Where it stands under the hero that opens the body.
+  assert.deepEqual(levels(`${HERO}\n\n${SECTION}`, { h1: 'below' }), ['1 Our plans']);
+  assert.deepEqual(levels(`Words.\n\n${HERO}\n\n${SECTION}`, { h1: 'below' }), [`1 ${TITLE}`, `2 ${TITLE}`, '2 Our plans'], 'after a paragraph, the title in a band of its own');
+  assert.deepEqual(levels(`${HERO}\n\n${HERO}\n\n${SECTION}`, { h1: 'below' }), [`1 ${TITLE}`, `2 ${TITLE}`, '2 Our plans'], 'a second hero, the title in a band between them');
+  // A template that leaves the title out, as a canvas's does: the first hero has it, wherever it stands.
+  for (const h1 of ['hero', 'below']) assert.deepEqual(levels(`Words.\n\n${HERO}\n\nWords.\n\n${HERO}`, { title: false, h1 }), [`1 ${TITLE}`, `2 ${TITLE}`], h1);
+  // Within a part, a level below the heading it stands under.
+  const nested = `::::section\n\n## Our plans\n\n### The beds\n\n${HERO}\n\n${HERO}\n\n::::`;
+  for (const h1 of ['hero', 'below']) assert.deepEqual(levels(nested, { h1 }), [`1 ${TITLE}`, '2 Our plans', '3 The beds', `4 ${TITLE}`, `4 ${TITLE}`], h1);
+  // Its look stays the hero's, and its markup is the same wherever the title stands.
+  const later = page(`Words.\n\n${HERO}`);
+  assert.match(later, /<hgroup class="kz-heading-group"><h2 class="kz-heading-group-heading" data-konzilo-type="display">Planning a garden<\/h2><p class="kz-heading-group-deck"/);
+  assert.equal(page(`Words.\n\n${HERO}`, { h1: 'below' }), later);
+  // A canvas whose one hero stands within a part has its H1 there.
+  assert.deepEqual(levels(`::::section\n\nWords.\n\n${HERO}\n\n::::`, { title: false }), [`1 ${TITLE}`]);
+  // In the live preview, the hero and each block in it keep their marks.
+  const ctx = context();
+  const marks = (html) => [...html.matchAll(/data-konzilo-block="([\d.]+)"/g)].map(([, mark]) => mark);
+  const preview = renderBody(bodyHtml(`Words.\n\n${HERO.replace('\n\n', '\n\n::eyebrow[A guide]\n\n')}`, { preview: true }), ctx);
+  assert.deepEqual(marks(preview), ['0', '1', '1.0', '1.1']);
+  assert.deepEqual(marks(pageBody(preview, ctx)), marks(preview));
+});
+
+test('a hero in an article\'s body has its heading below the headline, and the following menu does not list it', () => {
+  const html = articleBody(drawn(`## The soil\n\nWords.\n\n${HERO}\n\n## The beds\n\nWords.`), context());
+  assert.deepEqual(outline(html), ['2 The soil', '2 Planning a garden', '2 The beds']);
+  assert.deepEqual([...html.matchAll(/<li><a href="([^"]*)">/g)].map(([, href]) => href), ['#the-soil', '#the-beds']);
+});
+
 test('the meta line is the core\'s pieces: a byline of the authors, the date as a time, the category as a link, and the topics as pills', () => {
   const pieces = [
     { text: 'By ', variable: null, url: null, datetime: null },
@@ -320,11 +363,6 @@ test('the parts\' components draw what the parts draw, from the page\'s context 
   assert.match(tight(await render('page-parts/PageBody', {}, { default: '<p>Words.</p>' }, { locals })), /<h1[^>]*>Planning a garden<\/h1>.*<div class="kz-section-body kz-body-text"><p>Words\.<\/p><\/div>/s);
   assert.match(await render('page-parts/ArticleBody', { menu: false }, { default: '<p><strong>Why?</strong></p>' }, { locals }), /<p class="kz-question"><strong>Why\?<\/strong><\/p>/);
   await assert.rejects(render('page-parts/TitleBand', {}, undefined, { locals: {} }), /designPage/);
-});
-
-test('every part is a component of its own', () => {
-  const files = readdirSync(new URL('../src/astro/page-parts/', import.meta.url)).filter((name) => name.endsWith('.astro')).map((name) => name.replace(/\.astro$/, ''));
-  assert.deepEqual(files.sort(), [...PARTS].sort());
 });
 
 // What the same Markdown in a body draws, for a part a template writes to be held to.

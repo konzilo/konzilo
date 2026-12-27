@@ -47,10 +47,10 @@
   /* The footnotes' heading is for a screen reader alone. */
   .sr-only { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  /* A formula: the MathML the core writes into a body, made by Temml 0.14.0 (docs/site-design.md, Formulas in a
-     body). Every design draws it in STIX Two Math, which the fonts command copies into a site's fonts folder and a
-     browser fetches only for a page that holds a formula. It takes the size and the colour of the text round it, and
-     none of the main typeface's weight, spacing, features or axes. */
+  /* A formula: the MathML the core writes into a body, made by Temml 0.14.0 (docs/site-design.md, Formulas in a body).
+     Every design draws it in STIX Two Math, which comes with the design and a browser fetches only for a page that
+     holds a formula. It takes the size and the colour of the text round it, and none of the main typeface's weight,
+     spacing, features or axes. */
   math {
     font-family: "STIX Two Math", math;
     font-style: normal;
