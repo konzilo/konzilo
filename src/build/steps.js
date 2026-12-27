@@ -2,10 +2,10 @@
 // not been brought through, every step after the one the source records runs over every current
 // file of the source, through the intake's checks, and what they changed is saved as one commit by
 // the migrator, with the record of the step reached, before the build goes on with what it saved. A
-// step that throws, or leaves a file the intake refuses, saves nothing: the build fails with the
-// step, the file and why, the release in use stays, and the next build tries again. The history is
-// never rewritten. A build runs while the builder's mark of a build is set, so no purge runs
-// beside it (ADR 0078).
+// step of the site's that throws, or leaves a file the intake refuses, saves nothing: the build fails
+// with the step, the file and why, the release in use stays, and the next build tries again. One of
+// the core's stops no build for a single post. The history is never rewritten. A build runs while the
+// builder's mark of a build is set, so no purge runs beside it (ADR 0078).
 
 import { constants, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,8 +14,8 @@ import { DESIGN_PATH } from '../design/files.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
 import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure, named, say } from '../intake/words.js';
-import { coreSteps } from '../migrations/core-steps.js';
-import { SETTINGS } from '../migrations/files.js';
+import { coreSteps, notesOfFiles } from '../migrations/core-steps.js';
+import { placeOf, SETTINGS } from '../migrations/files.js';
 import { lastStep, reachedIn, recordText, STEPS_RECORD, StepsRefused } from '../migrations/steps.js';
 import { forgejoSourceSave } from './source-save.js';
 
@@ -34,14 +34,17 @@ const refusedBefore = (previous, file) => (previous?.posts?.[file]?.refusals?.le
 
 // The message of the steps' save, naming each step run, the core's (core-steps.js) and the site's,
 // and, below, what the core's steps could not bring forward, `notes`, in British English, each with
-// the setting it names (named()).
+// the setting it names (named()), or the file.
 const messageOf = (core, own, notes) => {
   const by = [
     ...(core.length === 0 ? [] : [`the core's migration ${core.length === 1 ? 'step' : 'steps'} ${core.join(', ')}`]),
     ...(own.length === 0 ? [] : [`migration ${own.length === 1 ? 'step' : 'steps'} ${own.join(', ')}`]),
   ];
   const head = `Bring the content forward by ${by.join(' and ')}`;
-  const lines = notes.map(({ file, setting, name, values }) => named({ file, setting, reason: say(name, values) })).map(({ setting, reason }) => `${setting}: ${reason}`);
+  const lines = [
+    ...notes.filter(({ setting }) => setting !== undefined).map(({ file, setting, name, values }) => named({ file, setting, reason: say(name, values) })).map(({ setting, reason }) => `${setting}: ${reason}`),
+    ...notesOfFiles(notes),
+  ];
   return lines.length === 0 ? head : `${head}\n\n${lines.join('\n')}`;
 };
 
@@ -75,20 +78,21 @@ function corePass(files, site, options) {
 // commit of `files`, each { path, text, sha }, `sha` the version it was read at, null for a file to
 // make, giving { saved: true }, or { conflict: true } where another save came first. `builtIn`: whether
 // the site runs Konzilo's built-in templates. `designSteps`: the core's steps for a design, else its own
-// (src/design/steps.js).
+// (src/design/steps.js). `warn`: told each file one of the core's steps fails on, at every build.
 //
 // The core's own steps run first, at every build, over the settings and the design alone where the
 // site's steps have nothing to run, and over the posts too on the built-in templates, and their
 // changes go in the same save; the record of the step reached is the site's steps' alone. What the
 // core's steps could not bring forward the save's message names; the intake warns of what it leaves at
-// every build until an Admin puts it right.
+// every build until an Admin puts it right. A post the core's steps alone changed, and the intake
+// refuses, is left out of the save, and stops nothing.
 //
 // Gives a function of { folder, versions, previous }, the source's checkout, each file's version in
 // it and the last build's record, which gives { ran: false } where there is no step to run,
 // { saved: true } once the steps' save is made, { conflict: true } where another save came first,
 // which a build meets by running the steps again over the source as it then stands, or { failure },
 // why the build makes no release.
-export function contentSteps({ runner, site, check, save, builtIn = false, designSteps }) {
+export function contentSteps({ runner, site, check, save, builtIn = false, designSteps, warn = console.error }) {
   return async ({ folder, versions, previous }) => {
     let steps;
     let reached;
@@ -103,6 +107,7 @@ export function contentSteps({ runner, site, check, save, builtIn = false, desig
     if (reached > highest) return { failure: stepsAhead(reached, highest) };
     const own = reached < highest;
     const core = corePass(filesIn(folder, { own, builtIn, reached }), site(), { builtIn, designSteps });
+    for (const line of notesOfFiles(core.notes)) warn(line);
     if (!own && core.changed.length === 0) return { ran: false };
     let forwarded = { changed: [] };
     if (own) {
@@ -118,21 +123,26 @@ export function contentSteps({ runner, site, check, save, builtIn = false, desig
     // steps that changed it, in order.
     const changed = new Map(core.changed.map((one) => [one.path, one]));
     for (const { path, text, by } of forwarded.changed) changed.set(path, { path, text, by: [...(changed.get(path)?.by ?? []), ...by] });
-    const coreRan = [...new Set(core.changed.flatMap(({ by }) => by))];
+    const coreRan = () => [...new Set(core.changed.filter(({ path }) => changed.has(path)).flatMap(({ by }) => by))];
     const ownRan = steps.filter(({ number }) => number > reached).map(({ name }) => name);
     if (changed.size > 0) {
-      const changedBy = new Map([...changed.values()].map(({ path, by }) => [path, by.at(-1)]));
       const refusals = await check([...changed.values()]);
       const stopped = refusals.find(({ stopped }) => stopped);
-      if (stopped) return { failure: stepsStopped([...coreRan, ...ownRan], stopped.reason) };
-      const refused = refusals.find(({ file }) => changedBy.has(file) && !refusedBefore(previous, file));
-      if (refused) return { failure: stepRefused(changedBy.get(refused.file), refused.file, refused) };
+      if (stopped) return { failure: stepsStopped([...coreRan(), ...ownRan], stopped.reason) };
+      const byOwn = new Set(forwarded.changed.map(({ path }) => path));
+      const blamed = refusals.filter(({ file }) => changed.has(file) && !refusedBefore(previous, file));
+      const refused = blamed.find(({ file }) => byOwn.has(file) || placeOf(file, site())?.kind !== 'posts');
+      if (refused) return { failure: stepRefused(changed.get(refused.file).by.at(-1), refused.file, refused) };
+      // A post that only the core's steps changed is no fault of the site's code: it is left as it was,
+      // for the intake to refuse alone, as it refuses any.
+      for (const { file } of blamed) changed.delete(file);
     }
+    if (!own && changed.size === 0) return { ran: false };
     const changes = [
       ...[...changed.values()].map(({ path, text }) => ({ path, text, sha: versions[path] ?? null })),
       ...(own ? [{ path: STEPS_RECORD, text: recordText(highest), sha: versions[STEPS_RECORD] ?? null }] : []),
     ];
-    const answer = await save({ files: changes, message: messageOf(coreRan, ownRan, core.notes) });
+    const answer = await save({ files: changes, message: messageOf(coreRan(), ownRan, core.notes) });
     return answer.conflict ? { conflict: true } : { saved: true };
   };
 }

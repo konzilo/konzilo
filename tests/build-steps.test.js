@@ -170,7 +170,8 @@ describe('a build with migration steps', () => {
       return { saved: true };
     };
     const site = siteDescription(declared);
-    const migrate = contentSteps({ runner: stepRunner({ siteFolder }), site: () => site, check: intakeCheck({ source, content, roles, intake, folder: join(root, 'check') }), save, designSteps, builtIn });
+    const warned = [];
+    const migrate = contentSteps({ runner: stepRunner({ siteFolder }), site: () => site, check: intakeCheck({ source, content, roles, intake, folder: join(root, 'check') }), save, designSteps, builtIn, warn: (line) => warned.push(line) });
     const build = () => siteBuild({ site: 'a-site', origin: 'http://localhost:1', code: 'the code', source, content, roles, control, live, astro, intake, steps: migrate, warn: () => {} })();
     const shown = (ref, path) => git(remote.source, 'show', `${ref}:${path}`);
     const remove = (who, path) => {
@@ -180,7 +181,7 @@ describe('a build with migration steps', () => {
       git(writing, 'push', '--quiet', 'origin', 'main');
       pushers[git(writing, 'rev-parse', 'HEAD').trim()] = who;
     };
-    return { build, control, live, commit, code, saves, shown, siteFolder, remove, conflictOnce: () => {
+    return { build, control, live, commit, code, saves, warned, shown, siteFolder, remove, conflictOnce: () => {
       conflicts += 1;
     }, beforeSave: (act) => {
       beforeSave = act;
@@ -369,6 +370,38 @@ describe('a build with migration steps', () => {
       assert.match(site.published('pages/news.md'), /presentation="rows"/);
       await site.build();
       assert.equal(site.saves.length, 1);
+    });
+
+    test('stops no build for a post it leaves refused, which alone is refused, and takes along those beside it', async () => {
+      const faulty = story('faulty', { date: '2026-10-01T08:00:00Z' }, `${LIST}\n\n::post-list{type="nothing"}`);
+      const site = newSite({ 'pages/aaaaaaaaaaaa.md': files['pages/aaaaaaaaaaaa.md'], 'pages/ffffffffffff.md': faulty }, {}, builtIn, undefined, true);
+      const refused = (record) => Object.entries(record.posts).filter(([, one]) => one.refusals?.length > 0).map(([path]) => path);
+      const record = await site.build();
+      assert.equal(record.reason, null);
+      assert.deepEqual(refused(record), ['pages/ffffffffffff.md']);
+      assert.deepEqual(site.saves.map(({ paths }) => paths), [['pages/aaaaaaaaaaaa.md']]);
+      assert.equal(site.shown('main', 'pages/ffffffffffff.md'), faulty);
+      assert.match(site.published('pages/news.md'), /presentation="rows"/);
+      // Refused before the next build's step, which so has nothing to answer for, the post takes the names too.
+      const next = await site.build();
+      assert.deepEqual([next.reason, refused(next)], [null, ['pages/ffffffffffff.md']]);
+      assert.match(site.shown('main', 'pages/ffffffffffff.md'), /presentation="rows"\}\n\n::post-list\{type="nothing"\}/);
+      await site.build();
+      assert.equal(site.saves.length, 2);
+    });
+
+    test('goes on beside a file another of the core\'s steps fails on, which is named by its path', async () => {
+      const design = `${JSON.stringify({ konzilo: '0.44', values: {} })}\n`;
+      const fails = [{ release: '0.45', forward: () => { throw new Error('no such value'); } }];
+      const site = newSite({ 'pages/aaaaaaaaaaaa.md': files['pages/aaaaaaaaaaaa.md'], 'design/design.json': design }, {}, builtIn, fails, true);
+      const record = await site.build();
+      assert.equal(record.reason, null);
+      assert.deepEqual(site.saves.map(({ paths }) => paths), [['pages/aaaaaaaaaaaa.md']]);
+      const said = 'design/design.json: the upgrade’s step ‘design’ failed on this file, so it was left as it was: no such value';
+      assert.equal(site.saves[0].message.split('\n').at(-1), said);
+      assert.deepEqual(site.warned, [said]);
+      await site.build();
+      assert.deepEqual([site.saves.length, site.warned], [1, [said, said]]);
     });
 
     test('leaves the lists of a site with a description of its own as they are', async () => {

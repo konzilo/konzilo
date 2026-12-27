@@ -48,6 +48,19 @@ test('each former name in a stylesheet is told once for the file, by the lines i
   assert.equal(siteRefusal(site), null, 'a site is not refused for it');
 });
 
+test('a name on very many lines is told by ten of them and how many more there are, however long the file is', () => {
+  const toldOf = (count) => {
+    holds({ 'src/styles/site.css': '.konzilo-form { color: red; }\n'.repeat(count) });
+    return told();
+  };
+  const NAMED = 'src/styles/site.css:1: warning: the class konzilo-form is kz-form now, here';
+  assert.deepEqual(toldOf(10), [`${NAMED} and on lines 2, 3, 4, 5, 6, 7, 8, 9 and 10`]);
+  assert.deepEqual(toldOf(11), [`${NAMED}, on lines 2, 3, 4, 5, 6, 7, 8, 9 and 10, and on 1 more`]);
+  const from = performance.now();
+  assert.deepEqual(toldOf(60_000), [`${NAMED}, on lines 2, 3, 4, 5, 6, 7, 8, 9 and 10, and on 59990 more`]);
+  assert.ok(performance.now() - from < 5_000, 'the lines are counted once, going forward');
+});
+
 test('a template\'s classes are found wherever a template writes them, and so are its styles\' and its script\'s', () => {
   holds({
     'src/pages/index.astro': [

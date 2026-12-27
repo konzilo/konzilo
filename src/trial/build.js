@@ -81,6 +81,7 @@ async function builtFrom({ work, env, limit, commands, described, builtIn, code,
       if (version !== before) stepped[path] = version;
     }),
     builtIn,
+    warn,
   });
   const build = siteBuild({
     site: env.KONZILO_SITE,

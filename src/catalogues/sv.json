@@ -2941,6 +2941,7 @@
   "warning.legal-missing": "webbplatsen ber om samtycke, och har ingen {page} att länka till; välj en bland de juridiska sidorna",
   "warning.publisher-missing": "webbplatsen har inget utgivarnamn, så sidfoten visar inga av utgivarens uppgifter; ge den ett, eller en titel för webbplatsen",
   "warning.publisher-country-missing": "utgivarens postadress saknar land, så sökmotorerna ser den som ofullständig: välj landet i listan under Sökning och delning",
+  "migration.step-failed": "uppgraderingens steg ”{step}” misslyckades med den här filen, så den lämnades som den var: {detail}",
   "migration.publisher-country": "uppgraderingen kunde inte avgöra vilket land som avses med {names}, så den lämnade utgivarens land tomt: välj landet i listan under Sökning och delning",
   "warning.departure-service": "avsteget anger tjänsten {service}, som ingen av webbplatsens sidor låter en besökare nå",
   "warning.departure-tracker": "avsteget räknar utan lagring bara med Matomos egen spårare, som webbplatsinställningarna inte väljer, så ingenting räknas före samtycke",
