@@ -248,7 +248,8 @@ describe('a build', () => {
       assert.equal(first.taken.length, 1);
       site.save({ 'design/design.json': design('red;') });
       const refused = await site.build()();
-      assert.deepEqual([refused.refusals.length, refused.design], [1, first]);
+      assert.deepEqual([refused.refusals.length, refused.design.taken, refused.design.settings], [1, first.taken, first.settings]);
+      assert.notEqual(refused.design.history.at, first.history.at, 'what a build says of the history goes on with each');
       site.save({ 'design/design.json': design('plum') });
       const { reason, design: second } = await site.build({ astro: async () => { throw new Error('no'); } })();
       assert.notEqual(reason, null);

@@ -60,6 +60,28 @@ test('every value an editor may choose has a label of its own in each language, 
   assert.deepEqual([shown(style, 'en'), shown(style, 'sv')], [['Filled', 'Outlined'], ['Fylld', 'Med kantlinje']]);
 });
 
+// The surfaces in the second and third colours are told by two examples, since there are six of them.
+const TOLD_BY_EXAMPLE = ['brand-secondary', 'accent-secondary', 'tint-tertiary', 'accent-tertiary'];
+
+test('a refusal of a value names each by its label in the menu, with the word the file has beside it', () => {
+  for (const [name, one] of Object.entries(components)) for (const [attribute, setting] of Object.entries(one.attributes ?? {})) {
+    if (!setting.values) continue;
+    for (const [language, open, close] of [['en', '‘', '’'], ['sv', '”', '”']]) {
+      const refusal = { name: setting.refusal.name, values: { value: 'xyzzy' } };
+      const { what, how } = partsIn(language, refusal);
+      const at = `${name}.${attribute} in ${language}`;
+      const labelOf = (value) => setting.valueLabels[value][language];
+      for (const value of setting.values.filter((one) => !TOLD_BY_EXAMPLE.includes(one))) {
+        const named = `${open}${labelOf(value)}${close} (${value})`;
+        for (const words of [what, reasonIn(language, refusal)]) assert.ok(words.includes(named), `${at} says ${named}: ${words}`);
+      }
+      // Nothing else stands between quotation marks as though the menu showed it.
+      const quoted = (language === 'en' ? /‘((?:[^’]|’(?=s ))*)’/g : /”([^”]*)”/g);
+      for (const [, words] of `${what} ${how}`.matchAll(quoted)) assert.ok(['xyzzy', ...setting.values.map(labelOf)].includes(words), `${at}: ${words}`);
+    }
+  }
+});
+
 test('each component is drawn by an Astro component of its own, and each presentation by one', () => {
   const written = (folder) => Object.fromEntries(readdirSync(new URL(`../src/astro/${folder}/`, import.meta.url)).filter((file) => file.endsWith('.astro')).map((file) => [file, readFileSync(new URL(`../src/astro/${folder}/${file}`, import.meta.url), 'utf8')]));
   const drawnBy = (files, call) => Object.values(files).flatMap((source) => [...source.matchAll(new RegExp(`${call}\\('([a-z-]+)'`, 'g'))].map(([, name]) => name)).sort();
@@ -97,7 +119,7 @@ test('a section takes align start or center, start where it is left out, and ref
   assert.equal(align.type, 'string');
   assert.deepEqual(align.values, ['start', 'center']);
   assert.equal(align.default, 'start');
-  assert.match(told(align, 'middle'), /alignment is ‘start’ or ‘center’, not ‘middle’/);
+  assert.match(told(align, 'middle'), /alignment is .*, not ‘middle’/);
 });
 
 // A section's type: `cta`, or an ordinary section where it is left out.
@@ -107,7 +129,7 @@ test('a section takes the type cta, none where it is left out, and refuses any o
   assert.deepEqual(type.label, { en: 'Type', sv: 'Typ' });
   assert.deepEqual(type.values, ['cta']);
   assert.equal(Object.hasOwn(type, 'default'), false);
-  assert.match(told(type, 'banner'), /type is ‘cta’, a call to action, not ‘banner’/);
+  assert.match(told(type, 'banner'), /type is .*, not ‘banner’/);
 });
 
 test('a callout takes a status and a style, info and filled where they are left out, and refuses any other value by name', () => {
@@ -115,10 +137,10 @@ test('a callout takes a status and a style, info and filled where they are left 
   assert.deepEqual(components.callout.label, { en: 'Callout', sv: 'Meddelanderuta' });
   assert.deepEqual([status.values, status.default], [['info', 'success', 'warning', 'error'], 'info']);
   assert.deepEqual([style.values, style.default], [['filled', 'outlined'], 'filled']);
-  assert.match(told(status, 'danger'), /status is ‘info’, ‘success’, ‘warning’ or ‘error’, not ‘danger’/);
+  assert.match(told(status, 'danger'), /a callout’s status is ‘Information’ \(info\), ‘Success’ \(success\), ‘Warning’ \(warning\) or ‘Error’ \(error\), not ‘danger’; choose one of those, or take the setting out for ‘Information’/);
   assert.match(told(status, 'danger', 'sv'), /statusen för en meddelanderuta är .*, inte ”danger”/);
-  assert.match(told(style, 'boxed'), /a callout is ‘filled’ or ‘outlined’, not ‘boxed’/);
-  assert.match(told(style, 'boxed', 'sv'), /en meddelanderuta är fylld, .*, inte ”boxed”/);
+  assert.match(told(style, 'boxed'), /a callout’s style is .*, not ‘boxed’/);
+  assert.match(told(style, 'boxed', 'sv'), /stilen för en meddelanderuta är .*, inte ”boxed”/);
 });
 
 test('a sidenote is a container with no setting', () => {
@@ -130,7 +152,7 @@ test('a styled list takes the types description, values, logos, actions and figu
   const { type } = components.list.attributes;
   assert.deepEqual(type.values, ['description', 'values', 'logos', 'actions', 'figures']);
   assert.equal(Object.hasOwn(type, 'default'), false);
-  assert.match(told(type, 'numbers'), /type is ‘description’, ‘values’, ‘logos’, ‘actions’ or ‘figures’, not ‘numbers’/);
+  assert.match(told(type, 'numbers'), /type is .*, not ‘numbers’/);
 });
 
 // A logo's colours where it stands: `one` or `own`, and the
@@ -145,8 +167,8 @@ test('a hero takes logoColors and a styled list colors, one or own, the design\'
   }
   assert.deepEqual(logoColors.label, { en: 'Logo’s colours', sv: 'Logotypens färger' });
   assert.deepEqual(colors.label, { en: 'Logos’ colours', sv: 'Logotypernas färger' });
-  assert.match(told(logoColors, 'two'), /logo is drawn in one colour, ‘one’, or in the colours its file has, ‘own’, not in ‘two’/);
-  assert.match(told(colors, 'two'), /logos are drawn in one colour, ‘one’, or in the colours their files have, ‘own’, not in ‘two’/);
+  assert.match(told(logoColors, 'two'), /colours of a hero’s logo are .*, not ‘two’/);
+  assert.match(told(colors, 'two'), /colours of a list’s logos are .*, not ‘two’/);
 });
 
 // Cards' types, people's cards among them.
@@ -155,7 +177,7 @@ test('cards take the types navigation and people, and refuse any other by name',
   assert.deepEqual(type.label, { en: 'Type', sv: 'Typ' });
   assert.deepEqual(type.values, ['navigation', 'people']);
   assert.equal(Object.hasOwn(type, 'default'), false);
-  assert.match(told(type, 'team'), /of the type ‘navigation’ or ‘people’, not ‘team’/);
+  assert.match(told(type, 'team'), /of the type .*, not ‘team’/);
 });
 
 test('the markers a list and cards take are what markerAttributes reads, and heading the cards\' own', () => {

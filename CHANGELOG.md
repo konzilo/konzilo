@@ -34,6 +34,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Two open forms whose posts have the same address and go out at the same time each show their own page in the live preview. Where one of them could not be published as it stood, both showed the post you had last written in. (ADR 0032)
 - The live preview no longer refuses a post the address of one whose date you have just cleared in another open form. It did where a third post goes out at the same time. (ADR 0032)
 - A backup destination that two backups made at the same moment, as of two sites that share one, could not be relied on: it might refuse every backup and every restore, or do so only once it was copied to another disk. Konzilo now finds such a destination as the backup starts and before each backup, mends it by itself, and says so in the backup's log and to an Admin on the *Publishing* page. Nothing is taken away before another key is proved to open the destination. A destination just made is looked at once more before it is used, and one whose making was stopped halfway is made anew. One that nothing opens is said to be damaged, and is left as it is. [The guide](compose/README.md#backing-a-site-up) says how sites share a destination. (ADR 0099)
+- The *Design* page says that visitors see the site's design also where one Admin imported it and another then changed it by Git. A design counts as from whoever made the newest of the changes it consists of. (ADR 0100)
+- An import of a design is made again where somebody else changed the design in the same moment, so that what is saved is the design that was imported. (ADR 0100)
+- What refuses a setting of one of Konzilo's components names its values as the menu does, such as *Information*, *Success*, *Warning* and *Error*, with the word the file has beside each. (ADR 0100)
+- *Use the previous design* says which of the site's two logos is gone from the site's history, and that the other is kept so that the two match, where it named both as gone. (ADR 0100)
+
+### Security
+
+- What only an Admin may change, such as the site's settings, menus, redirects, services and design, stays as it was whichever way an Editor pushes a change of it by Git. In some cases such a change was taken as an Admin's. An Editor who works in the editor alone could not make one. (ADR 0008, ADR 0100)
+- The account a data source saves by changes nothing but what the source writes, also where a file's name has other letters than a to z. (ADR 0008)
 
 ## [0.45.0] – 2026-12-27
 
