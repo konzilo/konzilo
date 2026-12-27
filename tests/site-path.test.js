@@ -42,7 +42,7 @@ describe('another host\'s address without its scheme leads nowhere', () => {
 
   test('from a redirect pattern, whatever a visitor asks for', () => {
     const { answer } = patternMatcher([{ pattern: '^/old/(.*)$', to: '/$1', status: 301 }], { isPath: () => true });
-    for (const address of ELSEWHERE) assert.equal(answer(`/old${address}`, null), undefined, JSON.stringify(address));
-    assert.equal(answer('/old/about/', null).location, '/about/');
+    for (const address of [...ELSEWHERE, '/%2Fother.example/', '/%5cother.example/', '/%09/other.example/']) assert.equal(answer(`/old${address}`, null), undefined, JSON.stringify(address));
+    for (const address of ['/about/', '/a%2Fb/', '/%20a/']) assert.equal(answer(`/old${address}`, null).location, address);
   });
 });

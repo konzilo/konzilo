@@ -6,6 +6,10 @@
 // JavaScript and the web server read alike.
 export const ANOTHER_HOST = '^/[\\t\\n\\r]*[/\\\\]';
 
+// The same of what a redirect pattern makes of an address as the browser sent it, whose percent signs are not read: also
+// one that would begin so with them read, though a browser does not read them, since whoever asks for it means no page.
+export const ANOTHER_HOST_SENT = '^/(?:[\\t\\n\\r]|%0[9AaDd])*(?:[/\\\\]|%2[Ff]|%5[Cc])';
+
 const anotherHost = new RegExp(ANOTHER_HOST);
 
 export const isSitePath = (address) => address.startsWith('/') && !anotherHost.test(address);
