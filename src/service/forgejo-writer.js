@@ -127,8 +127,7 @@ export function forgejoWriter({ forgejo, repository, token, who, get = fetch, pa
         const made = await answer.json().catch(() => null);
         return { sha: typeof made?.commit?.sha === 'string' ? made.commit.sha : null };
       }
-      await answer.arrayBuffer().catch(() => {});
-      if (!await saveAgain(answer.status, tried, pause)) throw new Error(`Forgejo answered ${answer.status} to the save of ${who}`);
+      if (!await saveAgain(answer, tried, pause)) throw new Error(`Forgejo answered ${answer.status} to the save of ${who}`);
     }
   };
 

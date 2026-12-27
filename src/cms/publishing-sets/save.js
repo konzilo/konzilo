@@ -71,7 +71,7 @@ export async function saveSets({ api, repository, branch, credential, change, me
       }),
     });
     if (saved.ok) return { saved: true };
-    if (!await saveAgain(saved.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${saved.status} to the save of ${PUBLISHING_SETS_FILE}`), { status: saved.status });
+    if (!await saveAgain(saved, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${saved.status} to the save of ${PUBLISHING_SETS_FILE}`), { status: saved.status });
   }
 }
 
