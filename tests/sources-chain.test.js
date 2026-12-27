@@ -83,11 +83,26 @@ const newSite = () => {
   };
   commit('The site begins');
 
-  // Forgejo's contents API, as the source's account reaches it, over the real repository.
+  // Forgejo's API of a repository's files and commits, as the source's account reaches it, over the real
+  // repository.
   const answerOf = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const get = async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
     const prefix = '/api/v1/repos/org/source/contents';
+    if (pathname.startsWith('/api/v1/repos/org/source/git/commits/')) {
+      const sha = pathname.split('/').at(-1);
+      try {
+        git(writing, 'cat-file', '-e', `${sha}^{commit}`);
+      } catch {
+        return answerOf({ message: 'not found' }, 404);
+      }
+      return answerOf({ sha });
+    }
+    if (pathname === '/api/v1/repos/org/source/commits') {
+      const [size, page] = [Number(searchParams.get('limit')), Number(searchParams.get('page'))];
+      const listed = git(writing, 'rev-list', `--max-count=${size}`, `--skip=${(page - 1) * size}`, 'HEAD', `^${searchParams.get('not')}`).toString().trim().split('\n').filter(Boolean);
+      return answerOf(listed.map((sha) => ({ sha, files: git(writing, 'show', '--format=', '--name-only', sha).toString().trim().split('\n').filter(Boolean).map((filename) => ({ filename, status: 'modified' })) })));
+    }
     if (pathname.startsWith(`${prefix}/`)) {
       const path = decodeURIComponent(pathname.slice(prefix.length + 1));
       const ref = searchParams.get('ref') === 'main' ? 'HEAD' : searchParams.get('ref');
@@ -865,6 +880,68 @@ describe('a data source\'s removal, also one made while an earlier one has not r
       await confirmedOnly(site);
       const { stopped } = await site.build();
       assert.deepEqual([stopped, site.published().length, site.control.grants()], [null, 2, []]);
+    }));
+  }
+
+  // A yes covers one removal: what was put back since it was given is asked about anew, also where it
+  // is taken off again a few at a time, whichever build reads it, and whoever takes it off.
+  test('of rows an Admin said yes to, which the source has put back since and no build has read, is asked about when it removes them again', () => settled(async (site) => {
+    assert.equal((await site.run(removing(1, 2, 3, 4))).wrote, false);
+    await confirmedOnly(site);
+    await small(site, putting(1, 2, 3, 4));
+    const { held, wrote } = await site.run(removing(1, 2, 3, 4));
+    assert.deepEqual([wrote, held?.datasets], [false, rowsHeld(4)]);
+    await confirmed(site, { rows: 2, posts: 6 });
+  }));
+
+  test('of rows and posts an Admin said yes to, which the source has put back since and takes off again a few at a time, is asked about once they are most', () => settled(async (site) => {
+    assert.equal((await site.run({ ...removing(1, 2, 3, 4), ...dating(FAR, 'r1', 'r2', 'r3', 'r4') })).wrote, false);
+    await confirmedOnly(site);
+    await small(site, { ...putting(1, 2, 3, 4), ...dating('2026-12-01T09:00:00Z', 'r1', 'r2', 'r3', 'r4') });
+    await small(site, { ...removing(1, 2), ...dating(FAR, 'r1', 'r2') });
+    const { held, wrote } = await site.run({ ...removing(3, 4), ...dating(FAR, 'r3', 'r4') });
+    assert.deepEqual([wrote, held], [false, { posts: datedHeld(['r1', 'r2', 'r3', 'r4'], { earlier: 2 }), datasets: rowsHeld(4, 2) }]);
+    await confirmed(site, { rows: 2, posts: 2 });
+  }));
+
+  test('of the rows an Admin said yes to that the source has not put back since asks no one again', () => settled(async (site) => {
+    assert.equal((await site.run(removing(1, 2, 3, 4))).wrote, false);
+    await confirmedOnly(site);
+    await small(site, putting(1));
+    await small(site, { rows: { 'share-price': { put: [{ date: day(5), close: 50 }] } } });
+    await small(site, removing(1));
+    const { stopped } = await site.build();
+    assert.deepEqual([stopped, site.shownRows().length, site.control.grants()], [null, 2, []]);
+  }));
+
+  test('of rows an Admin said yes to, put back and removed again past the count, stops the build', () => settled(async (site) => {
+    assert.equal((await site.run(removing(1, 2, 3, 4))).wrote, false);
+    await confirmedOnly(site);
+    await small(site, putting(1, 2, 3, 4));
+    site.save({ [PRICES]: file(5, 6) });
+    const { stopped } = await site.build();
+    assert.deepEqual([stopped?.datasets, site.shownRows().length], [[{ name: 'share-price', label: 'Share price', file: PRICES, count: 4, total: 6 }], 6]);
+  }));
+
+  test('of posts an Admin said yes to, which an Editor then restores and deletes, leaves them on the site, as any the Editor deletes', () => settled(async (site) => {
+    const paths = ['r1', 'r2', 'r3', 'r4'].map((key) => site.records.items('exchange').get(key).path);
+    const texts = paths.map((path) => site.git(site.remote, 'show', `main:${path}`).toString());
+    assert.equal((await site.run(withdrawing('r1', 'r2', 'r3', 'r4'))).wrote, false);
+    await confirmedOnly(site);
+    site.save(Object.fromEntries(paths.map((path, at) => [path, texts[at]])), 'edith');
+    site.save(Object.fromEntries(paths.map((path) => [path, null])), 'edith');
+    const { stopped, refusals } = await site.build();
+    assert.deepEqual([stopped, refusals.map(({ name }) => name), site.published().length], [null, paths.map(() => 'refusal.source-post-gone'), 6]);
+  }));
+
+  // New posts that wait for their moment never reach the site by that build.
+  for (const longer of [false, true]) {
+    test(`of new posts dated ahead, withdrawn under a build that ${longer ? 'takes longer than the run waits for' : 'has read them'}, is asked about by none`, () => settled(async (site) => {
+      const scheduled = Array.from({ length: 12 }, (_, at) => `w${at}`);
+      await small(site, dating(FAR, ...scheduled));
+      const { did } = await site.buildDuring(() => site.run(withdrawing(...scheduled)), { longer });
+      assert.deepEqual(did, { held: null, wrote: true, failure: null });
+      assert.deepEqual([(await site.build()).stopped, site.published().length], [null, 6]);
     }));
   }
 

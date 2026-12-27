@@ -705,13 +705,13 @@ describe('a change whose pusher the feed names late', () => {
     });
 
     test('an Admin\'s yes names only what is left of its removal, once a run after it has put one of its rows back', async () => {
-      const { site, run } = await withYes();
+      const { site } = await withYes();
       site.control.request();
       await site.until(15_000);
       const later = site.commit({ [PRICES]: prices('1', '2.5') });
       site.control.request();
       await site.until(30_000);
-      assert.deepEqual(site.control.grants().map(({ commit, rows }) => ({ commit, rows })), [{ commit: run, rows: { 'share-price': [rowKey(checked.datasets['share-price'], { day: '2026-12-03' })] } }]);
+      assert.deepEqual(site.control.grants().map(({ commit, rows }) => ({ commit, rows })), [{ commit: later, rows: { 'share-price': [rowKey(checked.datasets['share-price'], { day: '2026-12-03' })] } }], 'as of the source that build read');
       site.clock.now = START + 40_000;
       site.name(later, EXCHANGE);
       await site.until(60_000);

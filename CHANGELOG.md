@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- While an Admin's purge waits, the *Deleted* page and the notice in an open form say what it waits for: a backup, an export, an update, a build, or the forms that are open. (ADR 0078)
+
+### Fixed
+
+- A purge that waits for a backup, an export or a build can be stopped until it begins. It was said to be running, with no way to stop it. (ADR 0078)
+- A purge that an Admin has asked for, and that has not been made, is made after an update that was undone, and after a restore of one of the site's own backups. One that waits for open forms goes on waiting where the editing service starts again. Before, it was forgotten, and the post stayed on *Deleted*. (ADR 0078)
+- A dialog left open about a purge that another Admin stops, or that ends, says so. It could go on saying that the purge waited. (ADR 0078)
+- An Admin's yes to a data source's run that takes most of a dataset's rows, or most of the source's posts, off the site holds for that removal alone. Rows that the source gave back and then removed again before a build had run went with nobody asked. (ADR 0028)
+- An Admin is not asked about new posts with a date to come that a data source withdraws while a build is under way, since they were never on the site. (ADR 0028)
+
 ## [0.45.0] – 2026-12-27
 
 ### Before you update from 0.44.1
