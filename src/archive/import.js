@@ -19,9 +19,10 @@
 // throwaway container with no network:
 //
 //   Forgejo's data   its database, each repository made bare from its bundle, its LFS objects,
-//                    its pictures and, in a whole archive, its keys (forgejo-data.js); then
+//                    its pictures and, in a whole archive, its keys, with this machine's
+//                    instance password for the instance's account (forgejo-data.js); then
 //                    Forgejo's own setup writes its settings and its database is brought up to
-//                    date, and the instance's account takes this machine's instance password
+//                    date
 //   the service's    its SQLite, which its first start brings up to date (src/service/store.js)
 //   `state`          the seed's keys and the instance's token, in a whole archive; after a
 //                    scrubbed one, the mark by which the seed's next start lets people in, who
@@ -86,9 +87,10 @@ export class ImportBroke extends Error {
 }
 
 // Forgejo's setup of the volume it is handed as a tar: its settings written as its first start
-// writes them, with the archive's keys, its database brought up to date, and the instance's
-// account given this machine's instance password, by Forgejo's own commands, as init.sh makes it.
-// What it says goes where a failure is told.
+// writes them, with the archive's keys, and its database brought up to date, by Forgejo's own
+// commands. It is handed no password, which those would take as an argument, for every list of
+// processes to show: the instance's account has this machine's already (forgejo-data.js). What it says
+// goes where a failure is told.
 const FORGEJO_SETUP = [
   'set -eu',
   'exec >&2',
@@ -99,7 +101,6 @@ const FORGEJO_SETUP = [
   'export FORGEJO__security__INSTALL_LOCK=true',
   '/usr/local/bin/docker-setup.sh',
   'forgejo migrate',
-  `forgejo admin user change-password --username konzilo --password "$(cat ${IMPORT_FOLDER}/instance-password)" --must-change-password=false`,
   `rm -rf ${IMPORT_FOLDER}`,
 ].join('\n');
 
@@ -263,9 +264,7 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
     const instancePassword = await readFile(project.instancePassword, 'utf8').then((text) => text.trim(), () => null);
     if (!instancePassword) throw new ImportRefusal(`the instance password, ${project.instancePassword.replace(asTaken, folder)}, cannot be read. Put it there, and import again`);
     const forgejo = join(work, 'forgejo-data');
-    await forgejoVolume(unpacked, forgejo, { site: { from: manifest.site, to: project.site } });
-    await mkdir(join(forgejo, IMPORT_FOLDER), { recursive: true });
-    await writeFile(join(forgejo, IMPORT_FOLDER, 'instance-password'), instancePassword);
+    await forgejoVolume(unpacked, forgejo, { site: { from: manifest.site, to: project.site }, instancePassword });
 
     // Nothing of a project, or of the site's folder, is changed before this point.
     changing();

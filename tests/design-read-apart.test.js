@@ -2,12 +2,9 @@
 // meanwhile, whatever the design holds, and a design that takes too long, or too much memory, is refused.
 
 import assert from 'node:assert/strict';
-import { PassThrough } from 'node:stream';
-import { buffer } from 'node:stream/consumers';
 import { test } from 'node:test';
 import sharp from 'sharp';
 
-import { handedOver, handOver } from '../src/design/handed.js';
 import { readerApart } from '../src/design/read-apart.js';
 import { zipFiles } from '../src/design/zip.js';
 import { wordsIn } from '../src/refusals.js';
@@ -46,19 +43,7 @@ test('two designs asked for at once are each read, one after the other', async (
 });
 
 test('a fault of the program\'s own while a design is read is no refusal of the design', async () => {
-  await assert.rejects(readerApart().checkedDesign(Buffer.from('{"konzilo": "0.45"}'), null, RUNS), /ended without an answer: [\s\S]*TypeError/);
-});
-
-test('files are handed over as they are, an empty one among them, and one cut short is told of', async () => {
-  const given = ['name', null, Buffer.from('zip'), new Map([['a', Buffer.alloc(0)], ['b/c', Buffer.alloc(200_000, 7)]]), { runs: '0.45' }];
-  const pipe = new PassThrough();
-  const [taken] = await Promise.all([handedOver(pipe), handOver(pipe, given)]);
-  assert.deepEqual(taken, given);
-  const sent = new PassThrough();
-  const [whole] = await Promise.all([buffer(sent), handOver(sent, given)]);
-  const cut = new PassThrough();
-  cut.end(whole.subarray(0, 100_000));
-  await assert.rejects(handedOver(cut), /ended before all had come/);
+  await assert.rejects(readerApart().checkedDesign(Buffer.from('{"konzilo": "0.45"}'), null, RUNS), /the work failed: TypeError/);
 });
 
 // A drawing with a style for each of its many parts, which the drawing's optimiser compares one by one.

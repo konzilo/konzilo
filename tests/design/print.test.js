@@ -107,6 +107,43 @@ async function printPage(design, mode) {
   return `<!doctype html><html lang="en" data-konzilo-mode="${mode}"><head><meta charset="utf-8"><title>Print</title><style>${designStyles(design)}</style><style>${PRINT_STYLE}</style><style>${SITE_RULE}</style></head><body>${pageHtml({}, { header, main, footer })}</body></html>`;
 }
 
+// The header's own steps (header-fit.js), as a window as wide as the sheet takes them for the links beside the identity,
+// and none where the page's script has not run.
+const HEADER_STEPS = [undefined, 'none', 'name', 'links', 'search', 'scale'];
+const LONG_NAME = 'The Society for Gardens, Orchards and Harbours of the Northern Counties and their Islands';
+const headersPage = () => {
+  const header = (step, name) => headerHtml({
+    'data-konzilo-header-step': step, identity: { label: 'Example', href: '#home', name, logo: { light: picture(300, 60, '#000') } },
+    menu: Array.from({ length: 9 }, (_, i) => ({ label: `A long link ${i + 1}`, href: `#m${i}`, linkMenu: true })), linkMenu: true, search: { action: '#search' }, cta: { label: 'Get in touch', href: '#contact' },
+  });
+  return `<!doctype html><html lang="en" data-konzilo-mode="light"><head><meta charset="utf-8"><title>Headers</title><style>${designStyles(DESIGN)}</style></head><body data-konzilo-surface="page">${HEADER_STEPS.map((step) => header(step, 'Example Gardens') + header(step, LONG_NAME)).join('')}</body></html>`;
+};
+
+test('the header prints the site\'s name beside its logo, whatever step its links take on a screen as wide, and a long name in lines of its own', { timeout: 120000 }, async () => {
+  for (const [engine, browser] of browsers) {
+    const tab = await browser.newPage({ viewport: { width: WIDTHS.A4.width, height: 900 } });
+    await tab.emulateMedia({ media: 'print' });
+    await tab.setContent(headersPage());
+    await tab.evaluate(() => Promise.all([...document.images].map((image) => image.decode())));
+    const headers = await tab.evaluate(() => [...document.querySelectorAll('.kz-header')].map((header) => {
+      const box = (node) => { const { left, right, top, bottom } = node.getBoundingClientRect(); return { left, right, top, bottom }; };
+      const range = document.createRange();
+      range.selectNodeContents(header.querySelector('.kz-brand-name > span'));
+      const lines = [...range.getClientRects()];
+      return { step: header.dataset.konziloHeaderStep, bar: box(header.querySelector('.kz-header-bar')), logo: box(header.querySelector('.kz-brand-logo img')), lines: lines.map(({ left, right, top, bottom }) => ({ left, right, top, bottom })) };
+    }));
+    assert.equal(headers.length, 2 * HEADER_STEPS.length);
+    const height = headers[2].logo.bottom - headers[2].logo.top;
+    headers.forEach(({ step, bar, logo, lines }, at) => {
+      const where = `${engine}, step ${step}, ${at % 2 ? 'a long name' : 'a short name'}: ${JSON.stringify({ bar, logo, lines })}`;
+      assert.equal(lines.length, at % 2 ? 2 : 1, where);
+      assert.ok(Math.abs(logo.bottom - logo.top - height) < 0.5 && logo.right - logo.left > 4 * height, `${where}: the logo is whole, in its own size`);
+      for (const line of lines) assert.ok(line.left > logo.right && line.right <= bar.right && line.top >= bar.top && line.bottom <= bar.bottom, where);
+    });
+    await tab.close();
+  }
+});
+
 // What draws content by a background, which must print with backgrounds off, each on a sheet of its own: a One-colour
 // picture on the page and in a dark band, a white shape, so that only its fill in the text colour inks the sheet, and a formula's enclosure, `\cancel{\phantom{MMMM}}`,
 // whose stroke Chromium draws by a background, and whose phantom has no ink of its own.
@@ -404,9 +441,8 @@ async function readPdf(viewer, pdf) {
           for (let i = 0; i < pixels.length; i += 4) {
             if (Math.abs(lightness(pixels[i], pixels[i + 1], pixels[i + 2]) - lightness(...paper)) > Math.abs(lightness(...ink) - lightness(...paper))) ink = [pixels[i], pixels[i + 1], pixels[i + 2]];
           }
-          // A point is 4/3 of a CSS pixel. The typeface draws a heading's a with the glyph of ɑ, which Chromium's PDF names
-          // it by.
-          lines.push({ page: number, text: item.str.replaceAll('ɑ', 'a'), size: Math.round(size * 4 / 3 * 100) / 100, ink, paper });
+          // A point is 4/3 of a CSS pixel.
+          lines.push({ page: number, text: item.str, size: Math.round(size * 4 / 3 * 100) / 100, ink, paper });
         }
       }
       return lines;
@@ -423,12 +459,16 @@ test('Chromium\'s PDF on A4 and Letter, with either margin and with or without b
   const viewer = await openBrowser('firefox', { firefoxUserPrefs: { 'pdfjs.disabled': false } });
   const muted = lightnessOf(rgbOf(LIGHT('text-muted')));
   const tab = await maker.newPage();
+  // The design's own typefaces, whose headings draw their a by a glyph with no code of its own, which a reader of the PDF
+  // still copies and finds as an a. The type of the machine, where they are missing, may have it by the glyph of ɑ.
+  await tab.route('**/typefaces/*', (route) => route.fulfill({ path: fileURLToPath(new URL(`../../src/design/default${new URL(route.request().url()).pathname}`, import.meta.url)), contentType: 'font/woff2' }));
   // Everything the sheets hold wrong, told together.
   const wrong = [];
   const holds = (right, words) => { if (!right) wrong.push(words); };
   try {
     for (const mode of MODES) {
       await tab.goto(`${server.origin}/print-${mode}.html`);
+      assert.ok(await tab.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some(({ family, style, status }) => family.includes('Mona Sans') && style === 'normal' && status === 'loaded'); }), 'the design\'s typeface is loaded');
       // Every picture loaded, as a browser loads them all before it prints. A picture decodes in a moment, and on a
       // loaded machine in seconds, so one that has not in a minute is not coming, and is named.
       await tab.evaluate(() => Promise.all([...document.images].map((image) => {
@@ -451,6 +491,7 @@ test('Chromium\'s PDF on A4 and Letter, with either margin and with or without b
           const found = line(`The ${name} style`)?.size;
           holds(Math.abs(found - expected) < 0.1, `${label}: ${name} is ${found}, not ${expected}`);
         }
+        holds(!text.includes('ɑ'), `${label}: a letter is copied as another`);
         // The header's identity alone, no footer, no pager, no filters; the notes and the line.
         holds(text.includes('Example Gardens'), `${label}: the identity`);
         for (const absent of ['Products', 'Get in touch', 'Footer words', 'About us', 'Next page', 'Category', 'Allow and play', 'Skip to', 'Send it']) holds(!text.includes(absent), `${label}: ${absent} prints`);

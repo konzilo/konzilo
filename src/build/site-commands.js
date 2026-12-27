@@ -9,6 +9,7 @@ import { join, relative, sep } from 'node:path';
 
 import { launchedOf } from '../astro/tag-manager.js';
 import { walk } from '../intake/content-folder.js';
+import { heavyFileIn } from '../intake/heavy-originals.js';
 import { RENDER_WORKERS, renderWorkers, threadPool } from '../processors.js';
 import { ANYWHERE, AT_TOP, CONTENT } from '../site-left-out.js';
 import { astroBuild, intakeCommand } from './build.js';
@@ -54,6 +55,7 @@ export function siteCommands({ work, limit, env = process.env, program = '/konzi
       program,
       siteFolder: siteFolderIn(work),
       contentFolder: contentFolderIn(work),
+      heavy: heavyFileIn(work),
       // A link to the admin host is refused, unless the site has the same name, as on a local copy;
       // and a service an Admin declares is refused the site's own host.
       // Whether a build asks a video's service what it says of the video (ADR 0090).

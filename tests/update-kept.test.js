@@ -101,7 +101,7 @@ async function server({ folder, failed, later }) {
   };
   inService((database) => database.exec('CREATE TABLE saved (text TEXT); PRAGMA user_version = 23'));
   const forgejo = new DatabaseSync(join(state, 'volumes/acme_forgejo-data/data/gitea.db'));
-  forgejo.exec('CREATE TABLE version (version INTEGER); INSERT INTO version VALUES (305); CREATE TABLE user (name TEXT, lower_name TEXT, type INTEGER); CREATE TABLE repository (owner_name TEXT, lower_name TEXT, default_branch TEXT)');
+  forgejo.exec('CREATE TABLE version (version INTEGER); INSERT INTO version VALUES (305); CREATE TABLE user (name TEXT, lower_name TEXT, type INTEGER, passwd TEXT, passwd_hash_algo TEXT, salt TEXT, must_change_password INTEGER); CREATE TABLE repository (owner_name TEXT, lower_name TEXT, default_branch TEXT)');
   forgejo.close();
   writeFileSync(join(state, 'volumes/acme_state/instance-token'), 'token');
   writeFileSync(join(state, 'password'), 'instance password\n');
