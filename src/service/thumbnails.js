@@ -3,8 +3,12 @@
 // whoever the service has asked Forgejo about, and is kept by the version of the file it is of. How much
 // memory a file takes to open its size does not say, so each is made in a process of its own (src/apart),
 // and one that takes too much is said to be too large, which is kept too.
+//
+// A page of the library asks for all it shows at once, so nothing is held for each: what Forgejo says of a
+// file is asked for a few at a time, one original at a time is fetched and made a picture of, and a picture is
+// read from the disk no faster than the browser takes it. The rest wait their turn.
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { apart, TookTooMuch } from '../apart/index.js';
@@ -20,8 +24,47 @@ const TAKEN = new Set(['jpeg', 'png', 'webp']);
 // picture that waits for a busy server. It rests a while between them, since a library shows many.
 const LIMITS = { memory: 304, heap: 96, work: 20_000, within: 60_000, rests: 10_000 };
 
+// How many files Forgejo is asked about at once, since it holds the whole of one that is not in Git LFS, up to
+// 10 MB, more than once as it answers.
+const ASKED_AT_ONCE = 4;
+// What Forgejo says of a file is far less than this, in characters, before the file itself.
+const MOST_ABOUT = 100_000;
+
 const inMediaFolder = (name) => typeof name === 'string' && name !== '' && name.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 const pathOf = (name) => [MEDIA_FOLDER, ...name.split('/')].map(encodeURIComponent).join('/');
+
+// What `contents` answers of a file, as far as the file itself, which stands in it where it is not in Git LFS,
+// and is not read; or null of a folder, or of what is none. A quote within a name is written with a backslash
+// before it, so nothing but the file is found by its own.
+async function aboutOf(answer) {
+  const decoder = new TextDecoder();
+  let text = '';
+  for await (const piece of answer.body) {
+    text += decoder.decode(piece, { stream: true });
+    const file = text.indexOf(',"content":');
+    if (text.startsWith('[') || (file === -1 && text.length > MOST_ABOUT)) return null;
+    if (file !== -1) return JSON.parse(`${text.slice(0, file)}}`);
+  }
+  return JSON.parse(text);
+}
+
+// Gives a function that runs each piece of work it is given, `most` at once, the rest in the order they came.
+function fewAtOnce(most) {
+  const waiting = [];
+  let running = 0;
+  const next = () => {
+    if (running === most || waiting.length === 0) return;
+    running += 1;
+    waiting.shift()();
+  };
+  return (work) => new Promise((go) => {
+    waiting.push(go);
+    next();
+  }).then(work).finally(() => {
+    running -= 1;
+    next();
+  });
+}
 
 // What an answer holds, or null where that is more than an original's bytes, of which no more is read.
 async function bytesOf(answer) {
@@ -53,7 +96,8 @@ async function bytesOf(answer) {
 // `limits`: LIMITS by default.
 export function thumbnails({ forgejo, repository, token, folder, get = fetch, limits = {} }) {
   const making = apart(new URL('./small-picture.js', import.meta.url), { ...LIMITS, ...limits, alone: true, gives: true });
-  let turn = Promise.resolve();
+  const inTurn = fewAtOnce(1);
+  const asking = fewAtOnce(ASKED_AT_ONCE);
   const repo = `${forgejo}/api/v1/repos/${repository}`;
   const headers = { authorization: `token ${token}` };
 
@@ -70,7 +114,9 @@ export function thumbnails({ forgejo, repository, token, folder, get = fetch, li
   const readKept = (version) => {
     for (const [extension, type] of [['webp', 'image/webp'], ['svg', 'image/svg+xml']]) {
       try {
-        return { status: 200, type, version, bytes: readFileSync(join(folder, `${version}.${extension}`)) };
+        const file = join(folder, `${version}.${extension}`);
+        const { size } = statSync(file);
+        return { status: 200, type, version, size, read: () => createReadStream(file) };
       } catch { /* Not this one. */ }
     }
     return isTooLarge(version) ? { status: 413 } : null;
@@ -102,18 +148,31 @@ export function thumbnails({ forgejo, repository, token, folder, get = fetch, li
     }
   };
 
+  // What Forgejo says of the original `name`: { sha, type }, or { status } for why there is nothing to say.
+  const aboutFile = async (name) => {
+    const answer = await get(`${repo}/contents/${pathOf(name)}?ref=main`, { headers });
+    if (answer.ok) return await aboutOf(answer) ?? { status: 404 };
+    await answer.body?.cancel();
+    return { status: answer.status === 404 ? 404 : 502 };
+  };
+
   const make = async (name, version) => {
     const kept = readKept(version);
     if (kept !== null) return kept;
     const asked = await get(`${repo}/media/${pathOf(name)}?ref=main`, { headers });
-    if (!asked.ok) return { status: asked.status === 404 ? 404 : 502 };
+    if (!asked.ok) {
+      await asked.body?.cancel();
+      return { status: asked.status === 404 ? 404 : 502 };
+    }
     const bytes = await bytesOf(asked);
     if (bytes === null) return { status: 413 };
     const kind = kindOf(bytes);
-    // An SVG is small, and shows only as an image, where nothing in it runs.
+    // An SVG shows only as an image, where nothing in it runs.
     if (kind === 'svg') {
       keep(version, 'svg', bytes);
-      return { status: 200, type: 'image/svg+xml', version, bytes };
+      // Let go of at once, as in bytesOf().
+      bytes.buffer.transfer(0);
+      return readKept(version);
     }
     if (!TAKEN.has(kind)) return { status: 415 };
     const { picture, tooLarge = false, uncertain = false } = await smallPicture(version, bytes);
@@ -123,24 +182,18 @@ export function thumbnails({ forgejo, repository, token, folder, get = fetch, li
     }
     if (picture === undefined) return { status: 415 };
     keep(version, 'webp', picture);
-    return { status: 200, type: 'image/webp', version, bytes: picture };
+    return readKept(version);
   };
 
   return {
-    // The picture of the original `name` below the media folder: { status: 200, type, version,
-    // bytes }, or { status } for why there is none, 413 for one too large to show. One is made at a
-    // time, since each can take an original's whole size and more in memory.
+    // The picture of the original `name` below the media folder: { status: 200, type, version, size, read() },
+    // `read()` a stream of its bytes, or { status } for why there is none, 413 for one too large to show.
     async of(name) {
       if (!inMediaFolder(name)) return { status: 400 };
-      const about = await get(`${repo}/contents/${pathOf(name)}?ref=main`, { headers });
-      if (!about.ok) return { status: about.status === 404 ? 404 : 502 };
-      const { sha, type } = await about.json();
+      const { status, sha, type } = await asking(() => aboutFile(name));
+      if (status !== undefined) return { status };
       if (type !== 'file' || !/^[0-9a-f]+$/.test(sha ?? '')) return { status: 404 };
-      const kept = readKept(sha);
-      if (kept !== null) return kept;
-      const made = turn.then(() => make(name, sha));
-      turn = made.catch(() => {});
-      return made;
+      return readKept(sha) ?? inTurn(() => make(name, sha));
     },
 
     // Forgets every picture, as after a purge (ADR 0078), which may have taken an original one is

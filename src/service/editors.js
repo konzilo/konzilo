@@ -23,6 +23,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 import { ADMINS_TEAM } from '../build/roles.js';
 import { publishStatus, wentOutAs } from '../build/status.js';
@@ -798,8 +799,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       outgoing.writeHead(304, about);
       return outgoing.end();
     }
-    outgoing.writeHead(200, { ...about, 'content-type': picture.type, 'content-length': picture.bytes.length });
-    return outgoing.end(picture.bytes);
+    outgoing.writeHead(200, { ...about, 'content-type': picture.type, 'content-length': picture.size });
+    // A browser that goes away takes no more, and a picture forgotten since is asked for again.
+    return pipeline(picture.read(), outgoing).catch(() => {});
   };
 
   // A form's submissions (ADR 0045), to Admins and Editors alone: each form with how many it holds,
