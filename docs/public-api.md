@@ -244,7 +244,7 @@ Each is `@konzilo/core/astro/<name>`, with the props the comment at its top give
 | `presentations/Featured.astro` | A post list with its first post larger | [Featured.astro](../src/astro/presentations/Featured.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `presentations/Filtered.astro` | A post list with choices above it | [Filtered.astro](../src/astro/presentations/Filtered.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `presentations/Rows.astro` | A post list as rows | [Rows.astro](../src/astro/presentations/Rows.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
-| `BlockMark.astro`, `FormView.astro`, `InsertPreview.astro` | None: the core places them itself, in a body in the live preview, in a form and in an insert's page in the live preview, and only the markup they draw is relied on | [The live preview](site-design.md#the-live-preview), [Forms](site-design.md#forms) |
+| `BlockMark.astro`, `DesignStylesheet.astro`, `FormView.astro`, `InsertPreview.astro` | None: the core places them itself, in a body in the live preview, in a page's head, in a form and in an insert's page in the live preview, and only the markup they draw is relied on | [The live preview](site-design.md#the-live-preview), [Forms](site-design.md#forms) |
 
 ### The package's commands
 
