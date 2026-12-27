@@ -6,8 +6,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, SAVED_PATH, savedMark, storedFiles, versionOf } from '../design/files.js';
+import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, savedMark, storedFiles, versionOf } from '../design/files.js';
 import { checkedDesign } from '../design/read.js';
+import { savedBy } from '../design/whose.js';
 import { walk } from './content-folder.js';
 import { sha256 } from './source.js';
 import { named, say } from './words.js';
@@ -57,8 +58,8 @@ export function designFiles(run, files, problem) {
     return kept;
   }
   // A design that is as it was last accepted is the one already taken, whoever touched it last.
-  const by = [SAVED_PATH, DESIGN_PATH].map((one) => run.changes?.[one]).find((change) => change?.admin === true)?.by;
-  const mark = typeof by !== 'string' ? null : given === null ? savedMark(by, null, new Map()) : given.markOf(by);
+  const by = savedBy(paths.map((one) => run.changes?.[one]));
+  const mark = by === null ? null : given === null ? savedMark(by, null, new Map()) : given.markOf(by);
   const taken = mark === null ? before.taken : [...before.taken.filter((one) => one !== mark), mark];
   if (given === null) return { keep: [], ledger: { files: [], hashes: {}, taken } };
   if (given.refusals.length > 0) {

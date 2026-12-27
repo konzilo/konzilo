@@ -516,13 +516,14 @@ describe('konzilo-intake', () => {
   // A migration step's save is no change of its own: what it changed counts as changed by whoever
   // changed it before, so that it rewrites an Admin's file, a feed's post and a Reviewer's held
   // change alike as they stood (ADR 0091).
-  // An Admin's save of a design marks its folder, `design/saved.json`, and Git names no file in a commit
-  // that left the file as another had pushed it (ADR 0100).
+  // An Admin's save of a design marks its folder, `design/saved.json`, with the commit it was made on, and
+  // Git names no file in a commit that left the file as another had pushed it (ADR 0100).
   test('takes a design as the Admin\'s who saved it whole, though another pushed the same files, or took them away, before', () => {
     const design = (color) => JSON.stringify({ konzilo: '0.45', values: { '--kz-page-background-light': color } });
     const drawn = (site) => (existsSync(join(site.content, 'design/design.json')) ? /teal|plum/.exec(readFileSync(join(site.content, 'design/design.json'), 'utf8'))[0] : null);
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'design/design.json': design('teal'), 'design/saved.json': '{"on":"1"}' });
-    const { admins, commit, unseen } = inGit(site);
+    const { git, admins, commit, unseen } = inGit(site);
+    const onNow = () => ({ 'design/saved.json': JSON.stringify({ on: git('rev-parse', 'HEAD').trim() }) });
     const refused = () => intake(site, '--admins', admins).report.refusals.map(({ file, name }) => [file, name]);
     const theirs = [['design/design.json', 'refusal.admin-file']];
     commit('admin');
@@ -531,10 +532,10 @@ describe('konzilo-intake', () => {
     commit('editor');
     assert.deepEqual([refused(), drawn(site)], [theirs, 'teal']);
     // The mark is an Admin's alone to make: another's vouches for nothing.
-    put(site.checkout, { 'design/saved.json': '{"on":"2"}' });
+    put(site.checkout, onNow());
     commit('editor');
     assert.deepEqual([refused(), drawn(site)], [theirs, 'teal']);
-    put(site.checkout, { 'design/saved.json': '{"on":"3"}' });
+    put(site.checkout, onNow());
     commit('admin');
     assert.deepEqual([refused(), drawn(site)], [[], 'plum']);
     // Nor for what is pushed after it.
@@ -544,12 +545,12 @@ describe('konzilo-intake', () => {
     rmSync(join(site.checkout, 'design'), { recursive: true });
     commit('editor');
     assert.deepEqual([refused(), drawn(site)], [theirs, 'plum']);
-    put(site.checkout, { 'design/saved.json': '{"on":"4"}' });
+    put(site.checkout, onNow());
     const commitNow = unseen();
     writeFileSync(join(site.root, 'unconfirmed.json'), JSON.stringify([commitNow]));
     const waiting = intake(site, '--admins', admins, '--unconfirmed', join(site.root, 'unconfirmed.json')).report;
     assert.deepEqual([waiting.refusals, waiting.unconfirmed, drawn(site)], [[], [{ file: 'design/design.json', commit: commitNow }], 'plum'], 'one whose pusher is not named yet is waited for');
-    put(site.checkout, { 'design/saved.json': '{"on":"5"}' });
+    put(site.checkout, onNow());
     commit('admin');
     assert.deepEqual([refused(), drawn(site)], [[], null]);
   });
