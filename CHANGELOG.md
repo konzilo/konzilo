@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A dialog left open about a purge that another Admin stops, or that ends, says so. It could go on saying that the purge waited. (ADR 0078)
 - An Admin's yes to a data source's run that takes most of a dataset's rows, or most of the source's posts, off the site holds for that removal alone. Rows that the source gave back and then removed again before a build had run went with nobody asked. (ADR 0028)
 - An Admin is not asked about new posts with a date to come that a data source withdraws while a build is under way, since they were never on the site. (ADR 0028)
+- For a developer: `konzilo dev` goes on answering while `konzilo run` or `konzilo build` works beside it. Its server started again at each of them, and gave no answer for up to two seconds. (ADR 0011)
 
 ## [0.45.0] – 2026-12-27
 

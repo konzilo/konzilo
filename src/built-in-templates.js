@@ -14,12 +14,13 @@
 // templates stays valid, and a draft keeps the same refusals.
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { Refusal } from './archive/refusal.js';
 import { CONFIG_FILES } from './astro/site-config.js';
+import { alike } from './files-alike.js';
 import { SITE_DESCRIPTION_FILE } from './site-description.js';
 
 // The built-in templates' site description, by its own name, so that an image that holds only what
@@ -65,14 +66,25 @@ export function templateFiles(from = BUILT_IN_TEMPLATES) {
 export const templateEntries = (from = BUILT_IN_TEMPLATES) => [...new Set(templateFiles(from).map((path) => path.split('/')[0]))];
 
 // Lays the built-in templates, from `from`, into `copy`, a program's copy of the site's code, where
-// the site's folder, `site`, holds none of its own: what an earlier copy left of templates goes
+// the site's folder, `site`, holds none of its own: what an earlier copy left of other templates goes
 // first, an Astro configuration by any name among it, so that a file a release no longer has, such
-// as a page, is gone from the copy too. Done where the site holds its own. Gives whether it laid
-// them.
+// as a page, is gone from the copy too. A file that is there already as it is to be is left as it
+// stands, since a dev server that runs in the copy starts again for a configuration written anew, though
+// it says the same (compose/builder/site-copy.js leaves them there meanwhile). Done where the site holds
+// its own. Gives whether it laid them.
 export function layBuiltInTemplates(copy, { site = copy, from = BUILT_IN_TEMPLATES } = {}) {
   if (holdsOwnTemplates(site)) return false;
-  for (const entry of new Set([...templateEntries(from), ...CONFIG_FILES])) rmSync(join(copy, entry), { recursive: true, force: true });
-  for (const file of templateFiles(from)) {
+  const files = templateFiles(from);
+  const [stays, folders] = [new Set(files), new Set(files.flatMap((file) => file.split('/').slice(0, -1).map((_, at, parts) => parts.slice(0, at + 1).join('/'))))];
+  const clear = (path) => {
+    const entry = lstatSync(join(copy, path), { throwIfNoEntry: false });
+    if (entry === undefined || (entry.isFile() && stays.has(path))) return;
+    if (entry.isDirectory() && folders.has(path)) for (const name of readdirSync(join(copy, path))) clear(`${path}/${name}`);
+    else rmSync(join(copy, path), { recursive: true, force: true });
+  };
+  for (const entry of new Set([...templateEntries(from), ...CONFIG_FILES])) clear(entry);
+  for (const file of files) {
+    if (alike(join(from, file), join(copy, file))) continue;
     mkdirSync(dirname(join(copy, file)), { recursive: true });
     copyFileSync(join(from, file), join(copy, file));
   }

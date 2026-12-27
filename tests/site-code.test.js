@@ -102,6 +102,38 @@ describe('a program\'s copy of a site\'s code', () => {
     assert.deepEqual(filesIn(join(work, 'site')), [...templateFiles(), 'package.json'].sort());
   });
 
+  // Astro's dev server starts again for its configuration written anew, though it says the same, and
+  // answers nobody meanwhile, so that another command that makes the same copy ready leaves it be.
+  for (const [whose, eject] of [['the built-in templates', () => {}], ['templates of the site\'s own', ejectTemplates]]) {
+    test(`leaves each file of ${whose} that is as it was as it stands, and brings what has changed`, async () => {
+      const name = `again-${eject.name || 'built-in'}`;
+      const folder = site(name);
+      eject(folder);
+      mkdirSync(join(folder, 'scripts'));
+      writeFileSync(join(folder, 'scripts/quote " * [a].mjs'), 'export default 1;\n');
+      writeFileSync(join(folder, 'scripts/changed.mjs'), 'export default 1;\n');
+      writeFileSync(join(folder, 'scripts/run.sh'), 'exit 0\n');
+      const work = join(root, `work-${name}`);
+      await prepareSiteCode(work, folder, { content: true });
+      const stands = () => new Map(filesIn(join(work, 'site')).map((path) => {
+        const { ino, mtimeMs, ctimeMs } = statSync(join(work, 'site', path));
+        return [path, `${ino}:${mtimeMs}:${ctimeMs}`];
+      }));
+      const before = stands();
+      writeFileSync(join(folder, 'scripts/changed.mjs'), 'export default 2;\n');
+      chmodSync(join(folder, 'scripts/run.sh'), 0o755);
+      // As a script of the site's may leave the copy.
+      writeFileSync(join(work, 'site/src/layouts/Site.astro'), 'changed\n');
+      await prepareSiteCode(work, folder, { content: true });
+      const after = stands();
+      assert.deepEqual([...after.keys()], [...before.keys()]);
+      assert.deepEqual([...after].filter(([path, stood]) => stood !== before.get(path)).map(([path]) => path), ['scripts/changed.mjs', 'scripts/run.sh', 'src/layouts/Site.astro']);
+      assert.equal(readFileSync(join(work, 'site/scripts/changed.mjs'), 'utf8'), 'export default 2;\n');
+      assert.notEqual(statSync(join(work, 'site/scripts/run.sh')).mode & 0o100, 0);
+      assert.notEqual(readFileSync(join(work, 'site/src/layouts/Site.astro'), 'utf8'), 'changed\n');
+    });
+  }
+
   // The builder, the live preview and the data sources each have such a copy at every start, and
   // `konzilo dev` one with the site's content. A page left there would be built, and be public.
   for (const [who, options] of [['the builder, the live preview and the data sources', {}], ['konzilo dev', { content: true }]]) {
