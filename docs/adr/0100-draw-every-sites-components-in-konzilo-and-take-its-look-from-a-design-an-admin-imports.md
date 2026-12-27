@@ -60,7 +60,7 @@ Thomas left the division into two repositories to the agent, who chose to keep t
   - What a component may hold is checked by a module that imports nothing of Node's (`src/format/konzilo-components/checks.js`), so that the editor can run the check the build runs.
 - **A site's pages.** The integration draws every site so, whichever templates it runs.
   - The design's own stylesheet is a file of its own, written as the design has it, byte for byte, since a minifier rewrites values. It comes first in each page's head. The rest of the styles are Astro's to bundle.
-  - All of them stand in four cascade layers, `kz-core`, `kz-base`, `kz-components` and `kz-konzilo`. A style of the site's own, outside a layer, wins over them without a stronger selector.
+  - All of them stand in four cascade layers, in this order: `kz-design`, the design's values and the Surfaces made of them, `kz-base`, `kz-components`, and `kz-core`, what the core writes itself. A style of the site's own, outside a layer, wins over them without a stronger selector.
   - A template says what page it draws, by `designPage()`, and places Konzilo's parts around the post's body. `siteFrame()` gives the header and the footer what an Admin has filled in, in the page's language. What nobody has filled in leaves no trace in the page.
   - Until an Admin has set a logo, the header and the footer show the design's placeholder with the site's title beside it. It reaches neither the structured data nor the site's icon, since it is not the site's.
   - The body field takes the same styles, for a body's text (ADR 0030), and each image the design's widths, sizes and ratio, by where it stands (ADR 0022). Where another design draws images otherwise, the next build reads every body anew.

@@ -12,7 +12,7 @@ Every page whose head `Head.astro` writes loads, in this order:
 2. Konzilo's own stylesheets, which are the same on every site and take every colour, size and space from those values: they draw the components ([Konzilo's components](#konzilos-components)) and what the core writes in a body.
 3. The site's `bodyStyles`, and what its templates import.
 
-Everything in 1 and 2 stands in the cascade layers `kz-core`, `kz-base`, `kz-components` and `kz-konzilo`, so a rule of the site's own outside a layer wins over them, however simple its selector is. The site takes the design's values as Konzilo does, `color: var(--kz-link)`, `font-family: var(--kz-typeface-heading)`, and then follows the design when it changes. A value of the site's own has a name of its own: a design that is imported writes no `kz-` property but its own.
+Everything in 1 and 2 stands in four cascade layers, in this order: `kz-design`, the design's values and the Surfaces made of them; `kz-base`, the elements themselves and the text styles; `kz-components`, the components; and `kz-core`, what the core writes itself, such as a form and the consent banner. So a rule of the site's own outside a layer wins over them, however simple its selector is. The site takes the design's values as Konzilo does, `color: var(--kz-link)`, `font-family: var(--kz-typeface-heading)`, and then follows the design when it changes. A value of the site's own has a name of its own: a design that is imported writes no `kz-` property but its own.
 
 A template says what page it draws before it draws anything, and the layout asks for the frame:
 
