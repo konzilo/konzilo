@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
 - Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
 - A post with a very long text, a very long list or table, or many blocks is read and checked in a moment, where some took minutes. (ADR 0027)
-- Thousands of redirects that each lead to the next are checked in a moment, where 20,000 took a minute and twice as many four. (ADR 0036)
+- Thousands of redirects that each lead to the next are checked in a moment, where 20,000 took a minute. (ADR 0036)
 - In the editor, a coming version whose file cannot be read no longer hides the others from the check at Save of two that go out at the same moment. (ADR 0098)
 - The Markdown of a page, for AI services and agents, has one main heading: the main headline of an article, where it had the post's working name over it too, and the page's title where the design puts another heading first under the hero. (ADR 0047)
 - For a developer: `style` given as an object to `<Sidenote>`, `<AsideBlock>`, `<ReadingArea>` or `<Callout>` is written as CSS, as Astro writes it on an element. `<Callout style="outlined">` is its own setting still, and any other `style` is CSS. A `level` HTML has no heading for becomes the nearest it has. (ADR 0100)
