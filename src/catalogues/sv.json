@@ -976,6 +976,7 @@
   "publishing.backupRefused": "Inställningen {setting} för säkerhetskopiering godtas inte, så inget säkerhetskopieras dit. Säkerhetskopieringens logg säger varför.",
   "backup.reasonKey": "säkerhetskopiornas nyckel öppnade den inte",
   "backup.reasonDamaged": "det som finns där är skadat och gick inte att öppna, så den som driver servern behöver ange en ny, tom plats i serverns inställningar",
+  "backup.reasonForeign": "det finns säkerhetskopior där som inte går att läsa med nyckeln som öppnar den, så inget där har ändrats, och säkerhetskopieringens logg säger vad den som driver servern ska göra",
   "backup.reasonUnreachable": "den gick inte att nå",
   "backup.reasonCut": "överföringen bröts, och det som hade kommit fram kastades",
   "backup.reasonHeld": "kopieringen av webbplatsen tog längre tid än en sparning får vänta, så säkerhetskopieringen avbröts och släppte fram sparningarna, och den görs om inom några minuter",

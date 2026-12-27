@@ -75,6 +75,24 @@ describe('a backup destination, in each state it may be left in', { concurrency:
     assert.deepEqual({ ...done, keys: done.keys.sort() }, { ...BACKED_UP, keys: [wrong, right].sort() });
   }, TIMEOUT);
 
+  test('changes nothing in one whose configuration was replaced, says so, and reads every backup from before in a copy it is put back in', async () => {
+    const { old, refused, told, same, again } = await state('replaced');
+    assert.deepEqual(refused.map(({ reason }) => reason), ['foreign', 'foreign']);
+    assert.match(refused[1].message, new RegExp(`^it holds the key ${old.slice(0, 8)}, made at .*: the key that opens the destination was made at another time, .*Nothing there was changed: compose/README\\.md says under Backing a site up `));
+    assert.deepEqual([told, same], [[], true]);
+    assert.deepEqual(again, ['2026-01-01', '2026-06-01', '2026-12-01']);
+  }, TIMEOUT);
+
+  test('leaves the wrong key while a restic still writes by it, and mends the destination once that is done', async () => {
+    const { keys, refused, kept, lost, told, after: done } = await state('still written to');
+    assert.equal(refused.reason, 'restic');
+    assert.match(refused.message, /somebody may still write by it\. Nothing there was changed, and the next backup tries again$/);
+    assert.equal(kept, 2);
+    assert.deepEqual(told.map(({ lost: one, removed }) => one ?? removed), [...lost.map((id) => id.slice(0, 8)), true]);
+    assert.equal(lost.length, 1);
+    assert.deepEqual(done, { ...BACKED_UP, keys: [keys.right] });
+  }, TIMEOUT);
+
   test('says that nothing opens one whose configuration is damaged, and changes nothing there', async () => {
     const { first, again, same } = await state('none opens');
     assert.equal(first.reason, 'damaged');
@@ -95,10 +113,12 @@ describe('a backup destination, in each state it may be left in', { concurrency:
     assert.deepEqual([slow.ready, slow.waited.length, slow.waited[0].making, slow.keys], ['made', 1, true, 1]);
   }, TIMEOUT);
 
-  test('makes one anew over REST, S3, SFTP and rclone alike, and asks one with one key for one listing of its keys more than its calls open it', async () => {
-    const { made, calls, keysListed } = await state('each kind');
+  test('makes one anew over REST, S3, SFTP and rclone alike, mends one where the storage says when a file was written, and asks one with one key for one listing of its keys more than its calls open it', async () => {
+    const { made, mended, calls, keysListed } = await state('each kind');
     const anew = { ...BACKED_UP, keys: 1, anew: true };
     assert.deepEqual(made, { rest: anew, s3: anew, sftp: anew, rclone: anew, ownRemote: anew });
+    const whole = { refused: null, why: false, wrong: false, lost: 1 };
+    assert.deepEqual(mended, { rest: { refused: 'foreign', why: true, wrong: true, lost: 0 }, s3: whole, sftp: whole, rclone: whole, ownRemote: whole });
     assert.deepEqual(calls, ['unlock', 'list', 'backup', 'forget', 'snapshots']);
     assert.equal(keysListed, calls.length + 1);
   }, TIMEOUT);
