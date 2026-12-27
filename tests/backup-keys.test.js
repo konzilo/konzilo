@@ -29,7 +29,8 @@ const RESTIC = join(folder, 'restic');
 writeFileSync(RESTIC, `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
-const root = process.env.RESTIC_REPOSITORY.replace(/^rclone:place:/, '');
+const root = process.env.RESTIC_REPOSITORY.replace(/^rclone:(?::[^:]*|[^:]*):/, '');
+fs.appendFileSync(${JSON.stringify(join(folder, 'reached'))}, JSON.stringify({ program: 'restic', words: [...process.argv.slice(2), process.env.RESTIC_REPOSITORY], pass: process.env.RCLONE_CONFIG_KONZILODESTINATION_PASS }) + '\\n');
 const at = (...names) => path.join(root, ...names);
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(join(folder, 'calls'))}, JSON.stringify(args) + '\\n');
@@ -87,7 +88,8 @@ writeFileSync(RCLONE, `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
 const [command] = process.argv.slice(2);
-const named = process.argv.at(-1).replace(/^place:/, '');
+const named = process.argv.at(-1).replace(/^(?::[^:]*|[^:]*):/, '');
+fs.appendFileSync(${JSON.stringify(join(folder, 'reached'))}, JSON.stringify({ program: 'rclone', words: process.argv.slice(2), pass: process.env.RCLONE_CONFIG_KONZILODESTINATION_PASS }) + '\\n');
 const fail = (said) => { process.stderr.write(said + '\\n'); process.exit(1); };
 const root = command === 'lsf' ? named : path.dirname(path.dirname(named));
 if (fs.existsSync(path.join(root, 'out-of-reach'))) fail('Failed to lsf: the storage does not answer');
@@ -285,6 +287,23 @@ test('makes a destination anew that holds a key and nothing else, also where ano
     assert.equal(await own(root, { key: PHRASE, told }).ready(), 'made');
     assert.deepEqual(told.map(({ key, alone }) => [key, alone]), [[WRONG, true]]);
     assert.deepEqual(keysAt(root), ['f'.repeat(64)]);
+  }
+});
+
+// Every list of processes shows a program's arguments, and restic starts rclone with the repository
+// it is given.
+test('hands neither restic nor rclone what a destination sets of its remote in what it calls them with, a password among it, but in the environment', async () => {
+  const [alone, two] = [keysAlone(), destination()];
+  rmSync(join(folder, 'reached'), { force: true });
+  const at = (root) => `rclone::sftp,host=sftp.example.org,user=acme,pass=a-secret:${root}`;
+  assert.equal(await own(at(alone), { key: PHRASE }).ready(), 'made');
+  assert.equal(await own(at(two)).ready(), 'opened');
+  assert.deepEqual(keysAt(two), [RIGHT]);
+  const reached = readFileSync(join(folder, 'reached'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual([...new Set(reached.filter(({ program }) => program === 'rclone').map(({ words }) => words[0]))].sort(), ['cat', 'deletefile', 'lsf']);
+  for (const { program, words, pass } of reached) {
+    assert.ok(!words.some((word) => /a-secret|sftp\.example\.org/.test(word)), `${program} ${words.join(' ')}`);
+    assert.equal(pass, 'a-secret');
   }
 });
 

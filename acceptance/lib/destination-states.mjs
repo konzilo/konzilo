@@ -186,6 +186,7 @@ const STATES = {
       serve('restic', '--addr', '127.0.0.1:8101'),
       serve('s3', '--addr', '127.0.0.1:8102', '--auth-key', 'an-id,a-secret'),
       serve('sftp', '--addr', '127.0.0.1:8103', '--key', place('ssh-host'), '--authorized-keys', place('ssh-client.pub')),
+      serve('sftp', '--addr', '127.0.0.1:8104', '--key', place('ssh-host'), '--user', 'anna', '--pass', 'a-secret'),
     ];
     // Each request the REST server is asked, counted on its way.
     let asked = [];
@@ -202,6 +203,8 @@ const STATES = {
       s3: ['s3:http://127.0.0.1:8102/bucket/site', 'bucket/site', { AWS_ACCESS_KEY_ID: 'an-id', AWS_SECRET_ACCESS_KEY: 'a-secret' }],
       sftp: ['sftp://anna@127.0.0.1:8103//sftp', 'sftp'],
       rclone: [`rclone:here:${served}/rclone`, 'rclone', { RCLONE_CONFIG_HERE_TYPE: 'local' }],
+      // One that makes its remote itself, its password as rclone writes one in its settings.
+      ownRemote: [`rclone::sftp,host=127.0.0.1,port=8104,user=anna,pass=${spawnSync('rclone', ['obscure', 'a-secret'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: folder } }).stdout.trim()}:/own-remote`, 'own-remote'],
     };
     const made = {};
     try {

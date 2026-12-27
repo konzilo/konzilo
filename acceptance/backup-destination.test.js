@@ -98,7 +98,7 @@ describe('a backup destination, in each state it may be left in', { concurrency:
   test('makes one anew over REST, S3, SFTP and rclone alike, and asks one with one key for one listing of its keys more than its calls open it', async () => {
     const { made, calls, keysListed } = await state('each kind');
     const anew = { ...BACKED_UP, keys: 1, anew: true };
-    assert.deepEqual(made, { rest: anew, s3: anew, sftp: anew, rclone: anew });
+    assert.deepEqual(made, { rest: anew, s3: anew, sftp: anew, rclone: anew, ownRemote: anew });
     assert.deepEqual(calls, ['unlock', 'list', 'backup', 'forget', 'snapshots']);
     assert.equal(keysListed, calls.length + 1);
   }, TIMEOUT);

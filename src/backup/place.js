@@ -64,7 +64,8 @@ function restPlace(address, { RESTIC_REST_USERNAME: user, RESTIC_REST_PASSWORD: 
 // The files of the repository `repository`, or null where they are not reached here: { files({ deep }),
 // read(path), remove(path) }, each path as restic lays a repository out, `keys/<ID>`, one file twice
 // where the storage keeps two of one name, and those of its own folder alone where not `deep`. Each
-// throws a PlaceFailure where it fails. `run(args, environment)`: rclone, giving { status, out, said }.
+// throws a PlaceFailure where it fails. A destination of rclone's own goes to it as an argument, so
+// that `repository` and `variables` are as asVariables() gives them (rclone.js). `run(args, environment)`: rclone, giving { status, out, said }.
 export function placeOf(repository, { variables = {}, sshConfig, run, get = fetch }) {
   if (repository.startsWith('rest:')) return restPlace(repository.slice('rest:'.length), variables, get);
   const at = rcloneOf(repository, { variables, sshConfig });

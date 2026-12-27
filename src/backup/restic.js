@@ -39,6 +39,7 @@ import { clearUnreadable, MAKING_ENDS_WITHIN, opensKey, rightKey, wrongKeyIn, wr
 import { forgetArguments } from './levels.js';
 import { PlaceFailure, placeOf } from './place.js';
 import { purgeMade, recordWith } from './purges.js';
+import { asVariables } from './rclone.js';
 import { REASON } from './reasons.js';
 
 // The tags a destination's snapshots go by: the archives, and each purge of the record of purges.
@@ -150,15 +151,16 @@ export function resticCalls() {
 // each destination, which its calls keep. `settles`: how long after it is made a repository is looked
 // at once more, in ms. `command` and `rclone`: the programs run as restic and rclone.
 export function resticOf({ repository, key, variables = {}, cache, home, site, running = resticCalls(), onWait = () => {}, onKeys = () => {}, known = {}, settles = SETTLES, command = 'restic', rclone = 'rclone' }) {
+  const given = asVariables(repository, variables);
   const environment = {
     PATH: process.env.PATH,
     HOME: home,
-    RESTIC_REPOSITORY: repository,
+    RESTIC_REPOSITORY: given.repository,
     RESTIC_PASSWORD_FILE: key,
     RESTIC_CACHE_DIR: cache,
     // The time zone restic reads a snapshot's `--time` in, and says when a key was made.
     TZ: 'UTC',
-    ...variables,
+    ...given.variables,
     // rclone reads its remotes from the access file alone, never from a file of its own, whatever
     // the access file says.
     RCLONE_CONFIG: '/dev/null',
@@ -190,8 +192,8 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
   const call = (args, { waits = false, hint = first, words = null, input = words === null ? null : () => Readable.from([words]), output } = {}) => run(command, [...(waits ? ['--retry-lock', RETRY_LOCK] : []), ...options, ...(hint ? ['--key-hint', hint] : []), ...args], { input, output });
   const failure = ({ status, said }) => resticFailure(status, said);
   // The same, by the key that opens the repository where restic tried one first that does not.
-  const once = async (args, given) => {
-    const done = await call(args, given);
+  const once = async (args, how) => {
+    const done = await call(args, how);
     const wrong = wrongKeyIn(done);
     if (wrong === null) return done;
     const shut = known.shut?.key === wrong && Date.now() - known.shut.at < STAYS_SHUT;
@@ -200,21 +202,21 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
       if (!shut) known.shut = { key: wrong, at: Date.now() };
       throw new ResticFailure(REASON.damaged, `none of its keys was found to open its configuration, not ${wrong.slice(0, 8)}, which the backup's key opens, so nothing there can be read, and nothing there was changed: give the destination a new, empty place`);
     }
-    return call(args, { ...given, hint: first });
+    return call(args, { ...how, hint: first });
   };
   // The same, and again where another has the repository locked, as the backup at its time and one
   // asked for by `konzilo-backup now` may send to it at once, and one prunes what the other reads: it
   // then waits, which restic itself says nothing of here, and tries once more where it waited in vain,
   // once the locks left behind are away.
   const unlock = () => once(['unlock', '--quiet']);
-  const restic = async (args, given) => {
-    const free = await once(args, given);
+  const restic = async (args, how) => {
+    const free = await once(args, how);
     if (free.status !== LOCKED) return free;
     onWait({ atMost: LOCK_WAIT });
-    const done = await once(args, { ...given, waits: true });
+    const done = await once(args, { ...how, waits: true });
     if (done.status !== LOCKED) return done;
     await unlock();
-    return once(args, { ...given, waits: true });
+    return once(args, { ...how, waits: true });
   };
   const must = async (args, options) => {
     const done = await restic(args, options);
@@ -227,7 +229,7 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
   const name = `${site}.konzilo`;
   // The snapshots of the record of purges, each { id, time, paths }.
   const purgeSnapshots = async () => JSON.parse(await must(['snapshots', '--json', '--tag', PURGE_TAG, '--host', site]) || '[]');
-  const files = placeOf(repository, { variables, sshConfig: sshConfigIn(home), run: (args, more) => run(rclone, args, { env: { ...environment, ...more } }) });
+  const files = placeOf(given.repository, { variables: given.variables, sshConfig: sshConfigIn(home), run: (args, more) => run(rclone, args, { env: { ...environment, ...more } }) });
   // Opens the repository, taking away any lock left behind, and gives whether there is one.
   const opens = async () => {
     const done = await unlock();
