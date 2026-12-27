@@ -81,24 +81,48 @@
 }
 import hosts_{$KONZILO_WEB_HTTPS:off}
 
-# Forgejo, as each host's way through to it passes a request on: one that would write to it, such
-# as a save, waits while the backup holds the saves, as the web server's own check below tells it
-# each second, for the seconds the backup takes a consistent point of the site, which it bounds
-# well under the minute and a half a request waits here, and then goes through, so that no save
-# fails for a backup (ADR 0099), and while an update that moves the site's data holds them, which on
-# a large site may take longer, so that a save fails and is made again, as the editor says (ADR
-# 0013); every other request goes at once. A host's block names what writes, `@konzilo_write`, since
-# a snippet's matcher would be named again in each place it is put.
+# Forgejo, as each host's way through to it passes a request on. One that would write to it, such as
+# a save, first asks this server itself, below, whether the saves are held, as the backup holds them
+# for the seconds it takes a consistent point of the site (ADR 0099), and an update that moves the
+# site's data while it does (ADR 0013); while they are, it waits, and asks again each second. So
+# each goes to Forgejo on an answer of its own, given as it goes, and never on what was last known of
+# the hold, which these settings know nothing of as they come into force. It waits for a minute and a
+# half from when it came, well past what a backup holds the saves for, and is then refused, as in an
+# update of a large site, so that the save is made again, as the editor says. Nothing of it has been
+# sent, or read, while it waits. Every other request goes at once. A host's block names what writes,
+# `@konzilo_write`, since a snippet's matcher would be named again in each place it is put, and what
+# it asks, by its path.
 (forgejo_proxy) {
-	reverse_proxy @konzilo_write {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
-		header_up -X-Real-IP
-		header_up -X-Konzilo-Since
-		health_upstream 127.0.0.1:2081
-		health_uri /saves
-		health_interval 1s
-		health_timeout 2s
-		lb_try_duration 90s
-		lb_try_interval 250ms
+	route @konzilo_write {
+		reverse_proxy 127.0.0.1:2081 {
+			method GET
+			rewrite /{args[0]}
+			header_up -*
+			header_up User-Agent ""
+			lb_try_duration 90s
+			lb_try_interval 1s
+			# Again where it got no answer, as when that server's listener changes, and where the answer
+			# is no.
+			lb_retry_match method GET
+			lb_retry_match expression `{rp.status_code} != 200 && int({time.now.unix}) - int({vars.konzilo_since}) < 90`
+			@konzilo_yes status 200
+			handle_response @konzilo_yes {
+				vars konzilo_sent yes
+			}
+			handle_response {
+				error "the saves are held, or Forgejo does not answer" {rp.status_code}
+			}
+		}
+		# On that answer alone: a connection that cannot be made at once is no reason to try again here,
+		# but to ask again.
+		reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
+			header_up -X-Real-IP
+			header_up -X-Konzilo-Since
+			header_up -Expect
+			transport http {
+				dial_timeout 1s
+			}
+		}
 	}
 	reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
 		header_up -X-Real-IP
@@ -106,23 +130,34 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 }
 
 # The errors of Forgejo's host. As the web server reads its settings again, which it does when a
-# release that changes its rules goes live, Caddy ends every wait of the settings it leaves, and lets
-# no request wait that meets them just then: it is an error at once, by one of the two failures a
-# request waits for, that nothing may go to Forgejo now or that no connection to it can be made,
-# before either of which nothing of the request has been sent. Such a request is handed on to this
-# server itself, by a socket that stays the same as the settings change, and waits on by those in
-# force. One that has waited its time, a minute and a half since it came, is not handed on, and
-# neither is one that met any other failure, which Forgejo may have taken all the same: no save is
-# made twice.
+# release that changes its rules goes live, Caddy ends every wait of the settings it leaves: a request
+# that waits is an error at once, and so is one that finds no connection to Forgejo. Where nothing of
+# it has been sent to Forgejo, it is handed on to this server itself, by a socket that stays the same
+# as the settings change, and waits on by those in force, asking from the start. One that has waited
+# its time is not handed on, and neither is one that failed in any other way once it was sent, which
+# Forgejo may have taken all the same: no save is made twice. Each is handed on by a connection of its
+# own, since one kept from before may be closed under it as the settings change, and at once again
+# where the server being left still took it, which then closes the connection with nothing done. Its
+# body is held back until it is asked for, as it goes to Forgejo, so that nothing is handed on again
+# once any of it has gone there.
 (forgejo_errors) {
 	@konzilo_waits_on {
 		not method GET HEAD OPTIONS
-		expression `{err.message}.matches("^(no upstreams available$|dial )") && int({time.now.unix}) - int({vars.konzilo_since}) < 90`
+		expression `({vars.konzilo_sent} != "yes" || {err.message}.startsWith("dial ")) && int({time.now.unix}) - int({vars.konzilo_since}) < 90`
 	}
 	handle @konzilo_waits_on {
 		reverse_proxy unix//tmp/konzilo-saves.sock {
 			header_up -X-Real-IP
 			header_up X-Konzilo-Since {vars.konzilo_since}
+			header_up Expect 100-continue
+			lb_retries 5
+			lb_retry_match {
+				not method GET HEAD OPTIONS
+			}
+			transport http {
+				expect_continue_timeout 2m
+				keepalive off
+			}
 		}
 	}
 	# Any other error as it is, which the server's log says.
@@ -132,33 +167,56 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 }
 
 # What is handed on so, each request with the second it came in: it has passed the rules of Forgejo's
-# host already. The socket is in the container's own memory, which nothing but this server reaches.
+# host already. It asks whether Forgejo answers too, since that may be what it waits for. The socket
+# is in the container's own memory, which nothing but this server reaches.
 http:// {
 	bind unix//tmp/konzilo-saves.sock
 	@konzilo_write not method GET HEAD OPTIONS
-	vars konzilo_since {header.X-Konzilo-Since}
-	import forgejo_proxy
+	vars {
+		konzilo_since {header.X-Konzilo-Since}
+		konzilo_sent no
+	}
+	import forgejo_proxy saves-with-forgejo
 	handle_errors {
 		import forgejo_errors
 	}
 }
 
-# Whether the saves may go to Forgejo: 503 while the backup's hold of them, or an update's, is there
-# for the present second, a file named by that second's Unix time in the volume the backup shares with
-# the web server, which each writes a few seconds ahead, so that a hold whose holder is gone ends by
-# itself within seconds; and 200 otherwise, on the loopback alone, locally and on a server alike,
-# for the web server's own checks above (ADR 0099, ADR 0013).
+# Whether a save may go to Forgejo, for the ways through to it above to ask, on the loopback alone,
+# locally and on a server alike (ADR 0099, ADR 0013): 503 while the backup's hold of the saves, or an
+# update's, is there for the present second, a file named by that second's Unix time in the volume the
+# backup shares with the web server, which each writes a few seconds ahead, so that a hold whose
+# holder is gone ends by itself within seconds; and 200 otherwise. At /saves-with-forgejo it is 502
+# too while Forgejo cannot be reached, asked by a connection of its own, as the save then needs; and
+# the hold is looked for once more after Forgejo has answered, since that may have taken a while.
 http://127.0.0.1:2081 {
 	bind 127.0.0.1
 	@konzilo_saves_held file {
 		root /srv/backup-control
 		try_files /saves-held-{time.now.unix} /update-held-{time.now.unix}
 	}
-	handle @konzilo_saves_held {
-		respond 503
-	}
-	handle {
+	@konzilo_with_forgejo path /saves-with-forgejo
+	route {
+		respond @konzilo_saves_held 503
+		reverse_proxy @konzilo_with_forgejo {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
+			method GET
+			rewrite /api/healthz
+			header_up -*
+			header_up User-Agent ""
+			transport http {
+				dial_timeout 1s
+				response_header_timeout 4s
+				keepalive off
+			}
+			# Whatever it answers, it answers, and the save gets its own answer from it.
+			handle_response {
+			}
+		}
+		respond @konzilo_saves_held 503
 		respond 200
+	}
+	handle_errors {
+		respond 502
 	}
 }
 
@@ -602,8 +660,11 @@ http://:2082 {
 {$KONZILO_HOST_GIT}:{$KONZILO_PORT_GIT} {
 	import own_hosts
 	@konzilo_write not method GET HEAD OPTIONS
-	# The second a request came in, which bounds how long it waits.
-	vars konzilo_since {time.now.unix}
+	# The second a request came in, which bounds how long it waits, and that Forgejo has nothing of it.
+	vars {
+		konzilo_since {time.now.unix}
+		konzilo_sent no
+	}
 	handle {
 		# First, and inside a handle: Caddy runs `handle` before a bare `respond`.
 		@refused path_regexp (?i)^/api/v1/(users/[^/]+/tokens|user/applications|user/keys|user/gpg_keys)
@@ -629,12 +690,12 @@ http://:2082 {
 			path /login/oauth/* /assets/* /avatars/* /api/v1/* /api/forgejo/* /api/healthz
 		}
 		handle @open {
-			import forgejo_proxy
+			import forgejo_proxy saves
 		}
 
 		@repository path_regexp ^/{$KONZILO_REPOSITORY}(\.git/info/lfs|/media|/raw)/
 		handle @repository {
-			import forgejo_proxy
+			import forgejo_proxy saves
 		}
 
 		# The content repository's LFS objects, its published documents, which Forgejo's LFS answers
@@ -642,7 +703,7 @@ http://:2082 {
 		# purge, downloads them (ADR 0078). A plain path, so that the setting is never read as a pattern.
 		@contentObjects path /{$KONZILO_CONTENT_REPOSITORY}.git/info/lfs/*
 		handle @contentObjects {
-			import forgejo_proxy
+			import forgejo_proxy saves
 		}
 
 		handle {
