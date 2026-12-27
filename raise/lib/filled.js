@@ -123,13 +123,14 @@ const DRAFTED = 'Nobody has read these words of the draft yet.';
 const BOOKED = 'Book a walk along the quay';
 
 // A post list for each presentation the site description `description` declares, each with every option
-// the presentation has, or for two of Konzilo's own where it declares none, as an editor inserts them.
+// the presentation has, or for two of Konzilo's own where it declares none, as an editor inserts them,
+// long enough for every article, the demo content's newer ones among them.
 function listsOf({ presentations = {} }) {
   const declared = Object.entries(presentations);
   const settings = declared.length > 0
     ? declared.map(([name, { options = {} }]) => [`presentation="${name}"`, ...Object.entries(options).map(([option, { type, options: choices }]) => `${option}="${type === 'boolean' ? 'true' : choices?.at(-1) ?? '1'}"`)].join(' '))
     : ['presentation="rows"', 'presentation="cards"'];
-  return settings.map((one) => `::post-list{type="article" number="3" ${one}}`);
+  return settings.map((one) => `::post-list{type="article" number="100" leaveOutShown="false" ${one}}`);
 }
 
 // Saves one of each thing an editor and an Admin make in the source, by `admin`'s credential: a post
