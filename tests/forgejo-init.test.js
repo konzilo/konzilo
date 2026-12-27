@@ -1,70 +1,86 @@
-// Forgejo's first step (compose/forgejo/init.sh), which makes the instance's administrator before
-// Forgejo first starts: where it cannot read the administrator's password, it stops the start and
-// names the file, and makes no account, since one made with no password is one the seed never signs
-// in as, however right the file is made afterwards. The script as it is, its folders below a
-// temporary one, with stand-ins on the PATH for Forgejo's command and for sed, whose `-i` differs
-// between systems.
+// Forgejo's first step (compose/forgejo/init.sh), which makes a new site's key, its database and the
+// instance's administrator before Forgejo first starts, and hands no command a password, which any
+// list of processes would show: Forgejo makes up the administrator's, which nobody is told, and the
+// step after gives the account the site's own (src/forgejo-secrets/instance-password.js). The script as
+// it is, its folders below a temporary one, with stand-ins on the PATH for Forgejo's commands and for
+// sed, whose `-i` differs between systems.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
+import { KEY_ON_ITS_WAY } from '../src/forgejo-secrets/key.js';
+
 const INIT = readFileSync(new URL('../compose/forgejo/init.sh', import.meta.url), 'utf8');
+const NOBODY = 'ID Username Email IsActive\n';
 
 describe('Forgejo\'s first step', () => {
   let root;
-  let made;
-  let secret;
-  before(() => {
-    root = mkdtempSync(join(tmpdir(), `konzilo-forgejo-init-${process.pid}-`));
-    made = join(root, 'made');
-    secret = join(root, 'secrets/instance-password');
-    for (const folder of ['bin', 'secrets', 'templates', 'gitea']) mkdirSync(join(root, folder));
-    // The accounts there are, a line for each as Forgejo lists them, are in `accounts`; one made adds
-    // its arguments to `made`.
-    writeFileSync(join(root, 'bin/forgejo'), `#!/bin/sh\ncase "$*" in\n"admin user list --admin") cat '${join(root, 'accounts')}' ;;\n"admin user create "*) printf '%s\\n' "$@" > '${made}' ;;\nesac\n`);
-    writeFileSync(join(root, 'bin/sed'), '#!/bin/sh\n');
-    for (const name of ['forgejo', 'sed']) chmodSync(join(root, 'bin', name), 0o755);
-  });
+  let folder;
+  before(() => { root = mkdtempSync(join(tmpdir(), `konzilo-forgejo-init-${process.pid}-`)); });
   after(() => rmSync(root, { recursive: true, force: true }));
+
+  // A folder of its own for each test, with the stand-ins, each of which adds a line of its arguments
+  // to `calls`: Forgejo's command, which lists the accounts in `accounts`, makes the database, gives a
+  // key and tells a password; and the one that writes Forgejo's settings, which adds the key it is
+  // given a file of.
   beforeEach(() => {
-    for (const path of [made, secret]) rmSync(path, { force: true });
-    writeFileSync(join(root, 'accounts'), 'ID Username Email IsActive\n');
+    folder = mkdtempSync(join(root, 'site-'));
+    for (const one of ['bin', 'templates', 'gitea/data', 'gitea/custom/conf', 'tmp']) mkdirSync(join(folder, one), { recursive: true });
+    const calls = join(folder, 'calls');
+    writeFileSync(calls, '');
+    writeFileSync(join(folder, 'accounts'), NOBODY);
+    const command = (name, text) => {
+      writeFileSync(join(folder, 'bin', name), `#!/bin/sh\n${text}`);
+      chmodSync(join(folder, 'bin', name), 0o755);
+    };
+    command('forgejo', `echo "forgejo $*" >> '${calls}'\ncase "$*" in\n"admin user list --admin") cat '${join(folder, 'accounts')}' ;;\nmigrate) touch '${join(folder, 'gitea/data/gitea.db')}' ;;\n"generate secret SECRET_KEY") printf %s 'a key made up' ;;\n"admin user create "*) echo "generated random password is 'made up'" ;;\nesac\n`);
+    command('environment-to-ini', `echo "environment-to-ini $* with $(cat "$FORGEJO__security__SECRET_KEY__FILE")" >> '${calls}'\n`);
+    command('sed', '');
   });
 
   const start = () => {
-    const script = INIT.replaceAll('/var/lib/gitea', join(root, 'gitea')).replaceAll('/konzilo/templates', join(root, 'templates')).replaceAll('/run/secrets', join(root, 'secrets'));
-    return spawnSync('sh', ['-c', script], { env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, KONZILO_ADMIN_ORIGIN: 'http://localhost:4402' }, encoding: 'utf8' });
+    const script = INIT.replaceAll('/var/lib/gitea', join(folder, 'gitea')).replaceAll('/konzilo/templates', join(folder, 'templates')).replaceAll('/tmp/', `${join(folder, 'tmp')}/`);
+    const started = spawnSync('sh', ['-c', script], { env: { ...process.env, PATH: `${join(folder, 'bin')}:${process.env.PATH}`, KONZILO_ADMIN_ORIGIN: 'http://localhost:4402', GITEA_APP_INI: '/settings/app.ini' }, encoding: 'utf8' });
+    return { ...started, calls: readFileSync(join(folder, 'calls'), 'utf8').trimEnd().split('\n').filter(Boolean) };
   };
+  const CREATE = 'forgejo admin user create --admin --username konzilo --email konzilo@localhost.invalid --random-password --random-password-length 64 --must-change-password=true';
 
-  test('makes the administrator with the password the file holds', () => {
-    writeFileSync(secret, 'a password of its own\n');
-    const started = start();
-    assert.equal(started.status, 0, started.stderr);
-    assert.match(readFileSync(made, 'utf8'), /^--username\nkonzilo$/m);
-    assert.match(readFileSync(made, 'utf8'), /^--password\na password of its own$/m);
+  test('gives a new site a key of its own before its database is made, and then makes the administrator, whose password it tells nobody', () => {
+    const { status, stdout, stderr, calls } = start();
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(calls, [
+      'forgejo generate secret SECRET_KEY',
+      'environment-to-ini --config /settings/app.ini with a key made up',
+      'forgejo migrate',
+      'forgejo admin user list --admin',
+      CREATE,
+    ]);
+    assert.equal(stdout + stderr, '');
   });
 
-  test('stops the start, names the file and says what to do, making no account, where it cannot be read or holds nothing', () => {
-    for (const [why, text, mode] of [['missing', null], ['empty', '\n', 0o600], ['another\'s', 'a password of its own\n', 0o000]]) {
-      // Root reads any file.
-      if (mode === 0o000 && process.getuid() === 0) continue;
-      if (text !== null) writeFileSync(secret, text);
-      if (text !== null) chmodSync(secret, mode);
-      const started = start();
-      assert.equal(started.status, 1, why);
-      assert.match(started.stderr, /^The file instance-password, which holds the password of Forgejo's administrator, is empty or cannot be read\. It is in .*local-secrets\/\. Write a password in it, and start the site again\.$/m, why);
-      assert.equal(existsSync(made), false, why);
-    }
+  test('leaves the key, and the administrator, as they are once they are there', () => {
+    writeFileSync(join(folder, 'gitea/data/gitea.db'), '');
+    writeFileSync(join(folder, 'accounts'), `${NOBODY}1 konzilo konzilo@localhost.invalid true\n`);
+    const { status, stderr, calls } = start();
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(calls, ['forgejo migrate', 'forgejo admin user list --admin']);
   });
 
-  test('asks for no password once the administrator is there', () => {
-    writeFileSync(join(root, 'accounts'), 'ID Username Email IsActive\n1 konzilo konzilo@localhost.invalid true\n');
-    const started = start();
-    assert.equal(started.status, 0, started.stderr);
-    assert.equal(existsSync(made), false);
+  test('makes the administrator at the next start, where the first was stopped before it had', () => {
+    writeFileSync(join(folder, 'gitea/data/gitea.db'), '');
+    assert.deepEqual(start().calls, ['forgejo migrate', 'forgejo admin user list --admin', CREATE]);
+  });
+
+  // Forgejo refuses the database until the change is done, which the next step sees to.
+  test('asks Forgejo nothing where a change of its key was stopped half-way', () => {
+    writeFileSync(join(folder, 'gitea/data/gitea.db'), '');
+    writeFileSync(join(folder, 'gitea/custom/conf', KEY_ON_ITS_WAY), 'a key\n');
+    const { status, stderr, calls } = start();
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(calls, []);
   });
 });

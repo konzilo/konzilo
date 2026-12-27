@@ -8,7 +8,7 @@
 // what the other is writing; and where one finds that the other, or the person, was there first, it
 // goes through the site once more.
 
-import { chmodSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
@@ -143,9 +143,6 @@ export function copySite({ from, to, now = Date.now }) {
 
 // An account's password of its own, by its file's name (src/people.js).
 export const OWN_PASSWORD = /^account-password-./;
-// The secret of Forgejo's first start's that stays Compose's: mounted in the folder of the copied
-// passwords, which that container only reads, on a file of its name there.
-const MOUNTED_THERE = 'forgejo-smtp-password';
 
 // Has the folder `to` hold the passwords the services are given, each file of the folder `given`,
 // and each account's own in the folder of a local copy's secrets, `folder`, and nothing else.
@@ -158,7 +155,7 @@ export function copyPasswords({ given, folder, to, now = Date.now }) {
       ...readdirSync(given).map((name) => [name, join(given, name)]),
     ]);
     for (const [path, { stat }] of there) {
-      if (!from.has(path) && path !== MOUNTED_THERE && !atWork(path, stat, now)) writing(`the password file ${path}`, () => rmSync(join(to, path), { recursive: true, force: true }));
+      if (!from.has(path) && !atWork(path, stat, now)) writing(`the password file ${path}`, () => rmSync(join(to, path), { recursive: true, force: true }));
     }
     for (const [name, file] of from) {
       const what = `the password file ${name}`;
@@ -168,12 +165,6 @@ export function copyPasswords({ given, folder, to, now = Date.now }) {
         throw unread(what, error);
       }
       putFile(file, { to, path: name, group, mode: FILE, what });
-    }
-    if (!there.has(MOUNTED_THERE)) {
-      writing(`the password file ${MOUNTED_THERE}`, () => {
-        writeFileSync(join(to, MOUNTED_THERE), '');
-        chmodSync(join(to, MOUNTED_THERE), FILE);
-      });
     }
     return true;
   });
