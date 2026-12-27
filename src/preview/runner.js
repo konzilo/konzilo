@@ -394,6 +394,21 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   };
 
+  // The ledger of a later moment's run without what it remembers of each draft whose last good page
+  // stays, but for the draft at `staying`: the post is out at that moment no more, and its page is
+  // shown in a run of its own (runAt()), so that it is there as it is now, and holds no address.
+  const withoutStaying = (ledger, staying) => {
+    const left = [...drafts].filter(([path, { stays }]) => stays && path !== staying).map(([path]) => keyOfPath(path));
+    if (ledger === null || left.length === 0) return ledger;
+    const now = runs.get(NOW)?.result.ledger.posts ?? {};
+    const posts = { ...ledger.posts };
+    for (const key of left) {
+      delete posts[key];
+      if (now[key] !== undefined) posts[key] = now[key];
+    }
+    return { ...ledger, posts };
+  };
+
   // What each post waits for now, by its source file: its moment, and whether that is assumed, or
   // that nothing known tells it.
   const waitingNow = () => new Map((runs.get(NOW)?.result.posts ?? [])
@@ -454,7 +469,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const lastGood = drafts.get(staying)?.lastGood ?? null;
     const files = lastGood === null ? input.files : input.files.map((file) => (file.path === staying ? { path: staying, contents: lastGood.contents } : file));
     const before = runBefore(key, moment, coming);
-    const given = { files, site, now: clock, ledger: ledgerFrom(before), images: input.images, documents: input.documents, design: input.design, adminHost, publicHosts, components, assume: now(), coming };
+    const given = { files, site, now: clock, ledger: moment === null ? ledgerFrom(before) : withoutStaying(ledgerFrom(before), staying), images: input.images, documents: input.documents, design: input.design, adminHost, publicHosts, components, assume: now(), coming };
     // Every saved post, as it stands at this moment. Should its check break on one, the preview
     // goes on as it was before it showed them, with the drafts someone looks at alone.
     let result;

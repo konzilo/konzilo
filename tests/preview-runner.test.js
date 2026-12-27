@@ -715,6 +715,19 @@ describe('the runs', () => {
       assert.equal(await shownIn(null), 'Last words.');
     });
 
+    test('may be at the address of one whose last good page stays, whatever else goes out at that moment', async () => {
+      files['pages/beside.md'] = sourcePost({ title: 'Beside', status: 'scheduled', date: CHRISTMAS }, 'Words.');
+      const preview = runner();
+      await preview.take(ahead({ body: 'Good words.' }));
+      await preview.take(ahead({ date: undefined }));
+      const { address, refusals } = await preview.take({ path: 'pages/other.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS, body: 'Other words.' } });
+      assert.deepEqual([address, refusals], ['/pages/ahead/?konzilo-version=pages%2Fother', []]);
+      await showInFrame(preview, '/pages/ahead/', CHRISTMAS);
+      assert.match(read('pages/ahead.md'), /Good words\./);
+      await showInFrame(preview, '/pages/ahead/', CHRISTMAS, 'pages/other.md');
+      assert.match(read('pages/ahead.md'), /Other words\./);
+    });
+
     test('has its address to itself again once the other form\'s draft is no longer kept', async () => {
       const preview = runner();
       await preview.take(ahead());
