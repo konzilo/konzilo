@@ -5,6 +5,9 @@
 // REST server answers for its own files. What restic reaches otherwise, Azure, Google Cloud Storage
 // and Swift, is not reached here.
 
+// What reached the destination's files and failed, as rclone or the server said it.
+export class PlaceFailure extends Error {}
+
 // The remote as rclone's settings in the environment make it, by a name of its own.
 const REMOTE = 'place';
 const remoteOf = (settings) => Object.fromEntries(Object.entries(settings).map(([name, value]) => [`RCLONE_CONFIG_${REMOTE.toUpperCase()}_${name}`, value]));
@@ -38,8 +41,10 @@ function restPlace(address, { RESTIC_REST_USERNAME: user, RESTIC_REST_PASSWORD: 
   const name = user ?? decodeURIComponent(url.username);
   url.username = '';
   const ask = async (path, init = {}) => {
-    const answer = await get(new URL(path, url), { ...init, headers: { accept: 'application/vnd.x.restic.rest.v2', ...(name ? { authorization: `Basic ${Buffer.from(`${name}:${password ?? ''}`).toString('base64')}` } : {}) } });
-    if (!answer.ok && answer.status !== 404) throw new Error(`the server answered ${answer.status}`);
+    const answer = await Promise.resolve(get(new URL(path, url), { ...init, headers: { accept: 'application/vnd.x.restic.rest.v2', ...(name ? { authorization: `Basic ${Buffer.from(`${name}:${password ?? ''}`).toString('base64')}` } : {}) } })).catch((error) => {
+      throw new PlaceFailure(error.cause?.message ?? error.message);
+    });
+    if (!answer.ok && answer.status !== 404) throw new PlaceFailure(`the server answered ${answer.status}`);
     return answer;
   };
   return {
@@ -58,15 +63,17 @@ function restPlace(address, { RESTIC_REST_USERNAME: user, RESTIC_REST_PASSWORD: 
 
 // The files of the repository `repository`, or null where they are not reached here: { files({ deep }),
 // read(path), remove(path) }, each path as restic lays a repository out, `keys/<ID>`, one file twice
-// where the storage keeps two of one name, and those of its own folder alone where not `deep`. `run(args, environment)`: rclone, giving { status, out,
-// said }.
+// where the storage keeps two of one name, and those of its own folder alone where not `deep`. Each
+// throws a PlaceFailure where it fails. `run(args, environment)`: rclone, giving { status, out, said }.
 export function placeOf(repository, { variables = {}, sshConfig, run, get = fetch }) {
   if (repository.startsWith('rest:')) return restPlace(repository.slice('rest:'.length), variables, get);
   const at = rcloneOf(repository, { variables, sshConfig });
   if (at === null) return null;
   const rclone = async (...args) => {
-    const done = await run(args, at.environment);
-    if (done.status !== 0) throw new Error(done.said.trim().split('\n').at(-1) || `rclone ended with ${done.status}`);
+    const done = await run(args, at.environment).catch((error) => {
+      throw new PlaceFailure(error.message);
+    });
+    if (done.status !== 0) throw new PlaceFailure(done.said.trim().split('\n').at(-1) || `rclone ended with ${done.status}`);
     return done.out;
   };
   return {

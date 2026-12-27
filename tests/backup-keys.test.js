@@ -41,7 +41,14 @@ const say = (lines) => { process.stdout.write(lines.map((line) => line + '\\n').
 const listed = (type) => (fs.existsSync(at(type)) ? fs.readdirSync(at(type)).sort() : []);
 const ids = fs.existsSync(at('order')) ? JSON.parse(fs.readFileSync(at('order'), 'utf8')).filter((id) => listed('keys').includes(id)) : listed('keys');
 const keyOf = (id) => JSON.parse(fs.readFileSync(at('keys', id), 'utf8'));
-if (!fs.existsSync(at('config'))) fail(words[0] === 'init' ? 1 : 10, words[0] === 'init' ? 'Fatal: create key in repository failed: repository already contains keys' : 'Fatal: repository does not exist');
+if (!fs.existsSync(at('config'))) {
+  if (words[0] !== 'init') fail(10, 'Fatal: repository does not exist');
+  if (listed('keys').length > 0 || fs.existsSync(at('phantom'))) fail(1, 'Fatal: create key in repository failed: repository already contains keys');
+  fs.writeFileSync(at('keys', 'f'.repeat(64)), JSON.stringify({ password: fs.readFileSync(process.env.RESTIC_PASSWORD_FILE, 'utf8').trim(), master: 'N', created: '2026-12-01 03:00:00' }));
+  fs.writeFileSync(at('config'), 'N');
+  fs.rmSync(at('order'));
+  process.exit(0);
+}
 const password = fs.readFileSync(process.env.RESTIC_PASSWORD_FILE, 'utf8').trim();
 const hinted = value('--key-hint') === null ? [] : ids.filter((id) => id.startsWith(value('--key-hint')));
 const opener = [...(hinted.length === 1 ? hinted : []), ...ids].find((id) => keyOf(id).password === password);
@@ -72,12 +79,25 @@ if (command === 'repair') { if (unread('index').length > 0) fail(1, 'ciphertext 
 process.exit(0);
 `);
 chmodSync(RESTIC, 0o755);
-// rclone, which lists the folder a remote stands for, and its configuration as often as \`twice\` says.
+// rclone, which lists the folder a remote stands for, its configuration twice where a file `twice`
+// is there, reads a file and takes one away. A file `out-of-reach` stands for a storage that does
+// not answer it, and `taken` for another run that takes the same file away first.
 const RCLONE = join(folder, 'rclone');
 writeFileSync(RCLONE, `#!/usr/bin/env node
 const fs = require('node:fs');
-const root = process.argv.at(-1).replace(/^place:/, '');
-process.stdout.write(fs.readdirSync(root).flatMap((name) => (name === 'config' && fs.existsSync(root + '/twice') ? [name, name] : [name])).join('\\n') + '\\n');
+const path = require('node:path');
+const [command] = process.argv.slice(2);
+const named = process.argv.at(-1).replace(/^place:/, '');
+const fail = (said) => { process.stderr.write(said + '\\n'); process.exit(1); };
+const root = command === 'lsf' ? named : path.dirname(path.dirname(named));
+if (fs.existsSync(path.join(root, 'out-of-reach'))) fail('Failed to lsf: the storage does not answer');
+if (command === 'cat') process.stdout.write(fs.readFileSync(named));
+if (command === 'deletefile') { fs.rmSync(named); if (fs.existsSync(path.join(root, 'taken'))) fail('Failed to deletefile: object not found'); }
+if (command === 'lsf') {
+  const standsFor = ['order', 'twice', 'phantom', 'taken'];
+  const files = fs.readdirSync(root, { recursive: process.argv.includes('--recursive') }).filter((name) => !standsFor.includes(name) && fs.statSync(path.join(root, name)).isFile());
+  process.stdout.write(files.flatMap((name) => (name === 'config' && fs.existsSync(path.join(root, 'twice')) ? [name, name] : [name])).map((name) => name + '\\n').join(''));
+}
 `);
 chmodSync(RCLONE, 0o755);
 const KEY = join(folder, 'key');
@@ -173,6 +193,29 @@ test('leaves a wrong key whose maker may not be done, one another works beside, 
   assert.deepEqual(keysAt(once), [RIGHT]);
 });
 
+test('goes on by the right key where what else the destination holds cannot be told', async () => {
+  const root = destination({ files: { 'out-of-reach': '' } });
+  const told = [];
+  const restic = own(`rclone:place:${root}`, { told });
+  assert.equal(await restic.ready(), 'opened');
+  assert.deepEqual(told.map(({ key, stays }) => [key, stays]), [[WRONG, 'Failed to lsf: the storage does not answer']]);
+  assert.deepEqual([keysAt(root), await restic.snapshots()], [[WRONG, RIGHT], []]);
+});
+
+test('takes away a key that opened the destination until another was made over it, in the same run', async () => {
+  const NEWER = `e7${'d'.repeat(62)}`;
+  const root = destination({ keys: [{ id: RIGHT, master: 'B' }, { id: OWNERS, master: 'B', password: 'an owner\'s' }] });
+  const [known, told] = [{}, []];
+  await own(root, { known, told }).ready();
+  assert.deepEqual(told, []);
+  writeFileSync(join(root, 'keys', NEWER), JSON.stringify({ password: 'the-backups-key', master: 'C', created: ago(HOUR) }));
+  writeFileSync(join(root, 'order'), JSON.stringify([RIGHT, OWNERS, NEWER]));
+  writeFileSync(join(root, 'config'), 'C');
+  await own(root, { known, told }).ready();
+  assert.deepEqual(told.map(({ key, removed }) => [key, removed]), [[RIGHT, true]]);
+  assert.deepEqual(keysAt(root), [OWNERS, NEWER]);
+});
+
 test('says that nothing opens a destination, changes nothing there, and looks for a key no more often than each hour', async () => {
   const root = destination({ keys: [{ id: WRONG, master: 'A' }, { id: RIGHT, master: 'B' }, { id: OWNERS, master: 'C', password: 'an owner\'s' }], files: { config: 'C' } });
   const known = {};
@@ -222,4 +265,32 @@ test('reads and removes a REST server\'s files as restic\'s own protocol has the
   } finally {
     server.close();
   }
+});
+
+// A destination that holds the key above and nothing else, made `age` ms ago.
+function keysAlone(age = HOUR) {
+  const root = destination({ keys: [] });
+  rmSync(join(root, 'config'));
+  writeFileSync(join(root, 'keys', WRONG), JSON.stringify({ ...JSON.parse(MADE), created: new Date(Date.now() - age).toISOString() }));
+  return root;
+}
+const PHRASE = join(folder, 'phrase');
+writeFileSync(PHRASE, 'correct horse battery staple\n');
+
+test('makes a destination anew that holds a key and nothing else, also where another run takes the same key away first', async () => {
+  for (const taken of [false, true]) {
+    const root = keysAlone();
+    if (taken) writeFileSync(join(root, 'taken'), '');
+    const told = [];
+    assert.equal(await own(root, { key: PHRASE, told }).ready(), 'made');
+    assert.deepEqual(told.map(({ key, alone }) => [key, alone]), [[WRONG, true]]);
+    assert.deepEqual(keysAt(root), ['f'.repeat(64)]);
+  }
+});
+
+test('gives up a destination restic finds keys in and nothing lists any of, in place of trying for ever', { timeout: 60_000 }, async () => {
+  const root = destination({ keys: [] });
+  rmSync(join(root, 'config'));
+  writeFileSync(join(root, 'phantom'), '');
+  await assert.rejects(own(root, { key: PHRASE }).ready(), { reason: 'restic', message: /repository already contains keys/ });
 });

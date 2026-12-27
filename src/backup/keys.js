@@ -67,8 +67,9 @@ export async function rightKey(wrong, restic) {
   return null;
 }
 
-// Each key but `right` and those of `known` that the backup's key opens and that does not open the
-// configuration, { key, created }, its ID and when it was made; what is no such key is added to `known`, since a key never changes.
+// Each key but `right`, the one that opens the configuration, and those of `known` that the backup's
+// key opens and that does not open the configuration, { key, created }, its ID and when it was made.
+// What is no such key is added to `known`, since it is none for as long as `right` opens it.
 export async function wrongKeys(right, known, restic) {
   const { keys } = await openedBy(right, restic);
   const wrong = [];

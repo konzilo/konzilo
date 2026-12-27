@@ -33,7 +33,7 @@ describe('a backup destination, in each state it may be left in', () => {
     return done.stdout;
   };
   // What the state `name` came to, as destination-states.mjs says it.
-  const state = (name) => JSON.parse(docker(['run', '--rm', '--network', 'none', '--volume', `${core}acceptance/lib/destination-states.mjs:/states.mjs:ro`, image, 'node', '/states.mjs', name]));
+  const state = (name) => JSON.parse(docker(['run', '--rm', '--network', 'none', '--volume', `${core}acceptance/lib:/states:ro`, image, 'node', '/states/destination-states.mjs', name]));
 
   before(() => {
     image = candidateOf()?.images?.backup ?? null;

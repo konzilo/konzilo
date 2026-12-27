@@ -1,12 +1,6 @@
 // The states a backup destination may be left in (ADR 0099), each made by restic itself in the
 // backup's image, and what the backup's own module then makes of it. backup-destination.test.js runs
 // this in a container of that image, a state by its name, and reads what it says as JSON.
-//
-// restic makes a repository as it is told, locking nothing: it looks for one, finds none, writes a
-// key and then the configuration. One that is held still between its look and its key, while another
-// makes the repository, is two that made it at once, as often as it is tried. When a key was made
-// stands in its file beside what the password opens, and the file goes by its digest, so that one
-// made now is one made an hour ago with that moment set back and its name made anew.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -17,6 +11,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { text } from 'node:stream/consumers';
 
+import { byHand, HOUR } from './made-twice.mjs';
 import { readySsh, resticOf } from '/konzilo/src/backup/restic.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'destination-states-'));
@@ -24,60 +19,11 @@ const KEY = join(folder, 'key');
 writeFileSync(KEY, 'the backup\'s own key\n');
 const OTHER_KEY = join(folder, 'other-key');
 writeFileSync(OTHER_KEY, 'an owner\'s own passphrase\n');
-const HOUR = 3_600_000;
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
-const environmentOf = (repository, key = KEY) => ({ PATH: process.env.PATH, HOME: folder, TZ: 'UTC', RESTIC_REPOSITORY: repository, RESTIC_PASSWORD_FILE: key, RESTIC_CACHE_DIR: join(folder, 'restic-cache') });
-const restic = (repository, args, { input = '', key } = {}) => spawnSync('restic', args, { env: environmentOf(repository, key), input, encoding: 'utf8' });
-const must = (repository, args, options) => {
-  const done = restic(repository, args, options);
-  if (done.status !== 0) throw new Error(`restic ${args.join(' ')}: ${done.stderr}`);
-  return done.stdout;
-};
-const held = (repository, type) => (existsSync(join(repository, type)) ? readdirSync(join(repository, type)) : []);
+const { environmentOf, restic, must, held, archived, heldStill, untilHeld, madeTwice, setBack, anHourOld } = byHand({ folder, key: KEY });
 // Everything a destination holds but its locks, by path and digest.
 const contentsOf = (repository) => Object.fromEntries(readdirSync(repository, { recursive: true }).filter((path) => statSync(join(repository, path)).isFile()).sort().map((path) => [path, createHash('sha256').update(readFileSync(join(repository, path))).digest('hex')]));
-const archived = (repository, words, { hint = [], tag = 'konzilo-archive', name = 'acme.konzilo', time = '2026-12-01 03:00:01' } = {}) => must(repository, [...hint, 'backup', '--quiet', '--tag', tag, '--host', 'acme', '--time', time, '--stdin', '--stdin-filename', name], { input: words });
-
-// Two that make the repository at once: the first makes it whole, `between()` runs, and the second,
-// which had found none, then writes a key and a configuration of its own; gives { wrong, right },
-// the keys' IDs, of which the second opens the configuration.
-async function madeTwice(repository, between = () => {}) {
-  const second = spawn('restic', ['init', '--quiet'], { env: environmentOf(repository), stdio: 'ignore' });
-  const ended = new Promise((go) => second.on('close', go));
-  await wait(200);
-  second.kill('SIGSTOP');
-  if (held(repository, 'keys').length > 0) throw new Error('the second had written its key before it was held');
-  must(repository, ['init', '--quiet']);
-  const [wrong] = held(repository, 'keys');
-  await between();
-  second.kill('SIGCONT');
-  if (await ended !== 0) throw new Error('the second did not make it');
-  return { wrong, right: held(repository, 'keys').find((id) => id !== wrong) };
-}
-
-// Sets back when the key `id` was made by `ms`, and gives its new ID.
-function setBack(repository, id, ms) {
-  const file = join(repository, 'keys', id);
-  const key = JSON.parse(readFileSync(file, 'utf8'));
-  key.created = new Date(Date.parse(key.created) - ms).toISOString();
-  const bytes = JSON.stringify(key);
-  const name = createHash('sha256').update(bytes).digest('hex');
-  rmSync(file, { force: true });
-  writeFileSync(join(repository, 'keys', name), bytes);
-  return name;
-}
-
-// The same destination with both keys made an hour ago and more, listed so that restic tries the
-// wrong one first, or not, as `wrongFirst` says.
-function anHourOld(repository, { wrong, right }, { wrongFirst }) {
-  const kept = setBack(repository, right, HOUR);
-  for (let id = wrong, tries = 1; tries < 200; tries += 1) {
-    id = setBack(repository, id, tries === 1 ? HOUR : 1000);
-    if ((restic(repository, ['list', 'keys', '--no-lock']).status !== 0) === wrongFirst) return { wrong: id, right: kept };
-  }
-  throw new Error('restic never tried the keys in that order');
-}
 
 // The backup's own module for `repository`, for the site `site`, with what it tells of its keys.
 const ownOf = (repository, { site = 'acme', cache = join(folder, 'cache'), told = [], settles = 0, ...rest } = {}) => resticOf({ repository, key: KEY, cache, home: folder, site, settles, onKeys: (one) => told.push(one), ...rest });
@@ -199,31 +145,33 @@ const STATES = {
   // was killed while its restic made one, which goes on.
   async 'made at once'() {
     const both = place('both');
-    const sites = ['one', 'two'].map((site) => ownOf(both, { site, cache: place(`cache-${site}`), settles: 5000 }));
-    const came = await Promise.all(sites.map(async (own, at) => {
-      await wait(at * 300);
-      return own.ready();
-    }));
-    const file = place('archive');
-    writeFileSync(file, 'an archive');
-    for (const own of sites) await own.send(file, { time: new Date() });
+    let sites;
+    const came = await untilHeld(both, async (ms) => {
+      sites = ['one', 'two'].map((site) => ownOf(both, { site, cache: place(`cache-${site}-${ms}`), settles: 5000 }));
+      const each = await Promise.all(sites.map(async (own, at) => {
+        await wait(at * ms);
+        return own.ready();
+      }));
+      return held(both, 'keys').length === 2 ? each : null;
+    });
+    writeFileSync(place('archive'), 'an archive');
+    for (const own of sites) await own.send(place('archive'), { time: new Date() });
     const read = [];
     for (const own of sites) read.push((await own.snapshots()).length);
 
     const killed = place('killed');
-    const orphan = spawn('restic', ['init', '--quiet'], { env: environmentOf(killed), stdio: 'ignore' });
-    const ended = new Promise((go) => orphan.on('close', go));
-    await wait(200);
-    orphan.kill('SIGSTOP');
-    const own = ownOf(killed, { settles: 5000 });
-    const ready = own.ready();
-    await wait(2500);
-    orphan.kill('SIGCONT');
-    await ended;
-    const came2 = await ready;
+    const { own, ready } = await untilHeld(killed, async (ms) => {
+      const orphan = await heldStill(killed, ms);
+      const next = ownOf(killed, { settles: 5000 });
+      const began = next.ready();
+      await wait(2500);
+      const wentOn = await orphan.goesOn();
+      const made = await began;
+      return wentOn && held(killed, 'keys').length === 2 ? { own: next, ready: made } : null;
+    });
     const right = held(killed, 'keys').find((id) => restic(killed, ['--key-hint', id, 'list', 'keys', '--no-lock']).status === 0);
     const after = await backedUp(killed, own, { hint: ['--key-hint', right] });
-    return { came: came.sort(), read, keys: held(both, 'keys').length, killed: { ...after, ready: came2, keys: after.keys.length } };
+    return { came: came.sort(), read, keys: held(both, 'keys').length, killed: { ...after, ready, keys: after.keys.length } };
   },
   // One that holds a key and nothing else, reached in each way its files are, and what an ordinary
   // backup to one with one key asks a server for.
@@ -297,28 +245,34 @@ const STATES = {
     await own.forgetPurges();
     return { none, kept: (await own.purges()).purges.map(({ id }) => id), archives: (await own.snapshots()).length };
   },
-  // The mending killed after each of restic's calls in turn, and done again.
+  // The mending killed after each of restic's calls in turn, and done again: a few at once, each a
+  // process of its own, until one is let through whole.
   async 'stopped'() {
     const from = place('from');
-    const { wrong, right } = await madeTwice(from, () => archived(from, 'the first archive'));
-    const keys = anHourOld(from, { wrong, right }, { wrongFirst: false });
+    const keys = anHourOld(from, await madeTwice(from, () => archived(from, 'the first archive')), { wrongFirst: false });
     const stops = [];
-    for (let after = 1; after < 40; after += 1) {
-      const repository = place(`stopped-${after}`);
-      cpSync(from, repository, { recursive: true });
-      const left = place(`left-${after}`);
-      writeFileSync(left, String(after));
-      const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
-        import { readySsh, resticOf } from '/konzilo/src/backup/restic.js';
-        await resticOf(${JSON.stringify({ repository, key: KEY, cache: join(folder, 'cache'), home: folder, site: 'acme', settles: 0, command: KILLS, variables: { STOPS_AFTER: left } })}).ready();
-      `], { encoding: 'utf8' });
-      const opens = restic(repository, ['--key-hint', keys.right, 'list', 'keys', '--no-lock']).status === 0;
-      const done = await backedUp(repository, ownOf(repository));
-      stops.push({ killed: run.signal === 'SIGKILL', opens, ...done, keys: done.keys.length === 1 && done.keys[0] === keys.right });
-      rmSync(repository, { recursive: true, force: true });
-      if (run.status === 0) break;
+    for (let after = 1; after < 40 && !stops.some(({ killed }) => !killed); after += 4) {
+      stops.push(...await Promise.all([0, 1, 2, 3].map(async (more) => {
+        const child = spawn(process.execPath, [import.meta.filename, 'stopped after', from, String(after + more), keys.right], { stdio: ['ignore', 'pipe', 'inherit'] });
+        return JSON.parse(await text(child.stdout));
+      })));
     }
-    return stops;
+    // Those told to stop after the last call were let through.
+    return stops.slice(0, stops.findIndex(({ killed }) => !killed) + 1);
+  },
+  // A copy of `from` whose mending is killed after `after` calls, and which the next backup mends.
+  async 'stopped after'(from, after, right) {
+    const repository = place('repository');
+    cpSync(from, repository, { recursive: true });
+    writeFileSync(place('left'), after);
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { resticOf } from '/konzilo/src/backup/restic.js';
+      await resticOf(${JSON.stringify({ repository, key: KEY, cache: join(folder, 'cache'), home: folder, site: 'acme', settles: 0, command: KILLS, variables: { STOPS_AFTER: place('left') } })}).ready();
+    `], { encoding: 'utf8' });
+    if (run.signal !== 'SIGKILL' && run.status !== 0) throw new Error(`the mending failed: ${run.stderr}`);
+    const opens = restic(repository, ['--key-hint', right, 'list', 'keys', '--no-lock']).status === 0;
+    const done = await backedUp(repository, ownOf(repository));
+    return { killed: run.signal === 'SIGKILL', opens, ...done, keys: done.keys.length === 1 && done.keys[0] === right };
   },
 };
 
@@ -343,7 +297,7 @@ process.exit(require('node:child_process').spawnSync('restic', process.argv.slic
 `, { mode: 0o755 });
 
 try {
-  process.stdout.write(JSON.stringify(await STATES[process.argv[2]]()));
+  process.stdout.write(JSON.stringify(await STATES[process.argv[2]](...process.argv.slice(3))));
 } finally {
   rmSync(folder, { recursive: true, force: true });
 }
