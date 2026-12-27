@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
-import { coreSteps } from '../src/migrations/core-steps.js';
+import { coreSteps, notesOfFiles } from '../src/migrations/core-steps.js';
 import { readSiteDescription } from '../src/site-description.js';
 
 const SITE = { languages: [{ locale: 'en_GB', tag: 'en-GB', main: true }, { locale: 'sv_SE', tag: 'sv-SE', main: false }] };
@@ -42,6 +42,18 @@ describe('the core\'s steps for the site\'s design', () => {
   });
 });
 
+describe('a file one of the core\'s steps fails on', () => {
+  test('is left as it is and named by its path, and stops no other', () => {
+    const site = readSiteDescription(siteDescriptionFileOf('/a-folder-without-templates'));
+    const list = (name) => `---\ntitle: News\n---\n::post-list{type="article" presentation="${name}"}\n`;
+    const files = [{ path: 'design/design.json', text: `${JSON.stringify({ konzilo: '0.45', values: {} })}\n` }, { path: 'pages/bbbbbbbbbbbb.md', text: list('list') }];
+    const designSteps = [{ release: '0.46', forward: () => { throw new Error('no such value'); } }];
+    const { changed, notes } = coreSteps(files, site, { builtIn: true, runs: '0.47', designSteps });
+    assert.deepEqual(changed, [{ at: 1, path: 'pages/bbbbbbbbbbbb.md', text: list('rows'), by: ['post-lists'] }]);
+    assert.deepEqual(notesOfFiles(notes), ['design/design.json: the upgrade’s step ‘design’ failed on this file, so it was left as it was: no such value']);
+  });
+});
+
 describe('the core\'s step for the post lists of a site on the built-in templates', () => {
   const site = readSiteDescription(siteDescriptionFileOf('/a-folder-without-templates'));
   const page = (body, eol = '\n') => `---\ntitle: 'News'   # as it was typed\nstatus: published\n---\n${body}\n`.replaceAll('\n', eol);
@@ -53,6 +65,19 @@ describe('the core\'s step for the post lists of a site on the built-in template
       { at: 0, path: 'pages/aaaaaaaaaaaa.md', text: page('One.\n\n::post-list{type="article" number="3" presentation="rows" empty="None yet"}\n\nTwo.', '\r\n'), by: ['post-lists'] },
     ]);
     assert.deepEqual(brought('::post-list{type="article" presentation="cards" columns="3"}\n\n::post-list{type="article" presentation="list"}'), [page('::post-list{type="article" presentation="cards"}\n\n::post-list{type="article" presentation="rows"}')]);
+  });
+
+  test('finds a list after whatever ends the lines before it, and leaves each line end as it was', () => {
+    const list = '::post-list{type="article" presentation="list" date="true"}';
+    const rows = '::post-list{type="article" presentation="rows"}';
+    for (const written of [
+      (one) => page(`a\rb\rc\rd\n\n${one}`),
+      (one) => page(`One \r two, 🏮.\n\n${one}\n\nThree.`),
+      (one) => page(`One.\r\r${one}\r\r${one}\r\rTwo.`),
+      (one) => page(`One.\rTwo.\n\n${one}\n\nThree.\r\n${one}`, '\r\n'),
+      (one) => page(`One.\u0085Two.\u2028Three.\n\n${one}`),
+      (one) => `\uFEFF${page(`One.\r\n\r\n> ${one}`)}`,
+    ]) assert.deepEqual(over(written(list)).map(({ text }) => text), [written(rows)], JSON.stringify(written(list)));
   });
 
   test('reaches a list in a landing page and in a coming version', () => {

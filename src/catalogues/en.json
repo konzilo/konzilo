@@ -2941,6 +2941,7 @@
   "warning.legal-missing": "the site asks for consent, and has no {page} to link to; choose one among the legal pages",
   "warning.publisher-missing": "the site has no publisher’s name, so the footer shows none of its details; give it one, or a title for the site",
   "warning.publisher-country-missing": "the publisher’s postal address has no country, so search engines take it as incomplete: choose the country from the list under Search and sharing",
+  "migration.step-failed": "the upgrade’s step ‘{step}’ failed on this file, so it was left as it was: {detail}",
   "migration.publisher-country": "the upgrade could not tell which country is meant by {names}, so it left the publisher’s country empty: choose the country from the list under Search and sharing",
   "warning.departure-service": "the departure names the service {service}, which no page of the site lets a visitor reach",
   "warning.departure-tracker": "the departure counts without storage only with Matomo’s own tracker, which the site settings do not choose, so nothing counts before consent",

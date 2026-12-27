@@ -19,17 +19,15 @@ const NAMED = new Map([['list', 'rows'], ['cards', 'cards']]);
 const GONE = new Set(['date', 'excerpt', 'columns']);
 
 const OPENING = '::post-list{';
-const FRONTMATTER = /^\uFEFF?---\r?\n(?:[\s\S]*?\r?\n)?---(?:\r?\n|$)/;
-
 const listsIn = (node) => [
   ...(node.type === 'leafDirective' && node.name === 'post-list' ? [node] : []),
   ...(node.children ?? []).flatMap(listsIn),
 ];
 
-// The line `line`, on which a list drawn by the presentation `name` opens at `from`, as Konzilo names it.
-function named(line, from, name) {
-  if (!line.startsWith(OPENING, from)) return line;
-  const open = from + OPENING.length - 1;
+// The list `line`, drawn by the presentation `name`, as Konzilo names it.
+function named(line, name) {
+  if (!line.startsWith(OPENING)) return line;
+  const open = OPENING.length - 1;
   let brought = line;
   for (const { name: attribute, from: at, end } of [...attributesWritten(line, open)].reverse()) {
     if (attribute === 'presentation' && NAMED.get(name) !== name) brought = `${brought.slice(0, at)}presentation="${NAMED.get(name)}"${brought.slice(end)}`;
@@ -41,6 +39,21 @@ function named(line, from, name) {
   return brought;
 }
 
+// Where each place in `body`, in the order they are asked for, stands in `text`, the file postParts()
+// read it from, whose end it is: postParts() leaves out a mark of the byte order and makes each `\r\n`
+// `\n`, and nothing else.
+function placesIn(text, body) {
+  const mark = text.startsWith('\uFEFF') ? 1 : 0;
+  // Where in what was read each line end stands that lost its `\r`.
+  const shorter = [...text.matchAll(/\r\n/g)].map(({ index }, before) => index - before - mark);
+  const from = text.length - mark - shorter.length - body.length;
+  let passed = 0;
+  return (offset) => {
+    while (shorter[passed] < from + offset) passed += 1;
+    return mark + from + offset + passed;
+  };
+}
+
 // The source file of a post, `text`, with its lists named as Konzilo names them, every other byte as it
 // was, or `text` itself where there is none to name, or where the intake cannot read the file. A list
 // is what the site's own reader reads as one, so one shown in a code block stays as it is.
@@ -48,10 +61,16 @@ export function listsNamed(text) {
   if (!text.includes(OPENING)) return text;
   const { fields, body } = postParts(text);
   if (fields === undefined) return text;
-  const head = FRONTMATTER.exec(text)[0];
-  const lines = text.slice(head.length).split('\n');
-  for (const { attributes, position: { start } } of listsIn(reader.tree(body, { math: false }))) {
-    if (NAMED.has(attributes?.presentation)) lines[start.line - 1] = named(lines[start.line - 1], start.column - 1, attributes.presentation);
+  const placeOf = placesIn(text, body);
+  const lists = listsIn(reader.tree(body, { math: false })).filter(({ attributes }) => NAMED.has(attributes?.presentation));
+  let brought = '';
+  let written = 0;
+  for (const { attributes, position: { start } } of lists.sort((a, b) => a.position.start.offset - b.position.start.offset)) {
+    const at = placeOf(start.offset);
+    // A list stands on one line, whichever line end that has.
+    const [line] = /^[^\r\n]*/.exec(text.slice(at));
+    brought += `${text.slice(written, at)}${named(line, attributes.presentation)}`;
+    written = at + line.length;
   }
-  return `${head}${lines.join('\n')}`;
+  return `${brought}${text.slice(written)}`;
 }

@@ -7,7 +7,7 @@
 
 import { holdsOwnTemplates } from '../built-in-templates.js';
 import { isObject } from '../checks.js';
-import { coreSteps } from '../migrations/core-steps.js';
+import { coreSteps, notesOfFiles } from '../migrations/core-steps.js';
 import { placeOf, textOf, valueOf } from '../migrations/files.js';
 import { stepRunner } from '../migrations/steps.js';
 
@@ -43,7 +43,9 @@ export function forwardTexts({ steps, reachedAt, warn = console.error }) {
     const texts = files.map(({ text }) => text);
     if (steps === null || files.length === 0) return texts;
     try {
-      for (const { at, text } of steps.core(files).changed) texts[at] = text;
+      const core = steps.core(files);
+      for (const line of notesOfFiles(core.notes)) warn(line);
+      for (const { at, text } of core.changed) texts[at] = text;
       const highest = steps.highest();
       if (highest === 0) return texts;
       const from = await Promise.all(files.map(({ commit }, at) => (texts[at] === null ? highest : reachedAt(commit))));
