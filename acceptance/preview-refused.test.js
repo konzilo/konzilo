@@ -30,12 +30,13 @@ const ON_THE_PAGE = 60_000;
 const REDRAWS = 4;
 
 // A section and a card, each with one setting of two values, which a design draws with a class
-// of its own; the section places its block's mark itself, and the card leaves it to the core.
+// of its own; the section is a band across the page, `kz-band`, and places its block's mark itself,
+// and the card leaves it to the core.
 const COMPONENTS = {
   'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } },
   'site-card': { label: 'Card', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'], default: 'calm' } } },
 };
-const SECTION = '<section class="site-section" data-surface={Astro.props.surface} data-konzilo-block={Astro.props["data-konzilo-block"]}><slot /></section>\n';
+const SECTION = '<section class="kz-band site-section" data-surface={Astro.props.surface} data-konzilo-block={Astro.props["data-konzilo-block"]}><slot /></section>\n';
 const CARD = '<div class="site-card" data-tone={Astro.props.tone}><slot /></div>\n';
 // The site's own check: a section holds something.
 const CHECKS = "export function componentProblems(name, attributes, blocks) {\n  return name === 'site-section' && blocks.length === 0 ? ['a section needs something in it'] : [];\n}\n";
