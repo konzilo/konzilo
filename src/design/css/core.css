@@ -38,6 +38,10 @@
     overflow-wrap: normal;
   }
   .kz-body-text pre code { font-size: inherit; }
+  /* Paper does not scroll, so a line of code longer than its box goes on in the next line there. */
+  @media print {
+    .kz-body-text pre { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+  }
   /* A task list: a box in place of the bullet, item by item, so an item that is no task keeps its bullet. The box hangs
      where a bullet would, with the item's words lined up with the others', and is centred on the first line, in a
      paragraph too where the reader writes a loose list. */

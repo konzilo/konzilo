@@ -26,7 +26,7 @@ import { surfaceOf } from '../directives/surfaces.js';
 import { breadcrumbProps } from '../frame/design-props.js';
 import { heroBand, heroHtml } from './hero.js';
 import { narrowestVersion, oneColor } from './one-color.js';
-import { actionLink, actionsRow, asideBlock, breakable, eyebrowLook, grouped, headingGroup, headingLook, headingsMenu, readingArea } from './pieces.js';
+import { actionLink, actionsRow, asideBlock, breakable, callout as drawnCallout, calloutLook, eyebrowLook, grouped, headingGroup, headingLook, headingsMenu, readingArea, sidenote as drawnSidenote } from './pieces.js';
 import { LOGO, LOGOS, SERIES_ROWS, cornerToCorner, imageSizes, ratioFrom, teaserPictures } from '../images.js';
 import presentations from '../../format/konzilo-components/presentations.json' with { type: 'json' };
 import {
@@ -716,39 +716,33 @@ function aside(attrs, blocks, ctx) {
 
 // ---------- callout ----------
 
-// The icon of each status.
-const STATUS_ICONS = Object.freeze({ info: 'info', success: 'circle-check', warning: 'triangle-alert', error: 'circle-x' });
+// A heading's words and level, as a piece takes them; none where there is no heading.
+const headingOf = (node) => (node ? { heading: inner(node), level: levelOf(node) } : {});
 
-// The status is told by its icon's name where the callout has a title of its own, and else in words in the title's place,
-// beside an icon that then is decoration. Its title is the heading it begins with, after any eyebrows; a heading further
-// down belongs to the text.
+// Its title is the heading it begins with, after any eyebrows; a heading further down belongs to the text.
 function callout(attrs, blocks, ctx) {
-  const status = Object.hasOwn(STATUS_ICONS, attrs.status) ? attrs.status : 'info';
-  const style = attrs.style === 'outlined' ? 'outlined' : 'filled';
-  const surface = style === 'filled' ? `status-${status}` : undefined;
+  const { status, style, surface = ctx.ground } = calloutLook(attrs);
   const at = blocks.findIndex((node) => !isEyebrow(node));
   const title = isHeading(blocks[at]) ? blocks[at] : null;
-  const eyebrows = title ? blocks.slice(0, at) : [];
-  const look = { class: 'kz-callout-title', 'data-konzilo-type': 'heading-6' };
-  const heading = title && tag(title.tagName, { ...look, ...headingAttributes(title) }, inner(title));
-  const text = renderBlocks(title ? blocks.slice(at + 1) : blocks, placed(within(ctx, surface ?? ctx.ground), 'callout'));
-  return tag('div', { class: 'kz-callout', role: 'note', 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
-    tag('div', { class: 'kz-callout-heading' },
-      iconHtml(STATUS_ICONS[status], 'kz-callout-icon', title ? ctx.words[status] : undefined),
-      eyebrows.length ? headingGroup({ eyebrows: eyebrows.map(wordsOf), heading }) : heading ?? tag('p', look, escapeText(ctx.words[status]))),
-    text === '' ? '' : tag('div', { class: 'kz-callout-content kz-body-text' }, text));
+  const html = renderBlocks(title ? blocks.slice(at + 1) : blocks, placed(within(ctx, surface), 'callout'));
+  return drawnCallout({ status, style, ...headingOf(title) }, {
+    html,
+    words: ctx.words,
+    eyebrows: title ? blocks.slice(0, at).map(wordsOf) : [],
+    headingAttributes: title ? headingAttributes(title) : {},
+  });
 }
 
 // ---------- sidenote ----------
 
-// Its own paragraphs and the heading it may begin with, which is all the checks let it hold. A part's plate is drawn
-// where the note stands in the text; beside it, the stylesheet takes the plate away (sidenote.css).
+// Its own paragraphs and the heading it may begin with, which is all the checks let it hold.
 function sidenote(attrs, blocks, ctx) {
-  const plate = surfaceOf('sidenote', ctx.ground);
-  return tag('aside', { class: 'kz-sidenote', role: 'note', 'data-konzilo-type': 'small', 'data-konzilo-surface': plate },
-    blocks.map((node, index) => (index === 0 && isHeading(node)
-      ? tag(node.tagName, { class: 'kz-sidenote-heading', 'data-konzilo-type': 'heading-6', ...headingAttributes(node) }, inner(node))
-      : renderBlocks([node], within(ctx, plate)))));
+  const surface = surfaceOf('sidenote', ctx.ground);
+  const title = isHeading(blocks[0]) ? blocks[0] : null;
+  return drawnSidenote({ ...headingOf(title), surface }, {
+    html: renderBlocks(title ? blocks.slice(1) : blocks, within(ctx, surface)),
+    headingAttributes: title ? headingAttributes(title) : {},
+  });
 }
 
 // ---------- list ----------

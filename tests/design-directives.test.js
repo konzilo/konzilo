@@ -205,7 +205,7 @@ test('no class, custom property, file or export of the design is spelt colour, a
 
 // The loader every following menu ends with, word for word, so its text is the same on every page of a build, as the
 // content security policy needs; the test's components give the polyfill's address as Vite would.
-const LOADER = '<script data-konzilo-polyfill="scroll-markers">(function(){const src = "/_astro/scroll-markers-polyfill.js";\nif (!CSS.supports(\'scroll-target-group: auto\')) import(src);})();</script>';
+const LOADER = '<script data-konzilo-polyfill="scroll-markers">(function(){const src = "/_astro/scroll-markers-polyfill.js";\nif (!CSS.supports(\'scroll-target-group: auto\')) import(src).catch(() => {});})();</script>';
 
 test('each component that draws a following menu ends it with the polyfill\'s loader, and nothing else writes one', async () => {
   const loaders = (html) => html.split('data-konzilo-polyfill').length - 1;

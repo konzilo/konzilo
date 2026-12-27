@@ -52,7 +52,7 @@ const FRAMES = {
   'fact box': fromBody(`:::aside\n\nBefore.\n\n${MARKER}\n\nAfter.\n\n:::`, /<aside class="kz-fact-box"/),
   "choice's panel": fromBody(`:::choice\n\n### Yes\n\nBefore.\n\n${MARKER}\n\nAfter.\n\n### No\n\nWords.\n\n:::`, /<div class="kz-choice-panel"/),
   "question's answer": fromBody(`:::accordion{first="open"}\n\n### What does it cost?\n\nBefore.\n\n${MARKER}\n\nAfter.\n\n:::`, /<div class="kz-body-text kz-accordion-content"/),
-  callout: async () => (await render('components/Callout', { title: 'Note' }, { default: `<p>Before.</p>${TABLE}<p>After.</p>` })).replace('<div class="kz-callout"', '$& data-frame'),
+  callout: async () => (await render('components/Callout', { heading: 'Note' }, { default: `<p>Before.</p>${TABLE}<p>After.</p>` })).replace('<div class="kz-callout"', '$& data-frame'),
   'aside block on a Surface': async () => (await render('components/AsideBlock', { heading: 'Facts', surface: 'tint' }, { default: `<p>Before.</p>${TABLE}<p>After.</p>` })).replace('<aside class="kz-aside-block"', '$& data-frame'),
   "accordion's answer": fromBody(`:::accordion{first="open"}\n\n### More\n\nBefore.\n\n${MARKER}\n\nAfter.\n\n:::`, /<div class="kz-body-text kz-accordion-content"/),
   'card on a Surface': async () => `<article class="kz-card" data-konzilo-surface="raised" data-frame><h3 class="kz-card-heading">A card</h3>${TABLE}</article>`,

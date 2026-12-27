@@ -6,7 +6,7 @@ import { iconHtml } from '../directives/icons.js';
 import { escapeText, tag, voidTag } from '../render/html.js';
 import { headerWords } from '../words.js';
 import { arrangementGroups, givingWaySteps } from './header.js';
-import { polyfillScript } from './scripts.js';
+import { FETCH, polyfillScript } from './scripts.js';
 
 const link = (item, ...content) => tag('a', { href: item.href, 'aria-current': item.current ? 'page' : undefined }, ...content);
 const headingTag = (level) => `h${level}`;
@@ -119,7 +119,7 @@ function megamenuHtml({ id, items, level, numbered, languages, search, cta, abov
 // The call to action, a link, or a button that opens a dialog of the site's by its id.
 const ctaHtml = (cta, attributes = {}) => button({ ...attributes, class: 'kz-header-cta', href: cta.href, ...opens(cta.href === undefined ? cta.dialog : undefined) }, escapeText(cta.label));
 
-const TIMELINE_LACKING = 'const follows = () => { const host = document.createElement(\'span\'), tree = host.attachShadow({ mode: \'open\' }), sheet = new CSSStyleSheet(); sheet.replaceSync(\'@keyframes f { from, to { --f: 1; } } b { animation: f 1s paused both; } @container style(--f: 1) { i { --g: 1; } }\'); tree.adoptedStyleSheets = [sheet]; const child = tree.appendChild(document.createElement(\'b\')).appendChild(document.createElement(\'i\')); document.documentElement.append(host); const seen = getComputedStyle(child).getPropertyValue(\'--g\'); host.remove(); return seen.trim() === \'1\'; };\nif (!CSS.supports(\'animation-timeline: scroll()\') || !follows()) import(src);';
+const TIMELINE_LACKING = 'const follows = () => { const host = document.createElement(\'span\'), tree = host.attachShadow({ mode: \'open\' }), sheet = new CSSStyleSheet(); sheet.replaceSync(\'@keyframes f { from, to { --f: 1; } } b { animation: f 1s paused both; } @container style(--f: 1) { i { --g: 1; } }\'); tree.adoptedStyleSheets = [sheet]; const child = tree.appendChild(document.createElement(\'b\')).appendChild(document.createElement(\'i\')); document.documentElement.append(host); const seen = getComputedStyle(child).getPropertyValue(\'--g\'); host.remove(); return seen.trim() === \'1\'; };\nif (!CSS.supports(\'animation-timeline: scroll()\') || !follows()) ' + FETCH;
 
 /**
  * A page's header.
@@ -182,5 +182,5 @@ export function headerHtml(props, { above = '', below = '', fit, scrollTimeline,
   // The scroll timelines' polyfill is loaded also where the browser's style queries miss what they set, as Firefox's do,
   // which this tests as the polyfill itself does.
   sticky && scrollTimeline ? polyfillScript('scroll-timeline', scrollTimeline, TIMELINE_LACKING) : '',
-  slides && scrollState ? polyfillScript('scroll-state', scrollState, 'if (!CSS.supports(\'container-type: scroll-state\')) import(src);') : '');
+  slides && scrollState ? polyfillScript('scroll-state', scrollState, `if (!CSS.supports('container-type: scroll-state')) ${FETCH}`) : '');
 }

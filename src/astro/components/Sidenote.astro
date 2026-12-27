@@ -1,9 +1,11 @@
 ---
-// A note beside the text: place it right after the element it belongs to. `heading` with its `level`, 3 by default.
-const { heading, level = 3, class: className, ...attributes } = Astro.props;
-const Heading = `h${level}`;
+// A sidenote, a short note beside the text, as an editor's is drawn: place it right after the element it belongs to.
+// `heading` with its `level`, 3 by default; and `surface`, its plate where it stands in the text, for one on another
+// ground than the page's. Any attribute besides goes on the root, whose role is `note`.
+import { escapeText } from '../../design/render/html.js';
+import { sidenote } from '../../design/render/pieces.js';
+
+const { heading, ...props } = Astro.props;
+const html = String((await Astro.slots.render('default')) ?? '');
 ---
-<aside {...attributes} class:list={['kz-sidenote', className]} data-konzilo-type="small">
-  {heading && <Heading data-konzilo-type="heading-6">{heading}</Heading>}
-  <slot />
-</aside>
+<Fragment set:html={sidenote({ ...props, heading: heading && escapeText(heading) }, { html })} />
