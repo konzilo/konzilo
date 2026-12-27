@@ -216,7 +216,7 @@ test('passes a version that names a site\'s lists by the core\'s step where the 
 });
 
 // What such a rule comes to, no build says and no comparison of the pages' addresses shows.
-test('tells whoever updates the site of each former class and custom property in its own files, and holds none of it against the version', async () => {
+test('tells whoever updates the site of each former class and custom property in its own files, and of each package made for the core by its former name, and holds none of it against the version', async () => {
   const it = await liveSite(LIVE);
   const told = [];
   assert.deepEqual((await trialOf(it, { tell: (line) => told.push(line) })).said, []);
@@ -226,6 +226,9 @@ test('tells whoever updates the site of each former class and custom property in
   assert.deepEqual((await trialOf(it, { tell: (line) => told.push(line) })).said, []);
   assert.equal(told[0], 'src/own.css:1: warning: the class konzilo-form is kz-form now');
   assert.equal(told.length, 2, told.join('\n'));
+  writeFileSync(join(it.site, 'package-lock.json'), '{ "packages": { "node_modules/acme-cards": { "version": "1.2.0", "peerDependencies": { "@kntnt/konzilo": ">=0.41" } } } }\n');
+  assert.deepEqual((await trialOf(it, { tell: (line) => told.push(line) })).said, []);
+  assert.match(told.at(-1), /^package-lock\.json:1: warning: the package acme-cards 1\.2\.0 is made for @kntnt\/konzilo, /);
 });
 
 test('fails a version that loses an address, but where its redirects lead on from it', async () => {

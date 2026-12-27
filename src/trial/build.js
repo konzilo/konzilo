@@ -22,6 +22,7 @@ import { holdsOwnTemplates } from '../built-in-templates.js';
 import { adminPaths } from '../format/admin-path.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { INSTANCE_ACCOUNT } from '../forgejo.js';
+import { formerPackages } from '../former-packages.js';
 import { formerStyles } from '../former-styles.js';
 import { stepRunner } from '../migrations/steps.js';
 import { addressesIn, answersIn, rulesIn } from './addresses.js';
@@ -123,7 +124,8 @@ const ownFailure = (what, error) => ({ reason: { name: null, reason: what }, det
 // description, and `sources(described)` gives an entry for each data source whose module cannot be
 // loaded. `onCopied()` is told once the live site's builds are let go, and `tell(line)` what whoever
 // updates the site is to know though the version is none the worse for it: each former name the site's
-// own styles call a class or a custom property of Konzilo's by, which changes how its pages look.
+// own styles call a class or a custom property of Konzilo's by, which changes how its pages look, and
+// each package it depends on that is made for the core by its former name.
 export async function trialBuild({ work, site, live, env, limit, commands, prepare, configure, describe, sources, core, onCopied = () => {}, gitCommand, now, clock = Date.now, log = () => {}, tell = () => {}, ...held }) {
   const times = {};
   const timed = async (name, step) => {
@@ -139,7 +141,7 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
   if (was === null) return { skipped: true, worse: [], proven: null, made: null, times };
   const failed = (what, error) => ({ worse: [ownFailure(what, error)], proven: null, made: null, times });
   // Before the site can be refused for its code, so that its developer reads all there is to change.
-  formerStyles(site).forEach(tell);
+  [...formerStyles(site), ...formerPackages(site)].forEach(tell);
   try {
     await timed('prepare', () => prepare(work, site));
   } catch (error) {

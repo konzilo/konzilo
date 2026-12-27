@@ -3,6 +3,10 @@
 // installed Firefox by its channel `moz-firefox`, over WebDriver BiDi; and Safari by Apple's
 // safaridriver, which comes with it, through the suite's WebDriver client (webdriver.js).
 //
+// Where Google Chrome is not installed, Google Chrome for Testing stands in for it: Google's build of
+// each Chrome for programs to drive, which never updates itself. So what is proved is that version of
+// it, and not the Chrome people have, which the run says.
+//
 // Nobody's own browsing is touched. Chrome and Firefox start with no window shown, each on a profile
 // of its own in a temporary folder, which goes with it, beside one that already runs, and Firefox is
 // told to leave an update that waits for its next start alone, since it would be put in under the
@@ -16,9 +20,9 @@
 // they gave it to, sets: without it Safari waits, whoever asks.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, globSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import * as playwright from 'playwright-core';
 
@@ -144,9 +148,11 @@ export async function startSafari({ driver: [program, ...args] = ['/usr/bin/safa
 // `start`, as openEditor() gives one. Both `say` what the person at the computer is to know.
 // `mayDrive`: throws what it is known to wait on before anything is started, which `ready` and `open`
 // throw too. `signsIn`: how one signs in there, but for Forgejo's form, and `but`: what that leaves
-// unproved, in words that follow `passed`.
-const byPlaywright = (engine, channel, program, env = {}) => {
-  const launch = (app) => () => playwright[engine].launch({ channel, executablePath: join(app, 'Contents/MacOS', program), env: { ...process.env, ...env } });
+// unproved, in words that follow `passed`. `standIn`: what is taken where the browser itself is not
+// installed, with its own `name`, `program` and `but`, and `kept`, the patterns, from a person's home
+// folder, of where tools that drive a browser keep it.
+const byPlaywright = (engine, channel, programIn, env = {}) => {
+  const launch = (app) => () => playwright[engine].launch({ channel, executablePath: join(app, 'Contents/MacOS', programIn(app)), env: { ...process.env, ...env } });
   return {
     ready: async (app) => (await launch(app)()).close(),
     open: (app, site, start) => openEditor(engine, site, { start, launch: launch(app) }),
@@ -154,8 +160,20 @@ const byPlaywright = (engine, channel, program, env = {}) => {
 };
 
 export const BROWSERS = Object.freeze({
-  chrome: { name: 'Google Chrome', program: 'Google Chrome.app', ...byPlaywright('chromium', 'chrome', 'Google Chrome') },
-  firefox: { name: 'Firefox', program: 'Firefox.app', ...byPlaywright('firefox', 'moz-firefox', 'firefox', { MOZ_DISABLE_UPDATE_PROCESSING: '1' }) },
+  chrome: {
+    name: 'Google Chrome',
+    program: 'Google Chrome.app',
+    // Puppeteer's folder, and agent-browser's. Playwright's own is left out: its engines are the ones
+    // the acceptance suite runs in.
+    standIn: {
+      name: 'Google Chrome for Testing',
+      program: 'Google Chrome for Testing.app',
+      kept: ['.cache/puppeteer/chrome/*/*', '.agent-browser/browsers/*'],
+      but: 'in place of Google Chrome, which is not installed, so that Chrome as people have it, which updates itself, is not proved',
+    },
+    ...byPlaywright('chromium', 'chrome', (app) => basename(app, '.app')),
+  },
+  firefox: { name: 'Firefox', program: 'Firefox.app', ...byPlaywright('firefox', 'moz-firefox', () => 'firefox', { MOZ_DISABLE_UPDATE_PROCESSING: '1' }) },
   safari: {
     name: 'Safari',
     program: 'Safari.app',
@@ -184,11 +202,23 @@ export function chosen(named) {
   return named.length === 0 ? all : all.filter((one) => named.includes(one));
 }
 
-// Where `browser`, one of BROWSERS, is installed, { app, version }, in the first of `folders` that
-// holds it, or null.
-export function foundAt({ program }, { folders = ['/Applications', join(homedir(), 'Applications')] } = {}) {
-  const app = folders.map((folder) => join(folder, program)).find((one) => existsSync(one));
-  if (!app) return null;
+// The version of the program `app`, as macOS reads it, or null.
+function versionOf(app) {
   const read = spawnSync('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(app, 'Contents/Info.plist')], { encoding: 'utf8' });
-  return { app, version: read.status === 0 ? read.stdout.trim() : null };
+  return read.status === 0 ? read.stdout.trim() : null;
+}
+
+// Where `browser`, one of BROWSERS, is installed, { app, version }, in the first of `folders` that
+// holds it, or null. Where it is not, and has a stand-in, the newest of those there are, in `folders`
+// or where tools keep them below `home`, with the stand-in's own { name, but } too.
+export function foundAt({ program, standIn }, { folders = ['/Applications', join(homedir(), 'Applications')], home = homedir() } = {}) {
+  const app = folders.map((folder) => join(folder, program)).find((one) => existsSync(one));
+  if (app) return { app, version: versionOf(app) };
+  if (!standIn) return null;
+  const [newest] = [...folders, ...globSync(standIn.kept, { cwd: home }).map((folder) => join(home, folder))]
+    .map((folder) => join(folder, standIn.program))
+    .filter((one) => existsSync(one))
+    .map((one) => ({ app: one, version: versionOf(one) }))
+    .sort((a, b) => (b.version ?? '').localeCompare(a.version ?? '', 'en', { numeric: true }));
+  return newest ? { ...newest, name: standIn.name, but: standIn.but } : null;
 }

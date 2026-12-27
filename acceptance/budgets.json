@@ -73,6 +73,7 @@
     "acceptance/reading-fields.test.js": 120,
     "acceptance/redirects.test.js": 80,
     "acceptance/release-files.test.js": 40,
+    "acceptance/saves-reload.test.js": 50,
     "acceptance/scroll-together.test.js": 50,
     "acceptance/searches.test.js": 70,
     "acceptance/services.test.js": 80,

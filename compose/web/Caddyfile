@@ -27,6 +27,10 @@
 	persist_config off
 	skip_install_trust
 	import https_{$KONZILO_WEB_HTTPS:off}
+	# What this server hands on to itself, below, says whom it came from, and is believed.
+	servers unix//tmp/konzilo-saves.sock {
+		trusted_proxies_unix
+	}
 }
 
 # Misdirected, with nothing of the host's, and nothing logged.
@@ -88,6 +92,7 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 (forgejo_proxy) {
 	reverse_proxy @konzilo_write {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
 		header_up -X-Real-IP
+		header_up -X-Konzilo-Since
 		health_upstream 127.0.0.1:2081
 		health_uri /saves
 		health_interval 1s
@@ -97,6 +102,44 @@ import hosts_{$KONZILO_WEB_HTTPS:off}
 	}
 	reverse_proxy {$KONZILO_PEER_FORGEJO:http://forgejo:3000} {
 		header_up -X-Real-IP
+	}
+}
+
+# The errors of Forgejo's host. As the web server reads its settings again, which it does when a
+# release that changes its rules goes live, Caddy ends every wait of the settings it leaves, and lets
+# no request wait that meets them just then: it is an error at once, by one of the two failures a
+# request waits for, that nothing may go to Forgejo now or that no connection to it can be made,
+# before either of which nothing of the request has been sent. Such a request is handed on to this
+# server itself, by a socket that stays the same as the settings change, and waits on by those in
+# force. One that has waited its time, a minute and a half since it came, is not handed on, and
+# neither is one that met any other failure, which Forgejo may have taken all the same: no save is
+# made twice.
+(forgejo_errors) {
+	@konzilo_waits_on {
+		not method GET HEAD OPTIONS
+		expression `{err.message}.matches("^(no upstreams available$|dial )") && int({time.now.unix}) - int({vars.konzilo_since}) < 90`
+	}
+	handle @konzilo_waits_on {
+		reverse_proxy unix//tmp/konzilo-saves.sock {
+			header_up -X-Real-IP
+			header_up X-Konzilo-Since {vars.konzilo_since}
+		}
+	}
+	# Any other error as it is, which the server's log says.
+	handle {
+		error {err.message} {err.status_code}
+	}
+}
+
+# What is handed on so, each request with the second it came in: it has passed the rules of Forgejo's
+# host already. The socket is in the container's own memory, which nothing but this server reaches.
+http:// {
+	bind unix//tmp/konzilo-saves.sock
+	@konzilo_write not method GET HEAD OPTIONS
+	vars konzilo_since {header.X-Konzilo-Since}
+	import forgejo_proxy
+	handle_errors {
+		import forgejo_errors
 	}
 }
 
@@ -559,6 +602,8 @@ http://:2082 {
 {$KONZILO_HOST_GIT}:{$KONZILO_PORT_GIT} {
 	import own_hosts
 	@konzilo_write not method GET HEAD OPTIONS
+	# The second a request came in, which bounds how long it waits.
+	vars konzilo_since {time.now.unix}
 	handle {
 		# First, and inside a handle: Caddy runs `handle` before a bare `respond`.
 		@refused path_regexp (?i)^/api/v1/(users/[^/]+/tokens|user/applications|user/keys|user/gpg_keys)
@@ -603,5 +648,12 @@ http://:2082 {
 		handle {
 			respond 404
 		}
+	}
+	handle_errors {
+		# An error before any route, as the other hosts have it.
+		handle @foreign {
+			respond 421
+		}
+		import forgejo_errors
 	}
 }

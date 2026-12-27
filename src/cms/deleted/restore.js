@@ -140,7 +140,7 @@ export async function restoreDeleted({ entry, api, repository, branch, credentia
         body: JSON.stringify({ branch, message: `Restore ${collection} “${idOf(path)}”`, files: [...files, ...await outOfSets()] }),
       });
       if (answer.ok) break;
-      if (!await saveAgain(answer.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${answer.status} to the restore of ${path}`), { status: answer.status });
+      if (!await saveAgain(answer, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${answer.status} to the restore of ${path}`), { status: answer.status });
     }
     await opened();
     return { restored: true };
