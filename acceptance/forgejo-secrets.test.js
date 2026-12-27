@@ -208,7 +208,7 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
     assert.equal(exported.status, 0, exported.stderr);
     archive = join(work, 'before.konzilo');
 
-    delete site.env.COMPOSE_FILE;
+    site.env.COMPOSE_FILE = '';
     site.up();
     assert.match(site.compose('logs', 'forgejo-secrets'), /with a key of this site's own from now on\. Everybody signs in as before\./);
     await hasItsOwnKey('after the start');
