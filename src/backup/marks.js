@@ -30,6 +30,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path';
 
 import { removeMarkIf } from '../mark-file.js';
+import { purgeHeldIn } from '../purge/hold.js';
 import { heldIn, heldSeconds, secondOf } from './held-seconds.js';
 import { updateHeldIn } from './update-hold.js';
 
@@ -50,9 +51,10 @@ const json = (text) => {
   }
 };
 
-// Whether the saves are held in `folder` at the moment `at`, in ms, by a backup or by an update
-// that moves the site's data (update-hold.js), as the service asks before it saves anything itself.
-export const savesHeldIn = (folder, at = Date.now()) => heldIn(folder, SAVES_HELD, at) || updateHeldIn(folder, at);
+// Whether the saves are held in `folder` at the moment `at`, in ms, by a backup, by an update
+// that moves the site's data (update-hold.js), or by a purge as it pushes (purge/hold.js), as the
+// service asks before it saves anything itself.
+export const savesHeldIn = (folder, at = Date.now()) => heldIn(folder, SAVES_HELD, at) || updateHeldIn(folder, at) || purgeHeldIn(folder, at);
 
 // A collection, { by, id }: whom it collects for, `backup` or `export`, and an identity of its own.
 export const collectionFor = (by) => Object.freeze({ by, id: randomBytes(8).toString('hex') });

@@ -5,8 +5,9 @@
 // addresses answer as unknown, every other form's History reads as before, the role check reads
 // the same pushers, and the next build and the live preview work on the rewritten history. And: an
 // image library entry's original goes from LFS unless a current file names it, an Editor sees no
-// way to purge, others' open forms are run over or waited for, and a purge says that it waits for a
-// backup. Chromium alone runs it, since a purge is the service's, seen through a browser (ADR 0014);
+// way to purge, others' open forms are run over or waited for, a purge says that it waits for a
+// backup, and nobody takes the source's main back to an older save, which a purge alone rewrites,
+// nor changes by a merge what an Admin alone may (ADR 0008). Chromium alone runs it, since a purge is the service's, seen through a browser (ADR 0014);
 // its dialog, by the keyboard through its steps, is the one purge-passage.test.js takes in each engine.
 
 import assert from 'node:assert/strict';
@@ -388,6 +389,102 @@ describe('an Admin\'s purge', () => {
           holds('control.releaseBuilds();');
           await purgedOnPage(anna.page, post.title);
           await third.close();
+        });
+
+        // From outside only Forgejo's API is open, which forces a branch by an option of a save; the
+        // web server closes Git (ADR 0007), so what is pushed by it is pushed inside the copy.
+        test('nobody takes main back to an older save, by the API, by Git or by a tag of its name, nor while a purge pushes it, and a merge of an Editor\'s changes nothing an Admin alone may', { timeout: 1_200_000 }, async () => {
+          const settings = async (of) => JSON.parse(Buffer.from((await api(`/repos/${site.name}/${of}/contents/settings.json`)).content, 'base64').toString());
+          const titled = (title) => pushAs('anna', 'settings.json', (text) => `${JSON.stringify({ ...JSON.parse(text), title }, null, 2)}\n`);
+          await titled('The older title');
+          const older = await head();
+          await titled('The newest title');
+          const newest = await head();
+          await built();
+          assert.equal((await settings('content')).title, 'The newest title');
+
+          // As an Editor signed in, from outside.
+          const ebbas = JSON.parse(sessions.ebba).token;
+          const asEbba = async (method, path, body) => (await get(`${site.origin.git}/api/v1${repository()}${path}`, { method, headers: { authorization: `token ${ebbas}`, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })).status;
+          assert.equal(await asEbba('POST', '/branches', { new_branch_name: 'older', old_ref_name: older }), 201);
+          const force = () => asEbba('POST', '/contents', { branch: 'older', new_branch: 'main', force_overwrite_new_branch: true, message: 'x', files: [{ operation: 'create', path: `x-${randomBytes(4).toString('hex')}.txt`, content: base64('x') }] });
+          assert.equal(await force(), 403);
+          assert.equal(await asEbba('DELETE', '/branches/main'), 403);
+          assert.equal(await asEbba('POST', '/tags', { tag_name: 'main', target: older }), 422);
+
+          // And by Git, with a merge of two lines whose settings neither line holds.
+          const said = site.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'purge', '-c', `
+            set -e
+            export GIT_LFS_SKIP_SMUDGE=1 HOME=/tmp
+            cd /tmp
+            git config --global user.name Ebba
+            git config --global user.email ebba@example.com
+            git config --global http.extraHeader "Authorization: Basic $(printf 'ebba:%s' '${ebbas}' | base64 -w0)"
+            git clone --quiet http://forgejo:3000${repository().replace('/repos', '')}.git r
+            cd r
+            said() { what="$1"; shift; if "$@" > /tmp/said 2>&1; then echo "$what taken"; else echo "$what refused"; fi; }
+            said force git push --force origin ${older}:refs/heads/main
+            said delete git push origin :refs/heads/main
+            said tag git push origin ${older}:refs/tags/main
+            git checkout --quiet -b side ${older}
+            echo '# Notes' > notes.txt
+            git add notes.txt
+            git commit --quiet -m 'A side line'
+            git checkout --quiet main
+            git merge --quiet --no-ff --no-commit side
+            node -e 'const { readFileSync, writeFileSync } = require("node:fs"); writeFileSync("settings.json", JSON.stringify({ ...JSON.parse(readFileSync("settings.json", "utf8")), title: "By a merge" }, null, 2) + "\\n")'
+            git add settings.json
+            git commit --quiet -m 'A merge'
+            said merge git push origin main:refs/heads/main
+          `).trim().split('\n');
+          assert.deepEqual(said, ['force refused', 'delete refused', 'tag refused', 'merge taken']);
+          assert.equal((await api(`${repository()}/commits?sha=main&limit=1&stat=false&files=false&verification=false`))[0].parents[0].sha, newest, 'the merge stands on the newest save');
+          const merged = await built();
+          assert.ok(merged.refusals.some(({ file }) => file === 'settings.json'), JSON.stringify(merged.refusals));
+          assert.equal((await settings('content')).title, 'The newest title', 'the site keeps the Admin\'s');
+          await titled('The newest title');
+          assert.equal((await built()).outcome, 'live');
+
+          // An entry purged while the Editor goes on trying.
+          const post = await newPost('ebba', `Purged past ${process.pid}`, `past-${process.pid}`);
+          await built();
+          await remove('ebba', [post.path]);
+          await built();
+          const answers = [];
+          let trying = true;
+          const tries = (async () => {
+            while (trying) {
+              answers.push(await force());
+              await new Promise((go) => setTimeout(go, 100));
+            }
+          })();
+          const asked = await get(`${site.origin.admin}/_konzilo/purge`, { method: 'POST', headers: { authorization: `token ${JSON.parse(sessions.anna).token}`, 'content-type': 'application/json' }, body: JSON.stringify({ path: post.path, course: 'anyway' }) });
+          assert.equal(asked.status, 202);
+          const { purge } = await asked.json();
+          try {
+            const deadline = Date.now() + PURGED_WITHIN;
+            for (;;) {
+              const now = (await service('anna', '/_konzilo/purge')).body.purge;
+              if (now?.id === purge.id && ['done', 'failed', 'unfinished'].includes(now.state)) {
+                assert.equal(now.state, 'done', JSON.stringify(now));
+                break;
+              }
+              assert.ok(Date.now() < deadline, 'the purge did not end in time');
+              await new Promise((go) => setTimeout(go, 1000));
+            }
+          } finally {
+            trying = false;
+            await tries;
+          }
+          assert.ok(answers.length > 10, 'the Editor tried all the while');
+          assert.deepEqual([...new Set(answers)], [403], 'and was refused each time');
+          assert.equal(await force(), 403, 'as after the purge');
+          assert.ok(!clonedAnew(site, 'source', post.id).paths.has(post.path));
+          assert.equal((await settings('source')).title, 'The newest title');
+          const last = await built();
+          assert.equal(last.outcome, 'live');
+          assert.equal(last.movedBack, undefined, 'a purge is no such thing');
+          assert.equal((await settings('content')).title, 'The newest title');
         });
       }
 

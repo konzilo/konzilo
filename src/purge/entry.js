@@ -433,7 +433,7 @@ async function entryPlan({ source, content, entry, before, again = false }) {
 
 // Purges `entry`, { path, kind, collection }, `kind` one of `post`, `version`, `term`, `image` and
 // `document`, as `by`, { login, name }, at `at`, as purgeHistories() does, which takes `tries`,
-// `sleep` and `noted`. Gives { source, content, record, outcome, paths, sourceObjects,
+// `sleep`, `noted` and `rule`. Gives { source, content, record, outcome, paths, sourceObjects,
 // contentObjects, addresses }, the first four as purgeHistories() gives them, and in `outcome` and
 // beside it `paths`, the files that went, of both repositories, `sourceObjects`, the LFS objects, {
 // oid, size }, of the originals that went that no commit of the source names now,
@@ -443,7 +443,7 @@ async function entryPlan({ source, content, entry, before, again = false }) {
 // `again`: whether the purge is made again in a site restored from a backup made before it
 // (ADR 0099), where the entry may stand still, as it was deleted after the backup: it goes then from
 // the current version too, every revision of it.
-export async function purgeEntry({ source, content, entry, by, at, pushedBy, tries, sleep, noted, again = false }) {
+export async function purgeEntry({ source, content, entry, by, at, pushedBy, tries, sleep, noted, rule, again = false }) {
   const result = await purgeHistories({
     source,
     content,
@@ -453,6 +453,7 @@ export async function purgeEntry({ source, content, entry, by, at, pushedBy, tri
     tries,
     sleep,
     noted,
+    rule,
     plan: ({ before }) => entryPlan({ source, content, entry, before, again }),
   });
   return { ...result, ...result.outcome };

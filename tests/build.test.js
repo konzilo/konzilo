@@ -478,6 +478,35 @@ describe('a build', () => {
 
   // A release is named by the moment its build started and the save it was built from, so two
   // builds of one save within a second, as a launch soon after a build, need a release each.
+  test('says that main was moved back where it no longer holds the save the last build read and no purge rewrote it, builds what stands, and goes on saying it', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    const first = (await site.build()()).source;
+    site.save({ 'articles/aaaaaaaaaaaa.md': post('second') });
+    const second = await site.build()();
+    assert.equal(second.movedBack, undefined, 'an ordinary save');
+    execFileSync('git', ['update-ref', 'refs/heads/main', first], { cwd: site.remote.source, env: ENV });
+    const moved = await site.build({ now: () => new Date('2026-12-27T21:00:00Z') })();
+    assert.equal(moved.source, first);
+    assert.deepEqual(moved.movedBack, { at: '2026-12-27T21:00:00.000Z' });
+    assert.deepEqual(site.logged().at(-1).movedBack, { from: second.source, to: first });
+    const next = await site.build()();
+    assert.deepEqual(next.movedBack, { at: '2026-12-27T21:00:00.000Z' });
+    assert.equal(site.logged().at(-1).movedBack, undefined, 'the log says it once');
+
+    // A purge rewrites every save after the one it takes, which is no such thing.
+    execFileSync('git', ['update-ref', 'refs/heads/main', second.source], { cwd: site.remote.source, env: ENV });
+    const purged = await site.build({ purges: { take: async () => true, done: () => {} } })();
+    assert.deepEqual(purged.movedBack, { at: '2026-12-27T21:00:00.000Z' });
+  });
+
+  test('reads the source\'s branch main, and never a tag of that name, which Git reads before it', async () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
+    const { source: first } = await site.build()();
+    execFileSync('git', ['tag', 'main', first], { cwd: site.remote.source, env: ENV });
+    const saved = site.save({ 'articles/aaaaaaaaaaaa.md': post('second') });
+    assert.equal((await site.build()()).source, saved);
+  });
+
   test('makes a release of its own when it builds the same save again within the same second', async () => {
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first') });
     await site.build({ now: () => new Date('2026-12-17T12:00:00.100Z') })();

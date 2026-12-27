@@ -197,6 +197,10 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     const previous = control.record();
     const started = now();
     let pushes = [];
+    // When a build found `main` moved back, carried on from build to build, which the service says for a
+    // while; and what the build log says of it once.
+    let movedBack = previous?.movedBack ?? null;
+    let moved = null;
     // What became of the pages an update's trial handed over, which the build log says; null where
     // none were.
     let trial = null;
@@ -236,6 +240,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         ...(pushes.length > 0 ? { pushes } : {}),
         // What the site has taken of an Admin's, as the intake says once it has written anything.
         ...(report?.design ?? previous?.design ? { design: report?.design ?? previous.design } : {}),
+        ...(movedBack ? { movedBack } : {}),
       };
       control.writeRecord(record);
       control.log({
@@ -245,6 +250,7 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         failures: [...(reason ? [reason] : []), ...refusals],
         ...(unindexed ? { unindexed: true } : {}),
         ...(retried ? { retried: retried.message } : {}),
+        ...(moved ? { movedBack: moved } : {}),
         ...(trial ? { trial } : {}),
         ...(record.unconfirmed.length > 0 ? { unconfirmed: record.unconfirmed.map(({ file }) => file) } : {}),
         ...(pushes.length > 0 ? { pushes } : {}),
@@ -255,9 +261,11 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     // After a purge both checkouts go, as they hold what it took, and the history they hold is no
     // more; the release is made anew, and none from before stays, which may hold it too.
     let purged = false;
+    let purgesRead = true;
     try {
       purged = await purges.take();
     } catch (error) {
+      purgesRead = false;
       warn(`The build could not tell whether a purge was made: ${error.message}`);
     }
     if (purged) {
@@ -285,6 +293,14 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
     } catch (error) {
       warn(`The build could not read the source: ${error.message}`);
       return finish({ reason: NOT_READ });
+    }
+    // Forgejo lets nobody push to `main` by force (source-branches.js), so that where it no longer holds
+    // the save the last build read, though no purge has rewritten it, whoever runs the server has moved
+    // it back. The site is built as it stands now, and says so.
+    if (purgesRead && !purged && previous?.source && previous.source !== head && !await source.holds(previous.source)) {
+      warn(`The source's main no longer holds ${previous.source}, which the last build read: it was moved back to ${head} in Forgejo, so the site is built without what was saved later`);
+      movedBack = { at: now().toISOString() };
+      moved = { from: previous.source, to: head };
     }
     // The site's migration steps the source has not been brought through, run and saved before
     // anything is read of it; a save another made first runs them again over the source as it then

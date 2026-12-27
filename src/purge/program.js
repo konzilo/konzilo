@@ -40,7 +40,10 @@ const unfinished = (progress) => progress !== null && progress.steps.includes('s
 // `search(request)`: the files and revisions that hold the passage a request names, as passage.js
 // finds them. `made(purge)`: hands the backup each purge once it is done, { id, at, done, by,
 // request }, for each destination's record of purges, which a restore makes again (ADR 0099).
-export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, made: handOver = () => {}, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
+// `mend(progress)`: what is done as the program starts, before anything else, with the progress of the
+// purge under way, or null, since the program may have been stopped with Forgejo's rule of the
+// source's `main` lifted (forgejo.js).
+export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, mend = async () => {}, made: handOver = () => {}, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
   const holder = () => holderOf(control.buildsHeldBy(), now().valueOf());
   // Holds the builds for a purge, at once where nothing holds them, and over its own mark; a
   // collection's that was stopped it takes away, where it still says what was read, and then takes
@@ -64,6 +67,12 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
     return false;
   };
   const say = (state) => purgeControl.writePurgeState({ ...state, at: now().toISOString() });
+  const under = purgeControl.progress();
+  try {
+    if (await mend(under)) purgeControl.writeProgress({ ...under, lifting: false });
+  } catch (error) {
+    warn(`What a purge that was stopped left could not be put right: ${error.stack ?? error.message}`);
+  }
   // One the program was at as it was stopped, whose request the service has taken back since, is not
   // made, and is said to have ended, as no other is begun while it is said to run.
   const stopped = purgeControl.purgeState();

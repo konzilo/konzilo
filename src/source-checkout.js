@@ -103,10 +103,11 @@ export function documentsIn(checkout) {
 }
 
 // Brings a checkout, by `git(...args)` run in it, to what origin's main holds, `options` the fetch's
-// own, with each document's original left as its LFS pointer.
+// own, with each document's original left as its LFS pointer. The branch is named whole, and no tag
+// comes with it, since Git reads a tag before a branch of the same name.
 export async function checkOutLeavingDocuments(git, options = []) {
   await git('config', 'lfs.fetchexclude', `${DOCUMENTS_FOLDER}/**`);
-  await git('fetch', '--quiet', ...options, 'origin', 'main');
+  await git('fetch', '--quiet', '--no-tags', ...options, 'origin', 'refs/heads/main');
   await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
 }
 

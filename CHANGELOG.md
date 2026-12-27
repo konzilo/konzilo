@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Whoever makes a design from Konzilo's default design may keep it private, license it on any terms or sell it, whether it is written by hand, exported from a site or made in Konzilo Design. Konzilo's license asks nothing of it. The typefaces in the default design are the work of others, and keep their own license. [The site exception](SITE-EXCEPTION.md) says so in its version 2. (ADR 0058)
+- Where whoever runs the server moves a site's content back to an earlier save in Forgejo, the *Publishing* page says so for a week, and the build's log says from which save to which. (ADR 0008)
+- A save made in the few seconds a purge changes the site's history waits, and then goes through. (ADR 0078)
 - While an Admin's purge waits, the *Deleted* page and the notice in an open form say what it waits for: a backup, an export, an update, a build, or the forms that are open. (ADR 0078)
 
 ### Fixed
@@ -42,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - What only an Admin may change, such as the site's settings, menus, redirects, services and design, stays as it was whichever way an Editor pushes a change of it by Git. In some cases such a change was taken as an Admin's. An Editor who works in the editor alone could not make one. (ADR 0008, ADR 0100)
 - The account a data source saves by changes nothing but what the source writes, also where a file's name has other letters than a to z. (ADR 0008)
+- An Editor's account can no longer be used to bring back an older version of what only an Admin may change. What has been saved to a site now stands in the order it was saved, whoever saves, and only an Admin's purge takes anything out of it. A site made with an earlier version has this from the moment it is updated. (ADR 0008, ADR 0078)
 
 ## [0.45.0] – 2026-12-27
 
