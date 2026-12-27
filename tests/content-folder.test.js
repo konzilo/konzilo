@@ -14,7 +14,7 @@ const site = { types: {}, taxonomies: {} };
 
 // A content folder of the test `t`'s own, which goes with it.
 const contentOf = (t) => {
-  const content = mkdtempSync(join(tmpdir(), 'konzilo-content-folder-'));
+  const content = mkdtempSync(join(tmpdir(), `konzilo-content-folder-${process.pid}-`));
   t.after(() => rmSync(content, { recursive: true, force: true }));
   return content;
 };

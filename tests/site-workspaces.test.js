@@ -15,7 +15,7 @@ after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true 
 
 // A site's folder that holds `files`, each path to its text, and how to write one there.
 function siteOf(files) {
-  const site = mkdtempSync(join(tmpdir(), 'site-workspaces-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-site-workspaces-${process.pid}-`));
   roots.push(site);
   const write = (path, text = '{}') => {
     mkdirSync(dirname(join(site, path)), { recursive: true });

@@ -33,7 +33,7 @@ describe('the migration steps a form asks the service for', () => {
   let server;
   let origin;
   before(async () => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-steps-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-steps-${process.pid}-`));
     mkdirSync(join(folder, 'migrations'));
     writeFileSync(join(folder, 'migrations', '0001-rename-summary.js'), `export const posts = {
       article: ({ data: { summary, ...data }, body }) => ({ data: summary === undefined ? data : { ...data, standfirst: summary }, body }),

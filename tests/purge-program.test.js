@@ -14,14 +14,16 @@ import { purgeControl } from '../src/purge/control.js';
 import { PurgeRefusal } from '../src/purge/histories.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-purge-program-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-purge-program-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 let count = 0;
 // The folder the program shares with the builder and the one it shares with the service alone, as
-// one, since the tests stand in for both.
-const controlOf = () => {
+// one, since the tests stand in for both; `built`: whether the site has been built.
+const controlOf = ({ built = true } = {}) => {
   count += 1;
-  return { ...buildControl(join(folder, String(count), 'control')), ...purgeControl(join(folder, String(count), 'purge-control')) };
+  const builds = buildControl(join(folder, String(count), 'control'));
+  if (built) builds.writeRecord({ at: '2026-11-26T09:00:00Z', outcome: 'published' });
+  return { ...builds, ...purgeControl(join(folder, String(count), 'purge-control')) };
 };
 
 // Runs the program until it has looked `looks` times with nothing to do.
@@ -145,6 +147,20 @@ describe('the purge\'s program', () => {
 
   // The stop and the program are two processes, so that one may come between any two steps of the
   // other's.
+  // A version is up once it has built the site, which a purge that held the builds would keep it from, as
+  // one kept through a restore would (ADR 0078).
+  test('begins no purge before the site\'s first build', async () => {
+    const control = controlOf({ built: false });
+    control.askPurge({ id: 'p1', path: 'articles/aaaaaaaaaaaa.md' });
+    const held = [];
+    await running(control, async () => assert.fail('a purge before the first build'), { looks: 3, during: () => held.push(control.buildsHeld()) });
+    assert.deepEqual([held, control.purgeTakenUp('p1')], [[false, false, false], false]);
+    control.writeRecord({ at: '2026-11-26T10:00:00Z', outcome: 'published' });
+    const made = [];
+    await running(control, async ({ id }) => made.push(id) && {});
+    assert.deepEqual(made, ['p1']);
+  });
+
   test('makes no purge that was stopped before it took it up, though it held the builds by then, and lets them go; and one it has taken up is not stopped', async () => {
     const control = controlOf();
     control.askPurge({ id: 'p1', path: 'articles/aaaaaaaaaaaa.md' });

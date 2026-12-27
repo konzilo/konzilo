@@ -16,7 +16,7 @@ import { sourceForgejo } from './lib/source-forgejo.js';
 
 let folder;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-design-command-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-design-command-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

@@ -143,7 +143,7 @@ describe('the incoming feeds', () => {
   const statusFeeds = async () => (await ask('GET', '/_konzilo/status', { headers: EDITOR })).body.feeds;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-feeds-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-feeds-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   beforeEach(async () => {

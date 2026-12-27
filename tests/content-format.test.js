@@ -134,7 +134,7 @@ describe('the content format document\'s files, as a site built from the site te
 
   before(async () => {
     const marked = markedExamples(contentFormat());
-    repository = mkdtempSync(join(tmpdir(), 'konzilo-content-format-site-'));
+    repository = mkdtempSync(join(tmpdir(), `konzilo-content-format-site-${process.pid}-`));
     cpSync(join(template, 'astro.config.mjs'), join(repository, 'astro.config.mjs'));
     cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
     writeFileSync(join(repository, 'site-description.json'), JSON.stringify(marked.site));

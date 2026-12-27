@@ -2,6 +2,7 @@
 // interface language: each text by its name and values, a moment in the reader's own form and
 // time zone (refusals.js).
 
+import { PURGE_WAITS_FOR } from '../purge-waits.js';
 import { momentValue, wordsShown } from '../refusals.js';
 
 // Who holds a form, and since when: another Editor, or the Editor's own other tab.
@@ -10,11 +11,16 @@ export const heldWords = (holder) => (holder.yours
   : wordsShown({ name: 'lock.heldBy', values: { name: holder.name, since: momentValue(holder.since) } }));
 
 // Why a form an Admin's purge shuts is read-only, and the title of the dialog that says so, by how
-// the purge stands: waiting for the forms open now or for an update, unfinished, or else under way
-// (ADR 0078).
-const SHUT = { waiting: 'lock.shutWaiting', waitingForUpdate: 'lock.shutWaitingForUpdate', unfinished: 'lock.shutUnfinished' };
-const SHUT_TITLES = { waiting: 'lock.shutTitleWaiting', waitingForUpdate: 'lock.shutTitleWaiting', unfinished: 'lock.shutTitleUnfinished' };
-export const shutTitle = (state) => wordsShown({ name: SHUT_TITLES[state.purge] ?? 'lock.shutTitle' });
+// the purge stands, `purge`, as keeper.js's purgeStands() gives it: waiting, and for what, unfinished,
+// or else under way (ADR 0078).
+const shutName = (purge) => {
+  if (purge?.state === 'waiting') return PURGE_WAITS_FOR[purge.waitsFor]?.form ?? 'lock.shutWaiting';
+  return purge?.state === 'unfinished' ? 'lock.shutUnfinished' : 'lock.shut';
+};
+export function shutTitle({ purge }) {
+  if (purge?.state === 'waiting') return wordsShown({ name: 'lock.shutTitleWaiting' });
+  return wordsShown({ name: purge?.state === 'unfinished' ? 'lock.shutTitleUnfinished' : 'lock.shutTitle' });
+}
 
 // The line above a read-only form: why it is read-only.
 export function lineWords(state) {
@@ -42,7 +48,7 @@ export function lineWords(state) {
     case 'staleBackup':
       return wordsShown({ name: state.takenOver ? 'lock.takenBack' : 'lock.staleBackup', values: { at: momentValue(state.at) } });
     case 'shut':
-      return wordsShown({ name: SHUT[state.purge] ?? 'lock.shut' });
+      return wordsShown({ name: shutName(state.purge) });
     default:
       return '';
   }

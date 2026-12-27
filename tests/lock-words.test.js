@@ -67,23 +67,32 @@ test('says why a post made from a data source is read-only, naming the source in
   assert.equal(lineWords({ mode: 'fromSource', source }), 'Inlägget kommer från datakällan Börsen, och bara den datakällan ändrar det. Du kan läsa det här, men inte ändra, avpublicera eller radera det.');
 });
 
-test('says of a form a purge shuts while it waits for an update that it does (ADR 0078)', () => {
-  useInterfaceLanguage('en');
-  assert.equal(shutTitle({ mode: 'shut', purge: 'waitingForUpdate' }), 'A purge is waiting');
-  assert.equal(lineWords({ mode: 'shut', purge: 'waitingForUpdate' }), 'An Admin is waiting to purge something from the history for good, once Konzilo has been updated. Forms open again once the purge is done.');
-  useInterfaceLanguage('sv');
-  assert.equal(shutTitle({ mode: 'shut', purge: 'waitingForUpdate' }), 'En rensning väntar');
-  assert.equal(lineWords({ mode: 'shut', purge: 'waitingForUpdate' }), 'En Admin väntar på att rensa bort något ur historiken för gott, när Konzilo har uppdaterats. Formulären går att öppna igen när rensningen är klar.');
+test('says of a form a purge shuts what it waits for: an update, a backup, an export or a build (ADR 0078)', () => {
+  const words = {
+    update: ['once Konzilo has been updated', 'när Konzilo har uppdaterats'],
+    backup: ['once a backup of the site has been taken', 'när webbplatsen har säkerhetskopierats'],
+    export: ['once the site has been exported', 'när webbplatsen har exporterats'],
+    build: ['once the site has been built', 'när webbplatsen har byggts'],
+  };
+  for (const [waitsFor, [english, swedish]] of Object.entries(words)) {
+    const state = { mode: 'shut', purge: { state: 'waiting', waitsFor } };
+    useInterfaceLanguage('en');
+    assert.equal(shutTitle(state), 'A purge is waiting');
+    assert.equal(lineWords(state), `An Admin is waiting to purge something from the history for good, ${english}. Forms open again once the purge is done.`);
+    useInterfaceLanguage('sv');
+    assert.equal(shutTitle(state), 'En rensning väntar');
+    assert.equal(lineWords(state), `En Admin väntar på att rensa bort något ur historiken för gott, ${swedish}. Formulären går att öppna igen när rensningen är klar.`);
+  }
 });
 
 test('says of a form a purge shuts that it waits, that it is under way, or that it is unfinished (ADR 0078)', () => {
   useInterfaceLanguage('en');
-  assert.match(lineWords({ mode: 'shut', purge: 'waiting' }), /waiting/);
-  assert.match(lineWords({ mode: 'shut', purge: 'running' }), /purging/);
-  assert.equal(lineWords({ mode: 'shut', purge: null }), lineWords({ mode: 'shut', purge: 'running' }));
-  assert.match(lineWords({ mode: 'shut', purge: 'unfinished' }), /not finished/);
+  assert.match(lineWords({ mode: 'shut', purge: { state: 'waiting', waitsFor: null } }), /waiting/);
+  assert.match(lineWords({ mode: 'shut', purge: { state: 'running', waitsFor: null } }), /purging/);
+  assert.equal(lineWords({ mode: 'shut', purge: null }), lineWords({ mode: 'shut', purge: { state: 'running', waitsFor: null } }));
+  assert.match(lineWords({ mode: 'shut', purge: { state: 'unfinished', waitsFor: null } }), /not finished/);
   useInterfaceLanguage('sv');
-  assert.match(lineWords({ mode: 'shut', purge: 'waiting' }), /väntar/);
+  assert.match(lineWords({ mode: 'shut', purge: { state: 'waiting', waitsFor: null } }), /väntar/);
 });
 
 test('says of a coming version that has gone out that it is the post, in its line and where a change of it is refused', () => {

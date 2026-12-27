@@ -60,7 +60,7 @@ async function running({ files = { 'settings.json': '{"title":"Harbour"}\n' }, h
     }
     return forgejo.get(address, { ...init, headers: { ...init.headers, authorization: 'token secret' } });
   };
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-design-page-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-design-page-${process.pid}-`));
   const control = buildControl(join(folder, 'control'));
   const service = editorsService({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'read-token', rolesToken: 'roles', control, get, warn: () => {}, designs: { held, sleep, most }, revisions: { sleep: async () => {} } });
   const server = createServer((incoming, outgoing) => service.request(incoming, outgoing));

@@ -133,7 +133,7 @@ describe('the consent records, for visitors', () => {
   };
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-consent-records-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-consent-records-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -343,7 +343,7 @@ describe('keeping the consent records for 13 months', () => {
   const ids = (...consentIds) => consentIds.flatMap((id) => consentRecordStore(store).of(id).map(({ chosen }) => chosen));
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-consent-retention-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-consent-retention-${process.pid}-`));
     file = join(folder, 'service.sqlite');
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
@@ -429,7 +429,7 @@ describe('the consent records, for Admins', () => {
   };
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-consent-admin-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-consent-admin-${process.pid}-`));
     file = join(folder, 'service.sqlite');
   });
   after(() => rmSync(folder, { recursive: true, force: true }));

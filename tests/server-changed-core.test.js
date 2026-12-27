@@ -17,7 +17,7 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 let folder;
 before(() => {
   // The core with the changes of the release after in place, as its containers have it.
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-changed-core-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-changed-core-${process.pid}-`));
   for (const part of ['src', 'package.json']) cpSync(join(core, part), join(folder, part), { recursive: true });
   symlinkSync(join(core, 'node_modules'), join(folder, 'node_modules'));
   for (const { path, body } of changedFiles(core, CHANGES.after, '9.8.7')) writeFileSync(join(folder, path.replace(/^changed\//, '')), body);

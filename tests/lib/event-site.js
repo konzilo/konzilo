@@ -135,7 +135,7 @@ export const eventFiles = Object.freeze({
 // machine's where none is given: { result, graph(path), html(path), dist, remove() }, `result`
 // what the build's command gave, and `graph` a page's structured data's nodes, or null for none.
 export function buildEventSite({ processZone = null } = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-events-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-events-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const name of readdirSync(join(core, 'node_modules'))) {
     if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));

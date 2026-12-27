@@ -46,7 +46,7 @@ const machine = ({ file = 'acceptance/compose.test.js', worker = 10, vm = true, 
 });
 
 const setUp = (t, { readings, containers = async () => ({ list: [], stats: {} }), interval = 30_000, heartbeat = 300_000 } = {}) => {
-  const reports = mkdtempSync(join(tmpdir(), 'konzilo-sampler-'));
+  const reports = mkdtempSync(join(tmpdir(), `konzilo-sampler-${process.pid}-`));
   t.after(() => rmSync(reports, { recursive: true, force: true }));
   const run = openRun({ label: 'gate', env: { KONZILO_GATE_REPORTS: reports }, facts: { commit: 'c4a1f3b6' } });
   let now = Date.parse('2026-12-20T10:00:00Z');
@@ -197,7 +197,7 @@ test('waits longer between samples where one takes long, to keep its cost bounde
 });
 
 test('has each test worker the gate starts mark its file\'s start and end, and no other Node', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-mark-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-mark-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const run = openRun({ label: 'gate', env: { KONZILO_GATE_REPORTS: folder } });
   mkdirSync(join(folder, 'acceptance'));
@@ -212,7 +212,7 @@ test('has each test worker the gate starts mark its file\'s start and end, and n
 });
 
 test('has each test worker the gate starts mark every browser it launches, by its engine', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-mark-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-mark-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const run = openRun({ label: 'gate', env: { KONZILO_GATE_REPORTS: folder } });
   mkdirSync(join(folder, 'acceptance'));
@@ -240,7 +240,7 @@ test('has each test worker the gate starts mark every browser it launches, by it
 // one beside the gate's marker: a copy of its own here, which answers as Playwright's does, by the
 // same object through `import` and `require`.
 test('marks the browsers a test file launches through the playwright-core it resolves itself, not the marker\'s', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-mark-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-mark-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const run = openRun({ label: 'gate', env: { KONZILO_GATE_REPORTS: folder } });
   const own = join(folder, 'clone/node_modules/playwright-core');

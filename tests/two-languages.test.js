@@ -260,7 +260,7 @@ describe('the site in two languages the suites share', () => {
     let page;
 
     before(async () => {
-      repository = mkdtempSync(join(tmpdir(), 'konzilo-two-languages-'));
+      repository = mkdtempSync(join(tmpdir(), `konzilo-two-languages-${process.pid}-`));
       cpSync(join(template, 'astro.config.mjs'), join(repository, 'astro.config.mjs'));
       cpSync(join(TWO_LANGUAGES_DEMO, '..', 'site-description.json'), join(repository, 'site-description.json'));
       cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });

@@ -14,7 +14,7 @@ import { countsOf, runFiles } from '../scripts/gate-files.js';
 // A clone whose acceptance runner says what the spec reporter says at its end, and fails a file
 // named red.
 const stand = () => {
-  const clone = mkdtempSync(join(tmpdir(), 'konzilo-gate-files-'));
+  const clone = mkdtempSync(join(tmpdir(), `konzilo-gate-files-${process.pid}-`));
   mkdirSync(join(clone, 'scripts'));
   writeFileSync(join(clone, 'scripts/acceptance.js'), [
     "const red = process.argv[2].includes('red');",

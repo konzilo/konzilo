@@ -25,7 +25,7 @@ let listing;
 const requests = [];
 let published = [];
 before(async () => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-auto-update-')));
+  folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-auto-update-${process.pid}-`)));
   listing = createServer((request, response) => {
     let body = '';
     request.on('data', (chunk) => (body += chunk));

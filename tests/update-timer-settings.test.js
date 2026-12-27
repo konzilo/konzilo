@@ -27,7 +27,7 @@ test('refuses a value it does not know, naming the setting and what it takes, ra
 
 // A site's folder whose server.env is `text`, only its owner's to read.
 function siteWith(t, text) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-timer-settings-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-timer-settings-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const file = join(folder, 'server.env');
   writeFileSync(file, text);

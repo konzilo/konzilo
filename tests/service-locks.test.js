@@ -29,7 +29,7 @@ describe('the locks of the editor\'s forms', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-locks-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-locks-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

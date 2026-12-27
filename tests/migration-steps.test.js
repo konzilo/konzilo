@@ -32,7 +32,7 @@ describe('a site\'s migration steps', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-steps-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-steps-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

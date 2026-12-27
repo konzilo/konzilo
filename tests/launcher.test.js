@@ -28,7 +28,7 @@ let key;
 let keyFile;
 let releases;
 before(() => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-launcher-')));
+  folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-launcher-${process.pid}-`)));
   key = signingKey();
   keyFile = join(folder, 'signing-key.pub');
   writeFileSync(keyFile, key.publicKey);

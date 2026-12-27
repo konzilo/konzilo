@@ -19,7 +19,7 @@ const image = (name, one) => `registry.example/konzilo/konzilo-${name}@${digest(
 // of, in a site's folder that ran each of `ran` in turn; and Docker with `held`, whose removal of an
 // image in `used` it refuses, as it does one a container uses.
 function given(t, { releases, ran = [], held, used = [] }) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-old-images-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-old-images-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const store = join(folder, 'store');
   const site = join(folder, 'site');

@@ -391,7 +391,7 @@ describe('an office', () => {
     });
     const graph = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)[1])['@graph'];
     assert.deepEqual(graph.filter((one) => one['@type'] === 'LocalBusiness').map((one) => one['@id']), [`${HOME}#office-stockholm`]);
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-offices-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-offices-${process.pid}-`));
     try {
       mkdirSync(join(folder, 'offices'));
       writeFileSync(join(folder, 'offices/stockholm.md'), '---\ntitle: "Stockholm office"\n---\n');
@@ -406,7 +406,7 @@ describe('an office', () => {
   // module: each worker writes what its pages' graphs held into the folder the build names, which
   // the build's own thread reads beside what it drew itself.
   test('counts an office a page drawn in a worker of the build\'s own placed, for the log of offices on no page', async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-placed-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-placed-${process.pid}-`));
     const before = process.env[PLACED_OFFICES];
     process.env[PLACED_OFFICES] = folder;
     try {

@@ -1,10 +1,12 @@
 // What a person has said yes to removing in another way than an operator's code, as the build's
 // deletion guard takes it (ADR 0028): an Admin's yes to a data source's run held back, which the
 // service writes, the builder hands the intake, and the intake reports what of it a build removed.
-// One shape for all of them, { posts, dated, rows }: `posts` the posts withdrawn, by the ledger's key
-// for each; `dated` those dated ahead, by the same, which come back by themselves at their date, so
+// What a yes names has one shape, { posts, dated, rows }: `posts` the posts withdrawn, by the ledger's
+// key for each; `dated` those dated ahead, by the same, which come back by themselves at their date, so
 // that a yes to that is none to removing them for good; and `rows` by their dataset's name, each as
-// rowKey() gives it. It reads values, and reaches nothing.
+// rowKey() gives it. The builder hands the intake a list of yeses, each in that shape with the source
+// commit it was written for, [{ commit, posts, dated, rows }], as what it covers goes by what the source
+// has held since (still-granted.js). It reads values, and reaches nothing.
 
 export const NOTHING_GRANTED = Object.freeze({ posts: Object.freeze([]), dated: Object.freeze([]), rows: Object.freeze({}) });
 
@@ -19,6 +21,17 @@ export function grantedOf(value) {
   const { posts = [], dated = [], rows = {} } = value;
   if (!isTexts(posts) || !isTexts(dated) || !isObject(rows) || !Object.values(rows).every(isTexts)) return null;
   return { posts: [...new Set(posts)], dated: [...new Set(dated)], rows: Object.fromEntries(Object.entries(rows).map(([dataset, keys]) => [dataset, [...new Set(keys)]])) };
+}
+
+// `value` as a list of yeses, each with the source commit it was written for, null where that is not
+// known yet: { commit, posts, dated, rows }; or null where it is of no such shape.
+export function yesesOf(value) {
+  if (!Array.isArray(value)) return null;
+  const yeses = value.map((one) => {
+    const granted = grantedOf(one);
+    return granted && { commit: typeof one.commit === 'string' ? one.commit : null, ...granted };
+  });
+  return yeses.includes(null) ? null : yeses;
 }
 
 // What the yeses of `list` say together, each as grantedOf() gives one: each post and each row any

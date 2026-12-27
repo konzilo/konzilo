@@ -24,7 +24,7 @@ describe('keeping each form\'s submissions for its retention', () => {
   const duty = () => retentionDuty({ store, now: () => clock });
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-retention-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-retention-${process.pid}-`));
     file = join(folder, 'service.sqlite');
   });
   after(() => rmSync(folder, { recursive: true, force: true }));

@@ -33,7 +33,7 @@ const filesIn = (folder) => readdirSync(folder, { withFileTypes: true })
 
 // A site's folder as `konzilo new-site` leaves it: its own files, and no templates.
 function siteFolder() {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-built-in-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-built-in-${process.pid}-`));
   writeFileSync(join(folder, 'package.json'), '{\n  "name": "lantern",\n  "private": true,\n  "engines": { "konzilo": "0.42" }\n}\n');
   writeFileSync(join(folder, '.env'), 'KONZILO_SITE=lantern\n');
   mkdirSync(join(folder, 'local-secrets'));
@@ -56,7 +56,7 @@ describe('a site\'s folder', () => {
 
   test('with one, by any name Astro reads it under, holds templates of its own', () => {
     for (const name of ['astro.config.mjs', 'astro.config.js', 'astro.config.ts', 'astro.config.mts']) {
-      const own = mkdtempSync(join(tmpdir(), 'konzilo-own-'));
+      const own = mkdtempSync(join(tmpdir(), `konzilo-own-${process.pid}-`));
       try {
         writeFileSync(join(own, name), 'export default {};\n');
         assert.equal(holdsOwnTemplates(own), true, name);

@@ -18,7 +18,7 @@ const CLOSING = /^A warning, which stops nothing: Konzilo's CSS classes and cust
 
 let site;
 beforeEach(() => {
-  site = mkdtempSync(join(tmpdir(), 'konzilo-former-styles-'));
+  site = mkdtempSync(join(tmpdir(), `konzilo-former-styles-${process.pid}-`));
 });
 afterEach(() => rmSync(site, { recursive: true, force: true }));
 

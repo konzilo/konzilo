@@ -11,7 +11,7 @@ import { after, describe, test } from 'node:test';
 
 import { endLeftOver, runSource } from '../src/sources/run.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-source-run-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-source-run-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const moduleOf = (name, text) => {

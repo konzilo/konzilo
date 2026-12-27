@@ -66,7 +66,7 @@ const types = { post: { label: 'Article', plural: 'Articles', collection: 'artic
 // tag manager's settings `tagManager`, and built by Astro below `base`, with
 // `launched` as the build's KONZILO_LAUNCHED, or none for null.
 function build({ tagManager = MATOMO, consent, launched = '1', base = '/' } = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-tag-manager-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-tag-manager-${process.pid}-`));
   let log;
   try {
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });

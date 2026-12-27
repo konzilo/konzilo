@@ -16,7 +16,7 @@ import { readArchive, writeArchive } from '../src/archive/index.js';
 import { identitiesIn, lockOn, makeKeyPair, recipientsIn } from '../src/archive/lock.js';
 import { manifest, manifestMember, member, tar } from './lib/tar.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-lock-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-lock-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 let made = 0;

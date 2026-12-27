@@ -14,12 +14,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Whoever makes a design from Konzilo's default design may keep it private, license it on any terms or sell it, whether it is written by hand, exported from a site or made in Konzilo Design. Konzilo's license asks nothing of it. The typefaces in the default design are the work of others, and keep their own license. [The site exception](SITE-EXCEPTION.md) says so in its version 2. (ADR 0058)
+- While an Admin's purge waits, the *Deleted* page and the notice in an open form say what it waits for: a backup, an export, an update, a build, or the forms that are open. (ADR 0078)
 
 ### Fixed
 
 - In a site's folder with no `.env`, as one that `konzilo new-site` did not make, `konzilo up` and Konzilo's other commands say that the site lacks its settings and how to get them. They said that the folder held no site. Where only `local-secrets/` is missing, or a file in it that the local copy takes, `konzilo up` starts nothing and says the same of that. It started Docker Compose, which named a path and nothing more. (ADR 0011)
 - A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
 - Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
+- A purge that waits for a backup, an export or a build can be stopped until it begins. It was said to be running, with no way to stop it. (ADR 0078)
+- A purge that an Admin has asked for, and that has not been made, is made after an update that was undone, and after a restore of one of the site's own backups. One that waits for open forms goes on waiting where the editing service starts again. Before, it was forgotten, and the post stayed on *Deleted*. (ADR 0078)
+- A dialog left open about a purge that another Admin stops, or that ends, says so. It could go on saying that the purge waited. (ADR 0078)
+- An Admin's yes to a data source's run that takes most of a dataset's rows, or most of the source's posts, off the site holds for that removal alone. Rows that the source gave back and then removed again before a build had run went with nobody asked. (ADR 0028)
+- An Admin is not asked about new posts with a date to come that a data source withdraws while a build is under way, since they were never on the site. (ADR 0028)
+- For a developer: `konzilo dev` goes on answering while `konzilo run` or `konzilo build` works beside it. Its server started again at each of them, and gave no answer for up to two seconds. (ADR 0011)
+- The live preview beside the form shows the last thing you wrote on a slow connection too. A page still on its way when you wrote on could stay one change behind until you wrote again. (ADR 0032)
+- Two open forms whose posts have the same address and go out at the same time each show their own page in the live preview. Where one of them could not be published as it stood, both showed the post you had last written in. (ADR 0032)
+- The live preview no longer refuses a post the address of one whose date you have just cleared in another open form. It did where a third post goes out at the same time. (ADR 0032)
 - The *Design* page says that visitors see the site's design also where one Admin imported it and another then changed it by Git. A design counts as from whoever made the newest of the changes it consists of. (ADR 0100)
 - An import of a design is made again where somebody else changed the design in the same moment, so that what is saved is the design that was imported. (ADR 0100)
 - What refuses a setting of one of Konzilo's components names its values as the menu does, such as *Information*, *Success*, *Warning* and *Error*, with the word the file has beside each. (ADR 0100)

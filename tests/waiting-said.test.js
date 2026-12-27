@@ -15,7 +15,7 @@ import { waitTeller } from '../src/backup/waiting.js';
 import { buildControl } from '../src/build/record.js';
 import { whileBuildsHeld } from '../src/trial/copy.js';
 
-const root = mkdtempSync(join(tmpdir(), 'konzilo-waiting-said-'));
+const root = mkdtempSync(join(tmpdir(), `konzilo-waiting-said-${process.pid}-`));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 // A site's volumes that hold a release in use and no more, as the backup's container mounts them.

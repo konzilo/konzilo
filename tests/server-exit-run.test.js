@@ -20,7 +20,7 @@ const BEFORE = { counts: { passed: 3, failed: 0, skipped: 1 }, success: true, fi
 // given back, and what the file wrote. With `stopped` the invocation is stopped that many ms after
 // it began; with `refused` the turn cannot be taken, for that reason.
 async function ran(file, { before = BEFORE, archive = true, wait = 0, stopped = null, refused = null } = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-exit-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-server-exit-${process.pid}-`));
   try {
     const log = join(folder, 'log');
     writeFileSync(log, '');

@@ -104,7 +104,7 @@ for (const script of ['gate', 'repeat', 'server']) {
 }
 
 // A repository whose `main` a branch has left, with what each commit changes.
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-live-run-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-live-run-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 const git = (...args) => execFileSync('git', ['-c', 'user.name=A test', '-c', 'user.email=test@konzilo.invalid', ...args], { cwd: folder, encoding: 'utf8' }).trim();
 const commit = (files) => {

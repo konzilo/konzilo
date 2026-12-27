@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { liveCopyOf, machineNeeded, opensOn, THROWAWAY } from '../acceptance/lib/live-copy.js';
 import { selfSigned } from './lib/tls.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-live-copy-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-live-copy-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const COPY = {

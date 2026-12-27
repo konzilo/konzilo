@@ -11,7 +11,7 @@ import { after, describe, test } from 'node:test';
 import { keptSiteCode, sourceRunner } from '../src/sources/program.js';
 import { siteDescription } from '../src/site-description.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-program-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-sources-program-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const write = (path, text) => {

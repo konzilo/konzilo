@@ -24,7 +24,7 @@ import { designOf } from '../src/design/command.js';
 import { serverOf } from '../src/update/update.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '');
-const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-unlogged-')));
+const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-unlogged-${process.pid}-`)));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 // A server's site, whose own Compose file gives each service a log of its own.

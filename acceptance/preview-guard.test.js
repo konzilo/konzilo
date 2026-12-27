@@ -9,7 +9,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { previewGuard } from '../src/astro/preview-guard.js';
 import { previewRedraw } from '../src/astro/preview-redraw.js';
-import { LEAVING_MESSAGE, SESSION_PATH, STOPPED_MESSAGE } from '../src/cms/preview/paths.js';
+import { DRAFT_PATH, LATEST_MESSAGE, LEAVING_MESSAGE, SESSION_PATH, STOPPED_MESSAGE } from '../src/cms/preview/paths.js';
 import { SANDBOX } from '../src/cms/preview/template.js';
 import { previewGate } from '../src/preview/gate.js';
 import { ENGINES } from './lib/editor.js';
@@ -103,6 +103,8 @@ describe('a page in the preview\'s pane', () => {
   // The held page at its new address: who waits to hear it asked for, and what its answer waits for.
   let newAsked = () => {};
   let newGoes = Promise.resolve();
+  // Which files the preview shows, as its runner names them.
+  let shows = '';
 
   before(async () => {
     forgejo = createServer((_incoming, outgoing) => {
@@ -156,7 +158,7 @@ describe('a page in the preview\'s pane', () => {
       forgejo: `http://127.0.0.1:${forgejoPort}`,
       repository: 'a/source',
       cookieName: 'a_preview',
-      runner: runnerStandIn(),
+      runner: runnerStandIn({ versionNow: () => shows }),
       dev: { port: sitePort, ensure: async () => {}, ready: () => true, changing: async (work) => work() },
     });
   });
@@ -525,6 +527,96 @@ describe('a page in the preview\'s pane', () => {
         await inFrame(() => location.reload());
         await frame().locator('h1').filter({ hasNotText: before }).waitFor();
         assert.equal(await inFrame(() => location.search), '?at=new');
+      });
+
+      // The dev server has a page drawn again over a channel the page opens once it has been read, so
+      // a page whose channel opens late never hears of the draft shown before that. Here the pages
+      // have no such channel at all, and the pane's word alone tells them.
+      const answered = async (version) => {
+        shows = version;
+        const { of } = await page.evaluate(async (url) => (await fetch(url, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: 'pages/a.md', fields: { title: 'A' } }) })).json(), `${preview}${DRAFT_PATH}`);
+        return of;
+      };
+      const tell = (of, path) => page.evaluate(([to, type, latest]) => document.getElementById('frame').contentWindow.postMessage({ type, to, ...latest }, '*'), [`${preview}${path}`, LATEST_MESSAGE, of]);
+      const times = (path) => asked.filter((one) => one === path).length;
+
+      test('drawn before the last draft was answered is drawn again, once, at the scroll it had, and one that shows that draft is left as it is', async () => {
+        shows = 'first';
+        await open('/drawn/');
+        await frame().locator('main').waitFor();
+        await inFrame(() => window.scrollTo(0, 600));
+        await tell(await answered('first'), '/drawn/');
+        await settled();
+        assert.equal(times('/drawn/'), 1, 'it shows that already');
+        const from = errors.length;
+        const latest = await answered('second');
+        await tell(latest, '/drawn/');
+        await frame().locator('h1', { hasText: 'Drawn 2' }).waitFor();
+        await frame().locator('main').waitFor();
+        // As the pane tells each page that says it is there.
+        await tell(latest, '/drawn/');
+        await settled();
+        await settled();
+        assert.equal(times('/drawn/'), 2, 'and no more');
+        assert.equal(await inFrame(() => window.scrollY), 600);
+        assert.deepEqual(await told(), []);
+        assert.deepEqual(errors.slice(from), [], 'nothing left unhandled');
+      });
+
+      test('that comes back as it was goes round in no reloads, however often it is told', async () => {
+        shows = 'first';
+        await open('/work/');
+        const latest = await answered('second');
+        // As where a copy of the page is answered in its place.
+        shows = 'first';
+        for (let time = 0; time < 4; time += 1) {
+          await tell(latest, '/work/');
+          await settled();
+        }
+        assert.equal(times('/work/'), 2);
+      });
+
+      test('goes where its pane has sent it, though it is told on the way of the draft the page there is to show', async () => {
+        shows = 'first';
+        await open('/held/?at=old');
+        sheetGoes = Promise.resolve();
+        const heard = new Promise((resolve) => {
+          newAsked = resolve;
+        });
+        let letGo;
+        newGoes = new Promise((resolve) => {
+          letGo = resolve;
+        });
+        const from = errors.length;
+        let latest;
+        try {
+          await page.evaluate(([to, type]) => {
+            const sent = document.getElementById('frame');
+            sent.src = to;
+            sent.contentWindow.postMessage({ type, to }, '*');
+          }, [`${preview}/held/?at=new`, LEAVING_MESSAGE]);
+          await heard;
+          // The page at the new address is of the files before.
+          latest = await answered('second');
+          await tell(latest, '/held/?at=new');
+          await inFrame(() => location.reload());
+          await tell(latest, '/held/?at=new');
+          await settled();
+          assert.equal(times('/held/'), 2, 'the page it leaves is not drawn again');
+        } finally {
+          letGo();
+        }
+        await until('the page at the new address', async () => await inFrame(() => location.search).catch(() => null) === '?at=new', { within: 10_000, every: 50 });
+        newGoes = Promise.resolve();
+        await frame().locator('h1', { hasText: 'Held 2' }).waitFor();
+        await tell(latest, '/held/?at=new');
+        await frame().locator('h1', { hasText: 'Held 3' }).waitFor();
+        await tell(latest, '/held/?at=new');
+        await settled();
+        await settled();
+        assert.equal(times('/held/'), 3, 'and the page there is drawn again once');
+        assert.equal(await inFrame(() => location.search), '?at=new');
+        assert.deepEqual(errors.slice(from), [], 'nothing left unhandled');
       });
 
       test('stays when a reload would redirect, and follows nothing', async () => {

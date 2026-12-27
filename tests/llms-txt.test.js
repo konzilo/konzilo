@@ -212,7 +212,7 @@ const siteSettings = (ai, description) => ({
 // A site repository of the design, with the core's npm package as a site
 // installs it.
 function siteRepository(design = DESIGN) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-llms-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-llms-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));

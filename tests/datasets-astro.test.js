@@ -161,7 +161,7 @@ describe('a dataset, as a site\'s templates and components are given it', () => 
   const every = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? every(join(folder, entry.name)) : [join(folder, entry.name)]));
 
   before(() => {
-    repository = mkdtempSync(join(tmpdir(), 'konzilo-datasets-'));
+    repository = mkdtempSync(join(tmpdir(), `konzilo-datasets-${process.pid}-`));
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
       if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
