@@ -6,9 +6,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { purgeService } from '../src/cms/deleted/purge.js';
 import { PurgeStanding, standingWords, standsNow } from '../src/cms/deleted/purge-dialog.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
+import { PURGE_WAITS_FOR } from '../src/cms/purge-waits.js';
+import { heldUpBy } from '../src/purge/waits.js';
 import { aReact, find, textOf } from './lib/react.js';
 
 const answer = (status, body) => ({ status, ok: status < 400, json: async () => body });
@@ -109,9 +112,9 @@ test('says how a purge stands, and of one that waits for an update that it does,
 
 test('says of a purge that waits for a backup, an export or a build that it does, with a way to stop it, in English and in Swedish', async () => {
   const words = {
-    backup: ['A backup of the site is being taken. The purge runs once it is done. Nobody may open a form meanwhile.', 'Webbplatsen säkerhetskopieras. Rensningen körs när det är klart. Ingen får öppna ett formulär under tiden.'],
-    export: ['The site is being exported. The purge runs once it is done. Nobody may open a form meanwhile.', 'Webbplatsen exporteras. Rensningen körs när det är klart. Ingen får öppna ett formulär under tiden.'],
-    build: ['The site is being built. The purge runs once it is done. Nobody may open a form meanwhile.', 'Webbplatsen byggs. Rensningen körs när det är klart. Ingen får öppna ett formulär under tiden.'],
+    backup: ['A backup of the site is being taken. The purge runs once the backup is done. Nobody may open a form meanwhile.', 'Webbplatsen säkerhetskopieras. Rensningen körs när säkerhetskopieringen är klar. Ingen får öppna ett formulär under tiden.'],
+    export: ['The site is being exported. The purge runs once the export is done. Nobody may open a form meanwhile.', 'Webbplatsen exporteras. Rensningen körs när exporten är klar. Ingen får öppna ett formulär under tiden.'],
+    build: ['The site is being built. The purge runs once the build is done. Nobody may open a form meanwhile.', 'Webbplatsen byggs. Rensningen körs när bygget är klart. Ingen får öppna ett formulär under tiden.'],
   };
   try {
     for (const [waitsFor, [english, swedish]] of Object.entries(words)) {
@@ -133,8 +136,37 @@ test('tells a dialog that the purge it shows was stopped or done, whatever has b
   assert.deepEqual(standsNow('p1', { purge: { id: 'p1', state: 'stopped' }, ended: [{ id: 'p1', state: 'stopped' }] }), { id: 'p1', state: 'stopped' });
   assert.deepEqual(standsNow('p1', { purge: { id: 'p2', state: 'running' }, ended: [{ id: 'p0', state: 'done' }, { id: 'p1', state: 'stopped' }] }), { id: 'p1', state: 'stopped' });
   assert.deepEqual(standsNow('p1', { purge: { id: 'p2', state: 'waiting' }, ended: [{ id: 'p1', state: 'done' }] }), { id: 'p1', state: 'done' });
-  assert.deepEqual(standsNow('p1', { purge: null, ended: [] }), { id: 'p1', state: 'stopped' }, 'one the service, started again since, knows nothing of was never made');
   assert.equal(standsNow(null, { purge: { id: 'p2', state: 'running' }, ended: [] }), null, 'no purge is this dialog\'s yet');
+});
+
+// The service tells of the last purges that ended, and of none it has no word of since it started.
+test('says of a purge the service knows nothing of that it waits no longer, and how to see whether it was made, never that nothing was purged', async () => {
+  for (const known of [{ purge: null, ended: [] }, { purge: { id: 'p2', state: 'running' }, ended: [{ id: 'p0', state: 'stopped' }] }]) {
+    assert.deepEqual(standsNow('p1', known), { id: 'p1', state: 'unknown' });
+  }
+  assert.deepEqual(await standing({ id: 'p1', state: 'unknown' }), {
+    says: ['The purge is no longer waiting, and it is not known here whether it was made. Load the page again: an entry that is still in the list was not purged.'],
+    buttons: ['Close'],
+  });
+  assert.equal(standingWords({ id: 'p1', state: 'unknown' }, { unknownWords: 'in the words of what is purged' }), 'in the words of what is purged');
+  try {
+    useInterfaceLanguage('sv');
+    assert.equal(standingWords({ id: 'p1', state: 'unknown' }, {}), 'Rensningen väntar inte längre, och här går det inte att se om den gjordes. Läs in sidan igen: det som står kvar i listan rensades inte.');
+  } finally {
+    useInterfaceLanguage('en');
+  }
+});
+
+// What the service may answer that a purge waits for, by the marks it reads.
+test('has words, in the dialog and in a form that is shut, for each thing a purge may wait for', () => {
+  const nothing = { buildsHeldBy: () => null, isBuilding: () => false, isUpdating: () => false, recordAt: () => 1 };
+  const held = [
+    { ...nothing, isUpdating: () => true },
+    ...['backup', 'export'].map((by) => ({ ...nothing, buildsHeldBy: () => collectionMark(collectionFor(by), Date.now()) })),
+    { ...nothing, buildsHeldBy: () => '', isBuilding: () => true },
+  ].map((builds) => heldUpBy(builds));
+  assert.deepEqual(held, Object.keys(PURGE_WAITS_FOR));
+  assert.equal(heldUpBy(nothing), null);
 });
 
 test('says what this tab purged once the page loads again, by the purge it asked for, and once that is done', async () => {

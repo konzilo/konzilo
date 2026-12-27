@@ -44,16 +44,14 @@ const PURGING = new Set(['waiting', 'warning', 'running', 'unfinished']);
 // The refusal of a change while an Admin's purge waits, is under way, or is unfinished, by how it
 // stands, `purge`, which the service may not say.
 const purgeRefused = (purge) => {
-  if (purge?.startsWith('waiting')) return { name: 'lock.refusedPurgeWaiting' };
-  return { name: purge === 'unfinished' ? 'lock.refusedPurgeUnfinished' : 'lock.refusedPurge' };
+  if (purge?.state === 'waiting') return { name: 'lock.refusedPurgeWaiting' };
+  return { name: purge?.state === 'unfinished' ? 'lock.refusedPurgeUnfinished' : 'lock.refusedPurge' };
 };
 
-// What a purge waits for but the forms that are open, as the service names it (purge/waits.js).
-const WAITING_FOR = { update: 'waitingForUpdate', backup: 'waitingForBackup', export: 'waitingForExport', build: 'waitingForBuild' };
-
-// How an Admin's purge stands, `purge` as the service tells a tab, in one word: its state, or
-// one of WAITING_FOR where it waits for one of those; null where the service does not say.
-export const purgeStands = (purge) => (purge?.state === 'waiting' ? WAITING_FOR[purge.waitsFor] : null) ?? purge?.state ?? null;
+// How an Admin's purge stands, of what the service tells a tab, `purge`: { state, waitsFor }, `waitsFor`
+// what it waits for but the forms that are open (purge/waits.js), or null; or null where nothing is told.
+export const purgeStands = (purge) => (purge?.state ? { state: purge.state, waitsFor: purge.waitsFor ?? null } : null);
+const standsAs = (one, other) => one?.state === other?.state && one?.waitsFor === other?.waitsFor;
 
 // What the locks say of an Admin's purge to a tab, which keeps the purges it saw before they ended
 // in `seen`: `warn`, the tab is to reload before it runs, as it has a form open; `shut`, it waits,
@@ -209,7 +207,7 @@ export function lockKeeper({ service, show = () => {}, mark = () => {}, purged =
         const { form: shut } = state;
         state = { form: null, mode: 'none' };
         await this.open(shut);
-      } else if (state.mode === 'shut' && news === 'shut' && purgeStands(purge) !== state.purge) {
+      } else if (state.mode === 'shut' && news === 'shut' && !standsAs(purgeStands(purge), state.purge)) {
         become({ ...state, purge: purgeStands(purge) });
       }
       const others = {};

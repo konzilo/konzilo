@@ -283,8 +283,8 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
     // any more (still-granted.js), which is looked for only where the count goes by it. A post
     // withdrawn, the source never gives again: what brings that one back is another's save, and a
     // run of the source's does not take it.
-    let holding = null;
-    const holds = () => (holding ??= Promise.all(yeses.map(async ({ commit, ...one }) => {
+    let asked = null;
+    const stillStanding = () => (asked ??= Promise.all(yeses.map(async ({ commit, ...one }) => {
       const since = commit === null ? [] : await writer.since(commit);
       return since === null ? NOTHING_GRANTED : stillGranted({ ...one, posts: [] }, { since, textAt: async (path, at) => (await writer.fileOf(path, at))?.text ?? null, site: described, now: now() });
     })).then(mergedGranted));
@@ -319,7 +319,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       for (const counts of [isPublished, mayBePublished]) brought.push([...then.keys()].filter((path) => !stays(path) || counts(path)));
     }
     if (taken.size > 0) datesRead.set(name, read);
-    const [yesPosts, yesDated] = [new Set(yes.posts), new Set(taken.size > 0 && yes.dated.length > 0 ? (await holds()).dated : yes.dated)];
+    const [yesPosts, yesDated] = [new Set(yes.posts), new Set(taken.size > 0 && yes.dated.length > 0 ? (await stillStanding()).dated : yes.dated)];
     // What is gone counts against what is left once what an Admin has said yes to is gone: else a
     // run could take that away, few as it is against all the site still shows, with no one asked.
     // A yes to dating a post ahead is none to withdrawing it, nor to dating it ahead anew once the
@@ -365,7 +365,7 @@ export function sourceDuty({ store, site, forgejo, repository, tokenOf, control,
       const rowsThen = none ? [] : await rowsOf(shownAt);
       const rowsBrought = [];
       for (const commit of written.text === file?.text ? [] : alsoBy) rowsBrought.push(commit === shownAt && !none ? rowsThen : await rowsOf(commit));
-      const yesRows = new Set(yes.rows[dataset]?.length > 0 ? (await holds()).rows[dataset] : []);
+      const yesRows = new Set(yes.rows[dataset]?.length > 0 ? (await stillStanding()).rows[dataset] : []);
       const { gone: rowsGone, total: rowsTotal } = goneOf([rowsThen, ...rowsBrought], { stays: (key) => written.after.has(key), granted: (key) => yesRows.has(key) });
       const removed = new Set(written.keys);
       const shown = new Set(rowsThen);
