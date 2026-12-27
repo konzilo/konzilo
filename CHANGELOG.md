@@ -43,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - After a change of the image widths, sizes or ratios in `konzilo({ images })`, a build draws the images of every post by the new ones. It kept the old in each post that had not itself been changed. (ADR 0022)
 - A line of code longer than the sheet is wide prints whole, on as many lines as it takes. It was cut off at the edge. (ADR 0085)
+- The button that adds a caption to a table can be clicked wherever it stands over the table. In a table with a narrow column, the handle that moves the column could cover it.
 
 ## [0.44.1] – 2026-12-26
 
