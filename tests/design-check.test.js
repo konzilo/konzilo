@@ -59,23 +59,23 @@ test('refuses a value Konzilo does not have, and one that is no single CSS value
   for (const other of [12, null, true, ['red']]) assert.deepEqual(value(other), ['the value ‘--kz-page-text-light’ must be a text; write it between quotation marks'], JSON.stringify(other));
 });
 
-test('refuses a value over a property that is no value of a design\'s', () => {
-  assert.deepEqual(refusals({ values: { '--kz-page-text-light': 'var(--ink, black)' } }), ['the value ‘--kz-page-text-light’ is written over ‘--ink’, which is no value of a design; name one that is']);
+test('refuses a value that refers to a property that is no value of a design\'s', () => {
+  assert.deepEqual(refusals({ values: { '--kz-page-text-light': 'var(--ink, black)' } }), ['the value ‘--kz-page-text-light’ refers to ‘--ink’, which is no value of a design; name one that is']);
   // What the core makes of the values is none, since it differs from one Surface to the next.
   assert.deepEqual(names({ values: { '--kz-page-fill-light': 'var(--kz-background)' } }), ['refusal.design-value-reference']);
 });
 
-test('refuses values that lead round to themselves, once for each ring, those the default design fills in among them', () => {
-  assert.deepEqual(refusals({ values: { '--kz-page-text-light': 'var(--kz-page-text-light)' } }), ['the value ‘--kz-page-text-light’ is written over itself, so it has none; write it without']);
+test('refuses values that lead round to themselves, once for each circle, those the default design fills in among them', () => {
+  assert.deepEqual(refusals({ values: { '--kz-page-text-light': 'var(--kz-page-text-light)' } }), ['the value ‘--kz-page-text-light’ refers to itself, so it has no value; write it without']);
   assert.deepEqual(refusals({ values: { '--kz-layout-wide': 'calc(2 * var(--kz-layout-narrow))', '--kz-layout-narrow': 'min(60rem, var(--kz-layout-aside-min))', '--kz-layout-aside-min': 'var(--kz-layout-wide)', '--kz-space-band': 'var(--kz-layout-wide)' } }), [
-    'the values ‘--kz-layout-wide’, ‘--kz-layout-narrow’ and ‘--kz-layout-aside-min’ are written over one another in a ring, so none has a value; write one of them without the others',
+    'the values ‘--kz-layout-wide’, ‘--kz-layout-narrow’ and ‘--kz-layout-aside-min’ refer to one another in a circle, so none has a value; write one of them without the others',
   ]);
   // The default design's headings take the body text's typefaces.
   assert.deepEqual(refusals({ values: { '--kz-typeface-main': 'var(--kz-typeface-heading)' } }), [
-    'the values ‘--kz-typeface-main’ and ‘--kz-typeface-heading’ are written over one another in a ring, so none has a value; write one of them without the others',
+    'the values ‘--kz-typeface-main’ and ‘--kz-typeface-heading’ refer to one another in a circle, so none has a value; write one of them without the others',
   ]);
   assert.deepEqual(refusals({ values: { '--kz-tint-secondary-text-light': 'var(--kz-tint-text-light)', '--kz-tint-text-light': 'var(--kz-tint-tertiary-text-light)' } }), [
-    'the values ‘--kz-tint-text-light’ and ‘--kz-tint-tertiary-text-light’ are written over one another in a ring, so none has a value; write one of them without the others',
+    'the values ‘--kz-tint-text-light’ and ‘--kz-tint-tertiary-text-light’ refer to one another in a circle, so none has a value; write one of them without the others',
   ]);
 });
 

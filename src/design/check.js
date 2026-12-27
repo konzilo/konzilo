@@ -40,11 +40,11 @@ function valueRefusals(name, value, files) {
   ];
 }
 
-// The values that are written over one another in a ring, each ring the names in it, in the format's
+// The values that refer to one another in a circle, each circle the names in it, in the format's
 // order: a browser gives none of them a value. They are looked for in the whole design, since a
 // value the default design fills in may close one.
 function ringsIn(values) {
-  const over = new Map(Object.entries(values).map(([name, value]) => [name, readValue(value).properties.filter((one) => Object.hasOwn(values, one))]));
+  const refersTo = new Map(Object.entries(values).map(([name, value]) => [name, readValue(value).properties.filter((one) => Object.hasOwn(values, one))]));
   // Each name's place in the order the search met them, and the first place it leads back to.
   const met = new Map();
   const path = [];
@@ -54,17 +54,17 @@ function ringsIn(values) {
     met.set(name, place);
     path.push(name);
     let first = place;
-    for (const next of over.get(name)) {
+    for (const next of refersTo.get(name)) {
       if (!met.has(next)) first = Math.min(first, search(next));
       else if (path.includes(next)) first = Math.min(first, met.get(next));
     }
     if (first === place) {
       const ring = path.splice(path.indexOf(name));
-      if (ring.length > 1 || over.get(name).includes(name)) rings.push(VALUE_NAMES.filter((one) => ring.includes(one)));
+      if (ring.length > 1 || refersTo.get(name).includes(name)) rings.push(VALUE_NAMES.filter((one) => ring.includes(one)));
     }
     return first;
   };
-  for (const name of over.keys()) if (!met.has(name)) search(name);
+  for (const name of refersTo.keys()) if (!met.has(name)) search(name);
   return rings;
 }
 

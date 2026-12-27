@@ -196,7 +196,7 @@ function read(text) {
  * A CSS value, read.
  * @param {string} text The value, as it is to stand after a declaration's colon.
  * @returns {{ fault: object | null, properties: string[], addresses: string[] }} `properties` are the
- *   custom properties it is written over by `var()`, and `addresses` what each `url()` and each image
+ *   custom properties it refers to by `var()`, and `addresses` what each `url()` and each image
  *   leads to, both as a browser reads them, escapes undone. `fault` is null, or the first reason not
  *   to write the value into a stylesheet: `{ kind: 'mark', mark }`, a mark that could end the
  *   declaration or the rule; `{ kind: 'open', what }`, a `bracket`, a `string`, a `comment` or an

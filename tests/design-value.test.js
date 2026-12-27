@@ -53,7 +53,7 @@ test('finds what no browser reads as one value', () => {
   assert.equal(faultOf('"initial"'), null);
 });
 
-test('gives each other property a value is written over, a fallback\'s among them', () => {
+test('gives each other property a value refers to, a fallback\'s among them', () => {
   assert.deepEqual(readValue('min(calc(100% - 2 * var(--kz-a)), VAR( --kz-b , var(--kz-c)))').properties, ['--kz-a', '--kz-b', '--kz-c']);
   assert.deepEqual(readValue('v\\61r(--kz-a) var(/* here */ --kz-\\62)').properties, ['--kz-a', '--kz-b']);
   assert.deepEqual(readValue('"var(--kz-a)" /* var(--kz-b) */').properties, []);
