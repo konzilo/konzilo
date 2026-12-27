@@ -57,6 +57,10 @@ export const READY_MESSAGE = 'konzilo-preview-ready';
 // whatever it still loads, such as a slow image: the pane's word that it waits for the page then
 // goes (preview-drawn.js).
 export const DRAWN_MESSAGE = 'konzilo-preview-drawn';
+// What the pane tells the page in its frame as it sends the frame to another address, `to`: the page
+// then lets the dev server's reloads be until it has gone, since a page that replaced itself on the
+// way out would cut off the way there, and the frame would keep it (preview-redraw.js).
+export const LEAVING_MESSAGE = 'konzilo-preview-leaving';
 // What an address names the moment of the site's timeline it is shown at by, null being now: the
 // pane's frame's, at the moment the post being edited goes out, and a tab's opened at it.
 export const MOMENT_PARAMETER = 'konzilo-moment';

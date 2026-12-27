@@ -4,14 +4,28 @@
 // itself with its own address under such a transition instead, which keeps the page in view until
 // the new one is drawn; it keeps where it was scrolled to, for the new page to go back to when it
 // is revealed. A browser without them reloads, on the white behind the frame, and keeps the scroll
-// itself. It is written into the page as it stands, so it holds all it needs. It is on the live
-// preview's pages alone, and does nothing in a tab of its own, which a reload does not empty.
+// itself.
+//
+// A page whose pane sends the frame to another address stands there until the page at that address
+// has come, and hears the dev server's reloads meanwhile, as that of the draft sent after the one
+// that gave its post the address. A page that replaced itself then would cut the way there off, and
+// the frame would keep it, since the pane sends the frame to an address once. So the pane tells the
+// page that it is leaving, and the page lets the reloads be. Should it still be there after a while,
+// it is drawn again after all, once.
+//
+// It is written into the page as it stands, so it holds all it needs. It is on the live preview's
+// pages alone, and does nothing in a tab of its own, which a reload does not empty.
 
-export function previewRedraw() {
+// `leavingKind`: what the page knows the pane's word by that the frame is sent to another address.
+export function previewRedraw(leavingKind) {
   if (window.parent === window || !globalThis.navigation || !('CSSViewTransitionRule' in window)) return;
 
   const KEPT = 'konzilo-preview-scroll';
-  const address = () => location.href.replace(/#.*$/, '');
+  // How long a page the frame is sent away from lets reloads be, at most: far longer than the page
+  // it goes to takes to come, also where the dev server shows a change first.
+  const GONE_WITHIN = 30_000;
+  const without = (href) => href.replace(/#.*$/, '');
+  const address = () => without(location.href);
 
   // Both the page that goes and the page that comes ask for the transition. A sheet of the
   // page's own, which no stylesheet of the site's lists.
@@ -53,9 +67,40 @@ export function previewRedraw() {
     window.addEventListener('load', back, { once: true });
   }
 
+  // The pane, or, for a window of its own, the editor that opened it.
+  const fromEditor = (source) => {
+    try {
+      return [window.parent, window.top, window.parent.opener, window.top.opener].includes(source);
+    } catch {
+      return source === window.parent || source === window.top;
+    }
+  };
+  // While the frame is sent elsewhere: the timer until the page takes it that it stays, and whether
+  // it has let a reload be.
+  let leaving = null;
+  let missed = false;
+  window.addEventListener('message', ({ source, data }) => {
+    if (!fromEditor(source) || data?.type !== leavingKind || !URL.canParse(data.to)) return;
+    clearTimeout(leaving);
+    leaving = null;
+    missed = false;
+    // The page is at the address already: the word came after it did, or the frame is sent back.
+    if (without(new URL(data.to).href) === address()) return;
+    leaving = setTimeout(() => {
+      leaving = null;
+      if (missed) location.reload();
+      missed = false;
+    }, GONE_WITHIN);
+  });
+
   // The dev server's reload, or the page's own. Where the scroll cannot be kept, it reloads.
   navigation.addEventListener('navigate', (event) => {
     if (event.navigationType !== 'reload' || !event.cancelable) return;
+    if (leaving !== null) {
+      missed = true;
+      event.preventDefault();
+      return;
+    }
     try {
       sessionStorage.setItem(KEPT, JSON.stringify({ at: address(), x: window.scrollX, y: window.scrollY }));
     } catch {

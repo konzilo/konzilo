@@ -9,7 +9,7 @@ import { after, before, describe, test } from 'node:test';
 
 import { previewGuard } from '../src/astro/preview-guard.js';
 import { previewRedraw } from '../src/astro/preview-redraw.js';
-import { SESSION_PATH, STOPPED_MESSAGE } from '../src/cms/preview/paths.js';
+import { LEAVING_MESSAGE, SESSION_PATH, STOPPED_MESSAGE } from '../src/cms/preview/paths.js';
 import { SANDBOX } from '../src/cms/preview/template.js';
 import { previewGate } from '../src/preview/gate.js';
 import { ENGINES } from './lib/editor.js';
@@ -65,7 +65,7 @@ const later = (ms) => new Promise((resolve) => {
 const drawnPage = async (outgoing, time) => {
   await later(150);
   outgoing.writeHead(200, { 'Content-Type': 'text/html' });
-  outgoing.write(`<!doctype html><html><head><script>(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n(${previewRedraw})();</script><title>Drawn</title>
+  outgoing.write(`<!doctype html><html><head><script>(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n(${previewRedraw})(${JSON.stringify(LEAVING_MESSAGE)});</script><title>Drawn</title>
 <style>body { margin: 0; font: 20px/1.5 sans-serif; } header { height: 120px; background: #933; color: #fff; } main { height: 3000px; background: linear-gradient(#246, #642); color: #fff; }</style>
 </head><body><header><h1>Drawn ${time}</h1></header>`);
   await later(100);
@@ -76,7 +76,7 @@ const drawnPage = async (outgoing, time) => {
 // may hold back, as a page of a slow dev server waits for its styles: time for the frame to change
 // size between the page that goes and the page that comes. It says whether a transition came, and
 // whether it still fades two frames on, which a skipped one does not.
-const heldPage = (time) => `<!doctype html><html><head><script>(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n(${previewRedraw})();
+const heldPage = (time) => `<!doctype html><html><head><script>(${previewGuard})(${JSON.stringify(STOPPED_MESSAGE)});\n(${previewRedraw})(${JSON.stringify(LEAVING_MESSAGE)});
 addEventListener('pagereveal', (event) => {
   window.came = Boolean(event.viewTransition);
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -100,6 +100,9 @@ describe('a page in the preview\'s pane', () => {
   // it is asked for, as a browser may ask twice.
   let sheetAsked = () => {};
   let sheetGoes = Promise.resolve();
+  // The held page at its new address: who waits to hear it asked for, and what its answer waits for.
+  let newAsked = () => {};
+  let newGoes = Promise.resolve();
 
   before(async () => {
     forgejo = createServer((_incoming, outgoing) => {
@@ -107,7 +110,7 @@ describe('a page in the preview\'s pane', () => {
       outgoing.end(JSON.stringify({ permissions: { push: true } }));
     });
     site = createServer((incoming, outgoing) => {
-      const { pathname } = new URL(incoming.url, 'http://x');
+      const { pathname, search } = new URL(incoming.url, 'http://x');
       asked.push(pathname);
       if (pathname === '/moved/' || (pathname === '/work/' && moved)) {
         outgoing.writeHead(301, { Location: '/other/' });
@@ -115,8 +118,13 @@ describe('a page in the preview\'s pane', () => {
       }
       if (pathname === '/drawn/') return drawnPage(outgoing, asked.filter((one) => one === pathname).length);
       if (pathname === '/held/') {
-        outgoing.writeHead(200, { 'Content-Type': 'text/html' });
-        return outgoing.end(heldPage(asked.filter((one) => one === pathname).length));
+        const page = heldPage(asked.filter((one) => one === pathname).length);
+        const comes = search === '?at=new' ? newGoes : Promise.resolve();
+        if (search === '?at=new') newAsked();
+        return comes.then(() => {
+          outgoing.writeHead(200, { 'Content-Type': 'text/html' });
+          outgoing.end(page);
+        });
       }
       if (pathname === '/held.css') {
         sheetAsked();
@@ -480,6 +488,43 @@ describe('a page in the preview\'s pane', () => {
         await settled();
         assert.deepEqual(errors.slice(from), [], 'nothing left unhandled');
         if (engine === 'chromium') assert.deepEqual(went, [true, true], 'the new address cut a transition short');
+      });
+
+      // The other order: the dev server has the page drawn again, for the draft that comes after the
+      // one that gave the post its address, as the page at that address has yet to come. The page
+      // would be drawn again at the address it leaves, and the frame would stay there.
+      test('goes where its pane has sent it, though it is told to be drawn again on the way', async () => {
+        await open('/held/?at=old');
+        sheetGoes = Promise.resolve();
+        const heard = new Promise((resolve) => {
+          newAsked = resolve;
+        });
+        let letGo;
+        newGoes = new Promise((resolve) => {
+          letGo = resolve;
+        });
+        const from = errors.length;
+        try {
+          await page.evaluate(([to, type]) => {
+            const sent = document.getElementById('frame');
+            sent.src = to;
+            sent.contentWindow.postMessage({ type, to }, '*');
+          }, [`${preview}/held/?at=new`, LEAVING_MESSAGE]);
+          await heard;
+          await inFrame(() => location.reload());
+          await settled();
+        } finally {
+          letGo();
+        }
+        await until('the page at the new address', async () => await inFrame(() => location.search).catch(() => null) === '?at=new', { within: 10_000, every: 50 });
+        await settled();
+        assert.equal(await inFrame(() => location.search), '?at=new', 'and it stays there');
+        assert.deepEqual(errors.slice(from), [], 'nothing left unhandled');
+        // Drawn again there as any page is.
+        const before = await frame().locator('h1').textContent();
+        await inFrame(() => location.reload());
+        await frame().locator('h1').filter({ hasNotText: before }).waitFor();
+        assert.equal(await inFrame(() => location.search), '?at=new');
       });
 
       test('stays when a reload would redirect, and follows nothing', async () => {
