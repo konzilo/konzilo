@@ -165,7 +165,7 @@ test('refuses a picture that does not go on to its end', async () => {
     const whole = await sharp(noise).toFormat(format).toBuffer();
     const name = `a.${format}`;
     for (const parts of [{ assets: { logo: name } }, { values: { '--kz-page-background-light': `url(${name})` } }]) {
-      assert.deepEqual(await refusals(zip(parts, { [name]: whole.subarray(0, whole.length / 2) })), [`the design’s ‘${name}’: the site cannot use this file as an image; save it as a JPEG, PNG or WebP, and upload that`]);
+      assert.deepEqual(await refusals(zip(parts, { [name]: whole.subarray(0, whole.length / 2) })), [`the design’s ‘${name}’: the image’s file is not whole, or is damaged; save the image again from where it came, and upload that`]);
       assert.equal((await read(zip(parts, { [name]: whole }))).files.size, 1);
     }
   }
