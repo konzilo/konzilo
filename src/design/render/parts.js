@@ -21,7 +21,8 @@ import { heroAttributes } from './hero-attributes.js';
 import { contactOf } from '../directives/cards.js';
 import { serviceOf } from '../directives/actions.js';
 import { iconHtml } from '../directives/icons.js';
-import { escapeAttribute, escapeText, tag, voidTag } from './html.js';
+import { escapeText, tag, voidTag } from './html.js';
+import { asideBlock, headingsMenu, readingArea } from './pieces.js';
 import { breadcrumbsHtml, groupEyebrows, sectionAttributes, sectionPhoto, withBodySizes, withSeriesSizes } from './render.js';
 import { allElements, classesOf, hasClass, innerHtml, retagged, textOfHtml, topElements } from './scan.js';
 import { postPicture, ratioOf, teaserCard } from './teasers.js';
@@ -550,28 +551,20 @@ export function articleBody(html, ctx, { label = ctx.words.articleMenu, menu = t
         from = element.end;
       }
     }
-    if (element.name === 'h2' && element.attributes.id) stops.push({ id: element.attributes.id, label: innerOf(source, element).replace(/<[^>]*>/g, '').trim() });
+    if (element.name === 'h2' && element.attributes.id) stops.push({ id: element.attributes.id, words: innerOf(source, element).replace(/<[^>]*>/g, '').trim() });
     if (element.name === 'aside' && hasClass(element, 'kz-fact-box') && element.attributes.id) {
       const heading = topElements(innerOf(source, element)).find((one) => /^h[2-6]$/.test(one.name));
-      stops.push({ id: element.attributes.id, label: heading ? innerOf(innerOf(source, element), heading).replace(/<[^>]*>/g, '').trim() : escapeText(element.attributes.id) });
+      stops.push({ id: element.attributes.id, words: heading ? innerOf(innerOf(source, element), heading).replace(/<[^>]*>/g, '').trim() : escapeText(element.attributes.id) });
     }
   }
   flow += source.slice(from);
   // A series at the top of the flow, and in an accordion there, stands in the reading column, at Narrow.
   flow = withSeriesSizes(flow, ctx, { series: 'narrow', accordion: 'narrow' });
   const id = ctx.id('article-menu');
-  const following = menu && stops.length >= 2
-    ? tag('aside', { class: 'kz-aside-block', 'data-konzilo-sticky': 'true' },
-      tag('nav', { class: 'kz-toc', 'aria-labelledby': id, 'data-konzilo-type': 'small', 'data-konzilo-follow': '' },
-        tag('p', { class: 'kz-toc-label', id, 'data-konzilo-type': 'heading-6' }, escapeText(label)),
-        tag('ol', { role: 'list' }, stops.map((stop) => tag('li', {}, `<a href="#${escapeAttribute(stop.id)}">${stop.label}</a>`))),
-        loader))
-    : '';
-  const side = aside ?? following;
+  const following = menu && stops.length >= 2 ? asideBlock({ sticky: true }, headingsMenu(stops, { label: { id, html: escapeText(label) }, loader })) : '';
+  const beside = aside ?? following;
   return tag('section', { class: 'kz-band kz-article-body' }, tag('div', { class: 'kz-band-content' },
-    tag('div', { class: 'kz-reading-area', 'data-konzilo-side': 'start', 'data-konzilo-stack': 'before' },
-      side ? tag('div', { class: 'kz-reading-area-aside' }, side) : '',
-      tag('div', { class: 'kz-reading-area-flow kz-body-text' }, flow.trim()))));
+    readingArea({ side: 'start' }, { aside: beside || undefined, flow: flow.trim(), bodyText: true })));
 }
 
 /**

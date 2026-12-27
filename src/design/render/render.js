@@ -27,6 +27,7 @@ import { surfaceOf } from '../directives/surfaces.js';
 import { breadcrumbProps } from '../frame/design-props.js';
 import { heroAttributes } from './hero-attributes.js';
 import { narrowestVersion, oneColor } from './one-color.js';
+import { asideBlock, headingsMenu, readingArea } from './pieces.js';
 import { LOGO, LOGOS, SERIES_ROWS, cornerToCorner, imageSizes, ratioFrom, teaserPictures } from '../images.js';
 import presentations from '../../format/konzilo-components/presentations.json' with { type: 'json' };
 import {
@@ -1020,14 +1021,14 @@ function toc(attrs, blocks, ctx, { loader = '' } = {}) {
   const id = ctx.id('toc');
   const label = intro.length ? intro[0] : null;
   if (intro.length > 1) ctx.warn('a :::toc whose intro is more than its label; the rest is left out');
-  return tag('div', { class: 'kz-reading-area', 'data-konzilo-side': 'start', 'data-konzilo-stack': 'before' },
-    tag('div', { class: 'kz-reading-area-aside' }, tag('aside', { class: 'kz-aside-block', 'data-konzilo-sticky': 'true' },
-      tag('nav', { class: 'kz-toc', 'aria-labelledby': label ? id : undefined, 'aria-label': label ? undefined : ctx.words.contents, 'data-konzilo-type': 'small', 'data-konzilo-follow': '' },
-        label ? tag('p', { class: 'kz-toc-label', id, 'data-konzilo-type': 'heading-6', ...markOf(label) }, isElement(label, 'p') || isEyebrow(label) || directiveOf(label) === 'small' ? inner(label) : escapeText(textOf(label))) : '',
-        tag('ol', { role: 'list' }, items.filter((item) => item.heading.properties?.id !== undefined)
-          .map((item) => tag('li', {}, tag('a', { href: `#${item.heading.properties.id}` }, escapeText(textOf(item.heading).trim()))))),
-        loader))),
-    tag('div', { class: 'kz-reading-area-flow' }, items.map((item) => outer(item.heading) + renderBlocks(item.blocks, placed(ctx, 'toc')))));
+  const menu = headingsMenu(
+    items.filter((item) => item.heading.properties?.id !== undefined).map(({ heading }) => ({ id: heading.properties.id, words: escapeText(textOf(heading).trim()) })),
+    { label: label && { id, html: isElement(label, 'p') || isEyebrow(label) || directiveOf(label) === 'small' ? inner(label) : escapeText(textOf(label)), attributes: markOf(label) }, name: ctx.words.contents, loader },
+  );
+  return readingArea({ side: 'start' }, {
+    aside: asideBlock({ sticky: true }, menu),
+    flow: items.map((item) => outer(item.heading) + renderBlocks(item.blocks, placed(ctx, 'toc'))).join(''),
+  });
 }
 
 function choice(attrs, blocks, ctx) {

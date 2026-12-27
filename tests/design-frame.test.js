@@ -179,6 +179,25 @@ test('the page holds the header, a main the header\'s first link skips to and th
   assert.doesNotMatch(pageHtml(pageProps({ shadow: false, 'edge-line': false })), /shadow|edge-line/);
 });
 
+test('a text with an aside beside it, an aside with a heading and an icon take a template\'s own attributes and words', async () => {
+  const area = async (props, slots = { default: '<p>Words.</p>', aside: '<p>Beside.</p>' }) => read(await render('components/ReadingArea', props, slots)).querySelector('.kz-reading-area');
+  const first = await area({ side: 'start', class: 'own', id: 'text' });
+  assert.deepEqual([first.className, first.id, first.dataset.konziloSide, first.dataset.konziloStack], ['kz-reading-area own', 'text', 'start', 'before']);
+  assert.deepEqual([...first.children].map((one) => [one.className, one.textContent]), [['kz-reading-area-aside', 'Beside.'], ['kz-reading-area-flow', 'Words.']]);
+  assert.deepEqual([...(await area({ stack: 'after' })).children].map((one) => one.textContent), ['Words.', 'Beside.']);
+  assert.deepEqual([...(await area({}, { default: '<p>Words.</p>' })).children].map((one) => one.className), ['kz-reading-area-flow'], 'nothing beside it');
+
+  const aside = read(await render('components/AsideBlock', { heading: 'Soil & sand', level: 3, sticky: true, surface: 'tint', 'data-own': 'yes' }, { default: '<p>Words.</p>' })).querySelector('aside');
+  assert.deepEqual([aside.className, aside.dataset.konziloSticky, aside.dataset.konziloSurface, aside.dataset.own], ['kz-aside-block', 'true', 'tint', 'yes']);
+  assert.deepEqual([...aside.children].map((one) => [one.localName, one.textContent]), [['h3', 'Soil & sand'], ['p', 'Words.']]);
+
+  const icon = async (props) => read(await render('components/Icon', props)).querySelector('svg.kz-icon');
+  const [plain, named] = [await icon({ name: 'info' }), await icon({ name: 'info', label: 'Good "to" know', class: 'own', id: 'mark' })];
+  assert.deepEqual([plain.getAttribute('aria-hidden'), plain.getAttribute('role'), plain.children.length > 0], ['true', null, true]);
+  assert.deepEqual([named.getAttribute('aria-hidden'), named.getAttribute('role'), named.getAttribute('aria-label'), named.id, named.classList.contains('own')], [null, 'img', 'Good "to" know', 'mark', true]);
+  await assert.rejects(icon({ name: 'no-such-icon' }), /Unknown icon/);
+});
+
 test('a callout names what it is by an icon with words in the page\'s language, and is a live region only on request', async () => {
   const callout = async (props, page) => read(await render('components/Callout', props, { default: '<p>Bring a notebook.</p>' }, page)).querySelector('.kz-callout');
   for (const [variant, name] of [['info', 'Information'], ['success', 'Success'], ['warning', 'Warning'], ['error', 'Error']]) {
