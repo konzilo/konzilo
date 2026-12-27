@@ -49,7 +49,7 @@ test('the last line tells an owner by itself what to change, whole, whatever is 
   assert.equal(said(), `the site's code could not be prepared: ${lines().at(-1)}`);
   assert.match(said(), /leave out componentsFrom and componentChecks.*begin the names of the site's own components with site-/);
   writeFileSync(join(site, 'astro.config.mjs'), "import konzilo from '@kntnt/konzilo/astro';\n");
-  assert.equal(said(), 'the site\'s code could not be prepared: In the site\'s own files, import @konzilo/core in place of @kntnt/konzilo and begin Konzilo\'s CSS classes with kz-; in site-description.json, leave out what takes components from a package and begin the site\'s own components\' names with site-. On a developer\'s computer, konzilo up says where.');
+  assert.equal(said(), 'the site\'s code could not be prepared: In the site\'s own files, import @konzilo/core in place of @kntnt/konzilo and begin Konzilo\'s classes and custom properties with kz-; in site-description.json, leave out what takes components from a package and begin the site\'s own ones with site-. On a developer\'s computer, konzilo up says where.');
   assert.deepEqual(lines().map((line) => line.split(':')[0]), ['astro.config.mjs', 'site-description.json', 'site-description.json', 'site-description.json', lines().at(-1).split(':')[0]]);
 });
 

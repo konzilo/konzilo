@@ -121,6 +121,20 @@ describe('the migration steps a form asks the service for', () => {
     assert.deepEqual(unknown, { status: 200, body: { files: [{ path: 'settings.json', content: { search: { publisher: { name: 'Lyktgillet AB' } } } }] } }, 'a name the step cannot turn is left empty');
   });
 
+  // On the built-in templates the core's steps name a post's lists too (migrations/core-lists.js), so
+  // that a revision restored into a form, and a form opened before the update, save them as they are now.
+  test('names the lists of a post a form saves as Konzilo does, on the built-in templates alone', async () => {
+    const saved = (list) => [{ path: 'articles/en-GB/aaaaaaaaaaaa.md', content: { title: 'News', standfirst: 'All of it.', body: `One.\n\n${list}\n` } }];
+    const given = { from: 2, files: saved('::post-list{type="article" presentation="list" date="true"}') };
+    assert.deepEqual(await ask('ebba', given), { status: 200, body: { files: saved('::post-list{type="article" presentation="rows"}') } });
+    writeFileSync(join(folder, 'astro.config.mjs'), 'export default {};\n');
+    try {
+      assert.deepEqual(await ask('ebba', given), { status: 200, body: { files: given.files } });
+    } finally {
+      rmSync(join(folder, 'astro.config.mjs'));
+    }
+  });
+
   test('refuses a save a step cannot bring forward, telling the editor nothing of the step, and lists it on Publishing until a save of the file is brought forward', async () => {
     const answer = await ask('ebba', { from: 0, files: [{ path: 'articles/en-GB/aaaaaaaaaaaa.md', content: { title: 'Bad', body: '' } }] });
     assert.deepEqual(answer, { status: 422, body: {} });

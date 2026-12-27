@@ -18,9 +18,11 @@ import { forgejoRoles } from '../build/roles.js';
 import { rolesFolderOf } from '../build/roles-folder.js';
 import { codeOf, contentFolderIn, homeIn, siteFolderIn } from '../build/site-commands.js';
 import { contentSteps, intakeCheck } from '../build/steps.js';
+import { holdsOwnTemplates } from '../built-in-templates.js';
 import { adminPaths } from '../format/admin-path.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { INSTANCE_ACCOUNT } from '../forgejo.js';
+import { formerStyles } from '../former-styles.js';
 import { stepRunner } from '../migrations/steps.js';
 import { addressesIn, answersIn, rulesIn } from './addresses.js';
 import { copyLive, pagesInUse } from './copy.js';
@@ -57,8 +59,9 @@ function notFoundPostIn(work) {
 // { record, versions, stepped }, the build's record, the version of each file of the source, by its
 // path, as it was before the migration steps, and of each they changed, as they left it. `commands`:
 // { intake, astro }, as siteCommands() gives them. `described`: the site description of the prepared
-// code. `code`: what names that code. `gitCommand`: what runs Git.
-async function builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }) {
+// code. `builtIn`: whether that is Konzilo's, the site running the built-in templates. `code`: what
+// names that code. `gitCommand`: what runs Git.
+async function builtFrom({ work, env, limit, commands, described, builtIn, code, gitCommand, now, warn }) {
   const access = { user: '', token: '', home: homeIn(work) };
   const given = gitCommand ? { command: gitCommand } : {};
   const checkout = sourceRepository({ remote: NOWHERE, folder: join(work, 'source'), access, ...given });
@@ -77,6 +80,7 @@ async function builtFrom({ work, env, limit, commands, described, code, gitComma
       const version = versionOf(text, head);
       if (version !== before) stepped[path] = version;
     }),
+    builtIn,
   });
   const build = siteBuild({
     site: env.KONZILO_SITE,
@@ -116,8 +120,10 @@ const ownFailure = (what, error) => ({ reason: { name: null, reason: what }, det
 // compare with. `prepare(work, site)` prepares the site's code, throwing NotTried where its packages
 // could not be fetched, `configure()` writes the editor's configuration for it, `describe()` reads its
 // description, and `sources(described)` gives an entry for each data source whose module cannot be
-// loaded. `onCopied()` is told once the live site's builds are let go.
-export async function trialBuild({ work, site, live, env, limit, commands, prepare, configure, describe, sources, core, onCopied = () => {}, gitCommand, now, clock = Date.now, log = () => {}, ...held }) {
+// loaded. `onCopied()` is told once the live site's builds are let go, and `tell(line)` what whoever
+// updates the site is to know though the version is none the worse for it: each former name the site's
+// own styles call a class or a custom property of Konzilo's by, which changes how its pages look.
+export async function trialBuild({ work, site, live, env, limit, commands, prepare, configure, describe, sources, core, onCopied = () => {}, gitCommand, now, clock = Date.now, log = () => {}, tell = () => {}, ...held }) {
   const times = {};
   const timed = async (name, step) => {
     const began = clock();
@@ -131,6 +137,8 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
   onCopied();
   if (was === null) return { skipped: true, worse: [], proven: null, made: null, times };
   const failed = (what, error) => ({ worse: [ownFailure(what, error)], proven: null, made: null, times });
+  // Before the site can be refused for its code, so that its developer reads all there is to change.
+  formerStyles(site).forEach(tell);
   try {
     await timed('prepare', () => prepare(work, site));
   } catch (error) {
@@ -150,7 +158,7 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
     warned.push(words);
     log(words);
   };
-  const { record, versions, stepped } = await timed('build', () => builtFrom({ work, env, limit, commands, described, code, gitCommand, now, warn }));
+  const { record, versions, stepped } = await timed('build', () => builtFrom({ work, env, limit, commands, described, builtIn: !holdsOwnTemplates(site), code, gitCommand, now, warn }));
   const pages = pagesInUse(join(work, 'public'));
   const rules = pages === null ? [] : rulesIn(dirname(pages));
   const trial = { record, addresses: pages === null ? null : addressesIn(pages), rules, answers: answersIn(rules), versions, notFound: notFoundPostIn(work) };

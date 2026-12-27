@@ -2,7 +2,7 @@
 
 Konzilo draws every site with components of its own, in the site's design: the one the site has been given, or else Konzilo's default design (ADR 0100). A site may add styles, components and templates of its own beside them. Whoever draws it, the core owns the markup and the behaviour of what it writes, and this document is what a site's own code can count on. Adding a class is a minor change, and removing or renaming one a major one (ADR 0030).
 
-Every class and every custom property the core writes begins with `kz-`, and so do its cascade layers and animations; a site's own use any other beginning, so that neither ever meets the other's (ADR 0100). The core's data attributes, `data-konzilo-*`, its IDs and its elements have `konzilo` in their names.
+Every class and every custom property the core writes begins with `kz-`, and so do its cascade layers and animations; a site's own use any other beginning, so that neither ever meets the other's (ADR 0100). The core's data attributes, `data-konzilo-*`, its IDs and its elements have `konzilo` in their names. Where a site's own stylesheets or templates have a class or a custom property by the name it had before, which began with `konzilo-` or `kn-`, `konzilo up`, `konzilo dev`, `konzilo build` and an update name the file, the line and the name to write in its place, and go on.
 
 ## How a page is drawn
 

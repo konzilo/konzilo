@@ -31,9 +31,10 @@ const READ = new RegExp([
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-// The files of the site's code in `folder`, by their paths there. A folder this account may not read,
-// or that goes meanwhile, holds none of it.
-function codeIn(folder, below = '') {
+// The files of the site's code in `folder`, by their paths there, in the order of their names. A folder
+// this account may not read, or that goes meanwhile, holds none of it.
+export const codeIn = (folder) => codeBelow(folder, '').sort(byText);
+function codeBelow(folder, below) {
   let entries;
   try {
     entries = readdirSync(join(folder, below), { withFileTypes: true });
@@ -43,7 +44,7 @@ function codeIn(folder, below = '') {
   return entries.filter(({ name }) => !ANYWHERE.includes(name) && (below !== '' || ![...AT_TOP, ...CONTENT].includes(name)))
     .flatMap((entry) => {
       const path = below === '' ? entry.name : `${below}/${entry.name}`;
-      return entry.isDirectory() ? codeIn(folder, path) : entry.isFile() && CODE.test(entry.name) ? [path] : [];
+      return entry.isDirectory() ? codeBelow(folder, path) : entry.isFile() && CODE.test(entry.name) ? [path] : [];
     });
 }
 
@@ -64,7 +65,7 @@ function importsIn(text) {
 
 // Each import of the core's package by its former name in the files of the site in `folder`, in their
 // order: { file, line, former, now }, `now` the import to write in place of `former`.
-export const formerImports = (folder) => codeIn(folder).sort(byText).flatMap((file) => importsIn(readFileSync(join(folder, file), 'utf8'))
+export const formerImports = (folder) => codeIn(folder).flatMap((file) => importsIn(readFileSync(join(folder, file), 'utf8'))
   .map(({ line, former }) => ({ file, line, former, now: `${PACKAGE}${former.slice(FORMER.length)}` })));
 
 // What the site in `folder` whose own files import the package by its former name is told:

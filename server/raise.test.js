@@ -9,14 +9,17 @@
 //                               back from, and then, across a major, the owner's
 //                               `konzilo update --major`
 //   on templates of its own     from its site repository, whose templates the release before wrote
-//                               out, a dataset declared in them: across a major, a commit of the
-//                               developer's that names the new one, and then `konzilo update`
+//                               out, a dataset and a component of its own declared in them: across a
+//                               major, a commit of the developer's that names the new one and changes
+//                               what the release says is to change (raise/lib/made-for.js), and then
+//                               `konzilo update`
 //
 // Within a major both sites take it by the update timer, where the release before sets one up, else by
 // `konzilo update`. After each, every service the release starts runs, on the image it names, and
 // after the one brought back each is on the image from before; and each site is held to what a raise
 // keeps (raise/lib/kept.js): what it answers its people and its visitors (raise/lib/held.js), its
-// backup's snapshots (raise/lib/backed-up.js) and its own files; and a save reaches the public page.
+// backup's snapshots (raise/lib/backed-up.js) and its own files; its pages hold no name of a class or
+// a custom property that Konzilo had before (raise/lib/drawn.js); and a save reaches the public page.
 //
 //   npm run server                              beside the site test's file, once that has its servers,
 //                                               in a run with no focus
@@ -44,10 +47,11 @@ import { backedUp, backupOf } from '../raise/lib/backed-up.js';
 import { broughtForward } from '../raise/lib/brought.js';
 import { commandIn } from '../raise/lib/command.js';
 import { fetchBy } from '../raise/lib/fetch-by.js';
-import { datasetFiles, fill, linkTo, publishes } from '../raise/lib/filled.js';
+import { fill, linkTo, ownFiles, publishes } from '../raise/lib/filled.js';
+import { formerlyNamed } from '../raise/lib/drawn.js';
 import { countOf, heldBy, UNREAD } from '../raise/lib/held.js';
 import { lostIn, notWhole, servicesOff } from '../raise/lib/kept.js';
-import { nameMajor, writeImports } from '../raise/lib/made-for.js';
+import { makeFor } from '../raise/lib/made-for.js';
 import { comeIn, signIn } from '../raise/lib/person.js';
 import { pathOf } from '../raise/lib/plan.js';
 import { handedBefore, releasesOf, takenBefore } from '../raise/lib/releases.js';
@@ -190,13 +194,13 @@ describe('sites on servers of their own, raised from the release before', { skip
     const mailbox = `http://127.0.0.1:${port}`;
     await timer.time('setup', 'filling', async () => {
       const admin = await comeIn(one.site, { login: ADMIN.login, password: PASSWORD }, await linkTo(mailbox, ADMIN.email));
-      one.known = await fill(one.site, { admin, mailbox, dataset: design === 'own' });
+      one.known = await fill(one.site, { admin, mailbox, description: JSON.parse(readFileSync(join(design === 'own' ? repository.work : releases.before.templates, 'site-description.json'), 'utf8')) });
       await backedUp(composeIn(one));
     });
     assert.deepEqual(await off(one, releases.images.before), [], `${called(design)} runs Konzilo ${raise.from}`);
     one.ran = await running(one);
     assert.deepEqual(await settled(`all ${called(design)} was filled with`, async () => notWhole(one.held = await everything(one)), { within: 120_000, say }), []);
-    one.brought = await broughtForward(one.site, await signIn(one.site, one.known.people[0]), one.held.source);
+    one.brought = await broughtForward(one.site, await signIn(one.site, one.known.people[0]), one.held.source, { builtIn: design === 'built-in' });
     say(`${called(design)} holds ${countOf(one.held)}`);
   };
 
@@ -257,8 +261,8 @@ describe('sites on servers of their own, raised from the release before', { skip
       const taken = await konzilo(['--version'], { cwd: join(work, 'nowhere') });
       assert.equal(taken.status, 0, taken.stderr);
       repository = await siteRepository({ core: dirname(dirname(commandOf(store, raise.from))), name: SITE, version: raise.from });
-      repository.commit('Declare a dataset, with a page that shows it', (files) => {
-        for (const [path, change] of Object.entries(datasetFiles(releases.before.name))) writeFileSync(join(files, path), change(existsSync(join(files, path)) ? readFileSync(join(files, path), 'utf8') : null));
+      repository.commit('Declare a dataset and a component, with what shows them', (files) => {
+        for (const [path, change] of Object.entries(ownFiles(releases.before.name))) writeFileSync(join(files, path), change(existsSync(join(files, path)) ? readFileSync(join(files, path), 'utf8') : null));
       });
     } finally {
       await address.close();
@@ -308,10 +312,12 @@ describe('sites on servers of their own, raised from the release before', { skip
       test('takes the release by the path the release before knows, and runs each service it starts, on the image it names', { key: 'raised' }, async () => {
         const one = sites[design];
         const { way, names } = one.path;
-        if (way === 'files') repository.commit(`Make the site for Konzilo ${names}`, (files) => {
-          nameMajor(files, names);
-          one.written = writeImports(files);
-        });
+        if (way === 'files') {
+          const { written, step } = await makeFor(repository.work, names);
+          one.written = written;
+          if (step) one.brought = await broughtForward(one.site, await signIn(one.site, one.known.people[0]), one.held.source, { step });
+          repository.commit(`Make the site for Konzilo ${names}`, () => {});
+        }
         if (way === 'timer') {
           if (withKey()) await quiet(one, `cp ${PLACES.shared}/to.pub /etc/konzilo/image-signing-key.pub`);
           // A window of two hours around the hour it is, in the server's time, for a minor.
@@ -329,15 +335,17 @@ describe('sites on servers of their own, raised from the release before', { skip
           const option = { owner: ` --major ${names}`, update: ' --release-only' }[way] ?? '';
           const { status, said } = await asOwner(one.remote, `konzilo update${option}${withKey()}`);
           assert.equal(status, 0, said);
+          assert.doesNotMatch(said, /: warning: /);
         }
         assert.equal(await inUse(one), raise.to.version);
         assert.deepEqual(await off(one, releases.images.to), []);
         run?.mark({ mark: 'reached', file: 'raise', ...(await reached(one.remote, raise.to.version)) });
       });
 
-      test('holds what it held: its people, its source, its posts, its visitors\' records, its backup and its own files', { key: 'kept' }, async () => {
+      test('holds what it held: its people, its source, its posts, its visitors\' records, its backup and its own files, and draws its pages by the names Konzilo has now', { key: 'kept' }, async () => {
         const one = sites[design];
         assert.deepEqual(await lost(one, { names: one.path.names, brought: one.brought, written: one.written }), []);
+        assert.deepEqual(await formerlyNamed(one.site, one.known.meets), []);
       });
 
       test('publishes a save', { key: 'saves' }, async () => {

@@ -24,7 +24,7 @@ import { SITE_DESCRIPTION_FILE } from './site-description.js';
 
 // The built-in templates' site description, by its own name, so that an image that holds only what
 // its programs name holds it (compose/service/files.js); the templates are the folder it is in.
-const BUILT_IN_DESCRIPTION = fileURLToPath(new URL('../site-template/files/site-description.json', import.meta.url));
+export const BUILT_IN_DESCRIPTION = fileURLToPath(new URL('../site-template/files/site-description.json', import.meta.url));
 export const BUILT_IN_TEMPLATES = dirname(BUILT_IN_DESCRIPTION);
 
 // What of the site template is a site's folder of its own, which `konzilo new-site` writes, and no

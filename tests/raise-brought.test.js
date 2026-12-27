@@ -35,6 +35,24 @@ describe('what a release brings forward of a site\'s source', () => {
     assert.deepEqual(await broughtForward(site, 'Bearer x', source), {});
   });
 
+  test('is, on the built-in templates alone, a list a post names by a presentation they had', async () => {
+    const page = (list) => `---\ntitle: "A"\n---\n\n${list}\n`;
+    const files = { 'pages/a.md': page('::post-list{type="article" presentation="list" date="true"}'), 'pages-coming/b.md': page('::post-list{type="article" presentation="cards" columns="3"}') };
+    const { site, source } = sourceOf(files);
+    assert.deepEqual(await broughtForward(site, 'Bearer x', source, { builtIn: true }), {
+      'pages/a.md': idOf(page('::post-list{type="article" presentation="rows"}')),
+      'pages-coming/b.md': idOf(page('::post-list{type="article" presentation="cards"}')),
+    });
+    assert.deepEqual(await broughtForward(site, 'Bearer x', source), {});
+  });
+
+  test('is, once the release\'s steps have run, what a step the site\'s developer writes for the release makes of a post', async () => {
+    const page = (body) => `---\ntitle: "::booking"\n---\n\n${body}\n`;
+    const { site, source } = sourceOf({ 'pages/a.md': page('::booking[Come]'), 'articles/b.md': page('Text.'), 'settings.json': settings('SE') });
+    const step = { posts: { page: ({ data, body }) => ({ data, body: body.replace('::booking', '::site-booking') }) } };
+    assert.deepEqual(await broughtForward(site, 'Bearer x', source, { step }), { 'pages/a.md': idOf(page('::site-booking[Come]')) });
+  });
+
   test('is read of no original, which no step is given', async () => {
     const { site, source, asked } = sourceOf({ 'settings.json': settings('SE'), 'media/hill.webp': 'a pointer', 'documents/prices.pdf': 'another' });
     await broughtForward(site, 'Bearer x', source);
