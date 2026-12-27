@@ -93,7 +93,7 @@ test('a text the core has not got, or one that is no text, fails at once, naming
   assert.throws(() => givenTexts({ German: {} }), /texts\.German is not a locale/);
 });
 
-// A component writes words of its own, such as a trail's name to a screen reader and a filtered
+// A component writes words of its own, such as the breadcrumbs' name to a screen reader and a filtered
 // list's count, in each page's language.
 test('the components\' texts are the core\'s in each language, and the site\'s where it gives its own, a count placing each number', () => {
   const given = givenTexts({ en_GB: { components: { contents: 'On this page', count: '{count} of {total} {noun} shown' } } });

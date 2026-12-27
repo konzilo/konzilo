@@ -81,7 +81,7 @@ describe('a site with no design of its own, built', () => {
     repository = siteRepository(undefined);
     build(repository);
     dist = join(repository, 'dist');
-    address = linkedIn(dist, 'first/index.html').find((href) => readFileSync(join(dist, href), 'utf8').includes('@layer kz-core.values {'));
+    address = linkedIn(dist, 'first/index.html').find((href) => readFileSync(join(dist, href), 'utf8').includes('@layer kz-design.values {'));
     css = address && readFileSync(join(dist, address), 'utf8');
   });
 
@@ -129,7 +129,7 @@ describe('a site whose own configuration adds to its design', () => {
     };
     // What Konzilo makes of the values and the components' styles stand in cascade layers, so which of
     // the two a stylesheet holds first says nothing.
-    for (const drawing of ['kz-core.surfaces{', '.kz-footer-social']) {
+    for (const drawing of ['kz-design.surfaces{', '.kz-footer-social']) {
       const places = [at('--kz-theme-primary: #0F5C4D;'), at(drawing), at('--own:')];
       for (const [sheet] of places) assert.notEqual(sheet, -1, JSON.stringify({ drawing, sheets, places }));
       assert.deepEqual([...places].sort(([a, b], [c, d]) => a - c || b - d), places, drawing);
