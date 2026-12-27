@@ -23,13 +23,13 @@ const classesIn = (source) => {
   const lists = [
     ...source.matchAll(/class="([^"]*)"/g),
     ...source.matchAll(/class=\{`([^`]*)`\}/g),
-    ...source.matchAll(/className = '([^']*)'/g),
-    ...source.matchAll(/\bclass: '([^']*)'/g),
+    ...source.matchAll(/className = (?:'([^']*)'|`([^`]*)`)/g),
+    ...source.matchAll(/\bclass: (?:'([^']*)'|`([^`]*)`)/g),
     ...source.matchAll(/className: \['([^']*)'\]/g),
     ...source.matchAll(/'className', \['([^']*)'\]/g),
   ];
-  for (const [, list] of lists) {
-    for (const name of list.replace(/\$\{[^}]*\}/g, '<>').split(/\s+/)) {
+  for (const [, plain, filled] of lists) {
+    for (const name of (plain ?? filled).replace(/\$\{[^}]*\}/g, '<>').split(/\s+/)) {
       if (name.startsWith('kz-')) found.add(name);
     }
   }
