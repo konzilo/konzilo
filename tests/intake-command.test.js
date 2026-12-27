@@ -9,6 +9,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sourcePost } from './lib/intake.js';
+import { checkoutHistory } from '../src/intake/checkout-history.js';
 import { sharp } from './lib/images.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
@@ -405,6 +406,22 @@ describe('konzilo-intake', () => {
     assert.match(report.refusals[0].reason, /^editor is no Admin/);
   });
 
+  // Git writes such a path between quotation marks, with its letters as numbers, unless it is asked not to.
+  test('a file is whoever changed it\'s whatever letters and marks its path has', () => {
+    const picture = (color) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="${color}"/></svg>`;
+    const paths = ['media/båten.svg', 'media/the "boat".svg', 'media/the\tboat\nagain.svg'];
+    const site = newSite({ 'settings.json': JSON.stringify({ logo: { src: `/${paths[0]}`, alt: 'A logo' } }), ...Object.fromEntries(paths.map((path) => [path, picture('navy')])), 'articles/aaaaaaaaaaaa.md': post('first') });
+    const { admins, commit } = inGit(site);
+    commit('admin');
+    assert.deepEqual(intake(site, '--admins', admins).report.refusals, []);
+    put(site.checkout, Object.fromEntries(paths.map((path) => [path, picture('crimson')])));
+    commit('reviewer');
+    const { report } = intake(site, '--admins', admins);
+    assert.match(report.refusals.map(({ reason }) => reason).join('\n'), /reviewer is a Reviewer/);
+    const history = checkoutHistory(site.checkout);
+    for (const path of paths) assert.deepEqual(history.from(history.commits[0].sha, [path]).get(path), [history.commits[0].sha], path);
+  });
+
   test('a legal page a non-Admin deleted stays on the site, in Git\'s own words', () => {
     const settings = '{"legalPages":{"privacyPolicy":"aaaaaaaaaaaa"}}\n';
     const site = newSite({ 'settings.json': settings, 'articles/aaaaaaaaaaaa.md': post('privacy'), 'articles/bbbbbbbbbbbb.md': post('other') });
@@ -516,13 +533,14 @@ describe('konzilo-intake', () => {
   // A migration step's save is no change of its own: what it changed counts as changed by whoever
   // changed it before, so that it rewrites an Admin's file, a feed's post and a Reviewer's held
   // change alike as they stood (ADR 0091).
-  // An Admin's save of a design marks its folder, `design/saved.json`, and Git names no file in a commit
-  // that left the file as another had pushed it (ADR 0100).
+  // An Admin's save of a design marks its folder, `design/saved.json`, with the commit it was made on, and
+  // Git names no file in a commit that left the file as another had pushed it (ADR 0100).
   test('takes a design as the Admin\'s who saved it whole, though another pushed the same files, or took them away, before', () => {
     const design = (color) => JSON.stringify({ konzilo: '0.45', values: { '--kz-page-background-light': color } });
     const drawn = (site) => (existsSync(join(site.content, 'design/design.json')) ? /teal|plum/.exec(readFileSync(join(site.content, 'design/design.json'), 'utf8'))[0] : null);
     const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), 'design/design.json': design('teal'), 'design/saved.json': '{"on":"1"}' });
-    const { admins, commit, unseen } = inGit(site);
+    const { git, admins, commit, unseen } = inGit(site);
+    const onNow = () => ({ 'design/saved.json': JSON.stringify({ on: git('rev-parse', 'HEAD').trim() }) });
     const refused = () => intake(site, '--admins', admins).report.refusals.map(({ file, name }) => [file, name]);
     const theirs = [['design/design.json', 'refusal.admin-file']];
     commit('admin');
@@ -531,10 +549,10 @@ describe('konzilo-intake', () => {
     commit('editor');
     assert.deepEqual([refused(), drawn(site)], [theirs, 'teal']);
     // The mark is an Admin's alone to make: another's vouches for nothing.
-    put(site.checkout, { 'design/saved.json': '{"on":"2"}' });
+    put(site.checkout, onNow());
     commit('editor');
     assert.deepEqual([refused(), drawn(site)], [theirs, 'teal']);
-    put(site.checkout, { 'design/saved.json': '{"on":"3"}' });
+    put(site.checkout, onNow());
     commit('admin');
     assert.deepEqual([refused(), drawn(site)], [[], 'plum']);
     // Nor for what is pushed after it.
@@ -544,12 +562,12 @@ describe('konzilo-intake', () => {
     rmSync(join(site.checkout, 'design'), { recursive: true });
     commit('editor');
     assert.deepEqual([refused(), drawn(site)], [theirs, 'plum']);
-    put(site.checkout, { 'design/saved.json': '{"on":"4"}' });
+    put(site.checkout, onNow());
     const commitNow = unseen();
     writeFileSync(join(site.root, 'unconfirmed.json'), JSON.stringify([commitNow]));
     const waiting = intake(site, '--admins', admins, '--unconfirmed', join(site.root, 'unconfirmed.json')).report;
     assert.deepEqual([waiting.refusals, waiting.unconfirmed, drawn(site)], [[], [{ file: 'design/design.json', commit: commitNow }], 'plum'], 'one whose pusher is not named yet is waited for');
-    put(site.checkout, { 'design/saved.json': '{"on":"5"}' });
+    put(site.checkout, onNow());
     commit('admin');
     assert.deepEqual([refused(), drawn(site)], [[], null]);
   });

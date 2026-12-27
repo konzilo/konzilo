@@ -154,9 +154,9 @@ describe('a value the component does not take', () => {
   test('is refused in Konzilo\'s words for a setting of its own, in the interface language', () => {
     const { align } = KONZILO_COMPONENTS.section.attributes;
     try {
-      assert.match(refusalOf(align, 'middle'), /alignment is ‘start’ or ‘center’, not ‘middle’/);
+      assert.match(refusalOf(align, 'middle'), /alignment is ‘Left’ \(start\) or ‘Centred’ \(center\), not ‘middle’/);
       useInterfaceLanguage('sv');
-      assert.match(refusalOf(align, 'middle'), /är ”start” eller ”center”, inte ”middle”/);
+      assert.match(refusalOf(align, 'middle'), /är ”Vänster” \(start\) eller ”Centrerad” \(center\), inte ”middle”/);
     } finally {
       useInterfaceLanguage('en');
     }
