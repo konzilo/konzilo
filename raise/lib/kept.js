@@ -77,7 +77,7 @@ const provesNothing = (kind) => new Error(`the site held no ${kind} before the r
 // raise kept everything. `names`: the major the path of the raise has the site's package.json name, or
 // null where it names none. `brought`: what the release's own steps make of files of the source as they
 // were, { path: the ID of what it then holds }. `written`: what the site's developer wrote in its own
-// files for the release, { path: its SHA-256 } (raise/lib/made-for.js). A site that held nothing of a
+// files for the release, { path: its SHA-256 } (raise/lib/made-for.js), a new one among them. A site that held nothing of a
 // kind proves nothing of it, so that is an error.
 export function lostIn(before, after, { names = null, brought = {}, written = {} } = {}) {
   const lost = [];
@@ -93,10 +93,10 @@ export function lostIn(before, after, { names = null, brought = {}, written = {}
   }
   lost.push(...backupLost(before.backup, after.backup));
   if (Object.keys(before.files).length === 0) throw provesNothing('files');
-  for (const path of [...new Set([...Object.keys(before.files), ...Object.keys(after.files)])].sort(byText)) {
+  for (const path of [...new Set([...Object.keys(before.files), ...Object.keys(written), ...Object.keys(after.files)])].sort(byText)) {
     const [was, is] = [before.files[path], after.files[path]];
     if (is === undefined) lost.push(`the site's file ${path} is gone`);
-    else if (was === undefined) lost.push(`the site's file ${path} came with the raise`);
+    else if (was === undefined && !(path in written)) lost.push(`the site's file ${path} came with the raise`);
     else if (names !== null && path === MANIFEST) lost.push(...misnamed(before.manifest, after.manifest, names));
     else if (is !== (written[path] ?? was)) lost.push(`the site's file ${path} changed`);
   }

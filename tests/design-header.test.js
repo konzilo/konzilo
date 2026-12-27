@@ -128,10 +128,10 @@ test('only a sticky header loads a polyfill, and only one that slides away loads
   const loader = headerHtml({ ...everything, attachment: 'sticky', autohide: true }, SCRIPTS);
   // The scroll timelines' polyfill also where the browser's style queries miss what they set, as Firefox's do, which the
   // loader tests as the polyfill does, word for word.
-  assert.match(loader, /\nif \(!CSS\.supports\('animation-timeline: scroll\(\)'\) \|\| !follows\(\)\) import\(src\);/);
+  assert.match(loader, /\nif \(!CSS\.supports\('animation-timeline: scroll\(\)'\) \|\| !follows\(\)\) import\(src\)/);
   const polyfill = await readFile(new URL('../src/design/frame/scroll-timeline-polyfill.js', import.meta.url), 'utf8');
   assert.ok(loader.includes(`\n${polyfill.match(/^const follows = .*$/m)[0]}\n`), 'the loader\'s test is the polyfill\'s');
-  assert.match(loader, /if \(!CSS\.supports\('container-type: scroll-state'\)\) import\(src\);/);
+  assert.match(loader, /if \(!CSS\.supports\('container-type: scroll-state'\)\) import\(src\)/);
   const flow = parse(headerHtml({ ...everything, start: 'under', autohide: true }, SCRIPTS));
   assert.equal(one(flow, '.kz-header').getAttribute('data-konzilo-start'), 'below', 'page start and sliding away are a sticky header\'s only');
   assert.equal(one(flow, '.kz-header').getAttribute('data-konzilo-autohide'), 'false');

@@ -202,6 +202,32 @@ test('fails a version under which a published post is refused, naming the post a
   assert.deepEqual((await trialOf(alike)).said, []);
 });
 
+// A version whose own site description names a list otherwise, on a site that runs its templates.
+test('passes a version that names a site\'s lists by the core\'s step where the site runs the built-in templates, and fails it where the lists are the site\'s own', async () => {
+  const own = description(['paragraph', 'post-list']);
+  const it = await liveSite({ ...LIVE, 'articles/cccccccccccc.md': post('third', '::post-list{type="story" presentation="list" date="true"}') }, { described: { ...own, presentations: { list: { label: 'List', options: { date: { label: 'Date', type: 'boolean', control: 'toggle' } } } } } });
+  assert.equal(it.control.record().posts['articles/cccccccccccc.md'].state, 'live');
+  writeFileSync(join(it.site, 'site-description.json'), JSON.stringify(own));
+  const trial = await trialOf(it);
+  assert.deepEqual(trial.said, []);
+  assert.match(readFileSync(join(trial.work, 'site/content/articles/third.md'), 'utf8'), /^::post-list\{type="story" presentation="rows"\}$/m);
+  writeFileSync(join(it.site, 'astro.config.mjs'), 'export default {};\n');
+  assert.match((await trialOf(it)).said.join('\n'), /^articles\/cccccccccccc\.md, which the live site shows, is refused: .*the site has no presentation ‘list’/);
+});
+
+// What such a rule comes to, no build says and no comparison of the pages' addresses shows.
+test('tells whoever updates the site of each former class and custom property in its own files, and holds none of it against the version', async () => {
+  const it = await liveSite(LIVE);
+  const told = [];
+  assert.deepEqual((await trialOf(it, { tell: (line) => told.push(line) })).said, []);
+  assert.deepEqual(told, []);
+  mkdirSync(join(it.site, 'src'), { recursive: true });
+  writeFileSync(join(it.site, 'src/own.css'), '.konzilo-form { color: var(--kz-text); }\n');
+  assert.deepEqual((await trialOf(it, { tell: (line) => told.push(line) })).said, []);
+  assert.equal(told[0], 'src/own.css:1: warning: the class konzilo-form is kz-form now');
+  assert.equal(told.length, 2, told.join('\n'));
+});
+
 test('fails a version that loses an address, but where its redirects lead on from it', async () => {
   const it = await liveSite(LIVE);
   assert.deepEqual((await trialOf(it, { astro: { without: ['second'] } })).said, ['/second/, which the live site answers, has no page, and nothing leads on from it']);

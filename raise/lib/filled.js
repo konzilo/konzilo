@@ -8,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 
 import { mailsTo } from '../../acceptance/lib/mailbox.js';
+import { FORMER } from '../../src/launcher/release-package.js';
 import { sourcePost } from '../../tests/lib/intake.js';
 import { pdfOf } from '../../tests/lib/pdf.js';
 import { forgejo, json, service, shownAt, until } from './answers.js';
@@ -61,15 +62,35 @@ export async function publishes(site, credential, title, { within } = {}) {
   return { file, words };
 }
 
-// The dataset a site of its own templates declares, and the page that shows its rows, as files of the
-// site's own, { path: change(text) }, each given the file's text, or null for a new one: the built-in
-// templates declare none. `name`: the core's package, as the release that makes the site names it,
-// which the page imports.
-export const datasetFiles = (name) => ({
-  'site-description.json': (text) => written({
-    ...JSON.parse(text),
-    datasets: { results: { label: 'Results', key: 'quarter', columns: [{ name: 'quarter', type: 'string', required: true, label: 'Quarter' }, { name: 'revenue', type: 'number', label: 'Revenue' }] } },
-  }),
+// How the release whose package has the name `name` has a site call a component of its own, and by what
+// each class of Konzilo's begins there.
+const namesBy = (name) => (name === FORMER ? { component: 'booking', begins: 'kn-' } : { component: 'site-booking', begins: 'kz-' });
+
+// What a site of its own templates has beside the built-in ones written out, as files of the site's own,
+// { path: change(text) }, each given the file's text, or null for a new one: a dataset, and the page
+// that shows its rows; and a component of its own, which a page may hold, drawn with a class and a
+// custom property of Konzilo's. `name`: the core's package, as the release that makes the site names
+// it, which the page imports.
+export const ownFiles = (name) => ({
+  'site-description.json': (text) => {
+    const { types, ...rest } = JSON.parse(text);
+    const { component } = namesBy(name);
+    return written({
+      ...rest,
+      types: { ...types, page: { ...types.page, elements: [...types.page.elements, component] } },
+      components: { [component]: { label: 'Booking', form: 'leaf', body: 'text' } },
+      datasets: { results: { label: 'Results', key: 'quarter', columns: [{ name: 'quarter', type: 'string', required: true, label: 'Quarter' }, { name: 'revenue', type: 'number', label: 'Revenue' }] } },
+    });
+  },
+  'astro.config.mjs': (text) => {
+    const { component } = namesBy(name);
+    const drawn = `${/^\w+$/.test(component) ? component : `'${component}'`}: './src/components/Booking.astro'`;
+    return text.includes('directives: {') ? text.replace('directives: {', `directives: { ${drawn},`) : text.replace('konzilo({', `konzilo({\n    directives: { ${drawn} },`);
+  },
+  'src/components/Booking.astro': () => {
+    const { begins } = namesBy(name);
+    return `<p class="booking ${begins}fine-print"><slot /></p>\n\n<style>\n  .booking.${begins}fine-print { border-inline-start: 0.25rem solid var(--${begins}accent, currentColor); }\n</style>\n`;
+  },
   'src/pages/results.astro': () => [
     '---',
     `import { dataset } from '${name}/astro';`,
@@ -96,15 +117,33 @@ const [FIRST, SECOND] = ['5a0000000004', '5a0000000005'];
 const [NEXT, IDEA] = ['5a0000000006', '5a0000000007'];
 const PRICES = '5a0000000008';
 const PICTURE = '5a0000000009';
+const [HARBOUR, HARBOUR_NEXT] = ['5a000000000a', '5a000000000b'];
 const WORDS = 'The hill stands above the harbour, and its lantern is lit at dusk.';
 const DRAFTED = 'Nobody has read these words of the draft yet.';
+const BOOKED = 'Book a walk along the quay';
+
+// A post list for each presentation the site description `description` declares, each with every option
+// the presentation has, or for two of Konzilo's own where it declares none, as an editor inserts them.
+function listsOf({ presentations = {} }) {
+  const declared = Object.entries(presentations);
+  const settings = declared.length > 0
+    ? declared.map(([name, { options = {} }]) => [`presentation="${name}"`, ...Object.entries(options).map(([option, { type, options: choices }]) => `${option}="${type === 'boolean' ? 'true' : choices?.at(-1) ?? '1'}"`)].join(' '))
+    : ['presentation="rows"', 'presentation="cards"'];
+  return settings.map((one) => `::post-list{type="article" number="3" ${one}}`);
+}
 
 // Saves one of each thing an editor and an Admin make in the source, by `admin`'s credential: a post
 // with an uploaded picture and a document, a draft, a scheduled post, two posts of a publishing set, a
-// coming version that is scheduled and one that is a draft, a menu, redirects, the site settings, and a
-// dataset where the site declares one, `dataset`; and then the draft again, by `editor`'s, without
-// the passage it held. Gives what raise/lib/held.js reads them by: { words, meets, originals }.
-async function fillSource(site, { admin, editor, dataset }) {
+// coming version that is scheduled and one that is a draft, a page with a post list in each
+// presentation the site has, by its description `description`, and with a component of the site's own
+// where it has one, a coming version of that page, a menu, redirects, the site settings, and a dataset
+// where the site declares one; and then the draft again, by `editor`'s, without the passage it held.
+// Gives what raise/lib/held.js reads them by: { words, meets, originals }.
+async function fillSource(site, { admin, editor, description }) {
+  const dataset = description.datasets !== undefined;
+  const [component] = Object.keys(description.components ?? {});
+  const harbour = [...listsOf(description), ...(component ? [`::${component}[${BOOKED}]`] : [])].join('\n\n');
+
   const named = (stem, bytes, extension) => `${stem}-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.${extension}`;
   const picture = await sharp({ create: { width: 1600, height: 1000, channels: 3, background: '#2a6f4e' } }).webp().toBuffer();
   const pdf = pdfOf({ pages: 2 });
@@ -125,6 +164,8 @@ async function fillSource(site, { admin, editor, dataset }) {
     'publishing-sets.json': written({ sets: [{ members: [{ post: FIRST }, { post: SECOND }] }] }),
     [`articles-coming/${NEXT}.md`]: article('The hill, rewritten', 'the-hill', { status: 'scheduled', versionOf: HILL, moment: '2099-04-01T10:00:00Z' }, 'The hill has been rewritten.'),
     [`articles-coming/${IDEA}.md`]: article('The hill, an idea', 'the-hill', { status: 'draft', versionOf: HILL }, 'The hill could be a valley.'),
+    [`pages/${HARBOUR}.md`]: article('The harbour', 'the-harbour', { status: 'published', date: '2026-01-03T10:00:00Z' }, `What is told of the harbour:\n\n${harbour}`),
+    [`pages-coming/${HARBOUR_NEXT}.md`]: article('The harbour, rewritten', 'the-harbour', { status: 'draft', versionOf: HARBOUR }, harbour),
     'menus/main.json': written({ items: [{ title: 'Our hill', post: HILL }, { title: 'Elsewhere', url: 'https://example.com/' }] }),
     'redirects.json': written({ rules: [{ from: '/the-old-hill/', post: HILL, status: 301 }, { from: '/closed/', status: 410 }] }),
     'settings.json': written({ ...await held('settings.json', '{}'), title: 'The garden on the hill', footerText: 'The lantern is lit at dusk.' }),
@@ -135,7 +176,7 @@ async function fillSource(site, { admin, editor, dataset }) {
   await shows(site, admin, {
     file: `articles/${HILL}.md`,
     words: WORDS,
-    standing: { [`articles/${DRAFT}.md`]: 'draft', [`articles/${SCHEDULED}.md`]: 'scheduled', [`articles-coming/${NEXT}.md`]: 'scheduled', [`articles-coming/${IDEA}.md`]: 'draft' },
+    standing: { [`pages/${HARBOUR}.md`]: 'live', [`pages-coming/${HARBOUR_NEXT}.md`]: 'draft', [`articles/${DRAFT}.md`]: 'draft', [`articles/${SCHEDULED}.md`]: 'scheduled', [`articles-coming/${NEXT}.md`]: 'scheduled', [`articles-coming/${IDEA}.md`]: 'draft' },
   });
   return {
     words: { [`articles/${HILL}.md`]: WORDS },
@@ -146,6 +187,7 @@ async function fillSource(site, { admin, editor, dataset }) {
       { what: 'the closed address', address: '/closed/' },
       { what: 'the document', address: '/documents/price-list.pdf', whole: true },
       { what: 'the picture', address: '/the-hill/', picture: 'The hill above the harbour' },
+      { what: 'the lists of posts', address: '/pages/the-harbour/', shows: ['What is told of the harbour', 'The hill above the harbour', ...(component ? [BOOKED] : [])] },
       ...(dataset ? [{ what: 'the dataset', address: '/results/', shows: ['2026-Q1: 12.5', '2026-Q2: 13.75'] }] : []),
     ],
     originals: [media, document],
@@ -235,17 +277,17 @@ export const linkTo = (mailbox, email) => until(`mail to ${email}`, async () => 
 });
 
 // Fills the site by its first Admin `admin`, { login, password, key }: colleagues who come in by the
-// mails in `mailbox`, each with a second factor of their own; one of each thing the source holds, with
-// a dataset where the site declares one, `dataset`; a purge of a passage; a share link; the contact
+// mails in `mailbox`, each with a second factor of their own; one of each thing the source holds that
+// the site's description `description` declares; a purge of a passage; a share link; the contact
 // form's settings and submissions; and consent records. Gives what raise/lib/held.js reads the site
 // by, the Admin first among its people.
-export async function fill(site, { admin, mailbox, dataset = false }) {
+export async function fill(site, { admin, mailbox, description }) {
   const credential = await signIn(site, admin);
   const colleagues = await Promise.all(COLLEAGUES.map(async (colleague) => {
     await invites(site, credential, colleague);
     return comeIn(site, { login: colleague.login, password: `The-password-${colleague.login}-chose-1` }, await linkTo(mailbox, colleague.email));
   }));
-  const source = await fillSource(site, { admin: credential, editor: await signIn(site, colleagues[0]), dataset });
+  const source = await fillSource(site, { admin: credential, editor: await signIn(site, colleagues[0]), description });
   await purges(site, credential);
   const share = await shares(site, credential);
   await setsForm(site, credential);

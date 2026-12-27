@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -283,6 +283,32 @@ describe('the editor\'s generated configuration', () => {
     for (const name of ['config.json', 'config.en.json', 'config.sv.json']) {
       assert.deepEqual(JSON.parse(readFileSync(join(out, name), 'utf8')).konzilo.bodyStyles, { stylesheet: 'body.css', bodyClass: 'kz-body-text body-text' }, name);
     }
+  });
+
+  // The builder writes it again after a build in another design, while editors load it.
+  test('follows the site\'s design where it is written again, and an editor who reads it meanwhile has the one before whole', (t) => {
+    const site = siteWith('export default { integrations: [konzilo()] };\n', {});
+    const out = mkdtempSync(join(tmpdir(), 'konzilo-cms-out-'));
+    t.after(() => [site, out].forEach((one) => rmSync(one, { recursive: true, force: true })));
+    const inDesign = (size) => {
+      mkdirSync(join(site, 'content/design'), { recursive: true });
+      writeFileSync(join(site, 'content/design/design.json'), JSON.stringify({ konzilo: DEFAULT_DESIGN.konzilo, values: { '--kz-type-body-size': size } }));
+      const ran = writeConfiguration(site, out);
+      assert.equal(ran.status, 0, ran.stderr);
+    };
+    const names = ['body.css', 'config.json', 'config.sv.json'];
+    inDesign('1.1rem');
+    const before = names.map((name) => readFileSync(join(out, name), 'utf8'));
+    assert.match(before[0], /--kz-type-body-size:\s*1\.1rem/);
+    const reading = names.map((name) => openSync(join(out, name), 'r'));
+    try {
+      inDesign('1.2rem');
+      assert.deepEqual(reading.map((file) => readFileSync(file, 'utf8') === before[reading.indexOf(file)]), [true, true, true]);
+    } finally {
+      reading.forEach(closeSync);
+    }
+    assert.match(readFileSync(join(out, 'body.css'), 'utf8'), /--kz-type-body-size:\s*1\.2rem/);
+    assert.deepEqual(readdirSync(out).sort(), ['body.css', 'config.en.json', 'config.json', 'config.sv.json']);
   });
 
   test('has none for a site without Konzilo in its configuration, and takes away one an earlier start wrote', (t) => {

@@ -614,6 +614,32 @@ describe('the body field, alone', () => {
       }
     });
 
+    // A handle over a control takes the click meant for it. The column's handle may come where the
+    // table's top was before the caption's control pushed the table down, and goes to where it is
+    // now as the pointer moves on to another column.
+    test('the controls that add a table\'s caption and its note stand clear of its column\'s handle, with the site\'s body styles and without', async () => {
+      const column = page.locator('.milkdown-table-block [data-role="col-drag-handle"][data-show="true"]');
+      const clear = async (when) => {
+        const handle = await column.boundingBox();
+        for (const name of ['Add a caption', 'Add a note']) {
+          const control = await page.getByRole('button', { name }).boundingBox();
+          assert.ok(control.y + control.height <= handle.y || control.y >= handle.y + handle.height, `${name}, ${when}: from ${control.y} to ${control.y + control.height}, the handle from ${handle.y} to ${handle.y + handle.height}`);
+        }
+      };
+      for (const bodyStyles of [null, BODY_STYLES]) {
+        await call('open', '| Item | Price |\n| --- | ---: |\n| Tent | 120 |', { bodyStyles });
+        const cell = page.locator('.ProseMirror td').first();
+        await intoCell(page, cell);
+        await column.waitFor();
+        await page.getByRole('button', { name: 'Add a caption' }).waitFor();
+        await clear(`as it comes, ${bodyStyles?.bodyClass}`);
+        await cell.hover();
+        await page.locator('.ProseMirror td').last().hover();
+        await drawn(page);
+        await clear(`once the pointer has moved, ${bodyStyles?.bodyClass}`);
+      }
+    });
+
     test('grows with a long body rather than scrolling within it', async () => {
       const body = Array.from({ length: 40 }, (_, index) => `Paragraph ${index + 1}`).join('\n\n');
       await call('open', body, { bodyStyles: BODY_STYLES });
@@ -3713,7 +3739,7 @@ describe('the body field, alone', () => {
       const label = (name) => frame(name).locator('.kz-component-label').textContent();
       assert.deepEqual([await label('callout'), await label('sidenote')], ['Callout', 'Sidenote']);
       const status = frame('callout').getByLabel('Status', { exact: true });
-      assert.deepEqual([await status.inputValue(), await status.locator('option').evaluateAll((options) => options.map((option) => option.value))], ['warning', ['info', 'success', 'warning', 'error']]);
+      assert.deepEqual([await status.inputValue(), await status.locator('option').evaluateAll((options) => options.map((option) => [option.value, option.textContent]))], ['warning', [['info', 'Information (default)'], ['success', 'Success'], ['warning', 'Warning'], ['error', 'Error']]]);
       assert.equal(await frame('callout').getByLabel('Style', { exact: true }).inputValue(), 'outlined');
       await call('poke');
       assert.deepEqual(await call('changes'), []);

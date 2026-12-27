@@ -3,12 +3,16 @@
 // refused in the site's own words, as the field's attribute form shows it.
 
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { describe, test } from 'node:test';
 
 import { attributesText, componentIn, refusalOf } from '../src/cms/body/component-attributes.js';
+import { controlFor } from '../src/cms/body/dialog.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { containerText } from '../src/format/body.js';
 import { KONZILO_COMPONENTS } from '../src/format/konzilo-components.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const banner = {
   name: 'banner',
@@ -117,6 +121,28 @@ describe('a container as a file writes it', () => {
 
   test('around nothing, as one fence on the next line', () => {
     assert.equal(containerText('section', ''), ':::section\n:::');
+  });
+});
+
+describe('a setting\'s menu', () => {
+  test('shows each value by its label where it has one, its default among them, and writes the value itself', () => {
+    const { window } = new JSDOM('<body></body>');
+    const before = globalThis.document;
+    globalThis.document = window.document;
+    try {
+      const written = [];
+      const setting = { type: 'string', label: 'Tone', values: ['calm', 'loud', 'b-12'], valueLabels: { calm: 'In a low voice', loud: 'Out loud' }, default: 'calm' };
+      const control = controlFor(window.document.body, 'tone', setting, (name, value) => written.push([name, value]));
+      control.show(undefined);
+      assert.deepEqual([...window.document.querySelectorAll('option')].map((one) => [one.value, one.textContent]), [['calm', 'In a low voice (default)'], ['loud', 'Out loud'], ['b-12', 'b-12']]);
+      assert.equal(window.document.querySelector('.kz-component-default').textContent, 'Default: In a low voice');
+      const menu = window.document.querySelector('select');
+      menu.value = 'loud';
+      menu.dispatchEvent(new window.Event('change'));
+      assert.deepEqual(written, [['tone', 'loud']]);
+    } finally {
+      globalThis.document = before;
+    }
   });
 });
 

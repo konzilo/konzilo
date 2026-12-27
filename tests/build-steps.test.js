@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -26,6 +26,7 @@ import { sourcePost } from './lib/intake.js';
 
 const run = promisify(execFile);
 const core = fileURLToPath(new URL('../', import.meta.url));
+const BUILT_IN = join(core, 'site-template/files/site-description.json');
 const ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
 const description = {
   language: 'en_GB',
@@ -66,7 +67,7 @@ describe('a build with migration steps', () => {
   after(() => rmSync(folder, { recursive: true, force: true }));
 
   // A site whose source holds `files`, pushed by an Admin, and whose code holds `steps`, by name.
-  const newSite = (files, steps = {}, declared = description, designSteps = undefined) => {
+  const newSite = (files, steps = {}, declared = description, designSteps = undefined, builtIn = false) => {
     const root = join(folder, `site-${(count += 1)}`);
     mkdirSync(root);
     const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: ENV });
@@ -169,7 +170,7 @@ describe('a build with migration steps', () => {
       return { saved: true };
     };
     const site = siteDescription(declared);
-    const migrate = contentSteps({ runner: stepRunner({ siteFolder }), site: () => site, check: intakeCheck({ source, content, roles, intake, folder: join(root, 'check') }), save, designSteps });
+    const migrate = contentSteps({ runner: stepRunner({ siteFolder }), site: () => site, check: intakeCheck({ source, content, roles, intake, folder: join(root, 'check') }), save, designSteps, builtIn });
     const build = () => siteBuild({ site: 'a-site', origin: 'http://localhost:1', code: 'the code', source, content, roles, control, live, astro, intake, steps: migrate, warn: () => {} })();
     const shown = (ref, path) => git(remote.source, 'show', `${ref}:${path}`);
     const remove = (who, path) => {
@@ -340,6 +341,42 @@ describe('a build with migration steps', () => {
       assert.equal(record.reason.values.step, 'design-0.45');
       assert.equal(record.reason.values.file, 'design/design.json');
       assert.equal(site.head(), head);
+    });
+  });
+
+  // The core's own step for a site on the built-in templates (src/migrations/core-lists.js), whose site
+  // description is Konzilo's: its lists take the names Konzilo has for its presentations.
+  describe('the core\'s step for the post lists of a site on the built-in templates', () => {
+    const builtIn = JSON.parse(readFileSync(BUILT_IN, 'utf8'));
+    const LIST = '::post-list{type="article" presentation="list" date="true"}';
+    const files = {
+      'pages/aaaaaaaaaaaa.md': story('news', { date: '2026-10-01T08:00:00Z' }, LIST),
+      'pages/bbbbbbbbbbbb.md': story('waiting', { status: 'draft' }, '::post-list{type="article" presentation="cards" columns="2"}'),
+      'pages/cccccccccccc.md': story('later', { status: 'scheduled', date: '2030-01-01T08:00:00Z' }, LIST),
+      'pages/dddddddddddd.md': story('about', { date: '2026-10-01T08:00:00Z' }),
+      'pages-coming/eeeeeeeeeeee.md': story('about', { versionOf: 'dddddddddddd', status: 'scheduled', moment: '2030-01-01T08:00:00Z' }, LIST),
+    };
+
+    test('names them at the first build, in what is published, waits and is written, saved by the migrator, and never again', async () => {
+      const site = newSite(files, {}, builtIn, undefined, true);
+      const record = await site.build();
+      assert.deepEqual([record.reason, record.refusals], [null, []]);
+      assert.equal(site.saves.length, 1);
+      assert.match(site.saves[0].message, /the core's migration step post-lists$/);
+      assert.deepEqual(site.saves[0].paths.sort(), ['pages-coming/eeeeeeeeeeee.md', 'pages/aaaaaaaaaaaa.md', 'pages/bbbbbbbbbbbb.md', 'pages/cccccccccccc.md']);
+      for (const path of ['pages/aaaaaaaaaaaa.md', 'pages/cccccccccccc.md', 'pages-coming/eeeeeeeeeeee.md']) assert.match(site.shown('main', path), /^::post-list\{type="article" presentation="rows"\}$/m, path);
+      assert.match(site.shown('main', 'pages/bbbbbbbbbbbb.md'), /^::post-list\{type="article" presentation="cards"\}$/m);
+      assert.match(site.published('pages/news.md'), /presentation="rows"/);
+      await site.build();
+      assert.equal(site.saves.length, 1);
+    });
+
+    test('leaves the lists of a site with a description of its own as they are', async () => {
+      const own = { ...builtIn, presentations: { list: { label: 'List', options: { date: { label: 'Date', type: 'boolean', control: 'toggle' } } } } };
+      const site = newSite({ 'pages/aaaaaaaaaaaa.md': files['pages/aaaaaaaaaaaa.md'] }, {}, own);
+      const record = await site.build();
+      assert.deepEqual([record.reason, record.refusals, site.saves], [null, [], []]);
+      assert.match(site.published('pages/news.md'), /presentation="list" date="true"/);
     });
   });
 

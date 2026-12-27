@@ -115,6 +115,10 @@ describe('what a raise keeps', () => {
     assert.deepEqual(after((now) => { now.files['src/layouts/Site.astro'] = 'dd'; }, { written }), []);
     assert.deepEqual(after((now) => { now.files['src/layouts/Site.astro'] = 'ee'; }, { written }), ['the site\'s file src/layouts/Site.astro changed']);
     assert.deepEqual(after(() => {}, { written }), ['the site\'s file src/layouts/Site.astro changed']);
+    const step = { 'migrations/0001-name.js': 'ab' };
+    assert.deepEqual(after((now) => { now.files['migrations/0001-name.js'] = 'ab'; }, { written: step }), []);
+    assert.deepEqual(after((now) => { now.files['migrations/0001-name.js'] = 'cd'; }, { written: step }), ['the site\'s file migrations/0001-name.js changed']);
+    assert.deepEqual(after(() => {}, { written: step }), ['the site\'s file migrations/0001-name.js is gone']);
   });
 
   test('takes for no loss what the release\'s own steps make of a file of the source, and nothing else done to it', () => {

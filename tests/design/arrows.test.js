@@ -4,7 +4,7 @@
 //
 // - A marker before its label is a disclosure triangle: towards the text's end while closed, down while open.
 // - A chevron at the end of a row is an accordion's, and a menu button's opens a panel below it: down closed, up open.
-// - An arrow that leads on points the way of the writing, and so does a mark between the steps of a trail; the way up
+// - An arrow that leads on points the way of the writing, and so does a mark between two breadcrumbs; the way up
 //   a level points back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ import { inEngines } from './lib/engines.js';
 
 // The core's consent markup, as a built site has it, with its dialog.
 const consent = `${readFileSync(new URL('fixtures/built-page.html', import.meta.url), 'utf8').match(/<div class="kz-consent"[\s\S]*?<\/dialog>/)[0]}</div>`;
-const trail = (id, settings) => `<div id="${id}">${breadcrumbsHtml(pageContext({ design: testDesign({ breadcrumbs: { current: true, ...settings } }), breadcrumbs: [{ name: 'Home', href: '/' }, { name: 'Notes', href: '/notes/' }, { name: 'A note', href: '/notes/a/' }] }))}</div>`;
+const breadcrumbs = (id, settings) => `<div id="${id}">${breadcrumbsHtml(pageContext({ design: testDesign({ breadcrumbs: { current: true, ...settings } }), breadcrumbs: [{ name: 'Home', href: '/' }, { name: 'Notes', href: '/notes/' }, { name: 'A note', href: '/notes/a/' }] }))}</div>`;
 
 const sheets = designStyles(testDesign());
 const markup = [
@@ -30,9 +30,9 @@ const markup = [
   `<a class="kz-button" data-konzilo-variant="arrow" href="#more">See every plan${iconHtml('arrow-right', 'kz-button-arrow')}</a>`,
   renderMarkdown(':::cards{type="navigation"}\n\n### [Plans](/plans/)\n\nWhere this page leads.\n\n### [Prices](/prices/)\n\nWhat it costs.\n\n:::'),
   '<ul class="kz-cards"><li>A card</li></ul><ul class="kz-actions"><li><a class="kz-action" data-konzilo-main-action href="#all">Every card</a></li></ul>',
-  trail('trail-chevron', { separator: 'chevron' }),
-  trail('trail-arrow', { separator: 'arrow' }),
-  trail('trail-parent', { narrow: 'parent' }),
+  breadcrumbs('breadcrumbs-chevron', { separator: 'chevron' }),
+  breadcrumbs('breadcrumbs-arrow', { separator: 'arrow' }),
+  breadcrumbs('breadcrumbs-parent', { narrow: 'parent' }),
 ].join('');
 
 // The way each arrow points, by its selector, as the page draws it now.
@@ -71,8 +71,8 @@ const ways = (page) => page.evaluate(() => {
     'arrow button': drawn(one('.kz-button-arrow'), null, END),
     'card that leads on': drawn(one('.kz-card-arrow'), null, END),
     'lone action after a series': drawn(one('.kz-cards + .kz-actions .kz-action'), '::after'),
-    'chevron between steps': glyph(one('#trail-chevron li:nth-child(2) .kz-breadcrumbs-separator'), '::before'),
-    'arrow between steps': glyph(one('#trail-arrow li:nth-child(2) .kz-breadcrumbs-separator'), '::before'),
+    'chevron between steps': glyph(one('#breadcrumbs-chevron li:nth-child(2) .kz-breadcrumbs-separator'), '::before'),
+    'arrow between steps': glyph(one('#breadcrumbs-arrow li:nth-child(2) .kz-breadcrumbs-separator'), '::before'),
   };
 });
 
@@ -95,9 +95,9 @@ for (const dir of ['ltr', 'rtl']) {
       assert.deepEqual(await ways(page), { 'core consent services': end, accordion: 'down', 'menu button': 'down', ...leading }, `${name}, closed`);
       await open(page);
       assert.deepEqual(await ways(page), { 'core consent services': 'down', accordion: 'up', 'menu button': 'up', ...leading }, `${name}, open`);
-      // On a phone a trail may show only the way up a level, which points back.
+      // On a phone the breadcrumbs may show only the way up a level, which points back.
       await page.setViewportSize({ width: 375, height: 800 });
-      const back = await page.$eval('#trail-parent li:nth-last-child(2) a', (link) => getComputedStyle(link, '::before').content);
+      const back = await page.$eval('#breadcrumbs-parent li:nth-last-child(2) a', (link) => getComputedStyle(link, '::before').content);
       assert.equal(back, dir === 'ltr' ? '"←"' : '"→"', `${name}: the way up a level points ${start}`);
       await context.close();
     }

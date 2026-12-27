@@ -1,4 +1,4 @@
-// Sections, the hero, text roles, the trail and an article's opening, as the stylesheets lay out the markup in
+// Sections, the hero, text roles, the breadcrumbs and an article's opening, as the stylesheets lay out the markup in
 // fixtures/section.html.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -197,7 +197,7 @@ test('a head beside its accordion stays in view by CSS alone, and one taller tha
   }
 });
 
-test('the hero\'s logo, actions and fine print, the trail with its level hidden, and an article\'s meta line', { timeout: 120000 }, async () => {
+test('the hero\'s logo, actions and fine print, the breadcrumbs with their last level hidden, and an article\'s meta line', { timeout: 120000 }, async () => {
   for (const [name, browser] of browsers) for (const width of [390, 1440]) {
     const tab = await open(browser, { width });
     const facts = await tab.evaluate(() => {

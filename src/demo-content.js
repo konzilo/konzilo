@@ -1,7 +1,8 @@
 // Where a local copy's demo content comes from (ADR 0025): the site repository's own, in its
 // `demo-content/`, published content files as the core's are, else the core's. The command
 // that fills a local copy's content folder and Compose's seed both ask here, so that a
-// developer's copy and the editor's start from the same fiction.
+// developer's copy and the editor's start from the same fiction. The core's is taken without what
+// the site's description does not declare (demo-content-fit.js).
 //
 // A post of the demo content dated after the moment it is read is a scheduled post: the seed
 // makes it a scheduled source file, which the intake publishes at its moment, and a copy
@@ -26,18 +27,18 @@
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { siteDescriptionFileOf } from './built-in-templates.js';
 import { isObject } from './checks.js';
+import { CORE_DEMO_CONTENT, fittedTo } from './demo-content-fit.js';
 import { isComingFolder } from './format/coming-version.js';
 import { DRAFT } from './format/post-status.js';
 import { NOT_FOUND_FILE, NOT_FOUND_FOLDER } from './format/not-found.js';
 import { PUBLISHED_WITH } from './format/publishing-sets.js';
+import { readSiteDescription } from './site-description.js';
 
 // The folder, in a site repository, that holds its own demo content.
 const SITE_DEMO_CONTENT = 'demo-content';
-
-const CORE_DEMO_CONTENT = fileURLToPath(new URL('../site-template/demo-content', import.meta.url));
 
 /**
  * @param {string} site the site repository's folder
@@ -137,17 +138,19 @@ function unmarked(text, path) {
 /**
  * Copy a site repository's demo content into a content folder, all but each post that is a
  * draft or scheduled at `now`, the page for addresses not found never among them, and each folder
- * of coming versions, and a post's publishing set out of each post it copies.
+ * of coming versions, and a post's publishing set out of each post it copies; and of the core's demo
+ * content what the site's description does not declare. Where that description cannot be read, which
+ * Astro says at its start, the demo content is copied as it is.
  * @param {string} site the site repository's folder
  * @param {string} content the content folder to fill
  * @param {{ now?: Date }} [options] `now`, the moment of copying, after which a post's date makes it scheduled
- * @returns {{ from: string, scheduled: string[], drafts: string[], versions: string[], unmarked: string[] }} the folder copied; each post left out, scheduled or a draft; each coming version left out; and each post copied without the publishing set it said, by its path in it
+ * @returns {{ from: string, scheduled: string[], drafts: string[], versions: string[], unmarked: string[], fitted: string|null }} the folder copied; each post left out, scheduled or a draft; each coming version left out; each post copied without the publishing set it said, by its path in it; and the line that tells what the site does not declare, or null
  */
 export function copyDemoContent(site, content, { now = new Date() } = {}) {
   const from = demoContentOf(site);
   const fresh = !existsSync(content);
   try {
-    return copied(from, content, now);
+    return copied(from, content, now, fitOf(site, from));
   } catch (error) {
     // A content folder only partly filled would be kept as it is by the next run.
     if (fresh) rmSync(content, { recursive: true, force: true });
@@ -155,12 +158,23 @@ export function copyDemoContent(site, content, { now = new Date() } = {}) {
   }
 }
 
-function copied(from, content, now) {
+function fitOf(site, from) {
+  let description;
+  try {
+    description = readSiteDescription(siteDescriptionFileOf(site));
+  } catch {
+    return { without: [], texts: new Map(), said: null };
+  }
+  return fittedTo(description, from);
+}
+
+function copied(from, content, now, fit) {
   const scheduled = [];
   const drafts = [];
   const marked = [];
   const versions = [];
-  const texts = new Map();
+  const texts = new Map(fit.texts);
+  const textOf = (inner) => texts.get(inner) ?? readFileSync(join(from, inner), 'utf8');
   cpSync(from, content, {
     recursive: true,
     filter: (path) => {
@@ -170,21 +184,26 @@ function copied(from, content, now) {
         versions.push(...readdirSync(path, { recursive: true }).filter((name) => name.endsWith('.md')).map((name) => `${inner}/${name}`));
         return false;
       }
-      if (!path.endsWith('.md')) return true;
+      if (fit.without.includes(inner)) return false;
+      // What is written below in other words than it is.
+      if (!path.endsWith('.md')) return !texts.has(inner);
       const { fields } = readPost(readFileSync(path, 'utf8'));
       const always = inner === NOT_FOUND_FILE || inner.startsWith(`${NOT_FOUND_FOLDER}/`);
       const left = always ? null : isDraft(fields) ? drafts : isScheduled(fields, now) ? scheduled : null;
       left?.push(inner);
-      if (left !== null) return false;
+      if (left !== null) {
+        texts.delete(inner);
+        return false;
+      }
       // Written below without it.
       if (Object.hasOwn(fields, PUBLISHED_WITH)) marked.push(inner);
-      return !Object.hasOwn(fields, PUBLISHED_WITH);
+      return !Object.hasOwn(fields, PUBLISHED_WITH) && !texts.has(inner);
     },
   });
-  for (const inner of marked) texts.set(inner, unmarked(readFileSync(join(from, inner), 'utf8'), inner));
+  for (const inner of marked) texts.set(inner, unmarked(textOf(inner), inner));
   for (const [inner, text] of texts) {
     mkdirSync(dirname(join(content, inner)), { recursive: true });
     writeFileSync(join(content, inner), text);
   }
-  return { from, scheduled: scheduled.sort(), drafts: drafts.sort(), versions: versions.sort(), unmarked: marked.sort() };
+  return { from, scheduled: scheduled.sort(), drafts: drafts.sort(), versions: versions.sort(), unmarked: marked.sort(), fitted: fit.said };
 }

@@ -2,7 +2,7 @@
 
 Konzilo draws every site with components of its own, in the site's design: the one the site has been given, or else Konzilo's default design (ADR 0100). A site may add styles, components and templates of its own beside them. Whoever draws it, the core owns the markup and the behaviour of what it writes, and this document is what a site's own code can count on. Adding a class is a minor change, and removing or renaming one a major one (ADR 0030).
 
-Every class and every custom property the core writes begins with `kz-`, and so do its cascade layers and animations; a site's own use any other beginning, so that neither ever meets the other's (ADR 0100). The core's data attributes, `data-konzilo-*`, its IDs and its elements have `konzilo` in their names.
+Every class and every custom property the core writes begins with `kz-`, and so do its cascade layers and animations; a site's own use any other beginning, so that neither ever meets the other's (ADR 0100). The core's data attributes, `data-konzilo-*`, its IDs and its elements have `konzilo` in their names. Where a site's own stylesheets or templates have a class or a custom property by the name it had before, which began with `konzilo-` or `kn-`, `konzilo up`, `konzilo dev`, `konzilo build` and an update name the file, the line and the name to write in its place, and go on.
 
 ## How a page is drawn
 
@@ -33,6 +33,7 @@ await designPage(Astro, { entry });
 | From `@konzilo/core/astro/design` | What it does |
 |---|---|
 | `await designPage(Astro, { entry, title, breadcrumbs })` | Tells the components, the presentations and the page's parts what the page shows: `entry`, a post or a term, or null; `title`, the heading of a page without one, or in place of its entry's; `breadcrumbs`, `true` by default for those of the entry, `false` for none, or the levels themselves, each `{ name, href }`. Call it before anything is drawn. A page that draws a body alone may leave it out |
+| `await designedPage(Astro)` | What `designPage()` was told, for a component that may stand in a page that has told it nothing |
 | `await siteFrame(Astro.url, entry)` | The page's frame, `{ page, header, footer }`, each the props of the component of that name, from the site's settings, its menus and the design. `header` and `footer` are null on a canvas. What an Admin has not filled in is left out |
 
 The frame reads these of the site's own settings and menus, where the site description declares them, as the built-in one does: the texts `slogan`, `headerActionLabel`, `footerText` and `footerNote`, the post `headerActionPage`, and the menus `main` and `social`. A site that declares a menu `search` has its links under the header's search box. The button in the header takes both its words and its page. In `footerText` and `footerNote` a line break is kept, and `[words](address)` is a link. Until an Admin has set a logo, the frame shows a placeholder beside the site's title, and nowhere else: the site's structured data and its icons know nothing of it. A site need not have a title, or not in every language: where it has none, the header and the footer show the logo alone, whatever the design shows of the two, and it is named by its alternative text, or else by the start page's word, *Home*.
@@ -49,7 +50,7 @@ The frame reads these of the site's own settings and menus, where the site descr
 | `page-parts/Section.astro`, `Actions.astro`, `ValueList.astro`, `SmallPrint.astro` | What `:::section`, `:::list{type="actions"}`, `:::list{type="values"}` and `::small` draw in a body, from a template |
 | `presentations/Cards.astro`, `Featured.astro`, `Filtered.astro`, `Rows.astro` | A post list, as its presentation of that name draws it, with a presentation's props |
 
-A page has one `<h1>`, its title, which `PageBody` sees to. It is the heading of the hero that opens the body, or, where the design's `hero.h1` is `below`, that of the band under it. Where the body opens with anything else, it stands in the title band. A hero's heading is always the page's title, so any other hero has the same words at the level of its place, with the look of a hero's: an `<h2>` in a band of its own, and within another component one level below the heading it stands under. With `title={false}`, as the built-in templates have it on a canvas, there is no title band, and the first hero has the `<h1>` wherever it stands. `ArticleBody` leaves the `<h1>` to the article's opening. A template that draws `<Body>` in neither has an `<h1>` in each hero. No menu of a page's headings lists a hero's, which has no `id`.
+A page has one `<h1>`, its title, which `PageBody` sees to. It is the heading of the hero that opens the body, or, where the design's `hero.h1` is `below`, that of the band under it. Where the body opens with anything else, it stands in the title band. A hero's heading is always the page's title, so any other hero has the same words at the level of its place, with the look of a hero's: an `<h2>` in a band of its own, and within another component one level below the heading it stands under. With `title={false}`, as the built-in templates have it on a canvas, there is no title band, and the first hero has the `<h1>` wherever it stands. `ArticleBody` leaves the `<h1>` to the article's opening. A template that draws `<Body>` in neither has an `<h1>` in each hero. No menu of a page's headings lists a hero's, which has no `id`. A hero does not show the breadcrumbs again either: its `::breadcrumbs` draws nothing where the title band, an article's opening or a hero before it has them.
 
 ## The design an Admin imports
 
@@ -200,7 +201,7 @@ A post's select, a field of the site's own shown as a `select`, holds the value 
 
 A post's country, a field of the site's own shown as a `country`, holds the country's two-letter code in the post's `data`, `SE`, which a template compares and filters on, and is told the country's name in the page's language by `countryName(entry.data.<field>, Astro.url)` from the helpers, as Intl names it, *Sverige* on a Swedish page and *Sweden* on an English one. The publisher's postal address, on one line, is told by `postalAddress(settings.search.publisher, Astro.url)`, its country named the same way, where the settings hold it as its code; the footer `siteFrame()` fills draws it so.
 
-Questions and answers a template draws outside the body, such as an accordion of a page's own questions below its body, join the page's structured data through `Questions.astro` from `@konzilo/core/astro/Questions.astro`, so that the page holds one `FAQPage` with the body's questions and the template's (ADR 0090). The template, or a design's component, places it where it draws them, beside its own markup, which it leaves as it is: `items`, each `{ question, answer }`, the question's plain text and the answer's text or HTML, kept as given, in the order the page shows them; and `beforeBody` where they stand before the page's body. An item whose question is empty is left out, and no items write nothing.
+Questions and answers a template draws outside the body, such as an accordion of a page's own questions below its body, join the page's structured data through `Questions.astro` from `@konzilo/core/astro/Questions.astro`, so that the page holds one `FAQPage` with the body's questions and the template's (ADR 0090). The template, or a component of the site's, places it where it draws them, beside its own markup, which it leaves as it is: `items`, each `{ question, answer }`, the question's plain text and the answer's text or HTML, kept as given, in the order the page shows them; and `beforeBody` where they stand before the page's body. An item whose question is empty is left out, and no items write nothing.
 
 ```astro
 ---
@@ -239,8 +240,8 @@ These stand on elements of every kind:
 
 | Attribute | What it says |
 |---|---|
-| `data-konzilo-surface` | The Surface the element is, `page`, `raised`, `inverse`, `tint`, `brand` or `accent`, the last three also with `-secondary` and `-tertiary`, a notice's `status-info`, `status-success`, `status-warning` or `status-error`, or, over a picture, `picture-light` or `picture-dark`. Everything within takes its colours from it: `--kz-background`, `--kz-text`, `--kz-text-muted`, `--kz-link`, `--kz-accent` and `--kz-border` |
-| `data-konzilo-type` | The text style the element is set in, `heading-1` to `heading-6`, `lead`, `small` or `label`, each by its `--kz-type-<style>-size`, `-line-height`, `-weight` and `-tracking` |
+| `data-konzilo-surface` | The Surface the element is, `page`, `raised`, `inverse`, `tint`, `brand` or `accent`, the last three also with `-secondary` and `-tertiary`, a callout's `status-info`, `status-success`, `status-warning` or `status-error`, or, over a picture, `picture-light` or `picture-dark`. Everything within takes its colours from it: `--kz-background`, `--kz-text`, `--kz-text-muted`, `--kz-link`, `--kz-accent` and `--kz-border` |
+| `data-konzilo-type` | The text style the element is set in, `heading-1` to `heading-6`, `lead`, `small` or `label`, each by its `--kz-type-<style>-size`, `-line-height`, `-weight` and `-letter-spacing` |
 | `data-konzilo-beside` | A part of the page's main content that is not the post's own, such as the posts to read next, which the page's Markdown alternate and its printed notes leave out |
 
 ### Bands and sections
@@ -622,6 +623,8 @@ A pager that does not say its page, or its first page, has no line, and nor does
 | `.kz-embed-printed-address` | An embed's link, the panel's `a` with its address as its words, which the consent's script keeps right after the player once the service is allowed | |
 
 Each carries `data-konzilo-print`, but for the list's heading, items and numbers inside it, and the Markdown alternate and `llms-full.txt` leave out whatever carries it. The core's own rule hides the numbers, the list, the line and an embed's kept address on screen, and so from assistive technology, and the pager on paper, so a site without a design's styles shows none of them on screen and prints no pager. It is a `<style>` at the end of the head of each page that holds a link's note, a `.kz-pager` or an embed's panel, anywhere on the page, or, where the page's source has no `<head>`, right before the first of them. A page Konzilo does not build hides an embed's kept address with the consent's stylesheet, `consent.css`, or one of its own. How they look on paper is the design's: without its styles they print in the page's text.
+
+A `pre` in a body scrolls on screen, and on paper a line longer than its box goes on in the next line, by the design's stylesheet. A site that gives `pre` a `white-space` or an `overflow` of its own gives it one for paper too.
 
 ### Breadcrumbs
 

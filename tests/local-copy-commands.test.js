@@ -197,9 +197,32 @@ describe('a local copy\'s commands', () => {
       assert.equal(refused.status, 1);
       assert.match(refused.stderr, /^konzilo: src\/own\.js:1: import "@konzilo\/core\/astro" in place of "@kntnt\/konzilo\/astro"\n/);
       assert.deepEqual(calls(), []);
+      // All there is to change is said at once, what stops the command last.
+      writeFileSync(join(site, 'src/own.css'), '.konzilo-form { margin: 0; }\n');
+      assert.match(run(['up']).stderr, /^konzilo: src\/own\.css:1: warning: .*\n(?:.*\n)*src\/own\.js:1: import .*\n.*import @konzilo\/core in place of @kntnt\/konzilo, in src\/own\.js, .*\n$/);
+      rmSync(join(site, 'src/own.css'));
       assert.equal(run(['down']).status, 0);
     } finally {
       rmSync(join(site, 'src/own.js'));
+    }
+  });
+
+  // A rule by such a name breaks nothing that anyone sees said, so the person is told of it as they run
+  // the site, which runs all the same.
+  test('names each former class and custom property in the site\'s own files as it runs the site\'s pages, and runs them all the same', () => {
+    mkdirSync(join(site, 'src'), { recursive: true });
+    writeFileSync(join(site, 'src/own.css'), '.konzilo-form {\n  color: var(--kn-text);\n}\n');
+    const told = 'konzilo: src/own.css:1: warning: the class konzilo-form is kz-form now\nkonzilo: src/own.css:2: warning: the custom property --kn-text is --kz-text now\nkonzilo: A warning, which stops nothing: ';
+    try {
+      for (const command of ['up', 'dev', 'build']) {
+        const ran = run([command]);
+        assert.equal(ran.status, 0, ran.stderr);
+        assert.ok(ran.stderr.includes(told), `${command}: ${ran.stderr}`);
+        assert.ok(calls().length > 0, command);
+      }
+      assert.ok(!run(['down']).stderr.includes('warning'));
+    } finally {
+      rmSync(join(site, 'src/own.css'));
     }
   });
 
