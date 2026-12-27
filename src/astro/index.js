@@ -820,7 +820,7 @@ export default function konzilo(given = {}) {
           // A layout's code is on every page: the first 20 say where.
           const listed = problems.slice(0, 20).map((problem) => `- ${problem}`);
           if (problems.length > 20) listed.push(`- and ${problems.length - 20} more`);
-          throw new Error(`Konzilo: no Content Security Policy can allow this code without 'unsafe-inline', so the site's design must move it into a script file or use a real address:\n${listed.join('\n')}`);
+          throw new Error(`Konzilo: no Content Security Policy can allow this code without 'unsafe-inline', so the site's design must move it into a script file or use a real address. A template that links to an address from a field writes it href={linkAddress(…)}, with linkAddress() from @konzilo/core/astro/helpers, which gives none for a javascript: address:\n${listed.join('\n')}`);
         }
         const description = readSiteDescription(join(root, SITE_DESCRIPTION_FILE));
         // The build's content folder: the site's, or a preview's own.

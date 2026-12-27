@@ -4,9 +4,12 @@
 // cell comes as data, or in a slot named for the band and the cell, such as `upper-a1`, after the data. A cell with
 // nothing in it is left out, whether it has a slot or not, since a slot may hold a condition that gives nothing. The slot
 // `consent` holds the consent's controls, which stand last in the cell the prop `consent` names, as siteFrame() gives it
-// (../design-page.js), or in the lower band's B2.
+// (../design-page.js), or in the lower band's B2. A link whose address a browser would run as code is left out, and the
+// build warns of it.
 import { FOOTER_CELLS } from '../../design/frame/footer.js';
 import { footerHtml } from '../../design/frame/footer-html.js';
+import { withoutCode } from '../../design/render/addresses.js';
+import { warnerOf } from '../../design/render/context.js';
 import fit from '../../design/frame/footer-fit.js?url&no-inline';
 import scrollTimeline from '../../design/frame/scroll-timeline-polyfill.js?url&no-inline';
 
@@ -18,4 +21,4 @@ for (const name of ['upper', 'lower'].flatMap((band) => FOOTER_CELLS.map((cell) 
 }
 if (Astro.slots.has('consent')) slots[consent] = `${slots[consent] ?? ''}${(await Astro.slots.render('consent')) ?? ''}`;
 ---
-<Fragment set:html={footerHtml(props, { slots, fit, scrollTimeline })} />
+<Fragment set:html={footerHtml(withoutCode(props, warnerOf(Astro)), { slots, fit, scrollTimeline })} />

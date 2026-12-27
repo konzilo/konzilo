@@ -1,11 +1,19 @@
 ---
 // A video in the browser's own player: `title`, its name to a screen reader, required; `poster`; `sources`, each `{ src,
 // type }`; `tracks`, its captions, each `{ src, language, label, default }`; `caption`; `width`, as Figure takes it; and
-// `aspectRatio`, such as `16 / 9`.
+// `aspectRatio`, such as `16 / 9`. An address a browser would run as code is none, and the build warns of it.
 import Figure from './Figure.astro';
-const { title, poster, sources = [], tracks = [], caption, width = 'narrow', aspectRatio = '16 / 9', class: className, ...attributes } = Astro.props;
+import { addressOf, inQuotes } from '../../design/render/addresses.js';
+import { warnerOf } from '../../design/render/context.js';
+const { title, poster: shown, sources: films, tracks: captions, caption, width = 'narrow', aspectRatio = '16 / 9', class: className, ...attributes } = Astro.props;
 if (!title?.trim()) throw new TypeError('Video Player requires an accessible title');
 if (!/^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/.test(aspectRatio) || aspectRatio.split('/').some((n) => Number(n) <= 0)) throw new TypeError('Invalid video aspect ratio');
+const warn = warnerOf(Astro);
+const poster = addressOf(shown, `the poster of the video ${inQuotes(title)}`, warn);
+// A file whose address is none is left out.
+const reached = (files) => (files ?? []).map((file) => ({ ...file, src: addressOf(file?.src, `the video ${inQuotes(title)}`, warn) })).filter((file) => file.src);
+const sources = reached(films);
+const tracks = reached(captions);
 ---
 <Figure {...attributes} class:list={['kz-video', className]} caption={caption} width={width}>
   <video controls preload="metadata" title={title} aria-label={title} poster={poster} style={{ '--kz-video-ratio': aspectRatio }}>

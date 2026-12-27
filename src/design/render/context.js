@@ -14,6 +14,11 @@ import { componentWords } from '../words.js';
 
 const KEY = Symbol.for('konzilo-page');
 
+// Where a warning goes where nothing says otherwise: the console, whose lines a build prints.
+export const warnInConsole = (message) => console.warn(`Konzilo: ${message}`);
+// The same warning with the page's name before it, by its address.
+const namingPage = (say, page) => (page === undefined ? say : (message) => say(`on the page ${page}, ${message}`));
+
 /**
  * A page's context, as designPage() keeps it.
  * @param {object} options
@@ -38,8 +43,9 @@ const KEY = Symbol.for('konzilo-page');
  *   from which the components take their words (../words.js); the core's own in `language` where they are left out.
  * @param {(message: string) => void} [options.warn] Where a part says what it could not draw as written; the console's
  *   warnings by default, which a build prints.
+ * @param {string} [options.page] The page's address, which each warning then names; designPage() gives the template's.
  */
-export function pageContext({ design, title, breadcrumbs = [], siteName, search, types = {}, taxonomies = {}, language, timeZone = 'UTC', texts, warn } = {}) {
+export function pageContext({ design, title, breadcrumbs = [], siteName, search, types = {}, taxonomies = {}, language, timeZone = 'UTC', texts, warn = warnInConsole, page } = {}) {
   if (!design?.settings || !design?.values) throw new TypeError('A page\'s context needs the site\'s design as `design`, whole, with its values and its settings.');
   if (language !== undefined) {
     try {
@@ -77,7 +83,7 @@ export function pageContext({ design, title, breadcrumbs = [], siteName, search,
       counts.set(prefix, next);
       return `${prefix}-${next}`;
     },
-    warn: warn ?? ((message) => console.warn(`Konzilo: ${message}`)),
+    warn: namingPage(warn, page),
   };
 }
 
@@ -89,7 +95,7 @@ export function pageContext({ design, title, breadcrumbs = [], siteName, search,
  */
 export function designPage(Astro, options) {
   if (!Astro?.locals) throw new TypeError('designPage(Astro, { … }) takes the template\'s Astro global first.');
-  Astro.locals[KEY] = pageContext(options);
+  Astro.locals[KEY] = pageContext({ page: Astro.url?.pathname, ...options });
   return Astro.locals[KEY];
 }
 
@@ -112,6 +118,13 @@ export function contextOf(Astro) {
  * @param {object} Astro The component's Astro global.
  */
 export const contextIfAny = (Astro) => Astro?.locals?.[KEY];
+
+/**
+ * Where a component says what it could not draw as written: the page's own `warn`, and on a page whose template gave no
+ * context the console, with the page's address.
+ * @param {object} Astro The component's Astro global.
+ */
+export const warnerOf = (Astro) => contextIfAny(Astro)?.warn ?? namingPage(warnInConsole, Astro?.url?.pathname);
 
 /**
  * The HTML of each of a component's slots named where it is given one, by name: the slots of the blocks a component draws
