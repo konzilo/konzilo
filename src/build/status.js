@@ -74,3 +74,13 @@ export function wentOutAs(record, file) {
   if (entry) return entry.out && entry.versionOf && !record.reason ? postFileOf(file, entry.versionOf) : null;
   return Object.keys(posts).find((path) => posts[path]?.fromVersion === file) ?? null;
 }
+
+// How long it is said that the source's `main` was moved back in Forgejo, in ms: long enough for
+// whoever looks in once a week.
+const MOVED_BACK_SAID = 7 * 24 * 60 * 60_000;
+
+// When a build found that it was, { at }, by the build's record, while it is to be said, or null.
+export function movedBackLately(record, now) {
+  const at = record?.movedBack?.at;
+  return typeof at === 'string' && now - Date.parse(at) < MOVED_BACK_SAID ? { at } : null;
+}

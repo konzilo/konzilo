@@ -64,6 +64,8 @@ function site() {
     const answer = (status, body = {}) => ({ ok: status < 400, status, json: async () => body, arrayBuffer: async () => new ArrayBuffer(0), text: async () => JSON.stringify(body) });
     if (pathname.endsWith('/activities/feeds')) return answer(200, []);
     if (pathname.includes('/git/commits/')) return answer(404);
+    // Forgejo's rule of the source's main, which purge-forced.test.js looks at.
+    if (pathname.includes('/branch_protections')) return answer({ GET: 200, POST: 201, DELETE: 204 }[method], []);
     if (pathname.startsWith('/api/v1/admin/cron/')) return answer(pathname.endsWith(`/${api.failing}`) ? 500 : 204);
     throw new Error(`nothing to say of ${method} ${pathname}`);
   };

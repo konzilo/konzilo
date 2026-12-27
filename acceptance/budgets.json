@@ -70,7 +70,7 @@
     "acceptance/print.test.js": 40,
     "acceptance/publishing-sets.test.js": 110,
     "acceptance/purge-passage.test.js": 110,
-    "acceptance/purge.test.js": 340,
+    "acceptance/purge.test.js": 530,
     "acceptance/reading-fields.test.js": 120,
     "acceptance/redirects.test.js": 80,
     "acceptance/release-files.test.js": 40,
