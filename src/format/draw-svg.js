@@ -12,7 +12,7 @@ const DENSEST = 100_000;
 // absent, or as large as it may be drawn. sharp draws a size in pixels in proportion to the density, and
 // one in a unit of length, such as mm, in proportion to its square.
 async function densityFor(sharp, input, { width, height }) {
-  const at = async (density) => sharp(input, { density, limitInputPixels: false }).metadata();
+  const at = async (density) => sharp(input, { density, limitInputPixels: false, unlimited: true }).metadata();
   // One larger than sharp draws at its own size is measured at the least density there is.
   const base = await at(72).then(() => 72, () => 1);
   const own = await at(base);
@@ -39,5 +39,5 @@ async function densityFor(sharp, input, { width, height }) {
 export async function drawSvg(input, { width, height } = {}) {
   const { default: sharp } = await import('sharp');
   const density = width || height ? await densityFor(sharp, input, { width, height }) : 72;
-  return sharp(input, { density }).png().toBuffer();
+  return sharp(input, { density, unlimited: true }).png().toBuffer();
 }
