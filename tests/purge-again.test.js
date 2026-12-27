@@ -13,7 +13,7 @@ import { carryOver, makeAgain, sayMadeAgain } from '../src/purge/again.js';
 import { purgeControl } from '../src/purge/control.js';
 import { PurgeRefusal } from '../src/purge/histories.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-purge-again-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-purge-again-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const anna = { login: 'anna', name: 'Anna' };

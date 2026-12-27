@@ -123,6 +123,16 @@ describe('a release\'s redirects', () => {
     assert.deepEqual(rowsIn(rules), ['\t`/c/` `/d/` 301 `1`', '\t`/c` `/d/` 301 `1`', '\t`~^/a/(\\d+)/(x{2,3})$` `/b/${1}/${2}/` 308 `1`']);
   });
 
+  test('lead nobody to another host by what a pattern\'s groups matched', () => {
+    const rules = webRules({ redirects: '^/old/(.*)$ /$1 301\n/a/ https://b.example/ 301\n' });
+    const [, written] = /@path-goes expression `.*!\{konzilo\.to\}\.matches\('(.*)'\)`/.exec(rules) ?? [];
+    assert.ok(rules.includes(`@path-keeps expression \`{konzilo.to} != "" && !{konzilo.to}.matches('${written}')`), rules);
+    // As CEL reads the text, and then RE2 the expression.
+    const off = new RegExp(written.replaceAll('\\\\', '\\'));
+    for (const target of ['//other.example/', '/\\other.example/', '/\t/other.example/']) assert.ok(off.test(target), JSON.stringify(target));
+    for (const target of ['/', '/about/', '/a//b', 'https://b.example/']) assert.ok(!off.test(target), target);
+  });
+
   test('are refused whole for a line it cannot tell is safe', () => {
     for (const [line, words] of [
       ['/a /b/ 200', /status of 200/],

@@ -51,7 +51,7 @@ test('restores the backup only where Forgejo\'s or the service\'s data moved for
 });
 
 test('reads how far forward Forgejo\'s data and the service\'s are from their databases', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-data-versions-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-data-versions-${process.pid}-`));
   try {
     assert.deepEqual(dataVersions({ forgejo: join(folder, 'forgejo'), service: join(folder, 'service') }), { forgejo: null, service: null });
     mkdirSync(join(folder, 'forgejo/data'), { recursive: true });
@@ -205,7 +205,7 @@ test('waits for the hosts that answered before, and names each that does not ans
 });
 
 test('reads a server\'s settings as Compose reads them, by Compose itself, and knows a folder without them', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-env-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-server-env-${process.pid}-`));
   try {
     const asked = [];
     // Compose, which reads .env and server.env as it reads them, quotes and `${}` among them.
@@ -1521,7 +1521,7 @@ function siteIn(folder, { environment = 'KONZILO_PUBLIC_HOST=example.org\n', don
 }
 
 test('records the release an update took for the site\'s folder in the release store, which Konzilo\'s command runs from then on on a server', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-record-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-record-${process.pid}-`));
   try {
     const site = join(folder, 'site');
     mkdirSync(site);
@@ -1551,7 +1551,7 @@ test('records the release an update took for the site\'s folder in the release s
 });
 
 test('keeps in the store a release an update takes while it runs, and the one an update that was stopped took until it is finished or undone, however long after', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-kept-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-kept-${process.pid}-`));
   try {
     const server = siteIn(folder);
     const site = join(folder, 'site');
@@ -1579,7 +1579,7 @@ test('keeps in the store a release an update takes while it runs, and the one an
 });
 
 test('marks an update beside the site\'s folder, in a file only the account reads, until it is taken away, as an import or a restore takes it away', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-mark-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-mark-${process.pid}-`));
   try {
     const server = siteIn(folder);
     const site = join(folder, 'site');
@@ -1598,7 +1598,7 @@ test('marks an update beside the site\'s folder, in a file only the account read
 });
 
 test('refuses, naming the file, what to look at and what to run, where the mark of an update cannot be read, and writes a mark whole or not at all', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-damaged-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-damaged-${process.pid}-`));
   try {
     const server = siteIn(folder);
     const file = join(folder, 'update-unfinished');
@@ -1641,7 +1641,7 @@ test('refuses, naming the file, what to look at and what to run, where the mark 
 });
 
 test('asks the containers of a release whether it is up, by its own Compose files', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-up-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-up-${process.pid}-`));
   try {
     const site = join(folder, 'site');
     const core = join(folder, 'core');
@@ -1718,7 +1718,7 @@ test('says that the snapshot it took need stay no longer once it has ended or re
 });
 
 test('asks the backup\'s program to keep each snapshot no longer as its mark goes, and goes on where that program does not run', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-keeps-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-keeps-${process.pid}-`));
   try {
     const asked = [];
     const answers = { environment: 'KONZILO_BACKUP_1=s3:s3.example.net/site\n', exec: (args) => {
@@ -1737,7 +1737,7 @@ test('asks the backup\'s program to keep each snapshot no longer as its mark goe
 });
 
 test('archives a site with no backup destination into a folder only its owner reads, as a file only its owner reads, which goes once the update passes', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-archive-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-archive-${process.pid}-`));
   try {
     mkdirSync(join(folder, 'updates'), { mode: 0o755 });
     chmodSync(join(folder, 'updates'), 0o755);
@@ -1761,7 +1761,7 @@ test('archives a site with no backup destination into a folder only its owner re
 });
 
 test('takes the backup by the backup\'s own program through Compose, and reads what it says where a destination failed', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-backup-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-backup-${process.pid}-`));
   try {
     const state = { destinations: [{ number: 1, destination: 'sftp:backup@example.net:/site', failing: { at: '2026-12-17T12:00:00.000Z', reason: 'unreachable', message: 'cannot reach the server' }, last: null }, { number: 2, destination: 's3:s3.example.net/site', failing: null, last: { snapshot: 'e'.repeat(64) } }] };
     const asked = [];
@@ -1800,7 +1800,7 @@ const PROGRAM = (notes) => `
   }).on('close', () => note('let go'));
 `;
 test('asks the backup\'s own program for two backups in one run where another is to follow, the second at the destination that took the first, and lets go of what it keeps however the update goes on', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-twice-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-twice-${process.pid}-`));
   try {
     const notes = join(folder, 'notes');
     const noted = () => (existsSync(notes) ? readFileSync(notes, 'utf8').split('\n').filter(Boolean) : []);
@@ -1875,7 +1875,7 @@ async function twoAnswers({ sends = () => {}, collects = () => {} }) {
         sends(made);
         return { snapshot: String(number * 10 + made).repeat(32), added: 1 };
       },
-      snapshots: async () => [],
+      forgetPurges: async () => {},
     }),
     handedOver: '/nowhere',
     writeState: () => {},
@@ -1887,7 +1887,7 @@ async function twoAnswers({ sends = () => {}, collects = () => {} }) {
 }
 
 test('counts a second backup at the destination it was asked of alone, never the first one\'s snapshot at another, however it was not made, and says why', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-second-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-second-${process.pid}-`));
   try {
     const later = (wrong) => (made) => {
       if (made > 0) throw wrong;
@@ -1968,7 +1968,7 @@ function ownGit(work) {
 }
 
 test('takes a site\'s files from a repository named later, of another history, writes the major a built-in site runs in a commit of its own, and follows the repository named once it has passed', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-git-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-git-${process.pid}-`));
   try {
     ownGit(() => {
       const site = repositoryIn(join(folder, 'site'), '0.43');
@@ -2026,7 +2026,7 @@ test('takes a site\'s files from a repository named later, of another history, w
 });
 
 test('puts the files an update that did not finish had taken back once an import or a restore has made the site anew at the previous release, and lets its repository go', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-end-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-end-${process.pid}-`));
   try {
     ownGit(() => {
       const site = repositoryIn(join(folder, 'site'), '0.43');
@@ -2082,7 +2082,7 @@ test('puts the files an update that did not finish had taken back once an import
 });
 
 test('leaves a folder\'s repository as it was, its address, its branch and what was fetched of it, where a repository named is let go', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-unname-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-unname-${process.pid}-`));
   try {
     ownGit(() => {
       const own = repositoryIn(join(folder, 'own'), '0.43', { bare: true });
@@ -2171,7 +2171,7 @@ test('names a way back that works where the site does not start after an import 
 });
 
 test('records what brought the site back, and whether the release has run it, until it has come up', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-brought-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-brought-${process.pid}-`));
   try {
     const server = siteIn(folder, { env: { KONZILO_STORE: join(folder, 'store'), KONZILO_CORE: '/core' } });
     const [store, site] = [join(folder, 'store'), join(folder, 'site')];
@@ -2200,7 +2200,7 @@ test('checks the signatures of the core\'s images on a server before a restore r
   assert.equal('key' in restoreRequest([]), false);
   assert.match(usageOf('restore'), /konzilo restore \[--destination <n>\] \[--replace\] \[--key <file>\] \[<snapshot>\]/);
   assert.match(usageOf('restore').replace(/\s+/g, ' '), /against the core's maintainers' public key, \/etc\/konzilo\/image-signing-key\.pub, unless --key names another file, as start does/);
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-check-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-restore-check-${process.pid}-`));
   try {
     // Docker, which says it was asked, and Compose's settings, which are none.
     flockIn(join(folder, 'bin'));
@@ -2233,7 +2233,7 @@ test('starts and updates no site a restore on the server left unfinished, and sa
 });
 
 test('marks a restore on a server beside the site\'s folder from when it begins to change the project until it has finished, and leaves the mark where it failed after', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-restore-mark-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-restore-mark-${process.pid}-`));
   try {
     const site = join(folder, 'site');
     mkdirSync(site);

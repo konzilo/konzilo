@@ -4,6 +4,7 @@
 // by its path in what it reads and gathers every problem at once.
 
 import { INTERFACE_LANGUAGES, interfaceLanguageTag, SOURCE_LANGUAGE } from './catalogues.js';
+import { isSitePath } from './format/site-path.js';
 
 // A service's id in the service registry, as the rule data names an embed's
 // service, a departure names a service and an Admin's declared service holds it.
@@ -42,7 +43,7 @@ export const MARKUP = /<\/?[a-zA-Z!?][^<>]*>/;
 // form field's label: a path of the site's, from its root, or an address that starts with
 // https://, http://, mailto: or tel:, and no white space in it.
 export function isLinkAddress(url) {
-  return typeof url === 'string' && (/^(?:https?:\/\/|mailto:|tel:)/.test(url) || (url.startsWith('/') && !url.startsWith('//'))) && !/\s/.test(url);
+  return typeof url === 'string' && (/^(?:https?:\/\/|mailto:|tel:)/.test(url) || isSitePath(url)) && !/\s/.test(url);
 }
 
 // The languages Konzilo's interface comes in, each by its catalogue's name and

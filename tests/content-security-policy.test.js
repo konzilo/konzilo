@@ -110,7 +110,7 @@ const pixel = {
 // written as a build writes them with the services an Admin declares, and
 // built by Astro: { repository, built }, Astro's run.
 function build({ pages = {}, posts = [article], services = [] } = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-policy-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-policy-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {
     if (!entry.startsWith('.')) symlinkSync(join(core, 'node_modules', entry), join(repository, 'node_modules', entry));
@@ -229,7 +229,7 @@ test('a policy longer than the server takes of a header fails the build, saying 
 // A release of pages written by hand, as { path: html }, in a folder of its
 // own; gives the folder.
 function release(pages) {
-  const dir = mkdtempSync(join(tmpdir(), 'konzilo-release-'));
+  const dir = mkdtempSync(join(tmpdir(), `konzilo-release-${process.pid}-`));
   for (const [path, html] of Object.entries(pages)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), html);

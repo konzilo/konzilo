@@ -42,7 +42,7 @@ describe('a local copy of a person of another user ID than the containers\' user
   let core;
   let env;
   before(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-person-up-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-person-up-${process.pid}-`)));
     bin = join(root, 'bin');
     site = join(root, 'lantern');
     core = join(root, 'release/core');
@@ -52,6 +52,8 @@ describe('a local copy of a person of another user ID than the containers\' user
     writeFileSync(join(bin, 'security'), '[name=seccomp]');
     writeFileSync(join(site, 'package.json'), '{\n  "name": "lantern",\n  "scripts": { "check": "node check.js" },\n  "engines": { "konzilo": "0.42" }\n}\n');
     writeFileSync(join(site, '.env'), 'KONZILO_SITE=lantern\nKONZILO_PORT_SITE=20101\nKONZILO_PORT_ADMIN=20102\n');
+    mkdirSync(join(site, 'local-secrets'));
+    for (const name of ['instance-password', 'account-password']) writeFileSync(join(site, 'local-secrets', name), 'known\n');
     env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, KONZILO_CORE: core };
     for (const name of ['COMPOSE_FILE', 'COMPOSE_ENV_FILES', 'COMPOSE_PROJECT_NAME', 'KONZILO_RELEASE', 'KONZILO_PERSON_USER', 'KONZILO_SITE_STATE']) delete env[name];
   });
@@ -94,8 +96,13 @@ describe('a local copy of a person of another user ID than the containers\' user
     const unlogged = fileURLToPath(new URL('../src/archive/unlogged.yaml', import.meta.url));
     assert.deepEqual(composed().map(({ files }) => files.slice(files.indexOf(own))), [[own], [own, unlogged], [own], [own, unlogged]]);
     writeFileSync(join(bin, 'unread'), '');
+    const taking = (file) => JSON.stringify({ services: { seed: { secrets: [{ source: 'instance-password' }] } }, secrets: { 'instance-password': { file } } });
     try {
+      saying('config', taking(join(site, 'local-secrets/instance-password')));
       assert.throws(() => docker.collect(['parts']), /the site's src\/a\.js cannot be read: EACCES/);
+      // The container cannot start without the passwords' folder, of which Docker says the path alone.
+      saying('config', taking(join(root, 'none/instance-password')));
+      assert.throws(() => docker.collect(['parts']), { name: 'ProjectRefusal', message: new RegExp(`^${root} holds no none/, the known passwords of the site's local copy: run konzilo new-site `) });
     } finally {
       rmSync(join(bin, 'unread'));
     }
@@ -144,9 +151,13 @@ describe('a local copy of a person of another user ID than the containers\' user
       assert.throws(start, refusal(join(site, 'local-secrets/ebba')));
       saying('config', given(null));
       assert.throws(start, refusal('no file'));
-      saying('config', given(join(site, 'local-secrets/account-password-ebba')));
+      const own = join(site, 'local-secrets/account-password-ebba');
+      const elsewhere = join(root, 'ebba');
+      for (const file of [own, elsewhere]) writeFileSync(file, 'known\n');
+      saying('config', given(own));
       assert.equal(start(), 0);
-      saying('config', given('/elsewhere/ebba'));
+      saying('config', given(elsewhere));
+      assert.throws(start, refusal(elsewhere));
       assert.equal(start({ ...ANNA, uid: 1000 }), 0, 'where the seed is given the file itself');
     } finally {
       rmSync(override);

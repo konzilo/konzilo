@@ -37,7 +37,7 @@ describe('the core\'s names begin with kz-', () => {
   });
 
   test('on every page of the built-in templates\' demo content, built, and in every stylesheet and script a page takes', () => {
-    const site = mkdtempSync(join(tmpdir(), 'konzilo-names-'));
+    const site = mkdtempSync(join(tmpdir(), `konzilo-names-${process.pid}-`));
     try {
       cpSync(join(core, 'site-template/files'), site, { recursive: true });
       mkdirSync(join(site, 'node_modules/@konzilo'), { recursive: true });

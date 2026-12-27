@@ -24,7 +24,7 @@ Konzilo is distributed in the hope that it will be useful, but WITHOUT ANY WARRA
 
 [`LICENSE`](LICENSE) holds the license's text. Its identifier is `AGPL-3.0-or-later`. The few files that hold material of others keep their own licenses, and [`ACKNOWLEDGEMENTS.md`](ACKNOWLEDGEMENTS.md) names them.
 
-As an additional permission under section 7 of that license, Konzilo comes with a site exception. A site's content and its look, the templates and stylesheets that show it, and the pages Konzilo builds from them are outside the license. Whatever changes what Konzilo does stays under it, however it is done. [`SITE-EXCEPTION.md`](SITE-EXCEPTION.md) holds the terms.
+As an additional permission under section 7 of that license, Konzilo comes with a site exception. A site's content and its look, the design, templates and stylesheets that show it, and the pages Konzilo builds from them are outside the license. So is a design made from Konzilo's default one, which its maker may keep private or sell; the typefaces in it keep their own license. Whatever changes what Konzilo does stays under it, however it is done. [`SITE-EXCEPTION.md`](SITE-EXCEPTION.md) holds the terms.
 
 ## Name
 

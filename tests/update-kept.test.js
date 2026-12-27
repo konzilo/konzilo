@@ -21,7 +21,7 @@ import { makeRelease, releaseAddress, signingKey } from './lib/launcher-releases
 import { ATTESTED, imageRegistry } from './lib/signed-images.js';
 
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
-const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-update-kept-')));
+const root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-update-kept-${process.pid}-`)));
 const open = [];
 after(async () => {
   for (const one of open) await one.close();

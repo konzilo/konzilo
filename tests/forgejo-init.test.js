@@ -20,7 +20,7 @@ const NOBODY = 'ID Username Email IsActive\n';
 describe('Forgejo\'s first step', () => {
   let root;
   let folder;
-  before(() => { root = mkdtempSync(join(tmpdir(), 'konzilo-forgejo-init-')); });
+  before(() => { root = mkdtempSync(join(tmpdir(), `konzilo-forgejo-init-${process.pid}-`)); });
   after(() => rmSync(root, { recursive: true, force: true }));
 
   // A folder of its own for each test, with the stand-ins, each of which adds a line of its arguments

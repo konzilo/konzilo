@@ -13,7 +13,7 @@ import { liveDescription } from '../src/service/live-description.js';
 
 let folder;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-description-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-description-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -51,7 +51,7 @@ test('goes on with the description it read before where the file cannot be read,
 // A site on Konzilo's built-in templates runs their site description, and once they are written
 // out as its own, its own, which the service follows from then on (ADR 0011).
 test('follows the site description of a site\'s folder, the built-in templates\' until the site has its own', () => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-description-site-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-description-site-${process.pid}-`));
   try {
     const described = liveDescription(() => siteDescriptionFileOf(site));
     assert.ok('article' in described().types, 'the built-in templates\' article');

@@ -1308,6 +1308,69 @@ describe('the live preview', () => {
     });
   }
 
+  // The dev server has a page drawn again over a channel the page opens with a script of its own,
+  // which here comes a second late, as over a slow connection. The next draft is shown before that,
+  // so the page of the one before never hears of it (ADR 0032).
+  for (const engine of Object.keys(ENGINES)) {
+    describe(`on a slow connection, in ${engine}`, () => {
+      test('shows the last words written, though the page they came after could not hear of them, and draws a page that shows them once', async () => {
+        const session = await openEditor(engine, site);
+        try {
+          await signIn(session, site);
+          const { page } = session;
+          // Each page the frame is answered with, by its main headline, read from the answer itself:
+          // Playwright's Firefox at times loses the frame as its page is drawn again, and then tells
+          // nothing of what the page there does.
+          const pages = [];
+          session.context.on('response', (response) => {
+            if (new URL(response.url()).origin !== site.origin.preview || !response.request().isNavigationRequest()) return;
+            const one = { status: response.status(), headline: null };
+            pages.push(one);
+            response.text().then((html) => {
+              one.headline = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1].replace(/<[^>]*>/g, '').trim() ?? null;
+            }, () => {});
+          });
+          const untilAnswered = async (headline) => {
+            for (const deadline = Date.now() + ON_THE_PAGE; pages.at(-1)?.headline !== headline;) {
+              assert.ok(Date.now() < deadline, `the page never came to show ${headline}: ${JSON.stringify(pages)}`);
+              await new Promise((go) => setTimeout(go, 50));
+            }
+          };
+          const title = page.getByRole('textbox', { name: 'Main headline', exact: true });
+          await openPost(page, ARTICLE_TITLE);
+          await untilAnswered(ARTICLE_TITLE);
+          await page.waitForTimeout(2000); // for the draft the pane sends on opening to have the page drawn again
+
+          // Written, a pause, some more, and no more than that.
+          await session.context.route('**/@vite/client*', async (route) => {
+            await new Promise((go) => setTimeout(go, 1000));
+            await route.continue().catch(() => {});
+          });
+          const first = pages.length;
+          const sent = page.waitForRequest((request) => request.url().endsWith(DRAFT_PATH));
+          await title.fill('Words written first');
+          await sent;
+          await title.fill('Words written last');
+          await untilAnswered('Words written last');
+          await page.waitForTimeout(3000); // for the page to be drawn once more, should it be, which nothing tells of
+          assert.equal(pages.at(-1).headline, 'Words written last');
+          assert.ok(pages.length - first <= 3, `the page went round: ${JSON.stringify(pages.slice(first))}`);
+
+          // The page's channel is open by now, so that the dev server tells it, and the pane too.
+          const then = pages.length;
+          await title.fill('Words written after a while');
+          await untilAnswered('Words written after a while');
+          await page.waitForTimeout(3000); // for the page to be drawn once more, should it be, which nothing tells of
+          assert.deepEqual(pages.slice(then), [{ status: 200, headline: 'Words written after a while' }], 'drawn once');
+          if (engine !== 'firefox') assert.equal(await inPane(page).frame.locator('h1').first().textContent(), 'Words written after a while');
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
+        } finally {
+          await session.browser.close();
+        }
+      });
+    });
+  }
+
   // The preview's window of its own draws a page again as the pane does (ADR 0064, ADR 0067).
   for (const engine of Object.keys(ENGINES)) {
     describe(`in its window of its own, in ${engine}`, () => {

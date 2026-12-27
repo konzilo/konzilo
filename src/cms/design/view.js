@@ -177,7 +177,7 @@ export function designPage({ credential = signedInCredential, timeZone = null, q
       if (result?.adminOnly) setAnswer(result);
       await watching.current?.look();
       setBusy(false);
-      if (result?.saved) tell(part, { words: [...done(result.saved), replacedShown(result.saved.images), leftShown(result.saved.left)].filter(Boolean).join(' ') });
+      if (result?.saved) tell(part, { words: [...done(result.saved), replacedShown(result.saved.images), leftShown(result.saved.left, result.saved.kept)].filter(Boolean).join(' ') });
       else if (result?.refusals) tell(part, { words: lead, refusals: result.refusals });
       else if (result?.tooLarge) tell(part, { words: tooLarge(), alert: true });
       else tell(part, { words: say(result?.busy ? 'design.busy' : result?.held ? 'design.held' : 'design.notTold'), alert: true });

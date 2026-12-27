@@ -104,6 +104,24 @@ const FORGEJO_SETUP = [
   `rm -rf ${IMPORT_FOLDER}`,
 ].join('\n');
 
+// The volume a purge is asked for in (src/purge/control.js), by its name in the project.
+export const PURGE_ASKED = 'purge-control';
+
+// Leaves in the volume a purge is asked for in, which the import keeps, the one asked for and not made
+// alone, as it was asked for, so that the purge's program makes it over what the import brings, once
+// the site has been built, and `log` says so. Where that cannot be done the volume goes, since what else
+// it says is of the data that went, and an Admin has to ask again.
+function keepAskedPurge({ docker, project, log }) {
+  const volume = project.volumes[PURGE_ASKED];
+  try {
+    const kept = JSON.parse(docker.run({ image: project.images.core, volumes: { [volume]: '/purge-control' }, command: ['node', '/konzilo/src/archive/in-container.js', 'asked-purge'] }).trim().split('\n').at(-1));
+    if (kept) log(`keeping the purge of ${kept.path ?? 'a passage'}, which ${kept.by?.name || kept.by?.login || 'an Admin'} asked for, to be made once the site has been built`);
+  } catch (error) {
+    log(`a purge that an Admin has asked for and that was not made could not be kept, so ask for it again: ${String(error.message ?? error).trim()}`);
+    docker.removeVolume(volume);
+  }
+}
+
 // The name the release in use takes, by the moment the archive was made, before any build's.
 const releaseName = (made) => `${made.replaceAll(/[-:]/g, '')}-imported`;
 
@@ -176,7 +194,8 @@ const noRelease = async (major) => {
 // manifest. `unlock`: what opens it where it is locked, as readArchive() takes it. `replace`:
 // whether a project that holds data is stopped and its volumes removed first. `keep`: the volumes,
 // by their names in the project, that a replace leaves as they are, as a restore keeps the purges
-// handed to the backup and not yet sent. `changing()`: what runs as it begins to change the
+// handed to the backup and not yet sent, but for PURGE_ASKED, of which it leaves the purge that is asked
+// for and not made alone. `changing()`: what runs as it begins to change the
 // project, once the archive is read and checked, as a restore marks itself unfinished. `source`:
 // what the person gave, for the words, an archive, or a backup, which a restore reads as one.
 // `releaseOf(major)`: on a server, where the site's folder is to take the archive's files, and they
@@ -281,6 +300,7 @@ export async function importSite({ folder, file, unlock, replace = false, keep =
         const left = new Set(keep.map((name) => project.volumes[name]).filter(Boolean));
         doing(`stopping ${project.name} and removing its data${left.size > 0 ? ` but ${[...left].join(', ')}` : ''}`);
         clear(project, left);
+        if (left.has(project.volumes[PURGE_ASKED]) && docker.existing([project.volumes[PURGE_ASKED]]).length > 0) keepAskedPurge({ docker, project, log });
       }
       // A checkout's Compose file builds it; a release's names the image it pulls.
       if (project.builds) {

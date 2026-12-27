@@ -21,7 +21,7 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 describe('the browsers a computer has', () => {
   let folder;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-browsers-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-browsers-${process.pid}-`));
     mkdirSync(join(folder, 'own/Firefox.app/Contents'), { recursive: true });
     writeFileSync(join(folder, 'own/Firefox.app/Contents/Info.plist'), '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>162.0.2</string></dict></plist>\n');
   });
@@ -30,8 +30,37 @@ describe('the browsers a computer has', () => {
   test('are Google Chrome, Firefox and Safari, each found with its version among all\'s programs or the person\'s own', { skip: process.platform === 'darwin' ? false : 'a program\'s version is read by macOS' }, () => {
     assert.deepEqual(Object.values(BROWSERS).map(({ name }) => name), ['Google Chrome', 'Firefox', 'Safari']);
     const folders = [join(folder, 'all'), join(folder, 'own')];
-    assert.deepEqual(foundAt(BROWSERS.firefox, { folders }), { app: join(folder, 'own/Firefox.app'), version: '162.0.2' });
-    assert.equal(foundAt(BROWSERS.chrome, { folders }), null);
+    assert.deepEqual(foundAt(BROWSERS.firefox, { folders, home: folder }), { app: join(folder, 'own/Firefox.app'), version: '162.0.2' });
+    assert.equal(foundAt(BROWSERS.chrome, { folders, home: folder }), null);
+  });
+
+  test('have Google Chrome for Testing in Google Chrome\'s place where that is not installed, the newest of those that tools which drive a browser keep, and say what that leaves unproved', { skip: process.platform === 'darwin' ? false : 'a program\'s version is read by macOS' }, () => {
+    const home = join(folder, 'home');
+    const folders = [join(home, 'Applications')];
+    const install = (app, version) => {
+      mkdirSync(join(home, app, 'Contents'), { recursive: true });
+      writeFileSync(join(home, app, 'Contents/Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>${version}</string></dict></plist>\n`);
+      return join(home, app);
+    };
+    const found = () => foundAt(BROWSERS.chrome, { folders, home });
+    // Playwright's own copy is an engine the suite runs in already, and is none of a person's.
+    install('Library/Caches/ms-playwright/chromium-1259/chrome-mac-arm64/Google Chrome for Testing.app', '200.0.1.1');
+    assert.equal(found(), null);
+
+    const first = install('Applications/Google Chrome for Testing.app', '99.0.7000.200');
+    assert.deepEqual([found().app, found().version, found().name], [first, '99.0.7000.200', 'Google Chrome for Testing']);
+    const kept = install('.agent-browser/browsers/chrome-152.0.7977.42/Google Chrome for Testing.app', '152.0.7977.42');
+    assert.equal(found().app, kept);
+    const newest = install('.cache/puppeteer/chrome/mac_arm-152.0.7977.100/chrome-mac-arm64/Google Chrome for Testing.app', '152.0.7977.100');
+    assert.equal(found().app, newest);
+    // A link to a copy that is gone is no copy.
+    mkdirSync(join(home, '.cache/puppeteer/chrome/mac_arm-153.0.1.1/chrome-mac-arm64'), { recursive: true });
+    symlinkSync(join(home, 'gone.app'), join(home, '.cache/puppeteer/chrome/mac_arm-153.0.1.1/chrome-mac-arm64/Google Chrome for Testing.app'));
+    assert.equal(found().app, newest);
+    assert.match(found().but, /in place of Google Chrome, which is not installed.* is not proved/);
+
+    const chrome = install('Applications/Google Chrome.app', '150.0.1.1');
+    assert.deepEqual(found(), { app: chrome, version: '150.0.1.1' });
   });
 
   test('are all checked where none is named, else those named, and no other is taken', () => {
@@ -47,7 +76,7 @@ describe('Safari\'s driver', { skip: process.platform === 'darwin' ? false : 'Sa
   // The stand-in for Safari's own program, which no other process has.
   let safari;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-safari-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-safari-${process.pid}-`));
     mkdirSync(join(folder, 'Safari.app/Contents/MacOS'), { recursive: true });
     safari = join(folder, 'Safari.app/Contents/MacOS/Safari');
     symlinkSync(process.execPath, safari);
@@ -252,6 +281,11 @@ describe('what a run in installed browsers says at its end', () => {
     assert.deepEqual([BROWSERS.chrome.but, BROWSERS.firefox.but], [undefined, undefined]);
   });
 
+  test('says of Google Chrome for Testing that Google Chrome, in whose place it is, is not proved', () => {
+    const { name, but } = BROWSERS.chrome.standIn;
+    assert.equal(toldOf([{ ...passed, name, but, version: '152.0.7977.42' }], 'https://example.org')[1], '  Google Chrome for Testing 152.0.7977.42: passed in 41 s, in place of Google Chrome, which is not installed, so that Chrome as people have it, which updates itself, is not proved');
+  });
+
   test('ends well only where every browser passed, and tells one that waits from one that failed', () => {
     assert.deepEqual([statusOf([passed]), statusOf([passed, waits]), statusOf([passed, waits, failed])], [0, 2, 1]);
     assert.deepEqual(STATUS, { passed: 0, failed: 1, waits: 2 });
@@ -273,7 +307,7 @@ describe('npm run browsers', () => {
   // a site, that is written down and refused.
   for (const args of [['--ready', 'safari'], ['safari']]) {
     test(`starts no driver, and makes no site, for \`${args.join(' ')}\` without the leave of whoever uses the computer`, { skip: process.platform === 'darwin' ? false : 'only a Mac has Safari' }, () => {
-      const folder = mkdtempSync(join(tmpdir(), 'konzilo-leave-'));
+      const folder = mkdtempSync(join(tmpdir(), `konzilo-leave-${process.pid}-`));
       try {
         const started = join(folder, 'started');
         writeFileSync(join(folder, 'guard.mjs'), `
@@ -303,7 +337,7 @@ describe('npm run browsers', () => {
 
   // An installed browser trusts what the computer trusts, and no check of a certificate is turned off.
   test('refuses a live copy whose certificates only given roots vouch for, before anything starts', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-copy-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-copy-${process.pid}-`));
     try {
       const copy = join(folder, 'copy.json');
       writeFileSync(copy, JSON.stringify({

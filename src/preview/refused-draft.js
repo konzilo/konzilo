@@ -98,21 +98,27 @@ function knownAgain(now, then, next) {
       if (was.children[at]) pair(held, was.children[at]);
     });
   };
-  // The blocks that had each source, in the body's order.
-  const bySource = Map.groupBy(everyBlock(then), ({ name, text }) => `${name}\n${text}`);
+  // The blocks that had each source, in the body's order, the last first, and the next of them left.
+  const bySource = Map.groupBy(everyBlock(then).reverse(), ({ name, text }) => `${name}\n${text}`);
+  const nextWith = (source) => {
+    const had = bySource.get(source);
+    while (had?.length > 0 && taken.has(had.at(-1))) had.pop();
+    return had?.at(-1);
+  };
   for (const block of everyBlock(now).sort((one, other) => other.text.length - one.text.length)) {
     if (ids.has(block)) continue;
-    const was = bySource.get(`${block.name}\n${block.text}`)?.find((one) => !taken.has(one));
+    const was = nextWith(`${block.name}\n${block.text}`);
     if (was) pair(block, was);
   }
   const changedAlone = (blocks, were) => {
-    const [left, leftThen] = [blocks.filter((block) => !ids.has(block)), were.filter((was) => !taken.has(was))];
-    for (const block of left) {
-      const [ofKind, ofKindThen] = [left.filter(({ name }) => name === block.name), leftThen.filter(({ name }) => name === block.name)];
+    const left = Map.groupBy(blocks.filter((block) => !ids.has(block)), ({ name }) => name);
+    const leftThen = Map.groupBy(were.filter((was) => !taken.has(was)), ({ name }) => name);
+    for (const [name, ofKind] of left) {
+      const ofKindThen = leftThen.get(name) ?? [];
       if (ofKind.length !== 1 || ofKindThen.length !== 1) continue;
-      ids.set(block, ofKindThen[0].id);
+      ids.set(ofKind[0], ofKindThen[0].id);
       taken.add(ofKindThen[0]);
-      changedAlone(block.children, ofKindThen[0].children);
+      changedAlone(ofKind[0].children, ofKindThen[0].children);
     }
   };
   changedAlone(now.children, then.children);

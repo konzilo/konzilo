@@ -37,7 +37,7 @@ const several = {
 
 const folders = [];
 const makeFolder = () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-preview-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-preview-${process.pid}-`)));
   folders.push(folder);
   return folder;
 };
@@ -505,7 +505,21 @@ describe('the runs', () => {
     await preview.show(null);
     assert.ok(existsSync(join(content, 'pages/live.md')));
     assert.equal(existsSync(join(content, 'pages/odd.md')), false);
-    assert.match(warned.join('\n'), /the check broke/);
+    assert.equal(warned.filter((line) => /pages\/odd\.md could not be read, .* the check broke/.test(line)).length, 1, warned.join('\n'));
+  });
+
+  test('a draft nested deeper than any site reads is refused at its block, its last good page stays, and nothing breaks', async () => {
+    const warned = [];
+    const preview = previewRunner({ site, content, now: () => new Date(moment), warn: (line) => warned.push(line), images: async () => namedImages(), source: { refresh: async () => {}, head: () => 'a-commit', files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })), originals: () => [] } });
+    const path = 'pages/one.md';
+    assert.deepEqual((await preview.take({ path, fields: { title: 'One', body: 'Words.' } })).refusals, []);
+    await preview.show(null);
+    const shown = await preview.take({ path, fields: { title: 'One', body: `First.\n\n${'> '.repeat(1200)}Deep` } });
+    assert.deepEqual(shown.refusals.map(({ name, block }) => [name, block.path]), [['refusal.body-deep', '2']]);
+    await preview.show(null);
+    assert.match(read(path), /Words\./);
+    assert.ok(existsSync(join(content, 'pages/live.md')));
+    assert.ok(!warned.some((line) => /could not be read|every saved post/.test(line)), warned.join('\n'));
   });
 
   test('a draft gets a page and an address, and its source file need not exist', async () => {
@@ -541,8 +555,8 @@ describe('the runs', () => {
     const at = (moment, staying = null) => ({ moment, coming: null, staying });
     // The content folder made to show what the frame of the pane whose address names `moment` is
     // shown.
-    const showInFrame = async (preview, address, moment) => {
-      const scene = await preview.pane(address, moment);
+    const showInFrame = async (preview, address, moment, file = null) => {
+      const scene = await preview.pane(address, moment, file);
       return preview.show(scene.moment, scene.coming, scene.staying);
     };
     const REFUSED = { title: 'A <b>bold</b> title', slug: 'ahead' };
@@ -683,18 +697,58 @@ describe('the runs', () => {
       assert.match(read('pages/ahead.md'), /Good words\./);
     });
 
-    test('takes its address from no other post, which goes out there by itself', async () => {
+    // Two forms may be open with one address and one moment, as where one post is given what another
+    // has just let go of, whose last good page stays there. The address of the one that comes to it
+    // names its own post's file, as a coming version's does.
+    test('is each form\'s own where another has a page at its address and moment, whichever was answered last', async () => {
       const preview = runner();
       const other = (more = {}) => ({ path: 'pages/other.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS, body: 'Other words.', ...more } });
+      const NAMED = '/pages/ahead/?konzilo-version=pages%2Fother';
+      const shownIn = async (file) => {
+        await showInFrame(preview, '/pages/ahead/', CHRISTMAS, file);
+        return read('pages/ahead.md').trim().split('\n').at(-1);
+      };
+      const both = async () => [await shownIn(null), await shownIn('pages/other.md')];
       await preview.take(ahead({ body: 'Good words.' }));
       await preview.take(ahead({ date: undefined }));
-      assert.deepEqual(await preview.take(other()), { address: '/pages/ahead/', refusals: [], moment: CHRISTMAS });
-      await showInFrame(preview, '/pages/ahead/', CHRISTMAS);
-      assert.match(read('pages/ahead.md'), /Other words\./);
+      assert.deepEqual(await preview.take(other()), { address: NAMED, refusals: [], moment: CHRISTMAS });
+      assert.deepEqual(await both(), ['Good words.', 'Other words.']);
+
       const again = await preview.take(ahead({ date: undefined, body: 'Later words.' }));
       assert.deepEqual([again.address, again.moment], ['/pages/ahead/', CHRISTMAS]);
+      assert.deepEqual(await both(), ['Good words.', 'Other words.']);
+
+      // Its own last good page stays at its own address in turn.
+      const cleared = await preview.take(other({ date: undefined, body: 'Unseen words.' }));
+      assert.deepEqual([cleared.address, cleared.moment], [NAMED, CHRISTMAS]);
+      assert.deepEqual(await both(), ['Good words.', 'Other words.']);
+
+      // The one that had it first goes elsewhere, and the other has the address to itself.
+      await preview.take(ahead({ date: LATER }));
+      assert.equal((await preview.take(other({ body: 'Last words.' }))).address, '/pages/ahead/');
+      assert.equal(await shownIn(null), 'Last words.');
+    });
+
+    test('may be at the address of one whose last good page stays, whatever else goes out at that moment', async () => {
+      files['pages/beside.md'] = sourcePost({ title: 'Beside', status: 'scheduled', date: CHRISTMAS }, 'Words.');
+      const preview = runner();
+      await preview.take(ahead({ body: 'Good words.' }));
+      await preview.take(ahead({ date: undefined }));
+      const { address, refusals } = await preview.take({ path: 'pages/other.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS, body: 'Other words.' } });
+      assert.deepEqual([address, refusals], ['/pages/ahead/?konzilo-version=pages%2Fother', []]);
       await showInFrame(preview, '/pages/ahead/', CHRISTMAS);
       assert.match(read('pages/ahead.md'), /Good words\./);
+      await showInFrame(preview, '/pages/ahead/', CHRISTMAS, 'pages/other.md');
+      assert.match(read('pages/ahead.md'), /Other words\./);
+    });
+
+    test('has its address to itself again once the other form\'s draft is no longer kept', async () => {
+      const preview = runner();
+      await preview.take(ahead());
+      await preview.take(ahead({ date: undefined }));
+      moment = new Date(new Date(moment).getTime() + 16 * 60 * 1000).toISOString();
+      const { address } = await preview.take({ path: 'pages/other.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS } });
+      assert.equal(address, '/pages/ahead/');
     });
 
     test('stays while its draft is refused at the same moment, whatever moment is shown in between', async () => {
@@ -724,6 +778,23 @@ describe('the runs', () => {
         }
         assert.notEqual(versions[0], versions[1], when);
       }
+    });
+
+    // A page in the pane is drawn again where the preview shows another version than it was drawn
+    // from (ADR 0032), which one that shows the same files is not.
+    test('is of the version it was while its draft is refused, whatever moment is shown in between, with its image, and of another once its words are', async () => {
+      const preview = runner();
+      const image = { image: { src: '/media/one.png', alt: 'A picture' } };
+      const images = [{ name: 'one.png', data: Buffer.from('one').toString('base64') }];
+      await preview.take({ ...ahead({ ...image, body: 'Good words.' }), images });
+      const good = await preview.prepare(CHRISTMAS);
+      for (const between of [null, CHRISTMAS]) {
+        await preview.take({ ...ahead({ ...image, ...REFUSED, body: 'Later words.' }), images });
+        await preview.show(between);
+        assert.equal(await preview.prepare(CHRISTMAS), good, String(between));
+      }
+      await preview.take({ ...ahead({ ...image, body: 'Later words.' }), images });
+      assert.notEqual(await preview.prepare(CHRISTMAS), good);
     });
 
     // What a form holds of an image not saved yet comes with each draft, and with no other.

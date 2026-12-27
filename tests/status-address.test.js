@@ -117,7 +117,7 @@ describe('the address, as the service for editors answers it', () => {
   // The service over its shared folders, a release in use, its time `site.now`, with what it reads
   // of the backup counted, and nothing of Forgejo's to ask.
   const withService = (work) => async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-status-address-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-status-address-${process.pid}-`));
     mkdirSync(join(folder, 'public/current'), { recursive: true });
     const site = { folder, now: NOW, read: 0, programs: programs(), backup: NO_DESTINATION, control: buildControl(join(folder, 'control')) };
     const service = editorsService({

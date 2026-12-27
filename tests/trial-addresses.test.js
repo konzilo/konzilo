@@ -12,7 +12,7 @@ import { addressesIn, answersIn, lackingIn, rulesIn } from '../src/trial/address
 let folder;
 let count = 0;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-trial-addresses-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-trial-addresses-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

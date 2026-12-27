@@ -12,7 +12,7 @@ import { after, test } from 'node:test';
 
 import { homeWithNoLogin, loginsIn } from '../server/lib/signed-out.js';
 
-const work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-signed-out-test-')));
+const work = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-signed-out-test-${process.pid}-`)));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const written = (file, text, mode = 0o644) => {

@@ -26,7 +26,7 @@ export const isAdminsForm = (form) => ADMINS_FORMS.has(form.split('/')[0]);
 // sweep after its tab stops answering, and never while it answers, however idle its holder.
 //
 // Gives { version, hold(form, person, tab, takeOver), release(form, tab), end(tab), touch(tab),
-// sweep(), drop(form), list(), onChange(listener), shut(), open(), clear(), changed() }: `version`, a number
+// sweep(), drop(form), list(), onChange(listener), shut(), open(), clear(), restore(locks), changed() }: `version`, a number
 // that changes with each change to the locks; `hold` gives { held: { since } } where the form was
 // free or is the tab's own, or where it takes it over, { holder: { name, login, since } } where
 // another tab holds it, { ended: true } where the tab has ended, and { shut: true } where the forms
@@ -38,7 +38,9 @@ export const isAdminsForm = (form) => ADMINS_FORMS.has(form.split('/')[0]);
 // every lock whose tab has stopped answering; `drop` lets a form go whichever tab holds it, as one
 // that is no longer anyone's to save; `list` gives each lock, { form, tab, login, name,
 // since }, `since` a Date; `onChange` calls `listener` at each change until the function it gives
-// is called; `shut` and `open` shut the forms and open them again; `clear` lets go every lock; and
+// is called; `shut` and `open` shut the forms and open them again; `clear` lets go every lock;
+// `restore` gives each tab back what it held before the service started again, `locks` as `list` gave
+// them, which goes as any other where the tab does not answer within `alive`; and
 // `changed` tells every listener of a change outside the locks, as of a purge.
 export function lockTable({ now = () => new Date(), alive = 90_000 } = {}) {
   const held = new Map();
@@ -117,6 +119,13 @@ export function lockTable({ now = () => new Date(), alive = 90_000 } = {}) {
     },
     clear() {
       held.clear();
+      changed();
+    },
+    restore(locks) {
+      for (const { form, tab, login, name, since } of locks) {
+        touch(tab);
+        held.set(form, { tab, login, name, since: new Date(since) });
+      }
       changed();
     },
     changed,

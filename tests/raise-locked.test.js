@@ -13,7 +13,7 @@ import { after, test } from 'node:test';
 import { lockedIn } from '../raise/lib/locked.js';
 import { PUBLIC_KEY, sealed } from '../src/forgejo-secrets/sealed.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-raise-locked-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-raise-locked-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const OWN = 'a key of the site\'s own';

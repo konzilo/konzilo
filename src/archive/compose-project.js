@@ -15,6 +15,7 @@ import { parseEnv } from 'node:util';
 
 import { letContainersRead } from '../developer/person-overlay.js';
 import { thisPerson, userOn } from '../developer/person.js';
+import { passwordsMissing } from '../local-copy-files.js';
 import { isLocalName } from '../local-names.js';
 import { recordedFolders, storeOf } from '../launcher/store.js';
 import { heldSite } from '../update/site-hold.js';
@@ -122,7 +123,10 @@ export function dockerOf({ folder, env: given = process.env, person }) {
   const programIn = (service, args, { site } = {}) => {
     if (copied) {
       const copying = sync(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', 'person']);
-      if (copying.status !== 0) throw failed('copying the site\'s folder for the services', copying);
+      if (copying.status !== 0) {
+        const missing = passwordsMissing({ site: folder, env: given });
+        throw missing ? new ProjectRefusal(missing) : failed('copying the site\'s folder for the services', copying);
+      }
     }
     return spawn('docker', full(['compose', '--progress', 'quiet', 'run', '--rm', '--no-deps', '-T', ...(site === undefined ? [] : ['--env', `KONZILO_SITE=${site}`]), service, 'node', '/konzilo/bin/konzilo-backup.js', ...args]), { cwd: folder, env: unlogged(), stdio: stdio() });
   };

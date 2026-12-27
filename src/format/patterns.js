@@ -20,6 +20,8 @@
 // the values that fill it (refusals.js), which the intake gives the Admin and
 // the build writes in British English.
 
+import { isSitePath } from './site-path.js';
+
 const said = (name, values = {}) => ({ name, values });
 
 // The most patterns a site has, and the longest a pattern is.
@@ -269,11 +271,11 @@ export function patternTargetProblem(pattern, target, groups, { targetProblem, o
 // Where a pattern's redirect sends a request at `path`, with `query` (null
 // for none): its target with each `$n` what group n matched, and the
 // request's query unless the target has one of its own, placed before the
-// target's fragment. Null when the target would begin with `//`, an address
-// on another host, which a pattern never leads to.
+// target's fragment. Null when the target would begin as an address on
+// another host does, `//`, which a pattern never leads to (site-path.js).
 export function patternLocation(match, to, query) {
   const filled = to.replace(/\$([1-9])/g, (_, n) => match[Number(n)] ?? '');
-  if (filled.startsWith('//')) return null;
+  if (filled.startsWith('/') && !isSitePath(filled)) return null;
   if (query === null || query === '' || filled.includes('?')) return filled;
   const hash = filled.indexOf('#');
   const [before, fragment] = hash === -1 ? [filled, ''] : [filled.slice(0, hash), filled.slice(hash)];

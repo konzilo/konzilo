@@ -29,7 +29,7 @@ describe('a site\'s script that a signal ends', () => {
   let folder;
   let child = null;
   beforeEach(() => {
-    folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-script-end-')));
+    folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-script-end-${process.pid}-`)));
   });
   afterEach(() => {
     if (child) endGroup(child);

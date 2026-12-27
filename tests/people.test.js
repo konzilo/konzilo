@@ -165,7 +165,7 @@ test('reads a person\'s password from a file of their own first, then from the o
 });
 
 test('forgets a person\'s key in state, the account-totp of the account it names or theirs in people/, and nothing else', () => {
-  const state = mkdtempSync(join(tmpdir(), 'konzilo-people-state-'));
+  const state = mkdtempSync(join(tmpdir(), `konzilo-people-state-${process.pid}-`));
   try {
     mkdirSync(join(state, 'people'), { recursive: true });
     for (const file of ['account-name', 'account-totp', 'people/anna-totp', 'people/ebba-totp', 'instance-totp']) writeFileSync(join(state, file), 'x\n');

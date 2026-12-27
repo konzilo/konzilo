@@ -117,6 +117,17 @@ describe('the check at Save of a moment another coming version of the same post 
     ]);
     assert.deepEqual(await versionsIn(reader, 'pages-coming'), [], 'a folder the source does not hold has none');
   });
+
+  test('but one whose file cannot be read, which the others are read beside', async () => {
+    const files = {
+      'articles-coming': ['bbbbbbbbbbbb.md', 'cccccccccccc.md', 'dddddddddddd.md'],
+      'articles-coming/bbbbbbbbbbbb.md': '---\nversionOf: aaaaaaaaaaaa\ntitle: The offer\nstatus: published\n---\n',
+      'articles-coming/cccccccccccc.md': '---\ntitle: *Unknown\n---\n',
+      'articles-coming/dddddddddddd.md': `---\ntitle: ${'['.repeat(5000)}${']'.repeat(5000)}\n---\n`,
+    };
+    const reader = { names: async (path) => files[path] ?? null, text: async (path) => files[path] ?? null };
+    assert.deepEqual((await versionsIn(reader, 'articles-coming')).map(({ id }) => id), ['bbbbbbbbbbbb']);
+  });
 });
 
 describe('what stands under a coming version\'s fields', () => {

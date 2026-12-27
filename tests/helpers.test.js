@@ -17,7 +17,7 @@ test('longDate writes a date as the same long date in each language', () => {
 
 // Runs `read` at the root of a site whose description declares `timeZone`, as a site's build runs.
 function inSite(timeZone, read) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-zone-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-zone-${process.pid}-`));
   const back = process.cwd();
   writeFileSync(join(folder, 'site-description.json'), JSON.stringify({ language: 'en_GB', timeZone, images: { smallestWidth: 400, displayWidth: 1280 }, types: { page: { collection: 'pages', address: '/{slug}/', elements: ['paragraph'] } } }));
   try {

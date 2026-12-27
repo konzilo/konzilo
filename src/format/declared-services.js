@@ -15,6 +15,7 @@ import { CATEGORIES, HOST_KINDS, LIFETIME, SAFEGUARDS, STORAGE_KINDS } from '../
 import { quoted, valueShown } from '../refusals.js';
 import { coreServiceIds } from './core-services.js';
 import { suffixTakenIn } from './public-suffixes.js';
+import { MOST_FAULTS } from './reading-limits.js';
 
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const said = (name, values = {}) => ({ name, values });
@@ -89,7 +90,7 @@ const isMissing = (value) => value === undefined || value === null || value === 
 // Its hosts, as checked, go into `found`.
 function problemsOf(kept, { adminHost, publicHosts, found }) {
   const problems = [];
-  const add = (field, why, values) => problems.push({ field, ...refused(why, values) });
+  const add = (field, why, values) => { if (problems.length < MOST_FAULTS) problems.push({ field, ...refused(why, values) }); };
   // A value refused as it is given, quoted by the words, or as missing where none is given.
   const wrong = (field, why, key, value, values = {}) => (isMissing(value) ? add(field, 'missing') : add(field, why, { [key]: valueShown(value), ...values }));
   if (typeof kept.id !== 'string' || !SERVICE_ID.test(kept.id)) add('id', 'id');
@@ -209,14 +210,15 @@ export function declaredServices(given = [], { adminHost = null, publicHosts = [
   const core = coreServiceIds();
   const seen = new Set();
   for (const [index, kept] of given.entries()) {
+    if (problems.length >= MOST_FAULTS) break;
     const service = { id: isObject(kept) ? kept.id ?? null : null, name: isObject(kept) ? kept.name ?? null : null, number: index + 1 };
     const hosts = {};
     const found = isObject(kept) ? problemsOf(kept, { adminHost, publicHosts, found: hosts }) : [{ field: null, ...refused('shape') }];
     if (found.length === 0 && core.includes(kept.id)) found.push({ field: 'id', ...refused('core') });
     else if (found.length === 0 && seen.has(kept.id)) found.push({ field: 'id', ...refused('twice') });
     seen.add(service.id);
-    if (found.length > 0) problems.push(...found.map((problem) => ({ service, ...problem })));
-    else services.push(serviceOf(kept, hosts));
+    for (const problem of found) problems.push({ service, ...problem });
+    if (found.length === 0) services.push(serviceOf(kept, hosts));
   }
   return { services, problems };
 }

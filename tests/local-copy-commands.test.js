@@ -17,7 +17,7 @@ const command = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
 // A stand-in for Docker that writes each call, its arguments, folder and Compose's settings, as a
 // line of JSON, and exits with the status in the file `status` beside it, else 0. Asked which of the
 // developer's own containers run, it gives the file `developing` beside it, and Compose's down with
-// --remove-orphans empties that.
+// --remove-orphans empties that. Asked how Compose resolves the project, it gives the file `config`.
 const DOCKER = `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
@@ -31,6 +31,10 @@ if (process.argv[2] === 'ps') {
 // are of the same commands whoever runs them there (person-up.test.js has the others).
 if (process.argv[2] === 'info') console.log('[name=userns]');
 if (['info', 'volume'].includes(process.argv[2])) process.exit(0);
+if (process.argv.includes('config') && process.argv.includes('json')) {
+  process.stdout.write(readFileSync(join(__dirname, 'config'), 'utf8'));
+  process.exit(0);
+}
 if (process.argv.includes('--remove-orphans')) rmSync(developing, { force: true });
 const pick = ['KONZILO_CORE', 'KONZILO_SITE_DIR', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES'];
 appendFileSync(join(__dirname, 'calls'), JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), env: Object.fromEntries(pick.map((name) => [name, process.env[name]])) }) + '\\n');
@@ -46,7 +50,7 @@ describe('a local copy\'s commands', () => {
   let core;
 
   before(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-local-copy-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-local-copy-${process.pid}-`)));
     site = join(root, 'lantern');
     bin = join(root, 'bin');
     core = join(root, 'release/core');
@@ -55,6 +59,7 @@ describe('a local copy\'s commands', () => {
     chmodSync(join(bin, 'docker'), 0o755);
     writeFileSync(join(site, 'package.json'), '{\n  "name": "lantern",\n  "engines": { "konzilo": "0.42" }\n}\n');
     writeFileSync(join(site, '.env'), 'KONZILO_SITE=lantern\nKONZILO_PORT_SITE=20101\nKONZILO_PORT_ADMIN=20102\nKONZILO_PORT_GIT=20103\nKONZILO_PORT_PREVIEW=20104\nKONZILO_PORT_MAIL=20105\nKONZILO_PORT_DEV=20106\nKONZILO_ACCOUNT=anna\nCOMPOSE_PROFILES=local-mailbox\n#KONZILO_LOCAL_HOST=lantern.localhost\n');
+    passwords(join(site, 'local-secrets'));
   });
 
   after(() => rmSync(root, { recursive: true, force: true }));
@@ -64,6 +69,12 @@ describe('a local copy\'s commands', () => {
     rmSync(join(bin, 'status'), { force: true });
     rmSync(join(bin, 'developing'), { force: true });
   });
+
+  // The known passwords of a local copy, in `folder`.
+  function passwords(folder) {
+    mkdirSync(folder, { recursive: true });
+    for (const name of ['instance-password', 'account-password']) writeFileSync(join(folder, name), 'known\n');
+  }
 
   const env = (more = {}) => {
     const given = { ...process.env, PATH: `${bin}:${process.env.PATH}`, KONZILO_CORE: core, KONZILO_SITE_DIR: site, ...more };
@@ -226,12 +237,162 @@ describe('a local copy\'s commands', () => {
     }
   });
 
+  // Such a package fails in a build with what a bundler says of a name that is not there, so it is told
+  // whether the copy came up or not.
+  test('names each package the site depends on that is made for the core by its former name, also where the copy does not come up', () => {
+    writeFileSync(join(site, 'package-lock.json'), '{\n  "lockfileVersion": 3,\n  "packages": {\n    "node_modules/acme-cards": { "version": "1.2.0", "peerDependencies": { "@kntnt/konzilo": ">=0.41" } }\n  }\n}\n');
+    const told = 'konzilo: package-lock.json:4: warning: the package acme-cards 1.2.0 is made for @kntnt/konzilo, ';
+    try {
+      for (const command of ['up', 'dev', 'build']) {
+        const ran = run([command]);
+        assert.equal(ran.status, 0, ran.stderr);
+        assert.ok(ran.stderr.includes(told), `${command}: ${ran.stderr}`);
+      }
+      assert.ok(!run(['down']).stderr.includes('warning'));
+      writeFileSync(join(bin, 'status'), '1');
+      const failed = run(['up']);
+      assert.equal(failed.status, 1);
+      assert.ok(failed.stderr.indexOf(told) >= 0 && failed.stderr.indexOf(told) < failed.stderr.indexOf('the local copy did not come up'), failed.stderr);
+    } finally {
+      rmSync(join(site, 'package-lock.json'));
+    }
+  });
+
+  // One that new-site did not make, or whose developer kept them out of Git.
+  test('says of a site\'s folder without its settings where they are had, and runs nothing', () => {
+    const cloned = join(root, 'cloned');
+    mkdirSync(cloned, { recursive: true });
+    writeFileSync(join(cloned, 'package.json'), '{ "name": "cloned", "engines": { "konzilo": "0.42" } }\n');
+    const every = [['up'], ['down'], ['code'], ['compose', 'ps'], ['dev'], ['build'], ['run', 'check'], ['eject'], ['export', '--scrubbed', '--unlocked'], ['import', 'archive.tar'], ['restore', '--list'], ['first-password', 'anna'], ['start'], ['design', 'import', 'package.json'], ['design', 'export'], ['design', 'previous']];
+    for (const args of every) {
+      const refused = spawnSync(process.execPath, [command, ...args], { cwd: cloned, env: env({ KONZILO_SITE_DIR: cloned }), encoding: 'utf8' });
+      assert.equal(refused.status, 1, args.join(' '));
+      assert.equal(refused.stderr, `konzilo: ${cloned} holds no .env, the settings of the site's local copy: run konzilo new-site <the site's name> in another folder, and copy .env and local-secrets/ from the site it makes\n`);
+    }
+    assert.deepEqual(calls(), []);
+  });
+
+  // What Compose says of a missing file names neither what it is nor where it is had.
+  describe('where a password the copy takes is missing', () => {
+    const secrets = () => join(site, 'local-secrets');
+    // The project as Compose resolves it, whose services take the two from `folder`, and the seed
+    // `own`, a file the site's own Compose files give it.
+    const resolved = (folder, own) => writeFileSync(join(bin, 'config'), JSON.stringify({
+      services: {
+        web: {},
+        'forgejo-init': { secrets: [{ source: 'instance-password' }, { source: 'smtp' }] },
+        seed: { secrets: [{ source: 'instance-password' }, { source: 'account-password' }, ...(own ? [{ source: 'account-password-ebba' }] : [])] },
+      },
+      secrets: {
+        'instance-password': { file: join(folder, 'instance-password') },
+        'account-password': { file: join(folder, 'account-password') },
+        ...(own ? { 'account-password-ebba': { file: own } } : {}),
+        smtp: { environment: 'SMTP' },
+        unused: { file: '/nowhere/unused' },
+      },
+    }));
+    const FROM = 'run konzilo new-site <the site\'s name> in another folder, and copy';
+    const refuses = (says, more) => {
+      const refused = run(['up'], more);
+      assert.equal(refused.stderr, says.map((line) => `konzilo: ${line}\n`).join(''));
+      assert.equal(refused.status, 1);
+      assert.equal(refused.stdout, '');
+      assert.deepEqual(calls(), [], 'nothing is run');
+    };
+
+    beforeEach(() => {
+      resolved(secrets());
+      passwords(secrets());
+    });
+    after(() => passwords(secrets()));
+
+    test('konzilo up says so of the whole folder, and where it is had', () => {
+      rmSync(secrets(), { recursive: true });
+      refuses([`${site} holds no local-secrets/, the known passwords of the site's local copy: ${FROM} local-secrets/ from the site it makes`]);
+    });
+
+    test('konzilo up names the one file that is missing, or both', () => {
+      rmSync(join(secrets(), 'instance-password'));
+      refuses([`${secrets()} holds no instance-password, a known password of the site's local copy: ${FROM} local-secrets/instance-password from the site it makes`]);
+      rmSync(join(secrets(), 'account-password'));
+      refuses([`${secrets()} holds no instance-password and no account-password, the known passwords of the site's local copy: ${FROM} both from local-secrets/ in the site it makes`]);
+    });
+
+    test('konzilo up looks in the folder KONZILO_SECRETS names, and says where to copy them', () => {
+      const elsewhere = join(root, 'kept/passwords');
+      rmSync(secrets(), { recursive: true });
+      resolved(elsewhere);
+      refuses([`${join(root, 'kept')} holds no passwords/, the known passwords of the site's local copy: ${FROM} local-secrets/ from the site it makes to ${elsewhere}`], { KONZILO_SECRETS: elsewhere });
+      passwords(elsewhere);
+      const started = run(['up'], { KONZILO_SECRETS: elsewhere });
+      assert.equal(started.status, 0, started.stderr);
+    });
+
+    test('konzilo up names a file of the site\'s own Compose files, which new-site makes none of', () => {
+      const own = join(secrets(), 'account-password-ebba');
+      writeFileSync(join(site, 'compose.override.yaml'), 'services: {}\n');
+      try {
+        resolved(secrets(), own);
+        refuses([`the site's Compose files take the secret account-password-ebba from ${own}, which is not there: write it in that file, and run the command again`]);
+        writeFileSync(own, 'known\n');
+        assert.equal(run(['up']).status, 0);
+      } finally {
+        rmSync(join(site, 'compose.override.yaml'));
+        rmSync(own, { force: true });
+      }
+    });
+
+    // As a folder of the person's home folder, by `~`, which Compose reads and a path here does not.
+    test('konzilo up goes by where Compose finds the files', () => {
+      const elsewhere = join(root, 'home/passwords');
+      passwords(elsewhere);
+      resolved(elsewhere);
+      const started = run(['up'], { KONZILO_SECRETS: '~/passwords' });
+      assert.equal(started.status, 0, started.stderr);
+    });
+
+    // They take none of the passwords, and a copy must be possible to stop without them.
+    test('the commands that take none of them run', () => {
+      rmSync(secrets(), { recursive: true });
+      for (const args of [['down'], ['build'], ['dev'], ['code'], ['compose', 'ps']]) {
+        const ran = run(args);
+        assert.equal(ran.status, 0, `${args[0]}: ${ran.stderr}`);
+        assert.ok(!ran.stderr.includes('local-secrets'), ran.stderr);
+      }
+    });
+
+    test('konzilo compose says so where Compose fails, below what Compose says', () => {
+      rmSync(secrets(), { recursive: true });
+      writeFileSync(join(bin, 'status'), '1');
+      const failed = run(['compose', 'up', '--detach']);
+      assert.equal(failed.status, 1);
+      assert.equal(failed.stderr, `konzilo: ${site} holds no local-secrets/, the known passwords of the site's local copy: ${FROM} local-secrets/ from the site it makes\n`);
+      passwords(secrets());
+      assert.equal(run(['compose', 'up', '--detach']).stderr, '');
+    });
+
+    // A server's secrets are its own, and what it says of them is its own to say (server-settings.js).
+    test('nothing is said on a server', () => {
+      rmSync(secrets(), { recursive: true });
+      writeFileSync(join(site, 'server.env'), 'KONZILO_SECRETS=/srv/secrets\n');
+      try {
+        const started = run(['up']);
+        assert.equal(started.status, 0, started.stderr);
+        assert.ok(!started.stderr.includes('new-site'), started.stderr);
+      } finally {
+        rmSync(join(site, 'server.env'));
+      }
+    });
+  });
+
   test('refuses a folder that is no site\'s, and runs nothing', () => {
     const elsewhere = join(root, 'elsewhere');
     mkdirSync(elsewhere, { recursive: true });
-    const refused = spawnSync(process.execPath, [command, 'up'], { cwd: elsewhere, env: env({ KONZILO_SITE_DIR: '' }), encoding: 'utf8' });
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /^konzilo: .*\/elsewhere holds no site: run konzilo up in a site's folder, which holds its package\.json and \.env$/m);
+    for (const args of [['up'], ['export', '--scrubbed', '--unlocked'], ['import', 'archive.tar'], ['restore', '--list'], ['first-password', 'anna'], ['design', 'previous']]) {
+      const refused = spawnSync(process.execPath, [command, ...args], { cwd: elsewhere, env: env({ KONZILO_SITE_DIR: '' }), encoding: 'utf8' });
+      assert.equal(refused.status, 1, args[0]);
+      assert.equal(refused.stderr, `konzilo: ${elsewhere} holds no site: run konzilo ${args[0]} in a site's folder, which holds its package.json and .env\n`);
+    }
     assert.deepEqual(calls(), []);
   });
 

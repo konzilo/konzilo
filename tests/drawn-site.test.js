@@ -45,7 +45,7 @@ function write(repository, path, contents) {
 
 // A site repository with Astro and Konzilo's package installed, its integration given `options`.
 function siteRepository(options, files = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-drawn-site-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-drawn-site-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules'));
   for (const name of readdirSync(join(core, 'node_modules'))) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));
   const sources = {
@@ -185,7 +185,7 @@ describe('a dev server whose content gets a design of its own', () => {
 
   before(async () => {
     repository = siteRepository(undefined);
-    content = mkdtempSync(join(tmpdir(), 'konzilo-drawn-content-'));
+    content = mkdtempSync(join(tmpdir(), `konzilo-drawn-content-${process.pid}-`));
     cpSync(join(repository, 'content'), content, { recursive: true });
     const port = await freePort();
     origin = `http://127.0.0.1:${port}`;

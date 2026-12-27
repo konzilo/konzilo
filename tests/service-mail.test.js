@@ -50,7 +50,7 @@ describe('mailing a form\'s submissions', () => {
   };
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-mail-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-mail-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   beforeEach(() => {

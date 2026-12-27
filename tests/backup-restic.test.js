@@ -16,7 +16,7 @@ import { after, test } from 'node:test';
 import { accessOf } from '../src/backup/destinations.js';
 import { readySsh, resticCalls, resticOf } from '../src/backup/restic.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-restic-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-backup-restic-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 // The stand-in: a repository is a folder, `config` its mark, each call noted in `calls.jsonl`.
@@ -66,8 +66,15 @@ if (purgeTag && command === 'backup') {
   });
   return;
 }
+const archive = path.join(repository, 'acme.konzilo');
+const archives = () => (fs.existsSync(archive) ? [{ id: 'a1b2c3d4e5f6', short_id: 'a1b2c3d4', time: fs.readFileSync(path.join(repository, 'taken'), 'utf8'), hostname: 'acme', tags: ['konzilo-archive'] }] : []);
 if (purgeTag && command === 'snapshots') {
-  process.stdout.write(JSON.stringify(purges().filter(({ hostname }) => hostname === args[args.indexOf('--host') + 1])));
+  const own = purges().filter(({ hostname }) => hostname === args[args.indexOf('--host') + 1]);
+  process.stdout.write(JSON.stringify([...(args.includes('konzilo-archive') ? archives() : []), ...own]));
+  process.exit(0);
+}
+if (command === 'list' && rest[0] === 'keys') {
+  process.stdout.write(fs.readdirSync(path.join(repository, 'keys')).map((id) => id + '\\n').join(''));
   process.exit(0);
 }
 if (command === 'forget' && rest.length > 0 && !args.includes('konzilo-archive')) {
@@ -102,12 +109,13 @@ if (command === 'backup') {
   process.stdin.on('end', () => {
     const read = Buffer.concat(chunks);
     fs.writeFileSync(path.join(repository, name), read);
+    fs.writeFileSync(path.join(repository, 'taken'), args[args.indexOf('--time') + 1].replace(' ', 'T') + 'Z');
     // A destination named \`short\` stands for a read cut off before the end, as restic would save it.
     const processed = repository.includes('short') ? read.length - 1 : read.length;
     process.stdout.write(JSON.stringify({ message_type: 'summary', snapshot_id: 'a1b2c3d4e5f6', data_added: read.length, total_bytes_processed: processed }) + '\\n');
   });
 } else if (command === 'snapshots') {
-  process.stdout.write(JSON.stringify(fs.existsSync(path.join(repository, 'acme.konzilo')) ? [{ id: 'a1b2c3d4e5f6', short_id: 'a1b2c3d4', time: '2026-12-17T03:00:01Z', hostname: 'acme' }] : []));
+  process.stdout.write(JSON.stringify(archives()));
 } else if (command === 'dump') {
   process.stdout.write(fs.readFileSync(path.join(repository, args.at(-1).slice(1))));
 }
@@ -133,7 +141,7 @@ test('makes the repository at the first backup, hands it the archive by its stan
   const repository = join(folder, 'repository');
   const archive = join(folder, 'acme-20261217T030000Z.konzilo');
   writeFileSync(archive, 'the archive');
-  const restic = resticOf({ repository, key: KEY, variables: { AWS_ACCESS_KEY_ID: 'key-id', RCLONE_CONFIG: '/site/rclone.conf' }, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  const restic = resticOf({ repository, key: KEY, variables: { AWS_ACCESS_KEY_ID: 'key-id', RCLONE_CONFIG: '/site/rclone.conf' }, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC });
   assert.equal(await restic.ready(), 'made');
   assert.equal(await restic.ready(), 'opened');
   assert.deepEqual(await restic.send(archive, { time: '2026-12-17T03:00:01.250Z' }), { snapshot: 'a1b2c3d4e5f6', added: 11 });
@@ -163,7 +171,7 @@ test('makes the repository at the first backup, hands it the archive by its stan
 test('waits for another\'s lock on the repository, as the backup at its time and one asked for now may hold one at once, and says so before it does', async () => {
   const repository = join(folder, 'locked');
   const said = [];
-  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC, onWait: (wait) => said.push({ ...wait, after: asked().length }) });
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC, onWait: (wait) => said.push({ ...wait, after: asked().length }) });
   await restic.ready();
   await restic.forget({ daily: 7 });
   assert.deepEqual(said, [], 'nothing where none holds one');
@@ -179,7 +187,7 @@ test('waits for another\'s lock on the repository, as the backup at its time and
 test('makes a repository once, where several runs come to it as none is there, since two made at once may never open again', async () => {
   const repository = join(folder, 'slowly');
   const waited = [];
-  const run = () => resticOf({ repository, key: KEY, cache: join(folder, 'cache-of-several'), home: join(folder, 'home'), site: 'acme', command: RESTIC, onWait: (wait) => waited.push(wait) });
+  const run = () => resticOf({ repository, key: KEY, cache: join(folder, 'cache-of-several'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC, onWait: (wait) => waited.push(wait) });
   const came = await Promise.all([run().ready(), run().ready(), run().ready()]);
   assert.deepEqual(came.sort(), ['made', 'opened', 'opened']);
   assert.equal(readdirSync(join(repository, 'keys')).length, 1);
@@ -192,7 +200,7 @@ test('takes away the lock a restic that was killed left, at once where it is old
   const repository = join(folder, 'left');
   const archive = join(folder, 'acme-left.konzilo');
   writeFileSync(archive, 'the archive');
-  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC });
   await restic.ready();
   const lock = (age) => writeFileSync(join(repository, 'lock'), age);
   const since = async (work) => {
@@ -204,7 +212,7 @@ test('takes away the lock a restic that was killed left, at once where it is old
   assert.deepEqual(await since(async () => {
     assert.equal(await restic.ready(), 'opened');
     await restic.forget({ daily: 7 });
-  }), ['unlock', 'forget']);
+  }), ['unlock', 'list', 'forget']);
   lock('new');
   assert.deepEqual(await since(() => restic.forget({ daily: 7 })), ['forget', 'forget', 'unlock', 'forget']);
   lock('new');
@@ -217,7 +225,7 @@ test('ends a restic that runs as the program is stopped by a signal, so that it 
   const archive = join(folder, 'acme-endless.konzilo');
   writeFileSync(archive, 'the archive');
   const running = resticCalls();
-  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC, running });
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC, running });
   await restic.ready();
   let said = false;
   const say = () => (said = true);
@@ -234,14 +242,14 @@ test('ends a restic that runs as the program is stopped by a signal, so that it 
 test('tells a wrong key from a destination that cannot be reached', async () => {
   const wrong = join(folder, 'wrong-key');
   writeFileSync(wrong, 'another key\n');
-  const options = { cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC };
+  const options = { cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC };
   await assert.rejects(resticOf({ repository: join(folder, 'repository'), key: wrong, ...options }).ready(), { reason: 'key', message: 'Fatal: wrong password or no key found' });
   await assert.rejects(resticOf({ repository: 'sftp:nowhere:/srv', key: KEY, ...options }).ready(), { reason: 'unreachable' });
 });
 
 test('tells an SFTP destination\'s ssh the settings readySsh() writes, which it would not find by HOME', async () => {
   const home = join(folder, 'sftp-home');
-  const restic = resticOf({ repository: 'sftp:nowhere:/srv', key: KEY, cache: join(folder, 'cache'), home, site: 'acme', command: RESTIC });
+  const restic = resticOf({ repository: 'sftp:nowhere:/srv', key: KEY, cache: join(folder, 'cache'), home, site: 'acme', settles: 0, command: RESTIC });
   await assert.rejects(restic.ready());
   assert.deepEqual(calls().at(-1).args.slice(0, 2), ['-o', `sftp.args=-F${join(home, '.ssh/config')}`]);
 });
@@ -263,7 +271,7 @@ test('fails a send restic read short of the archive, and lets go of the snapshot
   const repository = join(folder, 'short-repository');
   const archive = join(folder, 'acme-short.konzilo');
   writeFileSync(archive, 'the whole archive');
-  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC });
   await restic.ready();
   await assert.rejects(restic.send(archive, { time: '2026-12-17T03:00:01Z' }), (error) => error.reason === 'cut' && /16 of the archive's 17 bytes/.test(error.message));
   assert.deepEqual(calls().at(-1).args, ['forget', '--quiet', '--prune', 'a1b2c3d4e5f6'], 'the cut-off snapshot let go');
@@ -274,7 +282,7 @@ const purgeDone = (id, done) => ({ id, at: done, done, by: { login: 'anna', name
 
 test('notes each purge once, a snapshot of its own of its site\'s, dated when it was done, and reads the record from them all', async () => {
   const repository = join(folder, 'purges-repository');
-  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC });
   await restic.ready();
   assert.deepEqual(await restic.purges(), { purges: [] });
   await restic.notePurge(purgeDone('p-1', '2026-12-17T10:00:00.700Z'));
@@ -283,25 +291,32 @@ test('notes each purge once, a snapshot of its own of its site\'s, dated when it
   await restic.notePurge(purgeDone('p-1', '2026-12-17T10:00:00.700Z'));
   assert.deepEqual(calls().slice(noted).map(({ args }) => args), [['snapshots', '--json', '--tag', 'konzilo-purge', '--host', 'acme']], 'noted once, by what the destination holds');
   await restic.notePurge(purgeDone('p-2', '2026-12-17T11:00:00Z'));
-  await resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'other', command: RESTIC }).notePurge(purgeDone('p-3', '2026-12-17T11:00:00Z'));
+  await resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'other', settles: 0, command: RESTIC }).notePurge(purgeDone('p-3', '2026-12-17T11:00:00Z'));
   assert.deepEqual((await restic.purges()).purges.map(({ id, request }) => ({ id, request })), [{ id: 'p-1', request: { passage: 'Passage p-1' } }, { id: 'p-2', request: { passage: 'Passage p-2' } }], 'its own site\'s alone, where several share a repository');
   assert.ok(!calls().some(({ args }) => args.includes('--keep-last')), 'no noting lets go of another');
 });
 
-test('lets go of each purge done before a moment by its ID alone, one another run let go meanwhile no failure', async () => {
+test('lets go of each purge no archive there is older than, nor one that is yet to come, by its ID alone, one another run let go meanwhile no failure', async () => {
   const repository = join(folder, 'forgotten-repository');
-  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', command: RESTIC });
+  const restic = resticOf({ repository, key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC });
   await restic.ready();
   for (const [id, done] of [['p-1', '2026-12-17T09:00:00Z'], ['p-2', '2026-12-17T10:00:00.900Z'], ['p-3', '2026-12-17T10:00:01Z'], ['p-4', '2026-12-17T12:00:00Z']]) await restic.notePurge(purgeDone(id, done));
+  await restic.forgetPurges();
+  assert.equal((await restic.purges()).purges.length, 4, 'none while it holds no archive');
+  const archive = join(folder, 'acme-forgotten.konzilo');
+  writeFileSync(archive, 'the archive');
+  await restic.send(archive, { time: '2026-12-17T10:00:01.500Z' });
+  await restic.forgetPurges(() => new Date('2026-12-17T08:00:00Z'));
+  assert.equal((await restic.purges()).purges.length, 4, 'none an archive another run has yet to send is older than');
   const listed = JSON.parse(readFileSync(join(repository, 'purges.json'), 'utf8'));
   const idOf = (id) => listed.find(({ paths }) => paths[0] === `/purge-${id}.json`).id;
   // Another run lets p-1 go between this one's list and its forget.
   writeFileSync(join(repository, 'lost'), idOf('p-1'));
   const start = calls().length;
-  await restic.forgetPurges(new Date('2026-12-17T10:00:01.500Z'));
+  await restic.forgetPurges(() => new Date('2026-12-17T10:05:00Z'));
   assert.deepEqual((await restic.purges()).purges.map(({ id }) => id), ['p-3', 'p-4'], 'one done in the moment\'s second kept');
   assert.deepEqual(calls().slice(start).filter(({ args }) => args[0] === 'forget').map(({ args }) => args), [['forget', '--quiet', '--prune', idOf('p-1'), idOf('p-2')], ['forget', '--quiet', '--prune', idOf('p-2')]]);
   const before = calls().length;
-  await restic.forgetPurges(new Date('2026-12-17T10:00:01.500Z'));
+  await restic.forgetPurges();
   assert.ok(!calls().slice(before).some(({ args }) => args[0] === 'forget'), 'nothing to let go, nothing forgotten');
 });

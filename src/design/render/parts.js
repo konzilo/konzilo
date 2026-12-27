@@ -19,7 +19,7 @@ import { DECK_LINE, headedLayout, sectionLayout, sectionParts } from '../../form
 import { BUILT_IN_TAXONOMIES } from '../../format/built-in-types.js';
 import { heroBand, heroHtml } from './hero.js';
 import { contactOf } from '../directives/cards.js';
-import { escapeText, tag, voidTag } from './html.js';
+import { escapeText, headingName, tag, voidTag } from './html.js';
 import { actionLink, actionsRow, asideBlock, breakable, deckLook, eyebrowLook, grouped, headingGroup, headingLook, headingsMenu, readingArea } from './pieces.js';
 import { breadcrumbsHtml, groupEyebrows, sectionAttributes, sectionPhoto, withBodySizes, withSeriesSizes } from './render.js';
 import { allElements, classesOf, hasClass, innerHtml, retagged, textOfHtml, topElements } from './scan.js';
@@ -249,7 +249,7 @@ export function section({ surface, anchor, align, eyebrow, heading, level = 2, h
   if (heading) {
     const own = headingId ?? headingIdOf(heading);
     const id = own && own !== anchor ? own : undefined;
-    const name = `h${Math.min(6, Math.max(1, Number(level) || 2))}`;
+    const name = headingName(Number(level) || 2);
     blocks.push({ kind: 'heading', plain: tag(name, { id }, escapeText(heading)), head: () => tag(name, { ...headingLook('heading-2'), id }, escapeText(heading)) });
   }
   if (deck) {

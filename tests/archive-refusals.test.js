@@ -12,7 +12,7 @@ import { after, test } from 'node:test';
 import { readArchive } from '../src/archive/index.js';
 import { manifest, manifestMember, member, tar } from './lib/tar.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-refusals-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-refusals-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const READER = { core: '0.32.0', forgejo: '17.0.2' };

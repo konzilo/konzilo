@@ -21,7 +21,7 @@ describe('the key Forgejo seals what it holds by', () => {
   let folder;
   let conf;
   let said;
-  before(() => { root = mkdtempSync(join(tmpdir(), 'konzilo-forgejo-key-')); });
+  before(() => { root = mkdtempSync(join(tmpdir(), `konzilo-forgejo-key-${process.pid}-`)); });
   after(() => rmSync(root, { recursive: true, force: true }));
 
   const database = () => join(folder, 'data/gitea.db');

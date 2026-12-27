@@ -22,7 +22,8 @@ function steps(a, b, same = (x, y) => x === y) {
   const [x, y] = [a.slice(start, endA), b.slice(start, endB)];
   const middle = [];
   if (x.length * y.length > MOST_PAIRS) {
-    middle.push(...x.map((item) => ['removed', item]), ...y.map((item) => ['added', item]));
+    for (const item of x) middle.push(['removed', item]);
+    for (const item of y) middle.push(['added', item]);
   } else {
     // The longest shared run from each pair of places onwards.
     const width = y.length + 1;
@@ -127,7 +128,14 @@ const withoutPlaces = (node) => JSON.stringify(node, (key, value) => (key === 'p
 function blocksOf(markdown, reader) {
   const text = String(markdown ?? '');
   if (text.trim() === '') return [];
-  return (reader.tree(text).children ?? []).map((node) => ({
+  let nodes;
+  try {
+    nodes = reader.tree(text).children ?? [];
+  } catch {
+    // A body past what the reader takes is one block, as it is written.
+    return [{ source: text, type: 'unread', words: text, whole: text }];
+  }
+  return nodes.map((node) => ({
     source: text.slice(node.position.start.offset, node.position.end.offset),
     type: node.type,
     words: wordsIn(node),

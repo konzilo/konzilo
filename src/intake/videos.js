@@ -41,13 +41,22 @@ const ANSWER_MOST = 256 * 1024;
 
 const isComment = (node) => node.type === 'html' && ['<!-- -->', '<!---->'].includes(node.value.trim());
 
+// The blocks of a body, none where it cannot be read, which the intake refuses it for.
+function blocksOf(body, reader) {
+  try {
+    return reader.tree(body).children ?? [];
+  } catch {
+    return [];
+  }
+}
+
 // The videos of a body that are marked up, in order, each once: { address, service, name, oembed },
 // an address alone in a paragraph at the body's top level that a service takes as a video whose
 // facts its oEmbed endpoint gives (format/embeds.js), as the body's check reads an embed.
 export function videosIn(body, reader = siteReader) {
   if (typeof body !== 'string' || !body.includes('https://')) return [];
   const found = new Map();
-  for (const node of reader.tree(body).children ?? []) {
+  for (const node of blocksOf(body, reader)) {
     if (node.type !== 'paragraph') continue;
     const [link, ...rest] = node.children.filter((child) => !isComment(child));
     if (rest.length > 0 || link?.type !== 'link' || link.title || link.children.length !== 1) continue;

@@ -12,7 +12,7 @@ import { commandIn } from '../raise/lib/command.js';
 
 let folder;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-raise-command-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-raise-command-${process.pid}-`));
   mkdirSync(join(folder, 'src/launcher'), { recursive: true });
   writeFileSync(join(folder, 'package.json'), '{ "type": "module" }');
   writeFileSync(join(folder, 'src/launcher/main.js'), `if (process.argv[2] === 'up') {

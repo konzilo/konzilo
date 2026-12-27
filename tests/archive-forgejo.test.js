@@ -16,7 +16,7 @@ import { after, before, test } from 'node:test';
 
 import { forgejoParts, forgejoVolume } from '../src/archive/forgejo-data.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-forgejo-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-forgejo-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const OID = '7d0137c8abdaea3af4d60c7cdbc42a79dbbca58c058ede7abba2f096abbc0364';

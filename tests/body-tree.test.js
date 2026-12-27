@@ -111,7 +111,7 @@ const contentsOf = (html) => [...html.matchAll(/<script type="application\/json"
 
 // The site repository, with what it is made of written.
 async function siteRepository() {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-body-tree-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-body-tree-${process.pid}-`));
   repositories.push(repository);
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const write = (path, contents) => {

@@ -81,7 +81,7 @@ describe('what the Redirects page lists, for Admins', () => {
   };
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-redirects-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-redirects-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

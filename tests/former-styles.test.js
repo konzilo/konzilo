@@ -18,7 +18,7 @@ const CLOSING = /^A warning, which stops nothing: Konzilo's CSS classes and cust
 
 let site;
 beforeEach(() => {
-  site = mkdtempSync(join(tmpdir(), 'konzilo-former-styles-'));
+  site = mkdtempSync(join(tmpdir(), `konzilo-former-styles-${process.pid}-`));
 });
 afterEach(() => rmSync(site, { recursive: true, force: true }));
 
@@ -90,6 +90,51 @@ test('a template\'s classes are found wherever a template writes them, and so ar
     '12 konzilo-lightbox-open kz-lightbox-open',
     '12 konzilo-form-sent kz-form-sent',
   ]);
+});
+
+// The names told of, each with its line, whatever is said of it.
+const names = () => told().map((line) => line.replace(/^\S+?:(\d+): warning: the (?:class|custom property) (\S+) .*$/, '$1 $2'));
+
+test('a class is found in a selector of the attribute, quoted or not', () => {
+  holds({ 'src/one.css': '[class="kn-card"] {}\n[class~=kn-pill] {}\n[class*=\'konzilo-form\' i], [ class |= "kn-icon" ] {}\n[title="kn-card"], [class="kn-lantern"] {}\n' });
+  assert.deepEqual(names(), ['1 kn-card', '2 kn-pill', '3 konzilo-form', '3 kn-icon']);
+  holds({ 'src/one.css': '', 'src/one.astro': '<p class=kn-card>Text</p>\n<style>\n  [class~=kn-pill] { color: red; }\n</style>\n' });
+  assert.deepEqual(names(), ['1 kn-card', '3 kn-pill']);
+});
+
+test('a class is found where a script gives it to what lists or sets classes', () => {
+  holds({ 'src/one.js': [
+    'const one = clsx("kn-pill", open && \'kn-card\');',
+    'const two = classNames({ "kn-icon": open });',
+    "const three = cx('kn-section');",
+    "node.setAttribute('class', 'kn-featured');",
+    "document.getElementsByClassName('konzilo-form');",
+    "localStorage.setItem('konzilo-consent', 'kn-card');",
+  ].join('\n') });
+  assert.deepEqual(names(), ['1 kn-pill', '1 kn-card', '2 kn-icon', '3 kn-section', '4 kn-featured', '5 konzilo-form']);
+});
+
+test('a class is found after two slashes that begin no comment, in a template\'s text, its styles and an address', () => {
+  holds({ 'src/one.astro': [
+    '---',
+    "const one = 1; // class='kn-card'",
+    '---',
+    '<p>One // two <b class="kn-pill">three</b></p>',
+    '<div style="background: url(//cdn.example/a.png)" class="kn-section"></div>',
+    '{items.map((item) => ( // class="kn-card"',
+    '  // class="kn-card"',
+    '  <p>{item}</p>',
+    '))}',
+    '<style>',
+    '  .own { background: url(//cdn.example/a.png); } .kn-icon { color: red; }',
+    '  /* .kn-card */',
+    '</style>',
+    '<script>',
+    "  const two = `url(//cdn.example/a.png)`; node.className = 'kn-featured'; // .kn-card",
+    '</script>',
+    '<!-- <style> .kn-card {} </style> -->',
+  ].join('\n') });
+  assert.deepEqual(names(), ['4 kn-pill', '5 kn-section', '11 kn-icon', '15 kn-featured']);
 });
 
 test('a name of the site\'s own, a comment, and what is no class and no custom property are told of by nobody', () => {

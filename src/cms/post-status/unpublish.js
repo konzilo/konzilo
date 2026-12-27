@@ -66,7 +66,7 @@ export async function unpublishPost({ path, collection, api, repository, branch,
       body: JSON.stringify({ branch, message: `Unpublish ${collection} “${idOf(path)}”`, files: [{ operation: 'update', path, sha: file.sha, content: base64(new TextEncoder().encode(made)) }] }),
     });
     if (answer.ok) break;
-    if (!await saveAgain(answer.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${answer.status} to the unpublishing of ${path}`), { status: answer.status });
+    if (!await saveAgain(answer, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${answer.status} to the unpublishing of ${path}`), { status: answer.status });
   }
   return { unpublished: true };
 }

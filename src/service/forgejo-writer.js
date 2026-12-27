@@ -5,6 +5,7 @@
 // Forgejo's contents API stores a file in Git LFS where the source's `.gitattributes` say so, as a
 // document's original (source-attributes.js).
 
+import { commitsFrom } from '../forgejo.js';
 import { saveAgain } from '../forgejo-saves.js';
 import { slugHeld } from '../feeds/post.js';
 
@@ -27,10 +28,12 @@ export class SavesPaused extends Error {
 // `the feed reader`. `get`: what reaches Forgejo. `pause(ms)`: a wait before a save is made again.
 // `paused()`: whether an Admin's purge waits or runs, which a save would start again (ADR 0078).
 //
-// Gives { fileOf(path, ref), listed(folder, ref), slugsIn(folder), textOf(entry), forget(),
-// commit(changes, message) }: `fileOf` a file as the branch holds it, or as the commit `ref` held
+// Gives { fileOf(path, ref), listed(folder, ref), since(commit), slugsIn(folder), textOf(entry),
+// forget(), commit(changes, message) }: `fileOf` a file as the branch holds it, or as the commit `ref` held
 // it, { text, sha }, or null where it holds none; `listed` what a folder holds, or held at `ref`,
-// each { type, path, sha } as Forgejo lists it, none where there is no such folder; `slugsIn` the
+// each { type, path, sha } as Forgejo lists it, none where there is no such folder; `since` each commit
+// the branch holds after `commit`, { commit, paths }, the files it changed, or null where the
+// repository does not hold that one; `slugsIn` the
 // slugs the posts in a folder hold, each file read once for each version of it; `textOf` the text
 // of a file listed, as the branch holds it, read once for each version of it until `forget` lets go
 // of every text read, as each run does once it is over; and `commit` one commit of `changes`, each
@@ -68,6 +71,19 @@ export function forgejoWriter({ forgejo, repository, token, who, get = fetch, pa
     if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for ${folder}`);
     const found = await answer.json();
     return Array.isArray(found) ? found : [];
+  };
+
+  const since = async (commit) => {
+    const known = await asked(`/git/commits/${encodeURIComponent(commit)}?stat=false&verification=false&files=false`);
+    await known.arrayBuffer().catch(() => {});
+    if (known.status === 404) return null;
+    const ask = async (path) => {
+      const answer = await asked(path);
+      if (!answer.ok) await answer.arrayBuffer().catch(() => {});
+      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} for the commits since ${commit}`);
+      return answer;
+    };
+    return (await commitsFrom(ask, BRANCH, commit, { files: true })).map(({ sha, files }) => ({ commit: sha, paths: (files ?? []).map(({ filename }) => filename) }));
   };
 
   // The text of each version of a file read, by its version, null where it was gone.
@@ -111,10 +127,9 @@ export function forgejoWriter({ forgejo, repository, token, who, get = fetch, pa
         const made = await answer.json().catch(() => null);
         return { sha: typeof made?.commit?.sha === 'string' ? made.commit.sha : null };
       }
-      await answer.arrayBuffer().catch(() => {});
-      if (!await saveAgain(answer.status, tried, pause)) throw new Error(`Forgejo answered ${answer.status} to the save of ${who}`);
+      if (!await saveAgain(answer, tried, pause)) throw new Error(`Forgejo answered ${answer.status} to the save of ${who}`);
     }
   };
 
-  return { fileOf, listed, slugsIn, textOf, forget: () => texts.clear(), commit };
+  return { fileOf, listed, since, slugsIn, textOf, forget: () => texts.clear(), commit };
 }

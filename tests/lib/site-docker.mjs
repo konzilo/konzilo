@@ -74,7 +74,7 @@ const CONFIG = {
 async function parts() {
   const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
   if (has('--beyond')) await lines.next();
-  const into = mkdtempSync(join(tmpdir(), 'konzilo-stand-in-parts-'));
+  const into = mkdtempSync(join(tmpdir(), `konzilo-stand-in-parts-${process.pid}-`));
   try {
     for (const name of ['forgejo', 'service', 'state']) mkdirSync(join(into, name));
     spawnSync('git', ['-C', process.env.KONZILO_SITE_DIR, 'bundle', 'create', '--quiet', join(into, 'site.bundle'), '--all'], { stdio: 'ignore' });

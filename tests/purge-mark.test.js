@@ -11,7 +11,7 @@ import { after, test } from 'node:test';
 import { purgeMarks, purgeRecordReader } from '../src/purge/mark.js';
 import { recordFile } from '../src/purge/record.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-purge-mark-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-purge-mark-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 // Forgejo with the record's branch at `state.head`, holding `state.record`, or no branch.

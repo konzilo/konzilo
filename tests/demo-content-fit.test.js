@@ -35,7 +35,7 @@ describe('the core\'s demo content in a site that declares less than it holds', 
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-demo-fit-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-demo-fit-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   // A site with templates of its own, by its Astro configuration, and `declared`, its description.

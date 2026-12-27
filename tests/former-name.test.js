@@ -15,7 +15,7 @@ import { worseSaid } from '../src/trial/verdict.js';
 
 let site;
 beforeEach(() => {
-  site = mkdtempSync(join(tmpdir(), 'konzilo-former-name-'));
+  site = mkdtempSync(join(tmpdir(), `konzilo-former-name-${process.pid}-`));
 });
 afterEach(() => rmSync(site, { recursive: true, force: true }));
 
@@ -60,6 +60,8 @@ for (const [what, file, text, ...lines] of [
   ['with a comment before the name', 'src/one.js', "const j = await import(/* @vite-ignore */ '@kntnt/konzilo/j');\n", 1],
   ['below a pattern of files and an address, which begin no comment', 'src/one.js', "const all = import.meta.glob('./posts/*.md');\nconst k = ['https://example.org/', require('@kntnt/konzilo/k')];\n/** Every post. */\n", 2],
   ['with no space before the name', 'src/one.js', "import m from'./';import n from'@kntnt/konzilo/n';\n", 1],
+  ['after a regular expression that holds a quote', 'src/one.js', "const r = /['\"]/; import a from '@kntnt/konzilo/a';\nconst s = text.split(/[/'`]\\/`/u); import b from '@kntnt/konzilo/b';\nconst half = one / two; import c from '@kntnt/konzilo/c';\n", 1, 2, 3],
+  ['within a template string', 'src/one.js', "const a = `<b>${(await import('@kntnt/konzilo/a')).title}</b>`;\nconst b = `${{ a: `${require('@kntnt/konzilo/b')}` }}`; import c from '@kntnt/konzilo/c';\n", 1, 2, 2],
   ['beside an apostrophe in the text', 'src/one.astro', "<p>Don't</p>{(await import('@kntnt/konzilo/l')).title}<p>It's</p>\n", 1],
 ]) {
   test(`an import ${what} is found, by the line of its name`, () => {
@@ -75,6 +77,7 @@ test('a site that imports the package by its name, or says its former one where 
     'src/pages/about.astro': "<p>The package '@kntnt/konzilo'</p>\n",
     'src/pages/before.astro': "---\n/*\nimport konzilo from '@kntnt/konzilo/astro';\n*/\nconst one = 1; // import konzilo from '@kntnt/konzilo/astro';\n---\n<!-- <script>\nimport '@kntnt/konzilo/astro';\n</script> -->\n",
     'src/pages/said.astro': "<p>{\"Write import konzilo from '@kntnt/konzilo/astro'.\"}</p>\n",
+    'src/template.js': "const one = `import '@kntnt/konzilo/astro';`;\nconst two = `${one} import '@kntnt/konzilo/astro';`;\nconst three = /import '@kntnt\\/konzilo'/;\n",
     'src/design.js': "import design from '@kntnt/konzilo-design';\n",
     'README.md': "import x from '@kntnt/konzilo';\n",
   });

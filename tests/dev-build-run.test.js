@@ -39,7 +39,7 @@ process.exit(existsSync(status) ? Number(readFileSync(status, 'utf8')) : 0);
 let root;
 let calls;
 before(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-dev-build-run-')));
+  root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-dev-build-run-${process.pid}-`)));
   calls = join(root, 'calls');
 });
 after(() => rmSync(root, { recursive: true, force: true }));

@@ -100,7 +100,7 @@ const legalPages = { menus: {}, settings: { legalPages: { cookiePolicy: '4', pri
 // output it keeps as `log`. A repository whose content or build fails is
 // removed.
 function build({ language = 'en_GB', posts = [videos, privacy, cookies, text], siteSettings = legalPages, consent, options, base = '/', pageLayout = layout, environment = astroEnvironment } = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-consent-client-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-consent-client-${process.pid}-`));
   let log;
   try {
     // The core's dependencies, and the core itself as a site installs it.

@@ -17,7 +17,7 @@ import { brotliCompressSync, crc32, deflateRawSync, deflateSync, gzipSync } from
 import { secretsIn } from './lib/secrets.js';
 import { tar } from './lib/tar.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-secret-search-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-secret-search-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const SECRET = 'planted-secret-4711-harbour';

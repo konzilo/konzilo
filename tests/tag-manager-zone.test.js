@@ -16,7 +16,7 @@ const DEPARTURE = { departure: 'statisticsWithoutStorageBeforeConsent', reason: 
 // The tracker a launched build gives, the Tag manager settings `given`, on a site in `siteTimeZone`,
 // with what it warns.
 function tracked(given, siteTimeZone) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-tracker-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-tracker-${process.pid}-`));
   try {
     writeFileSync(join(folder, 'settings.json'), JSON.stringify({ tagManager: { ...TRACKER, ...given } }));
     writeFileSync(join(folder, 'consent.json'), JSON.stringify({ services: [{ id: 'matomo' }], departures: [DEPARTURE] }));

@@ -19,7 +19,7 @@ const description = { language: 'en_GB', images: { smallestWidth: 10, displayWid
 
 let root;
 before(() => {
-  root = mkdtempSync(join(tmpdir(), 'konzilo-video-facts-'));
+  root = mkdtempSync(join(tmpdir(), `konzilo-video-facts-${process.pid}-`));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 

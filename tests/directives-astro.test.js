@@ -81,7 +81,7 @@ const body = [
 // preview's KONZILO_PREVIEW. `command`: Astro's, `build` or `dev`; a dev
 // server that has not stopped within a minute is ended, its status null.
 function build(files, directives = {}, described = site, environment = {}, command = 'build') {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-directives-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-directives-${process.pid}-`));
   repositories.push(repository);
   // The core's dependencies, each on its own, for a package of the site's to stand among them.
   mkdirSync(join(repository, 'node_modules'));

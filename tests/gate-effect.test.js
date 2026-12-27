@@ -135,7 +135,7 @@ test('any other file is told by its text, and so is one added or removed', () =>
 });
 
 test('where no parser is installed, every change of a program or of settings in YAML has effect', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-gate-effect-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-gate-effect-${process.pid}-`));
   try {
     const parsers = parsersAt(folder);
     assert.match(effectOf('src/a.js', '// a\nf();\n', '// b\nf();\n', { parsers }).why, /parse/);

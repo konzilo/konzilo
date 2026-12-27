@@ -22,6 +22,9 @@
 // the program was killed in the middle of, as no signal says, is made up for once: killed again, it
 // has failed, so that a server short of memory is not kept at it all day.
 //
+// As it starts it looks at each destination, and restic's part of it (keys.js) takes away a wrong key
+// one holds, which it says in its log and in the state.
+//
 // While an update holds the site (update-hold.js) no backup begins at its time.
 //
 // It says too when each destination's next backup after the last one tried is due, and since when
@@ -63,9 +66,9 @@ const triesOf = ({ last = null, failing = null, waiting = null }) => (WAITED_FOR
 // of the settings, { setting, says }. `timeZone`: the site's, which the levels' times are in.
 // `archive()`: collects the parts and writes the archive, giving { file, at, done() }, `at` when
 // its parts were collected, which dates each snapshot, and `done()` taking it away; it throws a
-// CollectRefusal where it is not made. `resticFor(destination)`: restic for a destination, as
-// restic.js gives it. `handedOver`: the folder the purge's program hands each purge made over in,
-// a file each. `collectingSince()`: when the earliest archive any run of the program has collected,
+// CollectRefusal where it is not made. `resticFor(destination, { onKeys })`: restic for a destination,
+// as restic.js gives it, telling `onKeys` of its keys. `handedOver`: the folder the purge's program
+// hands each purge made over in, a file each. `collectingSince()`: when the earliest archive any run of the program has collected,
 // or is collecting, and not yet sent to every destination due began to be collected, or null.
 // `writeState(state)`: says how each destination stands. `recall()`: the state last
 // written, by this program or another run of it, or null. `sweep()`: takes away what a collection
@@ -77,10 +80,12 @@ const triesOf = ({ last = null, failing = null, waiting = null }) => (WAITED_FOR
 export function backupProgram({ destinations, refusals = [], timeZone, archive, resticFor, handedOver, collectingSince = () => null, writeState, recall = () => null, sweep = () => {}, updating = () => false, keepsEach = () => false, now = () => new Date(), sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, log = console.error, warn = console.error }) {
   // `since`: when the destination was first told of at its level's times; `trying`: since when a
   // backup to it runs, or null; `waiting`: why the last try since the last backup or failure only
-  // waited, as a failure is said, or null; `killed`: whether the program was killed in the middle of
-  // the last try, which it makes up for once; `again`: whether `next` is no time of the level's, but
-  // such a one, or another try.
-  const standing = new Map(destinations.map((destination) => [destination.number, { since: now().toISOString(), next: nextTime(destination.level.times, now(), timeZone), trying: null, last: null, failing: null, waiting: null, killed: false, again: false }]));
+  // waited, as a failure is said, or null; `mended`: when a wrong key was last taken away there, or
+  // what it wrote, { at, key, lost, done }, `lost` how many snapshots went with it and `done` whether
+  // the key itself is gone, or null; `killed`: whether the program was killed in the middle of the
+  // last try, which it makes up for once;
+  // `again`: whether `next` is no time of the level's, but such a one, or another try.
+  const standing = new Map(destinations.map((destination) => [destination.number, { since: now().toISOString(), next: nextTime(destination.level.times, now(), timeZone), trying: null, last: null, failing: null, waiting: null, mended: null, killed: false, again: false }]));
   // What `state`, as recall() gives it, says of `destination`, where it is the same place, and whether
   // that is at the same times.
   const toldOf = (state, destination) => (Array.isArray(state?.destinations) ? state.destinations : []).find((one) => one?.number === destination.number && one.destination === destination.repository);
@@ -98,6 +103,7 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
       const { last, failing, waiting } = triesOf(told);
       if (lastHeard({ last, failing }) > lastHeard(own)) Object.assign(own, { last, failing });
       own.waiting = [own.waiting, waiting].filter((one) => Date.parse(one?.at) > lastHeard(own)).sort((one, other) => Date.parse(other.at) - Date.parse(one.at))[0] ?? null;
+      if (Date.parse(told.mended?.at) > (Date.parse(own.mended?.at) || -Infinity)) own.mended = told.mended;
       if (sameTimes(told, destination) && Date.parse(told.since) < Date.parse(own.since)) own.since = told.since;
     }
   };
@@ -133,8 +139,8 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     at: now().toISOString(),
     destinations: destinations.map((destination) => {
       const { number, repository, levelName, level: { times } } = destination;
-      const { since, next, trying, last, failing, waiting, killed } = standing.get(number);
-      return { number, destination: repository, level: levelName, times, since, next: next?.toISOString() ?? null, due: dueAt(destination)?.toISOString() ?? null, trying, last, failing, waiting, killed };
+      const { since, next, trying, last, failing, waiting, mended, killed } = standing.get(number);
+      return { number, destination: repository, level: levelName, times, since, next: next?.toISOString() ?? null, due: dueAt(destination)?.toISOString() ?? null, trying, last, failing, waiting, mended, killed };
     }),
     refused: refusals,
   });
@@ -146,13 +152,48 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     return state;
   };
 
+  // restic for `destination`, what it tells of a wrong key there said at once in the log and in the
+  // state, of a snapshot before it goes.
+  const resticAt = (destination) => resticFor(destination, { onKeys({ key, created, lost, stays, alone, removed }) {
+    const named = `${destination.setting}, ${destination.repository}`;
+    const held = `the key ${key.slice(0, 8)}, made at ${momentOf(new Date(created))}`;
+    if (stays) {
+      warn(`warning: the destination ${named}, holds ${held}, which opens nothing there. It stays for now: ${stays}. Backups go on by the key that opens the destination, and the next one tries again to take the other away`);
+      return;
+    }
+    const own = standing.get(destination.number);
+    if (lost) warn(`warning: at ${named}, the snapshot ${lost.slice(0, 8)} goes: it was written by ${held} as two made the destination at once, and nothing can read it. It is a backup, or the note of a purge, of about that time. If the site made a purge then, a restore of a backup from before it does not make that purge again, so make it by hand after such a restore`);
+    else if (alone) log(`mended the destination ${named}: it held ${held}, and nothing else, as a backup leaves it that is stopped while it makes the destination, and is made anew`);
+    else log(`mended the destination ${named}: it held ${held} as two made the destination at once, which opened nothing there and could keep any backup from being made or read. That key is gone, and another opens the destination`);
+    recalled();
+    own.mended = { at: now().toISOString(), key, lost: (own.mended?.key === key ? own.mended.lost : 0) + (lost ? 1 : 0), done: Boolean(removed || alone) };
+    told();
+  } });
+  // Looks at each destination, so that a wrong key goes before a backup or a restore meets it, and
+  // says of one that nothing opens that it has failed, without a try of a backup. Whatever else keeps
+  // one from being looked at, the next backup meets. All at once, since restic tries one out of reach
+  // for a quarter of an hour.
+  const lookAtEach = async () => {
+    await Promise.all(destinations.map(async (destination) => {
+      try {
+        await resticAt(destination).look();
+      } catch (error) {
+        warn(`warning: the destination ${destination.setting}, ${destination.repository}, could not be looked at as the backup started: ${error.message}`);
+        if (error.reason !== REASON.damaged) return;
+        const own = standing.get(destination.number);
+        own.failing = { ...(own.failing ?? { at: now().toISOString(), untried: true }), reason: error.reason, message: error.message };
+      }
+    }));
+    told();
+  };
+
   // Notes `purge`, a purge made, in every destination's record, a snapshot of its own that changes
   // nothing another run writes; gives whether every one took it.
   const deliver = async (purge) => {
     let every = true;
     for (const destination of destinations) {
       try {
-        const restic = resticFor(destination);
+        const restic = resticAt(destination);
         await restic.ready();
         await restic.notePurge(purge);
       } catch (error) {
@@ -183,15 +224,6 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
     }
   };
 
-  // Lets go of each purge a destination's record no longer needs: one done before its oldest
-  // snapshot's parts were collected, and before any archive a run has yet to send began to be, as
-  // that archive may come to the destination after this one, older than the purge.
-  const prune = async (restic) => {
-    const [oldest] = await restic.snapshots();
-    if (!oldest) return;
-    await restic.forgetPurges(new Date(Math.min(Date.parse(oldest.time), collectingSince()?.valueOf() ?? Infinity)));
-  };
-
   // Backs the site up to `due`, the destinations whose time has come, and lets go of the snapshots
   // their levels no longer keep, but where `keep` says that every one stays until the next backup.
   const backUp = async (due, { keep = false } = {}) => {
@@ -211,12 +243,14 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
       for (const destination of due) {
         const one = standing.get(destination.number);
         try {
-          const restic = resticFor(destination);
+          const restic = resticAt(destination);
           await restic.ready();
           const sent = await restic.send(archived.file, { time: archived.at });
           if (keepsEach()) kept = true;
           else if (!keep) await restic.forget(destination.level.keep);
-          await prune(restic);
+          // Of the purges its record holds, those go that no snapshot is older than, nor any archive a
+          // run has yet to send, as that may come to the destination after this one.
+          await restic.forgetPurges(collectingSince);
           Object.assign(one, { last: { at, snapshot: sent.snapshot, added: sent.added }, failing: null, waiting: null });
           log(`backed up to ${destination.setting}, ${destination.repository}: the snapshot ${sent.snapshot?.slice(0, 8) ?? 'made'}, ${sent.added ?? 0} bytes added`);
         } catch (error) {
@@ -269,6 +303,7 @@ export function backupProgram({ destinations, refusals = [], timeZone, archive, 
         if (failing) warn(`warning: the last backup to ${destination.setting}, ${destination.repository}, failed at ${momentOf(failing.at)}, and the next is at ${nextShown}: ${failing.message}`);
       }
       told();
+      await lookAtEach();
       while (going()) {
         sweep();
         await takeHandedOver();

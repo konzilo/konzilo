@@ -15,7 +15,7 @@ const core = fileURLToPath(new URL('../../', import.meta.url));
 // Returns { root, rules, url(path), remove() }: the copy's folder, its rule
 // data, the file URL of a path in it, to import(), and its removal.
 export function testCore(elements) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-test-core-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-test-core-${process.pid}-`)));
   for (const part of ['src', 'bin', 'package.json']) cpSync(join(core, part), join(root, part), { recursive: true });
   symlinkSync(join(core, 'node_modules'), join(root, 'node_modules'));
   const file = join(root, 'src/format/rules.json');

@@ -60,7 +60,7 @@ test('writes an archive only to a file named as an archive is, or into a folder 
 });
 
 test('gives a locked archive .age after its name, a name given too, and writes over nothing', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-target-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-target-${process.pid}-`));
   try {
     const made = new Date('2026-12-08T09:38:05Z');
     assert.equal(await targetOf(join(folder, 'acme.konzilo'), 'acme', made, true), join(folder, 'acme.konzilo.age'));
@@ -211,11 +211,11 @@ test('says each refusal of a request as GNU says a diagnostic: lowercase after i
 });
 
 test('refuses in plain words, with no stack, outside a site\'s folder', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-nowhere-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-nowhere-${process.pid}-`));
   try {
     const run = konzilo(['export', '--release-only'], folder);
     assert.equal(run.status, 1, run.stderr);
-    assert.match(run.stderr, /^konzilo: (?:this folder's Compose project cannot be read|Docker is not installed here)/);
+    assert.match(run.stderr, /^konzilo: \S+ holds no site: run konzilo export in a site's folder, which holds its package\.json and \.env$/m);
     assert.doesNotMatch(run.stderr, /\.\n$/, 'no full stop at the end');
     assert.doesNotMatch(run.stderr, /^\s+at /m, 'no stack');
     assert.doesNotMatch(run.stderr, /konzilo: konzilo/);
@@ -274,7 +274,7 @@ test('reads the project as Compose resolves it, under a project name of its own'
 // runs the project as the server's own does, and a folder without one is a local copy's, here one of
 // a person whose files the image's own user reads (tests/person-up.test.js has the others).
 test('runs Compose with the release\'s file and the site\'s settings, a server\'s after the site\'s .env, and the release\'s pins last', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-compose-environment-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-compose-environment-${process.pid}-`));
   try {
     const shell = { PATH: '/usr/bin', HOME: '/home/site', KONZILO_CORE: '/release/core' };
     const named = (files) => ({ ...shell, KONZILO_SITE_DIR: folder, COMPOSE_FILE: `/release/core/compose/compose.yaml${files.includes('server.env') ? ':/release/core/compose/server.yaml' : ''}`, COMPOSE_ENV_FILES: `${files},/release/core/versions.env` });
@@ -417,7 +417,7 @@ test('reads a character typed in more than one byte whole, even split between re
 });
 
 test('reads the lock an export asks for, and what opens an archive at an import', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-command-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-command-${process.pid}-`));
   try {
     const keys = await makeKeyPair();
     const asked = [];
@@ -466,7 +466,7 @@ test('hides what is typed before it asks, so that a passphrase typed or pasted a
 const script = spawnSync('sh', ['-c', 'command -v script'], { encoding: 'utf8' }).status === 0;
 
 test('reads the passphrase from the terminal itself, with its input piped elsewhere', { skip: !script && 'script is not installed' }, async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-terminal-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-terminal-${process.pid}-`));
   const asker = join(folder, 'ask.mjs');
   writeFileSync(asker, `import { askPassphrase } from ${JSON.stringify(new URL('../src/archive/passphrase.js', import.meta.url).href)};
 process.stdout.write('[' + await askPassphrase({ confirm: true, none: 'none' }) + ']');

@@ -13,7 +13,7 @@ import { coreOf, fetchRelease } from '../src/launcher/store.js';
 import { makeRelease, releaseAddress, signingKey } from './lib/launcher-releases.js';
 
 test('keeps a release\'s Compose files readable to every account, whatever the umask', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'konzilo-release-readable-'));
+  const root = mkdtempSync(join(tmpdir(), `konzilo-release-readable-${process.pid}-`));
   const key = signingKey();
   makeRelease({ folder: root, version: '0.42.0', key });
   const address = await releaseAddress({ folder: root, published: ['v0.42.0'] });

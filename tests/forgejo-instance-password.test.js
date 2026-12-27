@@ -18,7 +18,7 @@ describe('the password of the instance\'s account', () => {
   let root;
   let folder;
   let file;
-  before(() => { root = mkdtempSync(join(tmpdir(), 'konzilo-instance-password-')); });
+  before(() => { root = mkdtempSync(join(tmpdir(), `konzilo-instance-password-${process.pid}-`)); });
   after(() => rmSync(root, { recursive: true, force: true }));
 
   // Forgejo's accounts, the instance's made with a password it is to change, or not.

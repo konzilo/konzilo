@@ -131,7 +131,7 @@ describe('a document, as a site\'s templates are given it', () => {
   const json = (html, id) => JSON.parse(new RegExp(`<pre id="${id}"[^>]*>(.*?)</pre>`, 's').exec(html)[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
 
   before(async () => {
-    repository = mkdtempSync(join(tmpdir(), 'konzilo-documents-'));
+    repository = mkdtempSync(join(tmpdir(), `konzilo-documents-${process.pid}-`));
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const name of readdirSync(join(core, 'node_modules'))) {
       if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));

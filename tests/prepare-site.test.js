@@ -86,7 +86,7 @@ after(() => {
 // of its own pinned by a path, FOLDER standing for a folder beside the site, and a lock; that
 // folder, a work folder and the stand-in.
 function fixture({ pin } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'prepare-site-'));
+  const root = mkdtempSync(join(tmpdir(), `konzilo-prepare-site-${process.pid}-`));
   roots.push(root);
   const site = join(root, 'site');
   const folder = join(root, 'folder');

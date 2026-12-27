@@ -137,7 +137,7 @@ const content = {
 
 // A site repository with `files`, built, of the site `site` describes, with `common` in it; { status, output, main(path), head(path), has(path), text(path) }.
 function build(files, given = options, { site = described, common = { ...components, ...content } } = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-term-pages-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-term-pages-${process.pid}-`));
   repositories.push(repository);
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const write = (path, contents) => {

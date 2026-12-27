@@ -82,7 +82,7 @@ test('takes it for opened where it cannot be told', () => {
 
 // Each command as compose-project.js runs it, by a Docker that fails it.
 test('takes it for opened where Docker does not answer, and says Docker\'s own last words, without the command\'s', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-opened-since-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-opened-since-${process.pid}-`));
   try {
     mkdirSync(join(folder, 'bin'));
     writeFileSync(join(folder, 'bin/docker'), '#!/bin/sh\necho "$SAYS" >&2\nexit 1\n', { mode: 0o755 });

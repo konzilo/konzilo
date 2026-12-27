@@ -172,8 +172,9 @@ before(async () => {
   writeFileSync(join(core, 'compose/server.yaml'), '# The server overlay: a stand-in.\nservices: {}\n');
 });
 
+// None leaves git's own upkeep running, whose files go away as a test copies the repository.
 const git = (at, ...args) => {
-  const done = spawnSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', ...args], { cwd: at, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  const done = spawnSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', '-c', 'maintenance.auto=false', ...args], { cwd: at, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
   assert.equal(done.status, 0, done.stderr);
   return done.stdout.trim();
 };
@@ -450,7 +451,7 @@ test('starts no site an import left half replaced, naming the import to run agai
 test('says at an import\'s end, and where one breaks, how to start the site: on a server, and on a computer, whose site\'s folder holds no Compose file', async () => {
   for (const [server, start] of [[true, 'konzilo start'], [false, 'konzilo up']]) {
     const { site, archive, bin, runIn } = await serverSite({ listed: [] });
-    if (!server) rmSync(join(site, 'server.env'));
+    if (!server) renameSync(join(site, 'server.env'), join(site, '.env'));
     const brings = () => runIn(server ? {} : { KONZILO_ON_SERVER: '' }, 'import', '--replace', archive);
     writeFileSync(join(bin, 'fails'), 'service-data:/service-data');
     const broke = await brings();
