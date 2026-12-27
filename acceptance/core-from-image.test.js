@@ -164,7 +164,7 @@ describe('a site that takes the core and Astro from the image', () => {
   test('installs only the site\'s own packages in each work copy, with no Astro and no core but the links to the image\'s', async () => {
     for (const service of ['builder', 'preview', 'sources']) {
       await prepared(service);
-      const found = inCopy(service, 'find node_modules \\( -name astro -o -name konzilo \\) \\( -type d -o -type l \\) | sort').trim().split('\n');
+      const found = inCopy(service, 'find node_modules \\( -name astro -o -name konzilo -o -path "*/@konzilo/core" \\) \\( -type d -o -type l \\) | sort').trim().split('\n');
       assert.deepEqual(found, ['node_modules/.bin/astro', 'node_modules/.bin/konzilo', 'node_modules/@konzilo/core', 'node_modules/astro'], service);
       assert.equal(inCopy(service, 'readlink node_modules/@konzilo/core node_modules/astro'), `${CORE}\n${dirname(ASTRO)}\n`, service);
       for (const name of Object.keys(PACKAGES)) assert.match(inCopy(service, `cat node_modules/${name}/package.json`), new RegExp(`"name":"${name}"`), service);
