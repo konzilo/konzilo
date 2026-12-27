@@ -4,8 +4,9 @@
 // classes a body stands in, the design's and the site's own (`konzilo({ bodyClass })`). A template
 // places the insert wherever its design has it, so this page shows no frame of the site's around it.
 import { render } from 'astro:content';
-import { bodyClasses, stylesheet } from 'virtual:konzilo/design';
+import { bodyClasses } from 'virtual:konzilo/design';
 import Body from './Body.astro';
+import DesignStylesheet from './DesignStylesheet.astro';
 import { insertPreviewPaths } from './insert-preview.js';
 
 export const getStaticPaths = insertPreviewPaths;
@@ -20,7 +21,7 @@ const { Content } = await render(entry);
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <title>{entry.data.title}</title>
-    <link rel="stylesheet" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${stylesheet}`} />
+    <DesignStylesheet />
   </head>
   <body>
     <main class={bodyClasses.join(' ')}>

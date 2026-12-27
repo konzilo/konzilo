@@ -54,9 +54,9 @@ test('places items in groups by the order of the groups, each group\'s in the or
 
 // The page switcher's items as Sveltia gives them: its own pages, then each custom page, `pages/<id>`.
 const switcherItem = (key) => ({ key, label: key, icon: 'x', link: `/${key}`, selected: false });
-const EVERY_PAGE = ['publishing', 'deleted', 'purge-passage', 'not-found', 'searches-without-results', 'redirects', 'datasets', 'feeds', 'sources', 'submissions', 'mail', 'personal-data', 'consent-records', 'violations', 'users', 'privacy-texts', 'shares'];
+const EVERY_PAGE = ['publishing', 'deleted', 'purge-passage', 'not-found', 'searches-without-results', 'redirects', 'datasets', 'feeds', 'sources', 'submissions', 'mail', 'personal-data', 'consent-records', 'violations', 'users', 'privacy-texts', 'shares', 'design'];
 
-test('shows the editor\'s own pages in the switcher in six groups, after Sveltia\'s own pages, each group\'s pages in its order', () => {
+test('shows the editor\'s own pages in the switcher in seven groups, after Sveltia\'s own pages, each group\'s pages in its order', () => {
   const { rest, groups } = switcherPages([switcherItem('collections'), switcherItem('assets'), ...EVERY_PAGE.map((id) => switcherItem(`pages/${id}`))]);
   assert.deepEqual(rest.map(({ key }) => key), ['collections', 'assets']);
   assert.deepEqual(groups.map(({ heading, items }) => [heading, items.map(({ key }) => key.slice('pages/'.length))]), [
@@ -65,10 +65,11 @@ test('shows the editor\'s own pages in the switcher in six groups, after Sveltia
     ['Addresses and searches', ['redirects', 'not-found', 'searches-without-results']],
     ['Data', ['datasets', 'feeds', 'sources']],
     ['Privacy', ['privacy-texts', 'consent-records', 'violations', 'purge-passage']],
+    ['Appearance', ['design']],
     ['People', ['users']],
   ]);
   useInterfaceLanguage('sv');
-  assert.deepEqual(switcherPages(EVERY_PAGE.map((id) => switcherItem(`pages/${id}`))).groups.map(({ heading }) => heading), ['Publicering', 'Formulär', 'Adresser och sökningar', 'Data', 'Integritet', 'Personer']);
+  assert.deepEqual(switcherPages(EVERY_PAGE.map((id) => switcherItem(`pages/${id}`))).groups.map(({ heading }) => heading), ['Publicering', 'Formulär', 'Adresser och sökningar', 'Data', 'Integritet', 'Utseende', 'Personer']);
 });
 
 test('gives the first nine pages of the switcher, in the order shown, Sveltia\'s keys Alt+1 to Alt+9, and the rest none', () => {

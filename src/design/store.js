@@ -13,6 +13,7 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 
 import { filesAt } from '../forgejo.js';
 import { saveAgain } from '../forgejo-saves.js';
@@ -22,6 +23,7 @@ import { MIGRATOR } from '../migrations/migrator.js';
 import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, designText, filesNamed, inOrder, keptDesign, SAVED_PATH, SITE_IMAGES, storedFiles } from './files.js';
 import { checkedDesign, readDesign } from './read.js';
 import { Refused, refuse } from './refused.js';
+import { savedCommit } from './saved-commit.js';
 import { broughtForward, DESIGN_STEPS, runningRelease } from './steps.js';
 import { DEFAULT_DESIGN } from './whole.js';
 import { zipFiles } from './zip.js';
@@ -110,6 +112,23 @@ function withImages(settings, images, before = {}) {
   }
   const first = IDENTITY.filter((name) => next[name] !== undefined);
   return Object.fromEntries([...first, ...Object.keys(next).filter((name) => !IDENTITY.includes(name))].map((name) => [name, next[name]]));
+}
+
+// The body of a save of `files` with the message `about`, as Forgejo takes several files, written a
+// piece at a time: in one text, the files of a large design would take several times their size.
+const PIECE = 96 * 1024; // Whole threes of bytes, which base64 writes without padding.
+async function* savedAs(files, about) {
+  yield `{"branch":${JSON.stringify(BRANCH)},"message":${JSON.stringify(about)},"files":[`;
+  for (const [index, { bytes, ...file }] of files.entries()) {
+    yield (index === 0 ? '' : ',') + JSON.stringify(file).slice(0, -1);
+    if (bytes !== undefined) {
+      yield ',"content":"';
+      for (let at = 0; at < bytes.length; at += PIECE) yield bytes.toString('base64', at, at + PIECE);
+      yield '"';
+    }
+    yield '}';
+  }
+  yield ']}';
 }
 
 // ---------- The store ----------
@@ -213,14 +232,14 @@ export function designStore({ forgejo, repository, token, images: widths = null,
       const sha = versions.get(path) ?? null;
       if (bytes === null) {
         if (sha !== null) files.push({ operation: 'delete', path, sha });
-      } else if (sha === null) files.push({ operation: 'create', path, content: bytes.toString('base64') });
-      else if (sha !== versionOf(bytes)) files.push({ operation: 'update', path, sha, content: bytes.toString('base64') });
+      } else if (sha === null) files.push({ operation: 'create', path, bytes });
+      else if (sha !== versionOf(bytes)) files.push({ operation: 'update', path, sha, bytes });
     };
     for (const one of wanted) add(one);
     if (files.length === 0 && !even) return { commit: null };
     for (const one of marks) add(one);
-    const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ branch: BRANCH, message: about, files }) });
-    if (answer.ok) return { commit: (await answer.json().catch(() => null))?.commit?.sha ?? null };
+    const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: Readable.from(savedAs(files, about), { objectMode: false }), duplex: 'half' });
+    if (answer.ok) return { commit: await savedCommit(answer) };
     const said = await answer.json().catch(() => null);
     // Another push that moved the branch while Forgejo made this one, which it answers with 403, as it
     // does an account that may not save.
@@ -286,6 +305,8 @@ export function designStore({ forgejo, repository, token, images: widths = null,
      */
     importDesign: (bytes, { by, file } = {}) => answered(async () => {
       const read = await readDesign(bytes, reading);
+      // Let go of before the save, which has the files: both together are twice a large design.
+      bytes = null;
       if (read.refusals) return { refusals: read.refusals };
       const files = storedFiles(read.design, read.files);
       const { images, originals } = await imagesOf(read.design, read.files);
@@ -330,14 +351,15 @@ export function designStore({ forgejo, repository, token, images: widths = null,
      * @returns {Promise<{ now: object, before: object | null }>} Each `{ standard: true }` for Konzilo's
      *   default design, or `{ file, by, at, commit }`: the name of the file it came in, or null, who
      *   asked for it, where the save says so, or null, when it was saved, and the commit, whose
-     *   account the record of pushes knows. `before` is null where the site has had no other.
+     *   account the record of pushes knows. `now` has both where the default design was brought back,
+     *   with no name of a file. `before` is null where the site has had no other.
      */
     standingDesign: async () => {
       const [now, before] = await changes(2);
       if (now === undefined) return { now: STANDARD_DESIGN, before: null };
       const holds = async (ref) => ref !== null && (await standing(ref)).versions.has(DESIGN_PATH);
       return {
-        now: await holds(now.commit) ? named(now) : STANDARD_DESIGN,
+        now: await holds(now.commit) ? named(now) : { ...STANDARD_DESIGN, ...named(now) },
         before: before !== undefined && await holds(now.parent) ? named(before) : STANDARD_DESIGN,
       };
     },
