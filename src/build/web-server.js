@@ -8,7 +8,7 @@ import { ACCEPT_LENGTH, ACCEPT_RANGES, markdownAddress } from '../markdown-negot
 import { ADMIN_ADDRESS_SHAPE } from '../format/admin-path.js';
 import { CONSENT_SCRIPTS } from '../consent/registry.js';
 import { DOCUMENT_HASH, DOCUMENT_HEADERS, DOCUMENT_TYPES, documentAddress, documentOfAddress, documentTag, documentTypeHeaders, SPLAT } from '../format/documents.js';
-import { ANOTHER_HOST, ANOTHER_HOST_SENT } from '../format/site-path.js';
+import { ANOTHER_HOST, ANOTHER_HOST_SENT, atPlace } from '../format/site-path.js';
 
 // The names a release may set, and nothing the web server reads as its own.
 const HEADER_NAMES = new Set(['Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy', 'Content-Security-Policy', 'Reporting-Endpoints', 'X-Frame-Options', 'Permissions-Policy', 'Cross-Origin-Opener-Policy']);
@@ -194,27 +194,30 @@ function redirectRows(text) {
     const [source, target, status] = parts.length === 3 ? parts : [parts[0], '', parts[1]];
     if (target === '' ? !NOTHING_THERE.has(status) : !REDIRECTS.has(status)) refuse('_redirects', number, `a status of ${status} does not go with ${target === '' ? 'no target' : 'a target'}`);
     if (target !== '' && !TARGET.test(target.replace(/\$[1-9]/g, 'x'))) refuse('_redirects', number, 'its target holds what the web server would read as its own');
-    const keeps = target.includes('?') ? '' : '1';
+    // Its place on the page apart, before which the visitor's query goes.
+    const [to, place] = atPlace(target);
+    const keeps = to.includes('?') ? '' : '1';
     if (source.startsWith('^')) {
       if (PATTERN_HIS_OWN.test(source)) refuse('_redirects', number, 'its pattern holds what the web server would read as its own');
-      row(byPath, `~${source}`, { to: target.replace(/\$([1-9])/g, '${$1}'), status, keeps });
+      const [toGroups, placeGroups] = [to, place].map((text) => text.replace(/\$([1-9])/g, '${$1}'));
+      row(byPath, `~${source}`, { to: toGroups, status, keeps, place: placeGroups });
       return;
     }
     if (target.includes('$')) refuse('_redirects', number, 'only a pattern has groups for its target');
     if (!IN_PATH.test(source)) refuse('_redirects', number, 'its source holds what the web server would read as its own');
     const [path, query] = source.split(/\?(.*)/s);
     if (query !== undefined) {
-      for (const input of askedInputs(path, query)) row(byAddress, input, { to: target, status, keeps: '' });
+      for (const input of askedInputs(path, query)) row(byAddress, input, { to, status, keeps: '', place });
       return;
     }
     if (RESERVED_ENCODED.test(path)) {
-      row(byAddress, `~^${escapedForPattern(path)}(?:\\?.*)?$`, { to: target, status, keeps });
+      row(byAddress, `~^${escapedForPattern(path)}(?:\\?.*)?$`, { to, status, keeps, place });
       return;
     }
     const plain = decoded(path);
     if (plain === null) refuse('_redirects', number, 'its source is no address a browser sends');
-    row(byPath, plain, { to: target, status, keeps });
-    if (plain.endsWith('/') && plain !== '/') slashless.push([plain.slice(0, -1), { to: target, status, keeps }]);
+    row(byPath, plain, { to, status, keeps, place });
+    if (plain.endsWith('/') && plain !== '/') slashless.push([plain.slice(0, -1), { to, status, keeps, place }]);
   });
   // A rule's own source goes before what another's slash adds.
   const exact = [...byPath].filter(([input]) => !input.startsWith('~'));
@@ -224,51 +227,87 @@ function redirectRows(text) {
   return { address: [...byAddress], path: [...ordered], patterns };
 }
 
-// A release's redirects looked up, in the order of addresses, each lookup { name, key, rows, off }: `key` what it
-// looks at, and `off` which targets of its it leaves unanswered, those that lead to another host. A pattern is held
-// against the path as the browser sent it, `{konzilo.sent_path}`, so that its groups are handed over so; and where none
-// answers it so, against the path as Caddy has decoded it, which a pattern with `\s` in it is written for, and its
-// groups then are what that path holds.
-function lookups({ address, path, patterns }) {
-  return [
-    { name: 'asked', key: '{http.request.orig_uri}', rows: address, off: ANOTHER_HOST },
-    { name: 'path', key: '{http.request.orig_uri.path}', rows: path, off: ANOTHER_HOST },
-    { name: 'sent', key: '{konzilo.sent_path}', rows: patterns, off: ANOTHER_HOST_SENT },
-    { name: 'read', key: '{http.request.orig_uri.path}', rows: patterns, off: ANOTHER_HOST },
-  ].filter(({ rows }) => rows.length > 0);
-}
+// A release's exact rules looked up, in the order of addresses, each lookup { name, key, rows, off }: `key` what it looks
+// at, and `off` which targets of its it leaves unanswered, those that lead to another host.
+const exactLookups = ({ address, path }) => [
+  { name: 'asked', key: '{http.request.orig_uri}', rows: address, off: ANOTHER_HOST },
+  { name: 'path', key: '{http.request.orig_uri.path}', rows: path, off: ANOTHER_HOST },
+].filter(({ rows }) => rows.length > 0);
+
+// Its patterns looked up twice, as an exact rule is, `at` telling each one's place in the list's order. A pattern is held
+// against the path as the browser sent it, so that its groups are handed over so, and else against the path as Caddy has
+// decoded it, which a pattern with `\s` in it is written for, and its groups then are what that path holds. The first in the
+// list that matches either answers, by the path as it was sent where it matches both: `answers` tells of each lookup
+// whether it is the one.
+const patternLookups = (rows) => [
+  { name: 'sent', key: '{konzilo.sent_path}', rows, off: ANOTHER_HOST_SENT, at: true, answers: '{konzilo.sent_status} != "" && {konzilo.sent_at} <= {konzilo.read_at}' },
+  { name: 'read', key: '{http.request.orig_uri.path}', rows, off: ANOTHER_HOST, at: true, answers: '{konzilo.read_at} < {konzilo.sent_at}' },
+];
 
 const SENT_PATH = ['map {http.request.orig_uri} {konzilo.sent_path} {', `\t${quoted('~^([^?]*)')} ${quoted('${1}')}`, '}'];
 
-const mapOf = ({ name, key, rows }) => [
-  `map ${key} {konzilo.${name}} {konzilo.${name}_status} {konzilo.${name}_keeps} {`,
-  ...rows.map(([input, output]) => `\t${quoted(input)} ${quoted(output.to)} ${output.status} ${quoted(output.keeps)}`),
-  '\tdefault "" "" ""',
+// A place in the order of `rows`, as text that is lower the earlier it is.
+const placeAmong = (rows, at) => String(at).padStart(String(rows.length).length, '0');
+
+const mapOf = ({ name, key, rows, at = false }) => [
+  `map ${key} {konzilo.${name}} {konzilo.${name}_status} {konzilo.${name}_keeps} {konzilo.${name}_place}${at ? ` {konzilo.${name}_at}` : ''} {`,
+  ...rows.map(([input, output], number) => `\t${quoted(input)} ${quoted(output.to)} ${output.status} ${quoted(output.keeps)} ${quoted(output.place)}${at ? ` "${placeAmong(rows, number)}"` : ''}`),
+  `\tdefault "" "" "" ""${at ? ` "${placeAmong(rows, rows.length)}"` : ''}`,
   '}',
 ];
 
 // What a row found is answered with, and a matcher's name is that of what it looks at. A pattern whose groups would lead a
-// visitor to another host answers nothing, as in the dev server. Caddy goes through every `redir` before it comes to an
-// `error`, so each looks for what the lookups before it, `before`, have found.
-function answering({ name, off }, before) {
-  const [to, status, keeps] = [`{konzilo.${name}}`, `{konzilo.${name}_status}`, `{konzilo.${name}_keeps}`];
-  const first = before.map((one) => `{konzilo.${one.name}_status} == "" && `).join('');
-  const leads = `${first}${to} != "" && !${to}.matches(${celString(off)})`;
+// visitor to another host answers nothing, as in the dev server. `first`: what tells that no lookup before it answers. Caddy
+// goes through every `redir` before it comes to an `error`, so each asks. A visitor's query goes before the target's place
+// on the page (RFC 3986, section 3).
+function answering({ name, off, first = '' }) {
+  const [to, status, keeps, place] = [`{konzilo.${name}}`, `{konzilo.${name}_status}`, `{konzilo.${name}_keeps}`, `{konzilo.${name}_place}`];
+  const before = first === '' ? '' : `${first} && `;
+  const leads = `${before}${to} != "" && !${to}.matches(${celString(off)})`;
   return [
     `@${name}-keeps expression \`${leads} && ${keeps} == "1" && {http.request.uri.query} != ""\``,
-    `redir @${name}-keeps ${to}?{http.request.uri.query} ${status}`,
+    `redir @${name}-keeps ${to}?{http.request.uri.query}${place} ${status}`,
     `@${name}-goes expression \`${leads}\``,
-    `redir @${name}-goes ${to} ${status}`,
+    `redir @${name}-goes ${to}${place} ${status}`,
     ...[...NOTHING_THERE].flatMap((code) => [
-      `@${name}-${code} expression \`${first}${to} == "" && ${status} == "${code}"\``,
+      `@${name}-${code} expression \`${before}${to} == "" && ${status} == "${code}"\``,
       `error @${name}-${code} ${code}`,
     ]),
   ];
 }
 
+// The rules of a release's redirects. The exact ones answer before any file. A pattern answers last (ADR 0034): where no
+// exact rule does, no file of the release is, a page or any other, and never below the core's reserved prefix.
 function redirectRules(redirects) {
-  const all = lookups(redirectRows(redirects));
-  return all.flatMap((lookup, at) => [...(lookup.name === 'sent' ? SENT_PATH : []), ...mapOf(lookup), ...answering(lookup, all.slice(0, at))]);
+  const { address, path, patterns } = redirectRows(redirects);
+  const exact = exactLookups({ address, path });
+  const noneOf = (lookups) => lookups.map(({ name }) => `{konzilo.${name}_status} == ""`).join(' && ');
+  const rules = exact.flatMap((lookup, at) => [...mapOf(lookup), ...answering({ ...lookup, first: noneOf(exact.slice(0, at)) })]);
+  if (patterns.length === 0) return rules;
+  const lookups = patternLookups(patterns);
+  const within = (lines) => lines.map((line) => `\t${line}`);
+  return [
+    ...rules,
+    '@konzilo-no-page {',
+    ...(exact.length > 0 ? [`\texpression \`${noneOf(exact)}\``] : []),
+    '\tnot path /_konzilo /_konzilo/*',
+    '\tnot file {path}/index.html',
+    // A path that ends in a slash is a folder's, which is no page of its own. A feed's has been rewritten to its file by now.
+    '\tnot {',
+    '\t\tfile {path}',
+    '\t\tnot path */',
+    '\t}',
+    '}',
+    // In a route, which keeps the order written, and which Caddy comes to once the exact rules have led nowhere. Each
+    // lookup is made again at each question about it, so one that finds nothing is asked as little as can be.
+    'route @konzilo-no-page {',
+    ...within([
+      ...SENT_PATH,
+      ...lookups.flatMap(mapOf),
+      ...lookups.flatMap((lookup) => [`@konzilo-${lookup.name} expression \`${lookup.answers}\``, `route @konzilo-${lookup.name} {`, ...within(answering(lookup)), '}']),
+    ]),
+    '}',
+  ];
 }
 
 // The rules of the site's admin path (ADR 0093), from the addresses the site answers it at,

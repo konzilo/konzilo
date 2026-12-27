@@ -44,7 +44,7 @@ function entryIn(bytes, locales) {
   const { value, reason } = jsonIn(bytes?.toString('utf8') ?? '');
   if (reason) return { title: null, original: null };
   const entry = readDocumentEntry(value, locales);
-  if (entry.problem) return { title: null, original: null };
+  if (entry.problem) return { title: entry.titleText ?? null, original: null };
   return { title: entry.titleText, original: `${DOCUMENTS_FOLDER}/${entry.originals[0]}` };
 }
 

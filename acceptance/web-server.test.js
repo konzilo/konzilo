@@ -129,6 +129,7 @@ describe('the public host\'s web server', () => {
   let folder;
   let live;
   let site;
+  let editor;
   let count = 0;
 
   // A release made of a build's files, as the builder makes it (src/build/build.js), and then made
@@ -160,9 +161,11 @@ describe('the public host\'s web server', () => {
     live = releases(join(folder, 'site'));
     const port = await freePort();
     site = `http://127.0.0.1:${port}`;
+    const adminPort = await freePort();
+    editor = `http://127.0.0.1:${adminPort}`;
     // The visitors' kinds at a stand-in in the web server's own network, below.
     const ports = [...['SITE', 'ADMIN', 'GIT', 'PREVIEW'].flatMap((host, at) => ['--env', `KONZILO_PORT_${host}=${at === 0 ? port : 9000 + at}`]), '--env', `KONZILO_ADMIN_ORIGIN=${ADMIN_ORIGIN}`, '--env', `KONZILO_PEER_VISITORS=http://127.0.0.1:${STAND_IN_PORT}`];
-    execFileSync('docker', ['run', '--detach', '--rm', '--name', NAME, '--publish', `127.0.0.1:${port}:${port}`, ...ports,
+    execFileSync('docker', ['run', '--detach', '--rm', '--name', NAME, '--publish', `127.0.0.1:${port}:${port}`, '--publish', `127.0.0.1:${adminPort}:9001`, ...ports,
       '--volume', `${NAME}:/srv/site`, '--volume', `${join(core, 'compose/web/Caddyfile')}:/etc/caddy/Caddyfile:ro`,
       IMAGE, 'caddy', 'run', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile', '--watch'], { stdio: 'pipe' });
     publish(BUILT, LIST);
@@ -204,6 +207,15 @@ describe('the public host\'s web server', () => {
     const links = response.headers.get('link')?.split(/, (?=<)/) ?? [];
     const varies = response.headers.get('vary')?.split(/,\s*/) ?? [];
     return { status: response.status, type: response.headers.get('content-type'), links, varies, text: await response.text() };
+  };
+  // Once the web server has taken a release's rules, by which it finds the release's pages: `there()`, asked again and again,
+  // gives whether it has.
+  const taken = async (there) => {
+    const deadline = Date.now() + 30_000;
+    while (!await there()) {
+      assert.ok(Date.now() < deadline, 'the web server did not take the release');
+      await new Promise((go) => setTimeout(go, 250));
+    }
   };
   const reloads = () => (spawnSync('docker', ['logs', NAME], { encoding: 'utf8' }).stderr.match(/config file changed; reloading/g) ?? []).length;
 
@@ -412,6 +424,26 @@ describe('the public host\'s web server', () => {
     for (const address of ['/old/gone/', '/old/list?page=2', '/shut%20down']) assert.deepEqual(await answer(address), [410, null], address);
   });
 
+  // ADR 0034, ADR 0036: a pattern answers last, below every file of the release and the reserved prefix; the first in the
+  // list that matches the path, as it was sent or read, answers; and a visitor's query goes before the target's place on
+  // the page.
+  test('answers by a redirect pattern where nothing else is, the first in the list that matches, and puts the query before the place on the page', async () => {
+    publish({ ...BUILT, 'news/index.rss': '<rss/>', '_konzilo/consent/x.js': '1' }, LIST, { redirects: ['/to/place/ /about/#prices 301', '^/room\\s(\\d+)$ /rooms/$1#beds 301', '^/(.*)$ /all/$1 302', ''].join('\n') });
+    const answer = async (address) => {
+      const response = await get(`${site}${address}`, { redirect: 'manual' });
+      await response.arrayBuffer();
+      return [response.status, response.headers.get('location')];
+    };
+    await taken(async () => (await answer('/room%2012'))[1] === '/rooms/12#beds');
+    assert.deepEqual(await answer('/room%2012?from=a-link'), [301, '/rooms/12?from=a-link#beds']);
+    assert.deepEqual(await answer('/to/place?from=a-link'), [301, '/about/?from=a-link#prices']);
+    for (const address of ['/room%20twelve', '/old/about/', '/notes/']) assert.deepEqual(await answer(address), [302, `/all${address}`], address);
+    for (const address of ['/', '/about/', '/%C3%B6ppet/', '/llms.txt', '/news/', '/_konzilo/consent/x.js']) assert.deepEqual(await answer(address), [200, null], address);
+    assert.deepEqual(await answer('/about'), [308, '/about/']);
+    assert.equal((await asked('/about/', { accept: 'text/markdown' })).text, '# About\n');
+    assert.equal((await answer('/_konzilo/forms/contact'))[1], null);
+  });
+
   // ADR 0036: a pattern leads a visitor where its groups say, but to no other host, which a browser reads in an address
   // that begins with two slashes, `/\` or a slash, a tab and a slash.
   test('leads nobody to another host by what a redirect pattern\'s groups matched', async () => {
@@ -428,6 +460,61 @@ describe('the public host\'s web server', () => {
     }
     assert.deepEqual(await answer('/old/about/?from=a-link'), [301, '/about/?from=a-link']);
     for (const address of ['/old//other.example/', '/old//other.example/?from=a-link', '/old/%2Fother.example/', '/old/%5Cother.example/', '/old/%09/other.example/']) assert.deepEqual(await answer(address), [404, null], address);
+  });
+
+  // What a browser and the file server may read apart finds nothing, whatever stands at the address each of them makes of it,
+  // and no answer leads on from it.
+  test('finds nothing at an address with a control character, a part that is . or .., or a \\ first, and leads nowhere from it', async () => {
+    publish({ ...BUILT, '_konzilo/form-not-sent.html': page('Not sent') }, LIST);
+    execFileSync('docker', ['exec', NAME, 'sh', '-c', 'mkdir -p /srv/admin && echo "<title>The editor</title>" > /srv/admin/index.html'], { stdio: 'pipe' });
+    await taken(async () => (await asked('/_konzilo/forms/contact')).text.includes('Not sent'));
+    const up = '%2e%2e%2f%2e%2e%2f%2e%2e';
+    const before = ['/%09/x', '/%0a/x', '/%5Cx', '//%5Cx', '/%5Cx/%25zz', '/about/x/%2e%2e%2f%5Cx%3F'];
+    const answered = async (host, address) => {
+      const response = await get(`${host}${address}`, { redirect: 'manual' });
+      await response.arrayBuffer();
+      return [response.status, response.headers.get('location')];
+    };
+    const other = [];
+    for (const [host, expected, ends] of [
+      [site, [404, 502], [`/${up}`, `/${up}%2fabout`, `/${up}%2fllms.txt/`, '/404.html/', `/${up}/_konzilo/forms/form-not-sent.html/`]],
+      [editor, [200], ['/index.html/', `/${up}%2findex.html/`, `/${up}`]],
+    ]) {
+      for (const address of before.flatMap((one) => ends.map((end) => `${one}${end}`))) {
+        const [status, location] = await answered(host, address);
+        if (location !== null || !expected.includes(status)) other.push([host === site ? 'the site' : 'the editor', address, status, location]);
+      }
+    }
+    assert.deepEqual(other, []);
+  });
+
+  test('answers each address a site honestly has, whatever letters, dots, spaces and signs it is written with', async () => {
+    const files = ['.well-known/security.txt', '.well-known/apple-app-site-association', 'files/\u00c5r 2026 \u2013 rapport (1).pdf', 'files/a..b.png', 'files/..png', 'files/odd\\name.png', 'files/50% off.png', 'files/~it\'s & so; on, @home=1.png'];
+    const folders = ['\u6771\u4eac/i dag', 'a..b', '...', '..x', 'x..', '.well-known/x'];
+    publish({ ...BUILT, ...Object.fromEntries([...files.map((path) => [path, path]), ...folders.map((path) => [`${path}/index.html`, page(path)])]) }, LIST);
+    await taken(async () => (await asked('/.../')).status === 200);
+    const sent = (path) => `/${path.split('/').map(encodeURIComponent).join('/')}`;
+    for (const path of files) assert.equal((await asked(sent(path))).status, 200, path);
+    for (const path of folders) {
+      assert.equal((await asked(`${sent(path)}/`)).status, 200, path);
+      const response = await get(`${site}${sent(path)}?q=..%5C../x`, { redirect: 'manual' });
+      // The web server writes the hexadecimal digits of a percent sign in lowercase.
+      assert.deepEqual([response.status, decodeURI(response.headers.get('location'))], [308, decodeURI(`${sent(path)}/?q=..%5C../x`)], path);
+    }
+    assert.equal((await asked('/files/a..c.png')).status, 404);
+  });
+
+  // An old site's address may hold what no page's does, such as a `\\`, or `..` in its query, and its rule answers it.
+  test('answers a rule for an old site\'s address, whatever the address holds', async () => {
+    publish(BUILT, LIST, { redirects: ['/images%5Clogo.gif /about/ 301', '/images%5Cgone.gif 410', '/show.asp?page=..%5C..%5Cnews /about/ 301', '/show.asp?page=../../old 410', '^/was/(.*)$ /$1 301', ''].join('\n') });
+    const answer = async (address) => {
+      const response = await get(`${site}${address}`, { redirect: 'manual' });
+      await response.arrayBuffer();
+      return [response.status, response.headers.get('location')];
+    };
+    await taken(async () => (await answer('/was/about/'))[1] === '/about/');
+    for (const address of ['/images%5Clogo.gif', '/show.asp?page=..%5C..%5Cnews']) assert.deepEqual(await answer(address), [301, '/about/'], address);
+    for (const address of ['/images%5Cgone.gif', '/show.asp?page=../../old']) assert.deepEqual(await answer(address), [410, null], address);
   });
 
   // ADR 0093: the site's admin path, from the release's rules, before the release's own redirects.

@@ -27,6 +27,7 @@
 // post, by its ID.
 
 import { british } from '../refusals.js';
+import { slugWithin } from './slug.js';
 import { partsOf, UTC } from './time-zone.js';
 
 // The tokens of the post's date, in the order an address holds them.
@@ -34,14 +35,15 @@ export const DATE_TOKENS = Object.freeze(['year', 'month', 'day']);
 
 // A slug made from a text, as the intake makes a post's from its title and a term's from its
 // name: lowercase, letters without their accents, and a hyphen for each run of anything but
-// letters, digits, hyphens and underscores.
+// letters, digits, hyphens and underscores, cut at a word where it is too long (slug.js).
 export function madeSlug(text) {
-  return text
+  const made = text
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
+  return slugWithin(made);
 }
 
 // A term's slug, from its file's data: its own, as the file gives it, or, where it gives none,

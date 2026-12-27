@@ -36,7 +36,7 @@ test('a checkout Git cannot read throws, rather than be read as a folder of file
 });
 
 test('an image larger than an original may be is read no further than tells that it is', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-large-image-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-large-image-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   mkdirSync(join(folder, 'media/2026'), { recursive: true });
   writeFileSync(join(folder, 'media/2026/small.png'), 'small');
