@@ -4,6 +4,11 @@
 //
 // This module imports nothing, so that code in the browser may use it.
 
+// The most characters of a value, and the most brackets it may have inside one another: what no value
+// needs, a long gradient among them, and what whoever reads a stranger's design is done with at once.
+const MOST_CHARACTERS = 10_000;
+const MOST_DEEP = 100;
+
 // A custom property set to one of these alone has no value of its own.
 const NO_VALUE = new Set(['initial', 'inherit', 'unset', 'revert', 'revert-layer']);
 // What has no place in one value, wherever it stands but in a string: `;` ends the declaration, a
@@ -34,6 +39,7 @@ const fail = (fault) => { throw new Fault(fault); };
 const unreadable = () => fail({ kind: 'unreadable' });
 
 function read(text) {
+  if (text.length > MOST_CHARACTERS) fail({ kind: 'long', most: MOST_CHARACTERS });
   // No text a browser takes in holds these.
   if (text.includes('\0') || !text.isWellFormed()) unreadable();
   // A stylesheet may stand in a page's own HTML, where `</style>` ends it wherever it stands.
@@ -44,12 +50,22 @@ function read(text) {
   // The brackets open, the innermost last, each with the function it is of and, in var(), what must
   // come next: the property's name, and then a comma or the end.
   const open = [];
+  // How many of them are of a function whose strings are addresses.
+  let addressed = 0;
   // The value's tokens but its spaces and comments, as far as they tell whether it has a value.
   let tokens = 0;
   let only = null;
   let at = 0;
 
-  const within = (names) => open.some(({ name }) => names.has(name));
+  const opens = (frame) => {
+    if (open.push(frame) > MOST_DEEP) fail({ kind: 'deep', most: MOST_DEEP });
+    if (ADDRESSED.has(frame.name)) addressed += 1;
+  };
+  const closes = () => {
+    const frame = open.pop();
+    if (ADDRESSED.has(frame?.name)) addressed -= 1;
+    return frame;
+  };
   const token = (kind, value = null) => {
     tokens += 1;
     only = kind === 'name' ? value : null;
@@ -144,13 +160,13 @@ function read(text) {
       const read = string();
       if (ADDRESSED.has(open.at(-1)?.name)) addresses.push(read);
     } else if (char === ')' || char === ']') {
-      const frame = open.pop();
+      const frame = closes();
       if (frame?.close !== char) fail({ kind: 'mark', mark: char });
       if (frame.next === 'name') unreadable();
       at += 1;
     } else if (char === '(' || char === '[') {
       token(char);
-      open.push({ close: CLOSING[char], name: null, next: null });
+      opens({ close: CLOSING[char], name: null, next: null });
       at += 1;
     } else if (NUMBER.lastIndex = at, NUMBER.test(text)) {
       token('number');
@@ -171,7 +187,7 @@ function read(text) {
       const called = read.toLowerCase();
       // A function of a stylesheet's own, which no design brings, would leave the property without a value.
       if (called.startsWith('--')) unreadable();
-      if (PUT_IN.has(called) && within(ADDRESSED)) unreadable();
+      if (PUT_IN.has(called) && addressed > 0) unreadable();
       if (called === 'url') {
         const start = at;
         spaces();
@@ -181,7 +197,7 @@ function read(text) {
         }
         at = start;
       }
-      open.push({ close: ')', name: called, next: called === 'var' ? 'name' : null });
+      opens({ close: ')', name: called, next: called === 'var' ? 'name' : null });
     } else {
       token(char);
       at += 1;
@@ -200,8 +216,9 @@ function read(text) {
  *   leads to, both as a browser reads them, escapes undone. `fault` is null, or the first reason not
  *   to write the value into a stylesheet: `{ kind: 'mark', mark }`, a mark that could end the
  *   declaration or the rule; `{ kind: 'open', what }`, a `bracket`, a `string`, a `comment` or an
- *   `escape` it leaves open; `{ kind: 'unreadable' }`, what no browser reads; or `{ kind: 'empty' }`,
- *   no value.
+ *   `escape` it leaves open; `{ kind: 'long', most }`, more characters than `most`; `{ kind: 'deep',
+ *   most }`, more brackets inside one another; `{ kind: 'unreadable' }`, what no browser reads; or
+ *   `{ kind: 'empty' }`, no value.
  */
 export function readValue(text) {
   try {

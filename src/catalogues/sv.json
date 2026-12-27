@@ -2487,6 +2487,8 @@
   "refusal.design-value-string": "värdet ”{value}” lämnar ett citattecken öppet; stäng det",
   "refusal.design-value-comment": "värdet ”{value}” lämnar en kommentar öppen; stäng den",
   "refusal.design-value-backslash": "värdet ”{value}” slutar med ett omvänt snedstreck; ta bort det",
+  "refusal.design-value-long": "värdet ”{value}” är längre än {most} tecken; skriv ett kortare",
+  "refusal.design-value-deep": "värdet ”{value}” har fler än {most} parenteser inuti varandra; skriv det med färre",
   "refusal.design-value-unreadable": "ingen webbläsare kan läsa värdet ”{value}”, ”{given}”; skriv ett enda CSS-värde",
   "refusal.design-value-reference": "värdet ”{value}” bygger på ”{property}”, som inte är något värde i en design; ange ett som är det",
   "refusal.design-value-address": "värdet ”{value}” leder till ”{address}”, som inte är någon fil som följde med designen; lägg filen intill designen och ange den med sökvägen därifrån",

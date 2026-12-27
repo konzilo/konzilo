@@ -62,6 +62,8 @@ const cases = {
   'design-value-string': [value('"red'), { value: VALUE }],
   'design-value-comment': [value('red /*'), { value: VALUE }],
   'design-value-backslash': [value('red\\'), { value: VALUE }],
+  'design-value-long': [value(`"${'a'.repeat(10_000)}"`), { value: VALUE, most: { number: 10_000 } }],
+  'design-value-deep': [value(`${'('.repeat(101)}1px${')'.repeat(101)}`), { value: VALUE, most: { number: 100 } }],
   'design-value-unreadable': [value('url(a b)'), { value: VALUE, given: 'url(a b)' }],
   'design-value-reference': [value('var(--kz-nothing)'), { value: VALUE, property: '--kz-nothing' }],
   'design-value-address': [value('url(https://example.com/a.png)'), { value: VALUE, address: 'https://example.com/a.png' }],

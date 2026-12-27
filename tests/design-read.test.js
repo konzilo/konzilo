@@ -65,6 +65,26 @@ test('refuses what is no JSON, saying where', async () => {
   assert.deepEqual(await refusals('[]'), ['this is no design; choose the design’s file, a JSON file, or the zip that Konzilo Design exports']);
 });
 
+// A design comes from whoever has the file, and is read while nobody else is answered.
+test('reads a design four times as large in no more than its share of the time, however its values are nested', async () => {
+  const nested = (depth) => json({ values: { '--kz-page-fill-light': `${'var(--kz-type-base,'.repeat(depth)}1px${')'.repeat(depth)}` } });
+  const least = async (bytes) => {
+    const took = [];
+    for (let time = 0; time < 3; time += 1) {
+      const from = performance.now();
+      await read(bytes);
+      took.push(performance.now() - from);
+    }
+    return Math.min(...took);
+  };
+  const [small, large] = [await least(nested(10_000)), await least(nested(40_000))];
+  // Four times as much to read, and what no reading is without; a walk through all that is open for
+  // each that opens takes sixteen times as long.
+  assert.ok(large < 8 * small + 100, `${Math.round(small)} ms and ${Math.round(large)} ms`);
+  assert.deepEqual(await refusals(nested(10_000)), ['the value ‘--kz-page-fill-light’ is longer than 10,000 characters; write a shorter one']);
+  assert.deepEqual(await refusals(nested(200)), ['the value ‘--kz-page-fill-light’ has more than 100 brackets inside one another; write it with fewer']);
+});
+
 test('refuses a design made for a newer release, naming the release it needs, and says nothing more of it', async () => {
   const newer = JSON.stringify({ konzilo: '0.46', values: { '--kz-of-tomorrow': 'red' } });
   assert.deepEqual(await refusals(newer), ['the design is made for Konzilo 0.46, and this site runs 0.45; update Konzilo first']);

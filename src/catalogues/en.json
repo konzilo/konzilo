@@ -2487,6 +2487,8 @@
   "refusal.design-value-string": "the value ‘{value}’ leaves a quotation mark open; close it",
   "refusal.design-value-comment": "the value ‘{value}’ leaves a comment open; close it",
   "refusal.design-value-backslash": "the value ‘{value}’ ends in a backslash; take it out",
+  "refusal.design-value-long": "the value ‘{value}’ is longer than {most} characters; write a shorter one",
+  "refusal.design-value-deep": "the value ‘{value}’ has more than {most} brackets inside one another; write it with fewer",
   "refusal.design-value-unreadable": "no browser can read the value ‘{value}’, ‘{given}’; write one CSS value",
   "refusal.design-value-reference": "the value ‘{value}’ refers to ‘{property}’, which is no value of a design; name one that is",
   "refusal.design-value-address": "the value ‘{value}’ leads to ‘{address}’, which is no file that came with the design; put the file beside the design, and name it by its path from there",

@@ -32,6 +32,7 @@ function valueRefusals(name, value, files) {
   const { fault, properties, addresses } = readValue(value);
   if (fault?.kind === 'mark') return [refusal('refusal.design-value-mark', { value: name, mark: fault.mark })];
   if (fault?.kind === 'open') return [refusal(OPEN[fault.what], { value: name })];
+  if (fault?.kind === 'long' || fault?.kind === 'deep') return [refusal(`refusal.design-value-${fault.kind}`, { value: name, most: { number: fault.most } })];
   if (fault?.kind === 'empty') return [refusal('refusal.design-value-empty', { value: name })];
   if (fault) return [refusal('refusal.design-value-unreadable', { value: name, given: value })];
   return [
