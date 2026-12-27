@@ -284,14 +284,17 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
 
     test('a design the site cannot be built in leaves the site as it was, and the previous one has it built again', async () => {
       const { page } = anna;
+      // The design that stands, whichever a test before this one left, and the logo visitors have in it.
+      const [stood, logo] = [await now(page).locator('p').first().textContent(), await logoShown()];
       await choose(page, 'fragile.zip', design('maroon', { tool: { inputs: { breaks: true } } }));
       await replace(page);
       await now(page).getByText(/^This design has not reached visitors: the site could not be built from it, .+ Import a design that has been put right, or use the previous design, and the site is built again\./).waitFor({ timeout: 240_000 });
-      assert.ok((await logoShown())?.includes('navy'), 'visitors see the site as it was');
+      assert.equal(await logoShown(), logo, 'visitors see the site as it was');
       await previous(page).getByRole('button', { name: 'Use the previous design' }).click();
       await page.getByRole('alertdialog', { name: 'Use the previous design?' }).getByRole('button', { name: 'Use the previous design' }).click();
-      await focused(page, SAID, 'navy.zip is the site’s design again.');
+      await focused(page, SAID, `${stood} is the site’s design again.`);
       await shows(page, LIVE);
+      assert.equal(await logoShown(), logo);
       assert.deepEqual(reported(anna.seen), NOTHING);
     }, { timeout: 600_000 });
 
