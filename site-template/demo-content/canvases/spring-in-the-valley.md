@@ -119,7 +119,7 @@ Yes, on a lead, everywhere but on the ferry.
 
 ## From the valley
 
-::post-list{type="article" number="3" offset="1" presentation="featured"}
+::post-list{type="article" offset="1" number="3" presentation="featured"}
 
 :::
 
