@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.45.0] – 2026-12-27
+
 ### Before you update from 0.44.1
 
 No server takes this version by itself: it waits until you ask for it. What to do goes by whether the site has templates of its own. One that no developer has made templates for is on Konzilo's built-in ones.

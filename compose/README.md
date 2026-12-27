@@ -143,8 +143,8 @@ A copy whose `.env` leaves out the lines runs no mailbox: the *Mail* page's mail
 A developer's computer needs Docker, running, with Compose v2, `docker compose` (on Linux, for another user ID than 1000 or where Docker runs rootless, 2.24.4 or later); Node at the major `versions.env` pins, `NODE_RELEASE`'s, or later; npm; and Git. Konzilo's script for a computer, [`konzilo-computer.sh`](konzilo-computer.sh), which each release carries, checks them, says how to install what is missing, by its makers' page or the system's package manager, and installs none of them; with all four there, it installs Konzilo's command, `konzilo`, for the person alone, without sudo ([ADR 0011](../docs/adr/0011-pin-a-versioned-core-in-each-site-repository.md)). This guide, as the release's tag holds it, `https://github.com/konzilo/konzilo/blob/vX.Y.Z/compose/README.md`, gives the line with that release in place of `vX.Y.Z` and the SHA-256 of its `konzilo-computer.sh` in place of `<its SHA-256>`, written at the release's commit, so that the sum the line checks comes from the repository, never from the release's page beside the file:
 
 ```bash
-curl -fsSLO https://github.com/konzilo/konzilo/releases/download/v0.44.1/konzilo-computer.sh &&
-  echo '5c6a6cdb527a062dd845453d729930ea436e00f129c71db6d07e3117db6f74b5  konzilo-computer.sh' | shasum -a 256 -c - && sh konzilo-computer.sh
+curl -fsSLO https://github.com/konzilo/konzilo/releases/download/v0.45.0/konzilo-computer.sh &&
+  echo '20be2b57fbce8b6761fe8178e8d0aae0365a3f38b573ab1a3bad6c6d6440c2c7  konzilo-computer.sh' | shasum -a 256 -c - && sh konzilo-computer.sh
 ```
 
 Run it as yourself, never as root or by sudo, on macOS or Linux; on a Linux without `shasum`, `sha256sum -c -` in its place checks the same. The release carries the bundle of its signature by the core's maintainers' key beside it too, `konzilo-computer.sh.sigstore.json`, which `cosign verify-blob --key image-signing-key.pub --insecure-ignore-tlog=true --bundle konzilo-computer.sh.sigstore.json konzilo-computer.sh` checks on a machine with cosign, `image-signing-key.pub` from this folder.
@@ -245,8 +245,8 @@ The server test, `npm run server`, makes a release of the core as a release is m
 On a fresh Ubuntu 26.04 LTS server with two processors at least, as root, the line each release carries installs a site ([ADR 0002](../docs/adr/0002-let-the-core-know-one-site-and-run-it-everywhere-with-docker-compose.md)). This guide, as the release's tag holds it, `https://github.com/konzilo/konzilo/blob/vX.Y.Z/compose/README.md`, gives the line with that release in place of `vX.Y.Z` and the SHA-256 of its `konzilo-install.sh` in place of `<its SHA-256>`, written at the release's commit, so that the sum the line checks comes from the repository, never from the release's page beside the file:
 
 ```bash
-curl -fsSLO https://github.com/konzilo/konzilo/releases/download/v0.44.1/konzilo-install.sh &&
-  echo '18e3b3a80cd9f00dd27f22fd10fe138e367c98ba201a5a327e0c571497402f1b  konzilo-install.sh' | sha256sum -c - && sudo bash konzilo-install.sh
+curl -fsSLO https://github.com/konzilo/konzilo/releases/download/v0.45.0/konzilo-install.sh &&
+  echo 'd71e47943cf5779a89221f79a5389572f035e3bca3fa3841128cb9b5fd8df10b  konzilo-install.sh' | sha256sum -c - && sudo bash konzilo-install.sh
 ```
 
 The release carries the bundle of its signature by the core's maintainers' key beside it too, `konzilo-install.sh.sigstore.json`, as it carries the package's and the Compose files', which `cosign verify-blob --key image-signing-key.pub --insecure-ignore-tlog=true --bundle konzilo-install.sh.sigstore.json konzilo-install.sh` checks on a machine with cosign, `image-signing-key.pub` from this folder.
