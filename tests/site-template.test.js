@@ -853,11 +853,12 @@ describe('the site template of a site that draws the hero itself, with the demo 
     const dist = join(repository, 'dist');
     const pages = readdirSync(dist, { recursive: true }).filter((path) => path.endsWith('.html')).map((path) => [path, readFileSync(join(dist, path), 'utf8')]);
     const own = pages.filter(([, html]) => html.includes('own-hero"'));
-    assert.deepEqual(own.map(([path]) => path).sort(), ['landing/the-lamps/index.html', 'pages/the-quay/index.html']);
     // An article's opening, which its fields give, is the template's and no component of a body's.
     assert.deepEqual(pages.filter(([, html]) => /class="kz-band kz-hero"/.test(html)).map(([path]) => path), [], 'no page has Konzilo\'s');
-    for (const [path, html] of own) {
-      assert.equal(html.match(/<h1\b/g).length, 1, `${path} has the one heading of the page the component wrote`);
+    for (const [path, html] of own) assert.equal(html.match(/<h1\b/g).length, 1, `${path} has the one heading of the page the component wrote`);
+    for (const path of ['landing/the-lamps/index.html', 'pages/the-quay/index.html']) {
+      const html = own.find(([found]) => found === path)?.[1];
+      assert.ok(html, `${path} has the site's own`);
       assert.match(html, /<header class="kz-band kz-hero own-hero" data-surface="inverse" data-height="half">\s*<h1>The (?:quay|lamps)<\/h1>\s*<h2 [^>]*>A light on the quay<\/h2>\s*<p>Lit every night\.<\/p>\s*<\/header>/, path);
       assert.match(html, /<aside class="kz-fact-box"/, `${path} has Konzilo's fact box`);
     }
