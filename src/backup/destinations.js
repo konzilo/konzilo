@@ -22,7 +22,7 @@
 // empty where none is.
 
 import { CUSTOM, LEVELS, levelOf, timesOf, keepOf } from './levels.js';
-import { plainFtp } from './rclone.js';
+import { plainFtp, unreadSettings } from './rclone.js';
 
 // How many destinations a server may name: each one's access file is a Compose secret of its own,
 // which Compose names one by one, so that the number is fixed in its files; three is enough for two
@@ -95,6 +95,8 @@ function destinationFault(setting, repository) {
     if (url.password !== '') return `${setting} holds a password, which no setting holds, since the environment is no place for a secret: give it in the destination's access file, ${kind === 'rest' ? 'RESTIC_REST_PASSWORD' : 'AWS_SECRET_ACCESS_KEY'}, and leave it out here`;
     if (url.protocol !== 'https:') return `${JSON.stringify(repository)} is reached over plain HTTP, which a backup never is: give its https:// address`;
   }
+  // Not repeated, since it may hold a password.
+  if (unreadSettings(repository)) return 'rclone cannot read what the destination sets of its remote, as where a quote is not closed or no colon ends the settings: give the remote\'s settings in the access file, a line for each, RCLONE_CONFIG_<REMOTE>_<OPTION>, such as RCLONE_CONFIG_FILES_TYPE=sftp, and only its name here, rclone:files:<path>';
   return null;
 }
 

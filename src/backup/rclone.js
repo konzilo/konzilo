@@ -7,8 +7,9 @@
 // remote's own variable, then from its backend's, `RCLONE_<BACKEND>_<OPTION>`.
 //
 // A remote of FTP without TLS is refused, as it sends its user's password in the clear. And a setting
-// the destination itself gives goes to rclone in the environment, not in the argument restic starts it
-// with, which every list of processes shows.
+// the destination itself gives, of the remote or of rclone, `override.<setting>` and
+// `global.<setting>`, goes to rclone in the environment, not in the argument restic starts it with,
+// which every list of processes shows; a destination whose settings rclone cannot read is refused.
 
 // Remotes that wrap one other remote, by `remote`, and those that wrap several, by `upstreams`.
 const WRAPS_ONE = new Set(['alias', 'crypt', 'chunker', 'compress', 'hasher', 'cache']);
@@ -119,20 +120,31 @@ export function plainFtp(repository, variables = {}) {
   return ftpIn(repository.slice('rclone:'.length), variables, 'repository', 0);
 }
 
+// Whether the destination `repository` sets something of its remote in a way rclone cannot read, as
+// with a quote that is not closed or no colon after the last setting. A path on a disk, which may
+// hold a comma, sets nothing.
+export function unreadSettings(repository) {
+  const spec = repository.startsWith('rclone:') ? repository.slice('rclone:'.length) : '';
+  if (!/^:?[^,:/]+,/.test(spec)) return false;
+  const remote = remoteOf(spec);
+  return remote === null || [...remote.options.keys()].some((option) => !/^[a-z0-9_.]+$/.test(option));
+}
+
 // The name in rclone of a remote the destination makes on the fly, which no access file gives one.
 const ON_THE_FLY = 'konzilodestination';
 
 // The destination `repository` and its access `variables` as restic is given them, { repository,
-// variables }: what the destination sets of its remote, a password among it, is among the variables,
-// over what they say of it, and no longer in the destination. One that sets nothing, or that remoteOf()
-// does not read whole, is given as it is.
+// variables }: what the destination sets of its remote and of rclone, a password among it, is among
+// the variables, over what they say of it, and no longer in the destination. One that sets nothing is
+// given as it is, and so is one rclone cannot read, which the checker refuses.
 export function asVariables(repository, variables = {}) {
-  const remote = repository.startsWith('rclone:') ? remoteOf(repository.slice('rclone:'.length)) : null;
-  if (remote === null || remote.options.size === 0 || [...remote.options.keys()].some((option) => !/^[a-z0-9_]+$/.test(option))) return { repository, variables };
+  const remote = repository.startsWith('rclone:') && !unreadSettings(repository) ? remoteOf(repository.slice('rclone:'.length)) : null;
+  if (remote === null || remote.options.size === 0) return { repository, variables };
   const name = remote.name ?? ON_THE_FLY;
-  const given = { ...(remote.backend ? { type: remote.backend } : {}), ...Object.fromEntries(remote.options) };
+  const given = { ...Object.fromEntries(remote.options), ...(remote.backend ? { type: remote.backend } : {}) };
   return {
     repository: `rclone:${name}:${remote.path}`,
-    variables: { ...variables, ...Object.fromEntries(Object.entries(given).map(([option, value]) => [`RCLONE_CONFIG_${variableName(name)}_${variableName(option)}`, String(value)])) },
+    // rclone reads a hyphen in a remote's name, and the point in a setting's, as they stand.
+    variables: { ...variables, ...Object.fromEntries(Object.entries(given).map(([option, value]) => [`RCLONE_CONFIG_${name.toUpperCase()}_${variableName(option)}`, String(value)])) },
   };
 }

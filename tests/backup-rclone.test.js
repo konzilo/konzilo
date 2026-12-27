@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { asVariables, plainFtp } from '../src/backup/rclone.js';
+import { asVariables, plainFtp, unreadSettings } from '../src/backup/rclone.js';
 
 const refused = (repository, variables = {}) => plainFtp(repository, variables);
 
@@ -57,10 +57,33 @@ test('has a destination\'s own settings of its remote in the environment, and no
     repository: 'rclone:konzilodestination:backups/site',
     variables: { RCLONE_SFTP_PORT: '2222', RCLONE_CONFIG_KONZILODESTINATION_TYPE: 'sftp', RCLONE_CONFIG_KONZILODESTINATION_HOST: 'sftp.example.org', RCLONE_CONFIG_KONZILODESTINATION_USER: 'acme', RCLONE_CONFIG_KONZILODESTINATION_PASS: 'a,b:c' },
   });
-  assert.deepEqual(asVariables('rclone:my-files,explicit-tls,pass=x:site', { RCLONE_CONFIG_MY_FILES_TYPE: 'ftp', RCLONE_CONFIG_MY_FILES_PASS: 'y' }), {
-    repository: 'rclone:my-files:site',
+  assert.deepEqual(asVariables('rclone:my_files,explicit_tls,pass=x:site', { RCLONE_CONFIG_MY_FILES_TYPE: 'ftp', RCLONE_CONFIG_MY_FILES_PASS: 'y' }), {
+    repository: 'rclone:my_files:site',
     variables: { RCLONE_CONFIG_MY_FILES_TYPE: 'ftp', RCLONE_CONFIG_MY_FILES_EXPLICIT_TLS: 'true', RCLONE_CONFIG_MY_FILES_PASS: 'x' },
   }, 'before what the access file says');
+});
+
+// rclone 1.76.1 takes a remote's name in a variable in capitals and otherwise as it stands, and what
+// is made on the fly as the backend it is made of, whatever `type` is set beside it.
+test('names a remote\'s variables as rclone reads them, and has one made on the fly be of its own backend', () => {
+  assert.deepEqual(asVariables('rclone:my-files,pass=x:site').variables, { 'RCLONE_CONFIG_MY-FILES_PASS': 'x' });
+  assert.equal(asVariables('rclone::sftp,type=ftp,pass=x:site').variables.RCLONE_CONFIG_KONZILODESTINATION_TYPE, 'sftp');
+});
+
+// rclone's own settings, for the one remote or for all it does: rclone 1.76.1 takes them from the
+// environment as it does the remote's, the point in the name kept.
+test('has what a destination sets of rclone itself in the environment too, a proxy\'s password among it', () => {
+  assert.deepEqual(asVariables('rclone::webdav,url="https://dav.example.org",pass=a-secret,override.http_proxy="http://acme:another@proxy.example.org:3128",global.user_agent=acme:site'), {
+    repository: 'rclone:konzilodestination:site',
+    variables: {
+      RCLONE_CONFIG_KONZILODESTINATION_TYPE: 'webdav',
+      RCLONE_CONFIG_KONZILODESTINATION_URL: 'https://dav.example.org',
+      RCLONE_CONFIG_KONZILODESTINATION_PASS: 'a-secret',
+      'RCLONE_CONFIG_KONZILODESTINATION_OVERRIDE.HTTP_PROXY': 'http://acme:another@proxy.example.org:3128',
+      'RCLONE_CONFIG_KONZILODESTINATION_GLOBAL.USER_AGENT': 'acme',
+    },
+  });
+  assert.equal(asVariables('rclone:files,override.bwlimit=1M,pass=x:site').repository, 'rclone:files:site');
 });
 
 // As a cloud storage's token, which is JSON, is written in a destination: rclone 1.76.1 reads a quote
@@ -77,8 +100,19 @@ test('reads a quote within a quoted setting as rclone does, a token among them, 
   assert.match(refused('rclone::ftp,host=ftp.example.org,user="a""b":backups').says, /FTP without TLS/);
 });
 
-test('leaves a destination that sets nothing of a remote, and one it does not read whole, as they are', () => {
-  for (const repository of ['rclone:drive:site', 's3:s3.example.com/a', '/destination/site', 'rclone::sftp,pass="a"b:site', 'rclone::sftp,pass="a', 'rclone::sftp,override.host=x:site']) {
+test('leaves a destination that sets nothing of a remote as it is', () => {
+  for (const repository of ['rclone:drive:site', 'rclone::sftp:site', 's3:s3.example.com/a', '/destination/site']) {
     assert.deepEqual(asVariables(repository, { A: 'b' }), { repository, variables: { A: 'b' } }, repository);
+  }
+});
+
+// What rclone 1.76.1 refuses to read, or, the last, takes for a folder's path, a password in it shown
+// in its arguments at each try.
+const UNREAD = ['rclone::sftp,pass="a"b:site', 'rclone::sftp,pass="a', 'rclone::sftp,pass=a', 'rclone::sftp,host=x, pass=a:site', 'rclone:files,påss=a:site', 'rclone:files,pass=a/b'];
+
+test('tells a destination whose settings rclone cannot read from one it can', () => {
+  for (const repository of UNREAD) assert.ok(unreadSettings(repository), repository);
+  for (const repository of ['rclone:drive:site', 'rclone::sftp,pass="a,b":site', 'rclone::sftp,override.user_agent=x,auth:site', 'rclone:/disk/a,b', 'rclone:disk/a,b=c', 's3:s3.example.com/a,b', 'rclone:drive:a,b="c']) {
+    assert.ok(!unreadSettings(repository), repository);
   }
 });
