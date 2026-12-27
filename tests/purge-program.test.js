@@ -14,7 +14,7 @@ import { purgeControl } from '../src/purge/control.js';
 import { PurgeRefusal } from '../src/purge/histories.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-purge-program-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-purge-program-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 let count = 0;
 // The folder the program shares with the builder and the one it shares with the service alone, as

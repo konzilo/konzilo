@@ -50,7 +50,7 @@ describe('a developer\'s commands in Konzilo\'s image', () => {
   let bin;
   let site;
   before(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-person-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-person-${process.pid}-`)));
     bin = join(root, 'bin');
     site = join(root, 'lantern');
     mkdirSync(bin);

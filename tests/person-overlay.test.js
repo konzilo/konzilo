@@ -95,7 +95,7 @@ test('gives no service a right it lacked, and the person\'s container none but t
 
 const compose = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 test('leaves the site\'s folder and its passwords to the person\'s container alone, as Compose resolves it, whatever secrets the site\'s own files give the seed', { skip: !compose && 'Docker\'s Compose is not here' }, () => {
-  const site = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-person-overlay-')));
+  const site = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-person-overlay-${process.pid}-`)));
   try {
     mkdirSync(join(site, 'local-secrets'));
     writeFileSync(join(site, '.env'), 'KONZILO_SITE=lantern\nKONZILO_PORT_SITE=20101\nKONZILO_PORT_ADMIN=20102\nKONZILO_PORT_GIT=20103\nKONZILO_PORT_PREVIEW=20104\nKONZILO_PORT_MAIL=20105\nKONZILO_ACCOUNT=anna\n');

@@ -15,7 +15,7 @@ after(() => {
   for (const folder of made) rmSync(folder, { recursive: true, force: true });
 });
 const folderOf = () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-teardown-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-teardown-${process.pid}-`));
   made.push(folder);
   writeFileSync(join(folder, 'compose.yaml'), 'services: {}\n');
   return folder;

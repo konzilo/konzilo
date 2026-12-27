@@ -47,7 +47,7 @@ const PRICES = 'datasets/share-price.csv';
 let folder;
 let sites = 0;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-chain-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-sources-chain-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

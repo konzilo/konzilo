@@ -10,7 +10,7 @@ import { Worker } from 'node:worker_threads';
 
 import { purgeControl } from '../src/purge/control.js';
 
-const root = mkdtempSync(join(tmpdir(), 'konzilo-purge-control-'));
+const root = mkdtempSync(join(tmpdir(), `konzilo-purge-control-${process.pid}-`));
 after(() => rmSync(root, { recursive: true, force: true }));
 const controls = () => [purgeControl(mkdtempSync(join(root, 'shared-'))), purgeControl(null)];
 

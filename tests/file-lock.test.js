@@ -12,7 +12,7 @@ import { after, test } from 'node:test';
 
 import { isLocked, lockFile, lockOnceFree } from '../src/file-lock.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-file-lock-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-file-lock-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 test('is taken once whoever holds it has let go, and says once that it waits', async () => {

@@ -27,7 +27,7 @@ describe('konzilo-intake', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-intake-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-intake-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

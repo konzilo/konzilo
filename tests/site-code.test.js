@@ -22,7 +22,7 @@ describe('a program\'s copy of a site\'s code', () => {
   let path;
 
   before(() => {
-    root = mkdtempSync(join(tmpdir(), 'konzilo-site-code-'));
+    root = mkdtempSync(join(tmpdir(), `konzilo-site-code-${process.pid}-`));
     bin = join(root, 'bin');
     mkdirSync(bin);
     writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ -f "$(dirname "$0")/fail" ]; then echo "npm error the registry cannot be reached" >&2; exit 1; fi\nmkdir -p node_modules\n');

@@ -30,7 +30,7 @@ import { flockIn } from './lib/flock.js';
 const KONZILO = fileURLToPath(new URL('../bin/konzilo.js', import.meta.url));
 const DOCKER = fileURLToPath(new URL('./lib/projects-docker.mjs', import.meta.url));
 const UNLOGGED = fileURLToPath(new URL('../src/archive/unlogged.yaml', import.meta.url));
-const work = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-archive-moved-')));
+const work = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-archive-moved-${process.pid}-`)));
 after(() => rmSync(work, { recursive: true, force: true }));
 let made = 0;
 

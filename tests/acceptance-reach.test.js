@@ -120,7 +120,7 @@ const dockerOf = ({ containers = ['c0ffee'], volumes = ['x_sources-work'], recor
 const SOURCES_KEPT = { project: 'x', service: 'sources', folder: '/work/konzilo-reach', volume: 'x_sources-work' };
 
 test("what the sources' container keeps is read out of it, running or stopped, into the run's folder, and the run's reach is all its image holds until it is", () => {
-  const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const reach = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
   try {
     // The test's own process, on this machine.
     writeFileSync(join(reach, `${hostname()}-1-a.reach`), '# ["node","acceptance/sources.test.js"]\nf acceptance/sources.test.js\n');
@@ -144,7 +144,7 @@ test("what the sources' container keeps is read out of it, running or stopped, i
 
 test("what the sources' container keeps and cannot be read leaves the run to reach all its image holds, saying why; one that never ran keeps nothing", () => {
   const unrecordedWith = (given) => {
-    const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+    const reach = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
     try {
       const kept = keptRecords({ reach, directory: '/sites/x', env: {}, docker: dockerOf(given).docker });
       kept.keep([SOURCES_KEPT]);
@@ -156,7 +156,7 @@ test("what the sources' container keeps and cannot be read leaves the run to rea
   };
   assert.deepEqual(unrecordedWith({ records: 'Error response from daemon: Could not find the file /work/konzilo-reach in container c0ffee' }), ['the records the container sources of x keeps could not be read: Error response from daemon: Could not find the file /work/konzilo-reach in container c0ffee']);
   // Read once: a second removal, the site gone, takes nothing back.
-  const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const reach = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
   try {
     const { docker, calls } = dockerOf({ records: 'Error response from daemon: No such container: c0ffee' });
     const kept = keptRecords({ reach, directory: '/sites/x', env: {}, docker });
@@ -198,7 +198,7 @@ const removalDocker = ({ copies, stops = true } = {}) => {
 };
 
 test("what the sources' container keeps is read before a removal of its volume, the container stopped first, and read again from the one the site starts after", () => {
-  const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const reach = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
   try {
     const env = {};
     const { docker, calls } = removalDocker({ copies: [['c0ffee-7-a1.reach', '# ["node","/konzilo/bin/konzilo-sources.js"]\nf src/sources/run.js\n'], ['beef-9-b2.reach', '# ["node","/konzilo/bin/konzilo-sources.js"]\nf src/sources/fetch.js\n']] });
@@ -221,7 +221,7 @@ test("what the sources' container keeps is read before a removal of its volume, 
 
 test("a read before a removal that fails, or a container that cannot be stopped, leaves the run to reach all its image holds, however the site's last read goes", () => {
   const unrecordedWith = (given) => {
-    const reach = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+    const reach = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
     try {
       const env = {};
       const { docker, calls } = removalDocker(given);
@@ -246,7 +246,7 @@ test("a read before a removal that fails, or a container that cannot be stopped,
 test("a file that starts a site keeps its pass across a change to a module none of its run reached, and runs at a change to one the sources' container loaded", () => {
   const FILE = 'acceptance/live-link.test.js';
   const clone = fileURLToPath(new URL('../', import.meta.url));
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const work = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
   const folder = join(work, 'reach');
   const store = reachStore(join(work, 'gate-reach'));
   try {
@@ -292,7 +292,7 @@ test("a file that starts a site keeps its pass across a change to a module none 
 });
 
 test("the site's COMPOSE_FILE names the reach's file last, after the site's own, an override written later, and files a test names", () => {
-  const directory = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const directory = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
   try {
     writeFileSync(join(directory, 'compose.yaml'), 'services: {}\n');
     const file = join(directory, 'konzilo-reach.json');
@@ -314,7 +314,7 @@ test("the site's COMPOSE_FILE names the reach's file last, after the site's own,
 });
 
 test("COMPOSE_FILE named only in an env file COMPOSE_ENV_FILES names keeps its files, the last file's word winning, before the reach's", () => {
-  const directory = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const directory = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
   try {
     writeFileSync(join(directory, 'compose.yaml'), 'services: {}\n');
     writeFileSync(join(directory, '.env'), 'KONZILO_SITE=x\nCOMPOSE_FILE=compose.yaml:first.yaml\n');
@@ -336,7 +336,7 @@ test("COMPOSE_FILE named only in an env file COMPOSE_ENV_FILES names keeps its f
 });
 
 test("the site's Compose files, set again before each command, keep the reach's file last, and what Compose finds as each command runs, an override written later among it", () => {
-  const directory = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const directory = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
   const read = (file) => {
     try {
       return readFileSync(join(directory, file), 'utf8');
@@ -370,7 +370,7 @@ test("the site's Compose files, set again before each command, keep the reach's 
 });
 
 test("the reach's file is told the site's files each time they are read, so that it follows an overlay named later", () => {
-  const directory = mkdtempSync(join(tmpdir(), 'konzilo-acceptance-reach-'));
+  const directory = mkdtempSync(join(tmpdir(), `konzilo-acceptance-reach-${process.pid}-`));
   try {
     writeFileSync(join(directory, 'compose.yaml'), 'services: {}\n');
     writeFileSync(join(directory, 'server.env'), 'COMPOSE_FILE=compose.yaml:/core/compose/server.yaml\n');

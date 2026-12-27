@@ -15,7 +15,7 @@ import { purgeControl } from '../src/purge/control.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 import { claimWhileAsked } from '../src/trial/claim.js';
 
-const root = mkdtempSync(join(tmpdir(), 'konzilo-update-claim-'));
+const root = mkdtempSync(join(tmpdir(), `konzilo-update-claim-${process.pid}-`));
 after(() => rmSync(root, { recursive: true, force: true }));
 const controlOf = () => {
   const folder = mkdtempSync(join(root, 'control-'));

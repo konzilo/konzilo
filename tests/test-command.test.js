@@ -20,7 +20,7 @@ const COMMAND = fileURLToPath(new URL('../scripts/test.js', import.meta.url));
 // Runs the command on one test file whose test runs `body`, with a temporary folder of its own:
 // how it ended, what it said, and what it left there itself.
 const testing = (body) => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-test-command-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-test-command-${process.pid}-`)));
   const place = mkdtempSync(join(folder, 'tmp-'));
   const file = join(folder, 'one.test.js');
   writeFileSync(file, `import { mkdirSync, writeFileSync } from 'node:fs';
@@ -60,7 +60,7 @@ test('names what a red test leaves too', () => {
 });
 
 test('runs, where it is given no file, every file straight below tests/, and none of a folder there, whose drawn tests start browsers', () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-test-command-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-test-command-${process.pid}-`)));
   try {
     mkdirSync(join(folder, 'tests/design'), { recursive: true });
     mkdirSync(join(folder, 'tmp'));
@@ -79,7 +79,7 @@ test('runs, where it is given no file, every file straight below tests/, and non
 
 for (const signal of ['SIGTERM', 'SIGHUP']) {
   test(`takes its folder away, and ends its tests, where a ${signal} stops it`, async (t) => {
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-test-command-')));
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-test-command-${process.pid}-`)));
     t.after(() => rmSync(folder, { recursive: true, force: true }));
     const place = join(folder, 'tmp');
     mkdirSync(place);
@@ -107,7 +107,7 @@ test('long', async () => {
 }
 
 test('takes away what a run that was killed outright left, by its number, and nothing of one under way or with no number', () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-test-command-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-test-command-${process.pid}-`)));
   try {
     const place = join(folder, 'tmp');
     const killed = spawnSync(process.execPath, ['-e', '']).pid;

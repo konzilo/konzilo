@@ -21,7 +21,7 @@ import { purgeOnRequest } from '../src/purge/program.js';
 
 const BUILDER = fileURLToPath(new URL('lib/builder-at-work.mjs', import.meta.url));
 const RECORD = new URL('../src/build/record.js', import.meta.url).href;
-const root = mkdtempSync(join(tmpdir(), 'konzilo-left-build-'));
+const root = mkdtempSync(join(tmpdir(), `konzilo-left-build-${process.pid}-`));
 const builders = new Set();
 after(() => {
   for (const builder of builders) builder.kill('SIGKILL');

@@ -16,7 +16,7 @@ import { purgeControl } from '../src/purge/control.js';
 import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { copyServiceData, holdBuilds, purgeStanding, releaseInUse, useRelease } from '../src/archive/volumes.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-volumes-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-volumes-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 let made = 0;
 const fresh = () => {

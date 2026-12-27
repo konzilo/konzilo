@@ -42,7 +42,7 @@ describe('a local copy of a person of another user ID than the containers\' user
   let core;
   let env;
   before(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-person-up-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-person-up-${process.pid}-`)));
     bin = join(root, 'bin');
     site = join(root, 'lantern');
     core = join(root, 'release/core');

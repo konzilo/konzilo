@@ -94,7 +94,7 @@ describe('the release before', () => {
   const key = signingKey();
 
   before(async () => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-raise-before-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-raise-before-${process.pid}-`));
     const at = makeRelease({ folder: join(folder, 'out'), version: VERSION, key });
     writeFileSync(join(at, 'konzilo-install.sh'), '#!/bin/bash\n');
     key.sign(join(at, 'konzilo-install.sh'));
@@ -155,7 +155,7 @@ describe('the release before', () => {
 });
 
 test('the images of a release are those its Compose files name, service by service, its pins put in', () => {
-  const core = mkdtempSync(join(tmpdir(), 'konzilo-raise-images-'));
+  const core = mkdtempSync(join(tmpdir(), `konzilo-raise-images-${process.pid}-`));
   try {
     makeCore(core);
     assert.deepEqual(wantedImages(core), { web: 'r/konzilo-web:0.44.0@sha256:11', forgejo: 'forgejo:17.0.2@sha256:22', accounts: 'r/konzilo-service:0.44.0@sha256:33' });

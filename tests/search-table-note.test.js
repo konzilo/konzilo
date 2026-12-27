@@ -13,7 +13,7 @@ const site = { language: 'en_GB', images: { smallestWidth: 400, displayWidth: 12
 const BODY = '<figure>\n<table>\n<caption>What we packed</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>\n<figcaption>Source: the <em>packing</em> list</figcaption>\n</figure>\n\nAfter.';
 
 test("holds a table's note in the body, after the table's text", () => {
-  const content = mkdtempSync(join(tmpdir(), 'konzilo-search-note-'));
+  const content = mkdtempSync(join(tmpdir(), `konzilo-search-note-${process.pid}-`));
   try {
     mkdirSync(join(content, 'articles'));
     writeFileSync(join(content, 'articles/packed.md'), `---\ntitle: "Packed"\ndate: 2026-10-01T08:00:00Z\nheadline: "Packed"\nauthors: []\ncategory: []\ntopics: []\n---\n\n${BODY}\n`);

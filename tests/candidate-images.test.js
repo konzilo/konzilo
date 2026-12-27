@@ -49,7 +49,7 @@ const dockerOf = (probe, { failing = null } = {}) => {
 
 // The candidate the gate keeps from the probe site's images, as a file of a folder of the test's own.
 const kept = (run) => {
-  const folder = mkdtempSync(join(tmpdir(), 'candidate-images-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-candidate-images-${process.pid}-`));
   try {
     return run(folder);
   } finally {

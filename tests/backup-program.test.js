@@ -20,7 +20,7 @@ import { ResticFailure } from '../src/backup/restic.js';
 import { backupShown } from '../src/service/backup-shown.js';
 import { failingChecks } from '../src/service/status-address.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-program-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-backup-program-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 // A destination as restic would hold it, in memory: its snapshots, its record of purges, a purge

@@ -25,7 +25,7 @@ const searching = siteDescription(declared);
 
 // A folder with the content files in use and the folder the web server reads the route from.
 function folders() {
-  const root = mkdtempSync(join(tmpdir(), 'konzilo-build-search-'));
+  const root = mkdtempSync(join(tmpdir(), `konzilo-build-search-${process.pid}-`));
   const content = join(root, 'content');
   mkdirSync(join(content, 'articles'), { recursive: true });
   writeFileSync(join(content, 'articles/hello.md'), '---\ntitle: "Hello"\ndate: 2026-10-01T08:00:00Z\n---\n\nA word only this post holds: quetzal.\n');
@@ -114,7 +114,7 @@ test('says why when Typesense does not answer or the documents cannot be made, a
 
 // A site with the article, whose terms a list's filter sends by their slugs (ADR 0053).
 function articleSite(declaredSite, files) {
-  const content = mkdtempSync(join(tmpdir(), 'konzilo-search-terms-'));
+  const content = mkdtempSync(join(tmpdir(), `konzilo-search-terms-${process.pid}-`));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(content, path, '..'), { recursive: true });
     writeFileSync(join(content, path), text);

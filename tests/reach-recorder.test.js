@@ -17,7 +17,7 @@ const recorder = fileURLToPath(new URL('../scripts/reach-recorder.js', import.me
 
 // A tree of `files`, each path and its text, in a folder of its own.
 const tree = (files) => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-reach-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-reach-${process.pid}-`)));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, path, '..'), { recursive: true });
     writeFileSync(join(root, path), text);

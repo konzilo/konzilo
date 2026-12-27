@@ -25,7 +25,7 @@ describe('the helper a site\'s tests run its migration steps with', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-steps-helper-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-steps-helper-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

@@ -12,7 +12,7 @@ import { after, test } from 'node:test';
 
 import { extractTar, folderTar } from '../src/archive/files.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-files-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-files-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const LONG = `${'a-folder-with-a-long-name/'.repeat(8)}objects/pack/pack-0123456789abcdef0123456789abcdef01234567.pack`;

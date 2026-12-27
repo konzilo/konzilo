@@ -48,7 +48,7 @@ describe('several commands in the one copy of a site\'s code', () => {
   };
 
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-one-copy-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-one-copy-${process.pid}-`)));
     site = join(root, 'lantern');
     work = join(root, 'work');
     bin = flockIn(join(root, 'bin'));
@@ -617,7 +617,7 @@ describe('several commands in the one copy of a site\'s code', () => {
 // A command looks at another's file by locking it for an instant, which may be the one in which the other
 // locks its own; and may find it before a word is written there.
 test('a command that has just begun is taken for one that lives, and whose script writes', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-begun-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-begun-${process.pid}-`)));
   const { PATH } = process.env;
   const bin = flockIn(join(root, 'bin'));
   try {

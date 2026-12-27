@@ -89,7 +89,7 @@ const design = {
 // design and `own`, files of the site's own, and its content folder, into
 // which the posts are written as a build writes them.
 function siteRepository(own = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-sitemap-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-sitemap-${process.pid}-`));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const sources = {
     'astro.config.mjs': astroConfig(join(core, 'src/astro/index.js')),
@@ -279,7 +279,7 @@ describe('a build of a site with more addresses than one file of a sitemap may h
   let built;
 
   before(() => {
-    repository = mkdtempSync(join(tmpdir(), 'konzilo-sitemap-'));
+    repository = mkdtempSync(join(tmpdir(), `konzilo-sitemap-${process.pid}-`));
     symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
     const dated = { types: { post: { ...site.types.post, fields: { date: {} } } } };
     for (const [path, contents] of Object.entries({

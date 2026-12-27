@@ -37,7 +37,7 @@ describe('the check of the waiting posts', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-waiting-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-waiting-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

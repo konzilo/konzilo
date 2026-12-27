@@ -15,7 +15,7 @@ import { worseSaid } from '../src/trial/verdict.js';
 
 let site;
 beforeEach(() => {
-  site = mkdtempSync(join(tmpdir(), 'konzilo-former-components-'));
+  site = mkdtempSync(join(tmpdir(), `konzilo-former-components-${process.pid}-`));
   writeFileSync(join(site, 'package.json'), '{ "engines": { "konzilo": "0.45" } }');
 });
 afterEach(() => rmSync(site, { recursive: true, force: true }));

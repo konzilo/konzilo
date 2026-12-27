@@ -37,7 +37,7 @@ const gate = (id, runs, outcome) => {
 
 // A clone whose acceptance/budgets.json holds `text`, or none.
 const clone = (text) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-gate-budgets-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-gate-budgets-${process.pid}-`));
   mkdirSync(join(folder, 'acceptance'));
   if (text !== undefined) writeFileSync(join(folder, 'acceptance/budgets.json'), text);
   return folder;

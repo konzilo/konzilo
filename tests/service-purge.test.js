@@ -57,7 +57,7 @@ describe('an Admin\'s purge', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-purge-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-purge-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

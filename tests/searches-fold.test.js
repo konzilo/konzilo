@@ -37,7 +37,7 @@ describe('the log of searches without results', () => {
   let down;
 
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-searches-fold-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-searches-fold-${process.pid}-`));
     made.push(folder);
     log = join(folder, 'log');
     mkdirSync(log);

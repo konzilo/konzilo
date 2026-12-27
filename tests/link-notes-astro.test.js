@@ -139,7 +139,7 @@ after(() => {
 // A site repository of the design and the content, with the core's npm
 // package as a site installs it, and `options` for the integration.
 function siteRepository(options = OPTIONS) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-link-notes-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-link-notes-${process.pid}-`));
   repositories.push(repository);
   mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
   for (const entry of readdirSync(join(core, 'node_modules'))) {

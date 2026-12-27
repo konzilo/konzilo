@@ -63,7 +63,7 @@ describe('a build', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-build-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-build-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -234,7 +234,7 @@ describe('a build', () => {
   });
 
   test('records what the site has taken of an Admin\'s, its designs and its settings, which stands through builds that take none (ADR 0100)', async () => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-build-roles-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-build-roles-${process.pid}-`));
     const file = (name, held) => {
       writeFileSync(join(folder, name), JSON.stringify(held));
       return join(folder, name);
@@ -1236,7 +1236,7 @@ describe('releases', () => {
   let folder;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-releases-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-releases-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -1387,7 +1387,7 @@ describe('releases', () => {
 // folder into its output as a link to the content folder's file (document-files.js).
 describe('a build\'s documents', () => {
   test('are links to the content folder\'s files, listed with their hashes, and none without its facts', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-build-documents-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-build-documents-${process.pid}-`));
     try {
       const content = join(folder, 'content');
       const dist = join(folder, 'dist');
@@ -1412,7 +1412,7 @@ describe('a build\'s documents', () => {
 describe('the repositories and Git LFS', () => {
   let folder;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-repositories-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-repositories-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

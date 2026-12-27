@@ -21,7 +21,7 @@ const built = (more = {}) => `${line({ copied: true })}${line({ result: { ...RES
 let folder;
 let commit;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-trial-steps-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-trial-steps-${process.pid}-`));
   const site = join(folder, 'site');
   mkdirSync(join(site, 'src'), { recursive: true });
   const git = (...args) => execFileSync('git', args, { cwd: site, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();

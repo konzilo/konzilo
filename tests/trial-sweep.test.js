@@ -14,7 +14,7 @@ const LEFT = { services: ['trial'], volumes: ['trial-work'], networks: ['trial']
 let folder;
 let count = 0;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-trial-sweep-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-trial-sweep-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

@@ -83,7 +83,7 @@ test('says where nothing was read before a step, and finds the reading at a mome
 });
 
 test("reads every container's counters and memory, and the machine's, from a cgroup tree", async () => {
-  const root = mkdtempSync(join(tmpdir(), 'konzilo-cgroups-'));
+  const root = mkdtempSync(join(tmpdir(), `konzilo-cgroups-${process.pid}-`));
   try {
     writeFileSync(join(root, 'cpu.stat'), TEXT);
     mkdirSync(join(root, 'docker', A), { recursive: true });

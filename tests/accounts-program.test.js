@@ -13,7 +13,7 @@ import { after, describe, test } from 'node:test';
 import { accountsControl } from '../src/accounts/control.js';
 import { accountsOnRequest } from '../src/accounts/program.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-accounts-program-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-accounts-program-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 let count = 0;
 const controlOf = () => {

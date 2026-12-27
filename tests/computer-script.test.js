@@ -39,7 +39,7 @@ let keyFile;
 let releases;
 let address;
 before(async () => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-computer-')));
+  folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-computer-${process.pid}-`)));
   key = signingKey();
   keyFile = join(folder, 'signing-key.pub');
   writeFileSync(keyFile, key.publicKey);

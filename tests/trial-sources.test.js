@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { unloadedSources } from '../src/trial/sources.js';
 
 test('names each data source whose module cannot be loaded, and why, and runs none', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-trial-sources-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-trial-sources-${process.pid}-`));
   try {
     writeFileSync(join(folder, 'package.json'), '{ "type": "module" }');
     mkdirSync(join(folder, 'sources'));

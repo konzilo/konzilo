@@ -51,7 +51,7 @@ describe('a change whose pusher the feed names late', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-build-unconfirmed-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-build-unconfirmed-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

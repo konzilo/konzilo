@@ -42,7 +42,7 @@ function write(repository, path, contents) {
 }
 
 function siteRepository() {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-not-found-log-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-not-found-log-${process.pid}-`));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const integration = JSON.stringify(join(core, 'src/astro/index.js'));
   const sources = {
@@ -150,7 +150,7 @@ describe('the dev server\'s count', () => {
   let file;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-not-found-count-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-not-found-count-${process.pid}-`));
     file = join(folder, 'not-found.json');
   });
 

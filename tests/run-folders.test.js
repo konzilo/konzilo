@@ -1,12 +1,13 @@
 // The folders a run makes in the temporary folder (scripts/run-folders.js): each goes as its run
 // ends, however it is stopped, and one whose run was killed outright goes at the next, while that of
 // a run under way stays. A server test makes none in any other way, and the folder that holds a copy
-// of the signing key least of all. With a stand-in for Docker, which signs nothing.
+// of the signing key least of all; and the unit tests name theirs so, since a test file run alone and
+// stopped takes nothing away. With a stand-in for Docker, which signs nothing.
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -22,7 +23,7 @@ const href = (path) => JSON.stringify(new URL(`../${path}`, import.meta.url).hre
 // stand-in for Docker that runs the shell lines `docker`: { folder, at, env, start(code) }, `start`
 // running `code` as a module in it, killed as the test ends.
 function placeOf(t, docker) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-run-folders-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-run-folders-${process.pid}-`));
   const at = (...path) => join(folder, ...path);
   const started = [];
   t.after(async () => {
@@ -82,32 +83,6 @@ test('takes the copy of the signing key a run killed outright left at the next r
   assert.deepEqual(readdirSync(at('tmp')), []);
 });
 
-// Run bare by `node --test`, a file makes its folder where every program's are, by a name of its own
-// that tells no process, and one that is stopped takes nothing away.
-test('takes a folder that a test file run alone left as it was stopped, by the name the file gives it, once nothing has touched it for a day', async (t) => {
-  const { at, env } = placeOf(t, 'exit 0');
-  const [day, now] = [24 * 60 * 60_000, Date.now()];
-  const made = {
-    'prepare-site-a1B2c3': now - 25 * 60 * 60_000,
-    'konzilo-acceptance-reach-a1B2c3': now - 2 * day,
-    'konzilo-gate-reach-files-a1B2c3': now - 2 * day,
-    'prepare-site-x1Y2z3': now - 60 * 60_000,
-    'prepare-site-a1B2c3d': now - 2 * day,
-    'prepare-sites-a1B2c3': now - 2 * day,
-    'another-program-a1B2c3': now - 2 * day,
-  };
-  for (const [name, moment] of Object.entries(made)) {
-    mkdirSync(at('tmp', name, 'site'), { recursive: true });
-    writeFileSync(at('tmp', name, 'site/file'), 'left');
-    chmodSync(at('tmp', name, 'site'), 0o500);
-    utimesSync(at('tmp', name), new Date(moment), new Date(moment));
-  }
-  assert.equal(sweep(env).status, 0);
-  const left = readdirSync(at('tmp')).sort();
-  for (const name of left) chmodSync(at('tmp', name, 'site'), 0o700);
-  assert.deepEqual(left, ['another-program-a1B2c3', 'konzilo-gate-reach-files-a1B2c3', 'prepare-site-a1B2c3d', 'prepare-site-x1Y2z3', 'prepare-sites-a1B2c3']);
-});
-
 test('leaves nothing of a release\'s check that is stopped while it waits for the registry', async (t) => {
   let asked = false;
   const registry = createServer(() => { asked = true; });
@@ -132,5 +107,37 @@ await check({ out: process.env.PLACE + '/out', key: process.env.PLACE + '/key', 
 test('has every folder a server test makes in the temporary folder be one of a run\'s, known by its number', () => {
   const files = ['scripts/images.js', 'scripts/server.js', 'scripts/acceptance.js', 'raise/local.test.js', ...globSync('server/**/*.js', { cwd: core })];
   const others = files.flatMap((file) => readFileSync(join(core, file), 'utf8').split('\n').flatMap((line, at) => (/mkdtemp(Sync)?\((join\()?tmpdir\(\)/.test(line) ? [`${file}:${at + 1}`] : [])));
+  assert.deepEqual(others, []);
+});
+
+test('takes what a unit test file run alone left as it was stopped at the next run, and no folder that says no process', async (t) => {
+  const { at, env } = placeOf(t, 'exit 0');
+  const another = 'prepare-site-a1B2c3';
+  mkdirSync(at('tmp', another));
+  const left = () => readdirSync(at('tmp')).filter((name) => name !== another && name !== 'node-compile-cache');
+  // In a group of its own, so that it is stopped as Ctrl-C stops it, the test's process with the runner.
+  const run = spawn(process.execPath, ['--test', join(core, 'tests/prepare-site.test.js')], { env, stdio: 'ignore', detached: true });
+  const ended = once(run, 'exit');
+  t.after(() => {
+    try {
+      process.kill(-run.pid, 'SIGKILL');
+    } catch {
+      // It has ended.
+    }
+  });
+  await until('the file to make its folder', () => left().length > 0, { within: 15_000, every: 20 });
+  process.kill(-run.pid, 'SIGKILL');
+  await ended;
+  assert.notDeepEqual(left(), [], 'nothing takes it away where the file is stopped');
+  await until('its processes to be gone', () => {
+    sweep(env);
+    return left().length === 0;
+  }, { within: 5000, every: 200 });
+  assert.equal(existsSync(at('tmp', another)), true, 'another program\'s, by its name');
+});
+
+test('has every folder the unit tests make in the temporary folder named with the number of its process', () => {
+  const named = /mkdtemp(?:Sync)?\(join\((?:realpathSync\()?tmpdir\(\)\)?, `konzilo-[a-z-]+(?:\$\{name\}-)?\$\{process\.pid\}-`\)/;
+  const others = globSync('tests/**/*.{js,mjs,cjs}', { cwd: core }).sort().flatMap((file) => readFileSync(join(core, file), 'utf8').split('\n').flatMap((line, at) => (/mkdtemp(?:Sync)?\(.*tmpdir\(\)/.test(line) && !named.test(line) ? [`${file}:${at + 1}`] : [])));
   assert.deepEqual(others, []);
 });

@@ -106,7 +106,7 @@ describe('the policy\'s violation reports, for visitors', () => {
   const counted = () => violationCounts(store).shown();
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-violations-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-violations-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -311,7 +311,7 @@ describe('the policy\'s violations kept for 30 days after each was last seen', (
   const pages = () => violationCounts(store).shown().violations.map(({ page }) => page);
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-violations-kept-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-violations-kept-${process.pid}-`));
     file = join(folder, 'service.sqlite');
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
@@ -383,7 +383,7 @@ describe('the policy\'s violations, for Admins', () => {
   };
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-violations-page-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-violations-page-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   beforeEach(async () => {

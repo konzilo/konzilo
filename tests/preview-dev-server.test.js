@@ -205,7 +205,7 @@ const freePort = () => new Promise((resolve, reject) => {
 // from a design file does: `npm run dev` runs it, and so does the preview, before each start.
 test('runs the site\'s predev before the dev server starts, so that it serves what predev made', { timeout: 180_000 }, async () => {
   const core = fileURLToPath(new URL('../', import.meta.url));
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-predev-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-predev-${process.pid}-`));
   try {
     symlinkSync(join(core, 'node_modules'), join(site, 'node_modules'));
     mkdirSync(join(site, 'src/pages'), { recursive: true });
