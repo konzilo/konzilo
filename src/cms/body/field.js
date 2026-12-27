@@ -75,9 +75,11 @@ const sameBytes = (one, other) => one.replace(/\r\n?/g, '\n').trimEnd() === othe
 // `withPreview: false` for a field within another, the structure field's, which answers the
 // preview's clicks and tells it of its own, and stands beside another language's form by its rows.
 // `frames`: those an image's focal point is moved by in its dialog, the site's aspect ratios
-// (image/frames.js). `site`: what the field knows of the site, its forms, its post lists and its
-// internal links, as makeEditor() takes it (crepe.js), and `directives` as it takes it.
-export function mountBodyField(host, { value: given, changed, elements, directives = true, site = {}, adminHost, library = null, smallestWidth = null, frames = [], withPreview = true }) {
+// (image/frames.js). `textClass`: a class the text has beside the site's body styles', an article's,
+// whose headings the page draws smaller (config.js). `site`: what the field knows of the site, its
+// forms, its post lists and its internal links, as makeEditor() takes it (crepe.js), and `directives`
+// as it takes it.
+export function mountBodyField(host, { value: given, changed, elements, directives = true, site = {}, adminHost, library = null, smallestWidth = null, frames = [], textClass = null, withPreview = true }) {
   const images = library && { choose: () => chooseImage({ library, smallestWidth }), chooseSeveral: () => chooseImage({ library, smallestWidth, several: true }), picture: library.picture };
   const frame = element('div', 'kz-body', host);
   const bar = element('div', 'kz-body-bar', frame);
@@ -203,7 +205,7 @@ export function mountBodyField(host, { value: given, changed, elements, directiv
       // The site's body styles, where it names them, before the text is shown in them.
       const bodyStyles = siteBodyStyles();
       await bodyStyles?.ready;
-      made = await makeEditor({ root: visual, value: opening, elements, directives, changed: () => schedule(), images, frames, site, classes: bodyStyles?.classes ?? [] });
+      made = await makeEditor({ root: visual, value: opening, elements, directives, changed: () => schedule(), images, frames, site, classes: bodyStyles === null ? [] : [...bodyStyles.classes, ...(textClass ? [textClass] : [])] });
     } catch (error) {
       console.warn(`The body field could not read a value: ${error.message}`);
       if (mine === generation && !gone) {

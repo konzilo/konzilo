@@ -23,8 +23,10 @@ Until the site has templates of its own, it runs Konzilo's built-in templates, f
 Once it has them:
 
 - `site-description.json` declares the content model: the post types with their addresses and fields, the taxonomies, the presentations of post lists, the menus, the settings, the forms and search. Its types are Konzilo's built-in `article`, `page` and `canvas`, whose fields are the core's; a type of the site's own goes beside them.
-- `src/` holds the templates: the layout, the pages, the components and the styles. `src/styles/body.css` styles body text; `src/styles/site.css` everything around it.
-- `astro.config.mjs` names the body styles, the presentations' components and the pages of search and terms to Konzilo's integration.
+- `src/` holds the templates: the layout, the pages, and the pages of search and terms. They place Konzilo's components, which draw themselves in the site's design, and hold no styles of their own.
+- `astro.config.mjs` names the pages of search and terms to Konzilo's integration, and there you add styles, components and presentations of your own.
+
+A stylesheet of your own, imported in `src/layouts/Site.astro`, wins over Konzilo's styles, and takes the design's values by name, such as `var(--kz-link)`. Konzilo's `docs/site-design.md` says what there is to count on.
 
 A package of the site's own goes in `package.json`, `npm install <package>`; Konzilo and Astro never do, since they come from Konzilo's images, and Konzilo's command refuses a site that lists either.
 

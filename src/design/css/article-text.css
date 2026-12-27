@@ -1,0 +1,42 @@
+/* The headings of an article's body, on a page, where the body stands within `.kz-article-body`, and in the field an
+   editor writes it in, whose text has both classes itself. */
+@layer kz-components {
+  /* The body's headings carry no type: an article's steps are set by place. A crosshead is the step below a band's heading,
+     and each heading under it one more, so the reading column keeps the scale of reading. */
+  :is(.kz-article-body .kz-body-text, .kz-article-body.kz-body-text) h2:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-3-size);
+    line-height: var(--kz-type-heading-3-line-height);
+    font-weight: var(--kz-type-heading-3-weight);
+    letter-spacing: var(--kz-type-heading-3-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-3-features);
+    font-stretch: var(--kz-type-heading-3-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-3-variation, normal);
+  }
+  :is(.kz-article-body .kz-body-text, .kz-article-body.kz-body-text) h3:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-4-size);
+    line-height: var(--kz-type-heading-4-line-height);
+    font-weight: var(--kz-type-heading-4-weight);
+    letter-spacing: var(--kz-type-heading-4-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-4-features);
+    font-stretch: var(--kz-type-heading-4-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-4-variation, normal);
+  }
+  :is(.kz-article-body .kz-body-text, .kz-article-body.kz-body-text) h4:not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-5-size);
+    line-height: var(--kz-type-heading-5-line-height);
+    font-weight: var(--kz-type-heading-5-weight);
+    letter-spacing: var(--kz-type-heading-5-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-5-features);
+    font-stretch: var(--kz-type-heading-5-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-5-variation, normal);
+  }
+  :is(.kz-article-body .kz-body-text, .kz-article-body.kz-body-text) :is(h5, h6):not([data-konzilo-type]) {
+    font-size: var(--kz-type-heading-6-size);
+    line-height: var(--kz-type-heading-6-line-height);
+    font-weight: var(--kz-type-heading-6-weight);
+    letter-spacing: var(--kz-type-heading-6-letter-spacing);
+    font-feature-settings: var(--kz-type-heading-6-features);
+    font-stretch: var(--kz-type-heading-6-stretch, normal);
+    font-variation-settings: var(--kz-type-heading-6-variation, normal);
+  }
+}

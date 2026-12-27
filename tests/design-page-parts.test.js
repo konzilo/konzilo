@@ -257,6 +257,11 @@ test('an article\'s opening is a Hero of its main image, its headline in three p
   assert.doesNotMatch(behind, /kz-hero-media|kz-article-meta/);
   // Without a picture, on the Surface the template gives, or the design's own; the title where there is no headline.
   assert.match(articleOpening(context({ design: { hero: { surface: 'raised' } } }), { data: { title: 'A vacancy' }, surface: 'tint' }), /^<section class="kz-band kz-hero kz-article-opening" data-konzilo-surface="tint".*<h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">A vacancy<\/h1>/s);
+  // The hero's height is room for a picture, or for a ground the band shows. With neither, it would be a gap that looks
+  // as if something were missing, so the opening is as tall as its words.
+  const plain = articleOpening(context({ design: { hero: { surface: 'none' } } }), { data: { headline: 'Know your soil' } });
+  assert.match(plain, /^<section class="kz-band kz-hero kz-article-opening"><div/);
+  assert.match(articleOpening(context({ design: { hero: { surface: 'none' } } }), { data: { headline: 'Know your soil' }, surface: 'tint' }), /^<section [^>]*data-konzilo-surface="tint" data-konzilo-height="two-thirds" data-konzilo-place="bottom">/);
 });
 
 test('an article\'s body has its following menu of crossheads and fact boxes beside it, and its interview\'s questions marked', () => {
@@ -295,7 +300,7 @@ That the **soil** was dry.
 test('the recommended reading is a section of teasers under a heading and a lone main action, on its Surface, and nothing without teasers', () => {
   const teasers = [{ href: '/a/', headline: 'One', text: 'Its text.', label: 'Guides', picture: null, terms: {} }];
   assert.equal(tight(readMore(context(), { teasers, more: { label: 'More articles', href: '/articles/' }, surface: 'raised' })), [
-    '<section class="kz-band kz-section" data-konzilo-surface="raised"><div class="kz-band-content"><header class="kz-section-head"><hgroup class="kz-heading-group"><h2 class="kz-heading-group-heading" data-konzilo-type="heading-2">Recommended reading</h2></hgroup></header>',
+    '<section class="kz-band kz-section" data-konzilo-surface="raised" data-konzilo-beside><div class="kz-band-content"><header class="kz-section-head"><hgroup class="kz-heading-group"><h2 class="kz-heading-group-heading" data-konzilo-type="heading-2">Recommended reading</h2></hgroup></header>',
     '<div class="kz-section-body kz-body-text"><div class="kz-card-grid kz-cards"><article class="kz-card" data-konzilo-surface="page"><p class="kz-card-eyebrow" data-konzilo-type="label">Guides</p><h3 class="kz-card-heading" data-konzilo-type="heading-5"><a class="kz-card-link" href="/a/">One</a></h3><p class="kz-card-text" data-konzilo-type="small">Its text.</p></article></div>',
     '<ul class="kz-actions" role="list"><li><a class="kz-action" href="/articles/" data-konzilo-main-action>More articles</a></li></ul></div></div></section>',
   ].join(''));

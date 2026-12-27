@@ -12,7 +12,7 @@ const counter = () => {
     return at;
   };
 };
-const written = (html, locale = 'en_GB') => withLightboxes(html, { next: counter(), locale });
+const written = (html, locale = 'en_GB') => withLightboxes(html, { next: counter(), locale, sizes: '100vw' });
 
 const IMAGE = '<img src="/_astro/barn.webp" srcset="/_astro/barn-640.webp 640w, /_astro/barn.webp 2520w" width="2520" height="1680" alt="A red &quot;barn&quot; &amp; more">';
 const FIGURE = `<figure>${IMAGE}<figcaption>The barn <em>in 1920</em></figcaption></figure>`;
@@ -90,8 +90,8 @@ describe('the lightbox, as a body\'s figures are written', () => {
 
   test('gives each dialog a number of its own, from what it is handed', () => {
     const next = counter();
-    const one = withLightboxes(`${FIGURE}${FIGURE}`, { next, locale: 'en_GB' });
-    const two = withLightboxes(GALLERY, { next, locale: 'en_GB' });
+    const one = withLightboxes(`${FIGURE}${FIGURE}`, { next, locale: 'en_GB', sizes: '100vw' });
+    const two = withLightboxes(GALLERY, { next, locale: 'en_GB', sizes: '100vw' });
     assert.match(one, /id="konzilo-modal-1"/);
     assert.match(one, /id="konzilo-modal-2"/);
     assert.match(two, /id="konzilo-modal-3"/);

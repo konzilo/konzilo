@@ -8,7 +8,7 @@ A site's design comes from the Konzilo Design System, a stand-alone repository (
 
 - **The site depends on the package, and the core on neither.** A site's configuration says `konzilo({ ...await fromDesign('./design/site.design.json') })`. The package reads the file, refuses in plain words at the build what it cannot read, and hands over what the core already takes: `bodyStyles` and `tokens`, `images`, the widths and sizes in which the design draws an image in each context (ADR 0022), and `bodyClass`, the class its body styles are written for, which the Crepe field puts on its text (ADR 0030). The core never parses the file. A site registers its presentations itself, by the package's name, since only it knows what its description declares.
 - **The file carries its format,** a required top-level integer, `"format": 1`, raised only when the shape breaks, and fixed at the design system's first release.
-- **A site without a design file** does not call the package, and has the template's simple styles and the defaults of the core's own stylesheet.
+- **A site without a design file** does not call the package. It had the template's simple styles until Konzilo drew every site itself, and is drawn in Konzilo's default design since (ADR 0100).
 - **The core owns the markup and behaviour of what it writes,** consent, embeds and forms among them, and the package only styles it, by the classes and custom properties in `docs/site-design.md`. The design system's own versions of these are for sites outside Konzilo. The package imports nothing of the core's: a site's layout places the core's components in the slots of the package's.
 - **The file styles the public site,** and the site's text as the body field shows it, not Sveltia's interface.
 - **The package reaches a site as a file in its repository,** of about 1 MB a version, with the fonts a design uses copied beside it by a command of the package's, which refuses a build where one is missing.
@@ -31,5 +31,4 @@ A site's design comes from the Konzilo Design System, a stand-alone repository (
 ## Consequences
 
 - The field's body styles and the theme colours are to come from the design file's finished values. A theme colour must be a value a build can read, so the package writes them as literal properties beside its `light-dark()` ones.
-- Until the design system has a first release, the site template styles everything around body text simply, in `src/styles/site.css`, so that a new site looks like a site (Thomas, 2026-11-01).
 - The site template stays plain, with its own simple styles and no design package, and a site that wants the design system's look takes its package as `site-template/README.md` says (Thomas, 2026-11-13).

@@ -83,7 +83,7 @@ The site description, `site-description.json`, declares the site's content model
 - **`search`**, the site's search page, a page of the site's design at its `address`, a path from the site's root ending in `/`, such as `/search/`, or on a site in several languages one for each language, by locale, as a feed's may, `{ "en_GB": "/search/", "sv_SE": "/sok/" }`, each language's search page standing under its prefix at its address in that language; it holds no file, but a post at its address is refused, and so is a declaration that gives a feed the search page's address in a language. A template reads the search page's address through `searchPage()` of `@konzilo/core/astro/search`, never `search.address`, which is an object once a site gives it by locale. A site that changes the address of its search page or of a feed leaves nothing at the old one by itself: whoever changes it adds a rule on the *Redirects* page from the old address to the new ([The redirect rules](#the-redirect-rules)).
 - **`adminPath`**, the site's admin path: a path of one segment, a slash and then `a` to `z` in lowercase, digits, hyphens and underscores, such as `/editor`, `/admin` where the description declares none, or `false`, which switches it off. The public site answers it, at its root and on a site in several languages under each language's prefix too, `/admin`, `/sv/admin` and `/en/admin`, each with and without its last slash, with a temporary redirect, `302`, to the editor's address, which no cache keeps; an address below it, such as `/admin/anything/`, is answered as any other address. It holds no file, but a post, a term's page, an other address and a rule at it are refused, naming the address, whatever its query; with it switched off, nothing is. A path the core keeps for itself, a type's feed, the search page and a language's prefix refuse the description.
 - **`taxonomies`**, each with its `collection`, the folder of its terms' files, `hierarchical`, whether its terms have parents, and `image`, whether its terms may have an image, `false` unless it says `true` ([A term](#a-term)). A taxonomy's `address`, such as `/category/{slug}/`, or with `{path}/`, its parents' slugs and its own, in a hierarchical one, gives each term that has a file a page there, the site design's; on a site in several languages it may be one for each language, by locale, as a type's may, `{ "sv_SE": "/kategori/{slug}/", "en_GB": "/category/{slug}/" }`, and a term's page stands under each language's prefix, at the address in that language ([Several languages](#several-languages)); it holds no file of its own, but a post at a term's page's address is refused, and links, menu entries and rules may lead to the page. A taxonomy without one has no pages.
-- **`presentations`**, the ways the site's design shows a post list, each with its options, which a post list in a body takes as attributes ([Post lists](#post-lists)).
+- **`presentations`**, ways of the site's own to show a post list, each with its options, which a post list in a body takes as attributes ([Post lists](#post-lists)). Every site has Konzilo's four and declares none of them: `cards` and `featured`, which take no options; `rows`, with `pictures`, whether each row shows its post's picture, and `group`, `year` to gather the rows under their years; and `filtered`, with `filters`, the rows of terms above the list and the search, each by its name with a space between, `category topics search`. A presentation a site declares by one of these names stands in place of Konzilo's. One of the site's own is declared by its name, a label and its options, `"presentations": { "timetable": { "label": "Timetable", "options": { "days": { "label": "Days", "type": "boolean", "control": "toggle" } } } }`, and drawn by a component of the site's templates.
 - **`menus`**, each a file of its own, and **`settings`**, the site's own settings, in the order `settings.json` holds them; on a site in several languages a text setting that declares `"translated": true` has a value in each language. A setting of the type `insert` chooses an *insert*, a post of a type without an address that a site's template places, such as a call to action under every article, and names that one type, of the site's own or built in, by `"postType"`: `{ "label": "Call to action", "type": "insert", "control": "insert", "postType": "callout" }`. A type with an address, or none, refuses the description; like a `post` setting, it takes no default and is not `required`.
 - **`forms`**, which a form in a body names ([Forms](#forms)), with each form's `editable`, the texts an editor may change where it is placed, and each of whose confirmation text `settings.json` holds, and **`consent`**, the site's departures from the consent rules, which `consent.json` holds, and `domain`, the domain the consent choice is kept on for every site below it, which the consent's own storage in `consent.json` names.
 - **`images`**, the widths an image is checked against, which decide which images the site refuses, not how a file names them.
@@ -139,21 +139,6 @@ The site description every example in this document is of:
       "collection": "canvases",
       "address": "/landing/{slug}/",
       "elements": ["paragraph", "heading", "list", "image", "gallery", "post-list", "form"]
-    }
-  },
-  "presentations": {
-    "list": {
-      "label": "List",
-      "options": {
-        "date": { "label": "Date", "type": "boolean", "control": "toggle" },
-        "excerpt": { "label": "Excerpt", "type": "boolean", "control": "toggle" }
-      }
-    },
-    "cards": {
-      "label": "Cards",
-      "options": {
-        "columns": { "label": "Columns", "type": "string", "control": "select", "options": ["2", "3", "4"] }
-      }
     }
   },
   "menus": {
@@ -840,17 +825,17 @@ Such a list ranks by the terms the post it sits in holds, so the post's own type
 A post whose type takes such a taxonomy but which holds no term of it is published; its list shows nothing, or its `empty` text. The 404 page ([The 404 page](#the-404-page)) holds no terms, whatever its post's type takes, so a related list in its body would always list nothing, and refuses the post chosen as the 404 page.
 
 ```markdown body
-::post-list{type="article" include="category:news" number="3" presentation="list" date="true"}
+::post-list{type="article" include="category:news" number="3" presentation="rows" group="year"}
 
-::post-list{type="article" order="title" presentation="cards" columns="3"}
+::post-list{type="article" order="title" presentation="cards"}
 ```
 
 The three newest articles in News, shown on the first page alone, above a list with pages of every article, which leaves the three out of each of its pages:
 
 ```markdown body
-::post-list{type="article" include="category:news" number="3" firstPage="true" presentation="cards" columns="3"}
+::post-list{type="article" include="category:news" number="3" firstPage="true" presentation="cards"}
 
-::post-list{type="article" pages="true" presentation="list"}
+::post-list{type="article" pages="true" presentation="rows"}
 ```
 
 The site's design shows a list by the presentation it names, a component that is given the posts of the page it shows, the presentation's options as the list sets them, the text for a list that matches nothing, the pager of a list with pages, and what the whole list holds, in the page's language: its type, how many posts it matches on all its pages, after its offset and what it leaves out, and the terms those posts hold in each of the type's taxonomies, each with how many of them hold it ([`docs/site-design.md`](docs/site-design.md#what-a-site-gives-the-integration)). Which rows of terms a list that filters shows is an option the site declares for its presentation. A taxonomy's key in a query, in such a row and on the search page, is the taxonomy's name, `category`, `topics` or `authors`.
@@ -2595,7 +2580,7 @@ The quay _at dusk_
 ![A lake at dawn](../media/lake-at-dawn-500a71b248.webp)
 A farm in summer
 
-::post-list{type="article" number="3" presentation="list" date="true"}
+::post-list{type="article" number="3" presentation="rows" group="year"}
 
 ::form{name="contact"}
 
