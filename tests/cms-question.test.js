@@ -46,3 +46,24 @@ test('asks in an alert dialog, named by its heading and described by its words, 
   assert.equal(await answered, true);
   assert.equal(dialog.hasAttribute('open'), false);
 });
+
+// A browser tells of a dialog's closing a moment after it, in a task or with its next frame.
+test('stays, asked again before the browser has told that the question before it closed', async () => {
+  // A module of its own, since each keeps its one dialog, in the page it was first asked in.
+  const { ask } = await import('../src/cms/question.js?asked-again');
+  const late = [];
+  window.HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    late.push(() => this.dispatchEvent(new window.Event('close')));
+  };
+  const question = { title: 'Unpublish?', words: 'The page leaves the site.', answers: [{ words: 'Cancel', answer: false }, { words: 'Unpublish', answer: true }] };
+  const press = (words) => [...document.querySelectorAll('dialog[open] button')].find((one) => one.textContent === words).click();
+  const first = ask(question);
+  press('Cancel');
+  assert.equal(await first, false);
+  const second = ask(question);
+  late.shift()();
+  assert.ok(document.querySelector('dialog[open]'), 'the second question is still there');
+  press('Unpublish');
+  assert.equal(await second, true);
+});
