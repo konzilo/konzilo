@@ -52,7 +52,8 @@ export function* walk(node) {
 
 // ---------- Writing the tree ----------
 
-const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+// The elements HTML writes with no end tag.
+export const VOID_ELEMENTS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const RAW = new Set(['script', 'style']);
 // SVG's attributes in camelCase, which stay so; every other SVG property is written in kebab case, strokeWidth as
 // stroke-width.
@@ -98,7 +99,7 @@ export function toHtml(node, svg = false) {
     case 'element': {
       const inSvg = svg || node.tagName === 'svg';
       const open = `<${node.tagName}${propertiesHtml(node.properties, inSvg)}>`;
-      if (VOID.has(node.tagName) && !inSvg) return open;
+      if (VOID_ELEMENTS.has(node.tagName) && !inSvg) return open;
       const children = node.tagName === 'template' && node.content ? [...(node.content.children ?? []), ...(node.children ?? [])] : (node.children ?? []);
       const inner = RAW.has(node.tagName)
         ? children.map((child) => (child.type === 'text' ? child.value : toHtml(child, inSvg))).join('')

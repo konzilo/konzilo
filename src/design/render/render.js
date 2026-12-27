@@ -14,8 +14,8 @@
 // itself takes the sizes of the width it draws it at in place of the body's (imageSizes()), and so does a figure a part
 // passes through, by the room the parts it stands in leave it, whether it is drawn from the tree or through its slot
 // (withRoom()).
-import { allQuestions } from '../directives/accordion.js';
-import { serviceOf } from '../directives/actions.js';
+import { blockSlot } from '../../astro/block-slots.js';
+import { allQuestions } from '../../format/questions.js';
 import { contactOf } from '../directives/cards.js';
 import { iconHtml } from '../directives/icons.js';
 import { seriesItems } from '../../format/konzilo-components/items.js';
@@ -24,8 +24,9 @@ import { panelParts } from '../directives/panels.js';
 import { afterActions, sectionLayout, sectionParts } from '../../format/konzilo-components/section.js';
 import { surfaceOf } from '../directives/surfaces.js';
 import { breadcrumbProps } from '../frame/design-props.js';
-import { heroAttributes } from './hero-attributes.js';
+import { heroBand, heroHtml } from './hero.js';
 import { narrowestVersion, oneColor } from './one-color.js';
+import { actionLink, actionsRow, asideBlock, breakable, eyebrowLook, grouped, headingGroup, headingLook, headingsMenu, readingArea } from './pieces.js';
 import { LOGO, LOGOS, SERIES_ROWS, cornerToCorner, imageSizes, ratioFrom, teaserPictures } from '../images.js';
 import presentations from '../../format/konzilo-components/presentations.json' with { type: 'json' };
 import {
@@ -36,7 +37,7 @@ import { allElements, childElements, endOf, hasClass, retagged, topElements } fr
 import components from '../../format/konzilo-components.json' with { type: 'json' };
 
 // The components Konzilo draws, by their names.
-export const DIRECTIVES = Object.freeze(['hero', 'section', 'aside', 'callout', 'sidenote', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
+export const DIRECTIVES = Object.freeze(Object.keys(components));
 
 const within = (ctx, ground) => ({ ...ctx, ground });
 // What a part draws from its tree stands in it, `part`, besides the parts around it, `ctx.parts`, from the outermost in: a
@@ -295,9 +296,6 @@ const isComponent = (node) => {
 // An attribute of markerAttributes() as a hast property: data-konzilo-sign is dataKonziloSign.
 const hastName = (name) => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 
-// An address's words with a place to break after each @ and before each full stop, for a long address in a narrow card.
-const breakable = (text) => escapeText(text).replace(/@/g, '@<wbr>').replace(/\./g, '<wbr>.');
-
 // A link as written, with the contact fact where its words are a number or an address, and an address that may break.
 function contactLink(link) {
   const words = textOf(link);
@@ -307,7 +305,7 @@ function contactLink(link) {
 }
 
 // A contact on a person's card, from its paragraph: an item of its list of contacts with the paragraph's mark, its link
-// as written with the icon of its kind before its words, an address that may break (Card.astro, `person`).
+// as written with the icon of its kind before its words, an address that may break.
 function personContact(node) {
   const link = loneLink(node);
   const words = textOf(link);
@@ -466,12 +464,14 @@ export function withMark(html, block) {
 // A heading's attributes as the core wrote them, its id and its mark, under a class of the design's.
 const headingAttributes = (node) => attributesFrom(node, { omit: ['className'] });
 
-// A run of eyebrows and the heading after it, in a heading group, the heading as `drawn` where its part draws it itself.
-function headingGroup(eyebrows, heading, drawn = tag(heading.tagName, { class: 'kz-heading-group-heading', ...headingAttributes(heading) }, inner(heading))) {
-  return tag('hgroup', { class: 'kz-heading-group' },
-    eyebrows.map((eyebrow) => tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label', ...markOf(eyebrow) }, inner(eyebrow))),
-    drawn);
+// The same of a heading in a part with an id of its own, `anchor`, which wins over the heading's of the same name.
+function headingWithin(node, anchor) {
+  const { id, ...own } = headingAttributes(node);
+  return { id: id === anchor ? undefined : id, ...own };
 }
+
+// A block's words as a heading group takes them, with the block's mark.
+const wordsOf = (node) => ({ html: inner(node), attributes: markOf(node) });
 
 // A block passed through as the core wrote it; a figure of one picture in a part drawn from its tree, with
 // the sizes of the room the parts it stands in leave it, in place of the body's, since a tab, an answer or a panel may
@@ -492,7 +492,10 @@ export function renderBlocks(blocks, ctx) {
     if (isEyebrow(node)) {
       const run = [node];
       while (isEyebrow(blocks[at + 1])) run.push(blocks[(at += 1)]);
-      if (isHeading(blocks[at + 1])) out.push(headingGroup(run, blocks[(at += 1)]));
+      if (isHeading(blocks[at + 1])) {
+        const heading = blocks[(at += 1)];
+        out.push(headingGroup({ eyebrows: run.map(wordsOf), heading: { name: heading.tagName, html: inner(heading), attributes: headingAttributes(heading) } }));
+      }
       else out.push(...run.map((eyebrow) => tag('p', { 'data-konzilo-type': 'label', ...markOf(eyebrow) }, inner(eyebrow))));
       continue;
     }
@@ -573,33 +576,28 @@ function hero(attrs, blocks, ctx) {
   const eyebrows = blocks.filter(isEyebrow);
   const deck = blocks.find((node) => isElement(node, 'p') && !pictureOf(node)) ?? null;
   const rest = blocks.filter((node) => node !== breadcrumbs && node !== logo && node !== main && !eyebrows.includes(node) && node !== deck && directiveOf(node) !== 'breadcrumbs');
-  const behind = settings.picture === 'behind' && !!main;
-  const chosen = attrs.surface || (settings.surface === 'none' ? undefined : settings.surface);
-  const surface = behind ? `picture-${settings.overlay ?? 'dark'}` : chosen;
-  const side = main && !behind ? (['start', 'end', 'start-bleed', 'end-bleed'].includes(settings.picture) ? settings.picture : 'end') : undefined;
+  const { behind, side, surface } = heroBand(settings, { picture: !!main, surface: attrs.surface || undefined });
   const below = settings.h1 === 'below';
-  const group = tag(below ? 'div' : 'hgroup', { class: 'kz-heading-group' },
-    eyebrows.map((eyebrow) => tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label', ...markOf(eyebrow) }, inner(eyebrow))),
-    tag(below ? 'p' : 'h1', { class: 'kz-heading-group-heading', 'data-konzilo-type': settings.type ?? 'heading-1' }, escapeText(ctx.title)),
-    deck ? tag('p', { class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead', ...markOf(deck) }, inner(deck)) : '');
-  const band = placed(within(ctx, surface === 'page' ? undefined : surface), 'hero');
+  const group = headingGroup({
+    eyebrows: eyebrows.map(wordsOf),
+    heading: { name: below ? 'p' : 'h1', type: settings.type ?? 'heading-1', html: escapeText(ctx.title) },
+    deck: deck && wordsOf(deck),
+  }, below ? 'div' : 'hgroup');
+  const band = placed(within(ctx, surface), 'hero');
   const height = HERO_HEIGHTS.includes(attrs.height) ? attrs.height : settings.height;
-  return tag('section', {
-    class: 'kz-band kz-hero',
-    'data-konzilo-surface': surface === 'page' ? undefined : surface,
-    ...heroAttributes({ side, height, place: settings.place, align: settings.align }),
-  }, tag('div', { class: 'kz-band-content kz-hero-content' },
-    tag('div', { class: 'kz-hero-text' },
+  return heroHtml({ surface, side, height, place: settings.place, align: settings.align }, {
+    text: [
       // Where the H1 stands under the hero, the breadcrumbs stand before it there, which PageBody writes.
       breadcrumbs && !below ? withMark(breadcrumbsHtml(ctx), markOf(breadcrumbs)[BLOCK]) : '',
       logo ? drawnLogo(imageAttributes(logo), picture(logo, { class: 'kz-hero-logo', loading: 'eager', ...drawnSizes(imageAttributes(logo), ctx, 'hero-logo', { side }) }), LOGO_MASK.hero, logoColors(attrs.logoColors, components.hero.attributes.logoColors.values)) : '',
       group,
-      renderBlocks(rest, band)),
-    main && !behind ? tag('div', { class: 'kz-hero-media' }, picture(main, { loading: 'eager', ...drawnSizes(imageAttributes(main), ctx, 'hero', { side, height }) })) : ''),
-  // A picture behind is the band's, as Band draws it, after the text, which a screen reader meets first. It keeps the
-  // core's srcset, and its sizes is the band's, by the hero's height, where the core gives every image in a body the
-  // body's.
-  behind ? picture(main, { class: 'kz-band-picture', loading: 'eager', ...drawnSizes(imageAttributes(main), ctx, 'band', { height }) }) : '');
+      renderBlocks(rest, band),
+    ],
+    media: side ? picture(main, { loading: 'eager', ...drawnSizes(imageAttributes(main), ctx, 'hero', { side, height }) }) : '',
+    // A picture behind keeps the core's srcset, and its sizes is the band's, by the hero's height, where the core gives
+    // every image in a body the body's.
+    behind: behind ? picture(main, { class: 'kz-band-picture', loading: 'eager', ...drawnSizes(imageAttributes(main), ctx, 'band', { height }) }) : '',
+  });
 }
 
 // ---------- section ----------
@@ -628,7 +626,7 @@ export function groupEyebrows(html) {
       return `${html.slice(element.start, where)} class="${name}"${html.slice(where, element.end)}`;
     };
     out += html.slice(from, elements[at].start);
-    out += `<hgroup class="kz-heading-group">${elements.slice(at, next + 1).map((label) => classed(label, 'kz-heading-group-eyebrow')).join('')}${classed(heading, 'kz-heading-group-heading')}</hgroup>`;
+    out += grouped([elements.slice(at, next + 1).map((label) => classed(label, eyebrowLook().class)), classed(heading, headingLook().class)]);
     from = heading.end;
     at = next + 1;
   }
@@ -654,12 +652,8 @@ function callToAction(attrs, blocks, ctx, surface) {
     const node = text[index];
     if (isEyebrow(node) && isHeading(text[index + 1]) && index === at - 1) continue;
     if (index === at) {
-      // The section's own id wins over its heading's of the same name.
-      const { id, ...own } = headingAttributes(node);
       const eyebrow = isEyebrow(text[index - 1]) ? [text[index - 1]] : [];
-      words.push(tag('hgroup', { class: 'kz-heading-group' },
-        eyebrow.map((one) => tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label', ...markOf(one) }, inner(one))),
-        tag(node.tagName, { class: 'kz-heading-group-heading', 'data-konzilo-type': 'heading-3', id: id === attrs.anchor ? undefined : id, ...own }, inner(node))));
+      words.push(headingGroup({ eyebrows: eyebrow.map(wordsOf), heading: { name: node.tagName, type: 'heading-3', html: inner(node), attributes: headingWithin(node, attrs.anchor) } }));
     } else if (isElement(node, 'p') && !pictureOf(node)) words.push(outer(node));
     else words.push(renderBlocks([node], band));
   }
@@ -686,13 +680,12 @@ function section(attrs, blocks, ctx) {
   if (parts.head.length) {
     const head = parts.head.map((at) => blocks[at]);
     const heading = head.find((node) => isElement(node, 'h2'));
-    // The section's own id wins over its heading's of the same name.
-    const { id, ...own } = headingAttributes(heading);
     out.push(tag('header', { class: 'kz-section-head' },
-      tag('hgroup', { class: 'kz-heading-group' },
-        head.filter(isEyebrow).map((eyebrow) => tag('p', { class: 'kz-heading-group-eyebrow', 'data-konzilo-type': 'label', ...markOf(eyebrow) }, inner(eyebrow))),
-        tag('h2', { class: 'kz-heading-group-heading', 'data-konzilo-type': 'heading-2', id: id === attrs.anchor ? undefined : id, ...own }, inner(heading)),
-        parts.deck !== null ? tag('p', { class: 'kz-heading-group-deck', 'data-konzilo-type': 'lead', 'data-konzilo-deck': parts.deckLong ? 'long' : undefined, ...markOf(blocks[parts.deck]) }, inner(blocks[parts.deck])) : ''),
+      headingGroup({
+        eyebrows: head.filter(isEyebrow).map(wordsOf),
+        heading: { name: 'h2', type: 'heading-2', html: inner(heading), attributes: headingWithin(heading, attrs.anchor) },
+        deck: parts.deck === null ? null : { ...wordsOf(blocks[parts.deck]), long: parts.deckLong },
+      }),
       head.filter(isActions).map((node) => renderNested(node, band))));
   }
   // The body: each block as its slot drew it, the core's own drawing of it, where the core gave every block one, and
@@ -716,10 +709,7 @@ function aside(attrs, blocks, ctx) {
   return tag('aside', { class: 'kz-fact-box', id: attrs.anchor || undefined, 'data-konzilo-surface': plate },
     blocks.map((node) => {
       if (isEyebrow(node)) return tag('p', { class: 'kz-fact-box-label', 'data-konzilo-type': 'label', ...markOf(node) }, inner(node));
-      if (node === heading) {
-        const { id, ...own } = headingAttributes(node);
-        return tag(node.tagName, { class: 'kz-fact-box-heading', 'data-konzilo-type': 'heading-5', id: id === attrs.anchor ? undefined : id, ...own }, inner(node));
-      }
+      if (node === heading) return tag(node.tagName, { class: 'kz-fact-box-heading', 'data-konzilo-type': 'heading-5', ...headingWithin(node, attrs.anchor) }, inner(node));
       return renderBlocks([node], inside);
     }));
 }
@@ -745,7 +735,7 @@ function callout(attrs, blocks, ctx) {
   return tag('div', { class: 'kz-callout', role: 'note', 'data-konzilo-variant': status, 'data-konzilo-style': style, 'data-konzilo-surface': surface },
     tag('div', { class: 'kz-callout-heading' },
       iconHtml(STATUS_ICONS[status], 'kz-callout-icon', title ? ctx.words[status] : undefined),
-      eyebrows.length ? headingGroup(eyebrows, title, heading) : heading ?? tag('p', look, escapeText(ctx.words[status]))),
+      eyebrows.length ? headingGroup({ eyebrows: eyebrows.map(wordsOf), heading }) : heading ?? tag('p', look, escapeText(ctx.words[status]))),
     text === '' ? '' : tag('div', { class: 'kz-callout-content kz-body-text' }, text));
 }
 
@@ -801,18 +791,12 @@ function inBold(item, link) {
 }
 
 function actions(list) {
-  return tag('ul', { class: 'kz-actions', role: 'list', ...markOf(list) }, itemsOfList(list).map((item) => {
+  return actionsRow(itemsOfList(list).map((item) => {
     const link = [...walk(item)].find((node) => node.tagName === 'a');
     if (!link) return tag('li', markOf(item), inner(item));
-    const main = inBold(item, link);
-    const { class: _, href, ...own } = attributesFrom(link);
-    const label = escapeText(textOf(link).trim());
-    const known = serviceOf(href);
-    const values = { class: 'kz-action', href, ...own, 'data-konzilo-main-action': main ? '' : undefined };
-    return tag('li', markOf(item), known
-      ? tag('a', { ...values, 'data-konzilo-service': known.service }, iconHtml(known.icon), tag('span', { class: 'kz-action-label' }, label))
-      : tag('a', values, label));
-  }));
+    const { class: _, href, ...attributes } = attributesFrom(link);
+    return tag('li', markOf(item), actionLink({ href, words: textOf(link).trim(), main: inBold(item, link), attributes }));
+  }), markOf(list));
 }
 
 // A figure of Key Figures from a list item: the bold it begins with is the value, the words after it the label, before
@@ -932,9 +916,9 @@ function cards(attrs, blocks, ctx) {
   return renderBlocks(intro, ctx) + tag('div', { class: 'kz-card-grid kz-cards', ...(pictured ? sign : {}), ...series }, items.map((item) => card(item, options, ctx)));
 }
 
-// One item of a series. A person's card is Card's person variant: its heading is never a link over the card, and its
-// contacts, the paragraphs that are one link to a number or an address, stand together in its list of contacts, where
-// the first of them is written, each an ordinary link with its icon.
+// One item of a series. A person's card has a portrait above the name: its heading is never a link over the card, and
+// its contacts, the paragraphs that are one link to a number or an address, stand together in its list of contacts,
+// where the first of them is written, each an ordinary link with its icon.
 function card(item, { behind, symbol, navigation, people = false, actionCards, count }, ctx) {
   const blocks = [...item.before, ...item.blocks];
   const pictureBlock = blocks.find((node) => pictureOf(node));
@@ -1020,14 +1004,14 @@ function toc(attrs, blocks, ctx, { loader = '' } = {}) {
   const id = ctx.id('toc');
   const label = intro.length ? intro[0] : null;
   if (intro.length > 1) ctx.warn('a :::toc whose intro is more than its label; the rest is left out');
-  return tag('div', { class: 'kz-reading-area', 'data-konzilo-side': 'start', 'data-konzilo-stack': 'before' },
-    tag('div', { class: 'kz-reading-area-aside' }, tag('aside', { class: 'kz-aside-block', 'data-konzilo-sticky': 'true' },
-      tag('nav', { class: 'kz-toc', 'aria-labelledby': label ? id : undefined, 'aria-label': label ? undefined : ctx.words.contents, 'data-konzilo-type': 'small', 'data-konzilo-follow': '' },
-        label ? tag('p', { class: 'kz-toc-label', id, 'data-konzilo-type': 'heading-6', ...markOf(label) }, isElement(label, 'p') || isEyebrow(label) || directiveOf(label) === 'small' ? inner(label) : escapeText(textOf(label))) : '',
-        tag('ol', { role: 'list' }, items.filter((item) => item.heading.properties?.id !== undefined)
-          .map((item) => tag('li', {}, tag('a', { href: `#${item.heading.properties.id}` }, escapeText(textOf(item.heading).trim()))))),
-        loader))),
-    tag('div', { class: 'kz-reading-area-flow' }, items.map((item) => outer(item.heading) + renderBlocks(item.blocks, placed(ctx, 'toc')))));
+  const menu = headingsMenu(
+    items.filter((item) => item.heading.properties?.id !== undefined).map(({ heading }) => ({ id: heading.properties.id, words: escapeText(textOf(heading).trim()) })),
+    { label: label && { id, html: isElement(label, 'p') || isEyebrow(label) || directiveOf(label) === 'small' ? inner(label) : escapeText(textOf(label)), attributes: markOf(label) }, name: ctx.words.contents, loader },
+  );
+  return readingArea({ side: 'start' }, {
+    aside: asideBlock({ sticky: true }, menu),
+    flow: items.map((item) => outer(item.heading) + renderBlocks(item.blocks, placed(ctx, 'toc'))).join(''),
+  });
 }
 
 function choice(attrs, blocks, ctx) {
@@ -1092,10 +1076,6 @@ function draw(name, attributes, content, ctx, slotOf, { loader } = {}) {
   return RENDERERS[name](attributes ?? {}, children, { ...ctx, slotOf }, { loader });
 }
 
-// The name of the slot through which the core gives a component the node at `index` in its tree (the core's
-// blockSlot()).
-const slotName = (index) => `block-${index}`;
-
 /**
  * The slots a directive's component asks the core for, by name, in the order of its body: `block-<index>` for each
  * block at the top of its body it draws through its slot (throughSlot()), every block of a section's body. A component
@@ -1118,7 +1098,7 @@ export function blockSlots(name, attributes, content, ctx, { place } = {}) {
     return '';
   };
   draw(name, attributes, copy, { ...ctx, place, id: (prefix) => `${prefix}-0`, warn: () => {} }, slotOf);
-  return [...asked].sort(([a], [b]) => a - b).map(([index, where]) => (where === undefined ? { name: slotName(index) } : { name: slotName(index), place: where }));
+  return [...asked].sort(([a], [b]) => a - b).map(([index, where]) => (where === undefined ? { name: blockSlot(index) } : { name: blockSlot(index), place: where }));
 }
 
 /**
@@ -1135,7 +1115,7 @@ export function blockSlots(name, attributes, content, ctx, { place } = {}) {
  * @returns {string} Its HTML.
  */
 export function renderDirective(name, attributes, content, ctx, { slots = {}, block, loader, place } = {}) {
-  const names = new Map((content?.children ?? []).map((node, index) => [node, slotName(index)]));
+  const names = new Map((content?.children ?? []).map((node, index) => [node, blockSlot(index)]));
   const slotOf = (node) => (names.has(node) && Object.hasOwn(slots, names.get(node)) ? String(slots[names.get(node)] ?? '') : undefined);
   return withMark(draw(name, attributes, content, { ...ctx, place }, slotOf, { loader }), block);
 }

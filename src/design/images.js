@@ -604,9 +604,22 @@ function pictureDrawing(design, picture, { layout, side, ratio, height, count, b
 // the display width the editor gave it, in pixels, which each size is no wider than where the CSS
 // draws the picture no wider than its own width.
 export function pictureSizes(design, picture, { display = null, ...options } = {}) {
-  const { drawn, capped = false } = pictureDrawing(design, picture, options);
-  const sizes = sizesOf(drawn);
+  const { sizes, capped } = keptOf(design, [picture, options], () => {
+    const { drawn, capped = false } = pictureDrawing(design, picture, options);
+    return { sizes: sizesOf(drawn), capped };
+  });
   return capped && display ? sizesNoWider(sizes, display) : sizes;
+}
+
+// What `work` gives for a design by `key`, worked out once: a site draws the same few pictures, a
+// card's in a series of three, on page after page, and the widest of every place a series stands in
+// takes milliseconds. Like its measures, a design is not changed once it is made.
+const KEPT = new WeakMap();
+function keptOf(design, key, work) {
+  if (!KEPT.has(design)) KEPT.set(design, new Map());
+  const [kept, name] = [KEPT.get(design), JSON.stringify(key)];
+  if (!kept.has(name)) kept.set(name, work());
+  return kept.get(name);
 }
 
 // The display width the editor gave a picture, which the core writes into each of its `sizes` as
@@ -624,21 +637,6 @@ export function imageSizes(image, design, picture, options = {}) {
   const { srcset, sizes, width, height } = image ?? {};
   if (!srcset) return {};
   return { sizes: pictureSizes(design, picture, { ...options, ratio: ratioFrom(width, height), display: displayWidthOf(sizes) }) };
-}
-
-// The `sizes` of a picture behind a band's text, whatever the design: the band's width, the window's,
-// and in a hero of a `height`, `third`, `half`, `two-thirds` or `full`, as wide as its `ratio` makes
-// that share of the window's height where that is wider, which such a hero requires.
-export const bandPictureSizes = (options) => sizesOf(bandDrawing(options));
-
-// The proportions of the picture a `Band` or a `Hero` is given versions of, from the width and height
-// it requires with a `srcset`: its sizes follows them where the band is taller than they are. None
-// without a `srcset`.
-export function bandPictureRatio(component, { srcset, pictureWidth, pictureHeight }) {
-  if (!srcset) return undefined;
-  const ratio = ratioFrom(pictureWidth, pictureHeight);
-  if (ratio !== undefined) return ratio;
-  throw new TypeError(`A ${component} given a srcset requires pictureWidth and pictureHeight, its picture's own width and height, by which it works out the picture's sizes: give them from Astro's getImage(), as image.attributes.width and image.attributes.height`);
 }
 
 // ---------- The pictures made through getImage() ----------

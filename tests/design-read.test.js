@@ -43,6 +43,17 @@ test('reads a zip, with the files the design names and no other', async () => {
   assert.ok(files.get('typefaces/quay.woff2').equals(FONT));
 });
 
+test('takes a file by a plain name alone, and passes over one of any name that the design does not name', async () => {
+  const other = { 'Läs mig först.txt': 'Hej', '.gitignore': '*.bak', 'http:/elsewhere.example/a.svg': MARK, 'bild å.svg': MARK };
+  const { files } = await read(zip({ assets: { logo: 'mark.svg' } }, { 'mark.svg': MARK, ...other }, 'Min design (2)/'));
+  assert.deepEqual([...files.keys()], ['mark.svg']);
+  for (const address of ['http:/elsewhere.example/a.svg', 'bild å.svg']) {
+    const [said, ...more] = await refusals(zip({ values: { '--kz-page-background-light': `url("${address}")` } }, other));
+    assert.match(said, /, which is no path to a file of the design’s; .* with a to z, digits, hyphens, underscores and full stops alone in its names$/);
+    assert.deepEqual(more, []);
+  }
+});
+
 test('takes the paths from the design\'s file, wherever in the zip it lies', async () => {
   const { files } = await read(zip({ assets: { logo: 'mark.svg' } }, { 'mark.svg': MARK }, 'harbour/'));
   assert.deepEqual([...files.keys()], ['mark.svg']);
@@ -63,6 +74,50 @@ test('refuses what is no JSON, saying where', async () => {
   assert.deepEqual(await refusals(Buffer.from([0x7b, 0xff, 0x7d])), ['this is no design; choose the design’s file, a JSON file, or the zip that Konzilo Design exports']);
   assert.deepEqual(await refusals(''), ['this is no design; choose the design’s file, a JSON file, or the zip that Konzilo Design exports']);
   assert.deepEqual(await refusals('[]'), ['this is no design; choose the design’s file, a JSON file, or the zip that Konzilo Design exports']);
+});
+
+test('refuses a design\'s file nested without end, or larger than a design is, and throws at none', async () => {
+  const nested = (depth, inner = '') => `${'['.repeat(depth)}${inner}${']'.repeat(depth)}`;
+  const shape = ['this is no design; choose the design’s file, a JSON file, or the zip that Konzilo Design exports'];
+  // The design is the first thing that holds another, and `tool` the second.
+  assert.equal((await read(`{"konzilo":"0.45","tool":{"a":${nested(48)}}}`)).refusals, undefined);
+  assert.deepEqual(await refusals(`{"konzilo":"0.45","tool":{"a":${nested(49)}}}`), shape);
+  for (const parts of [`"tool":{"a":${nested(100_000)}}`, `"settings":{"header":{"identity":${nested(100_000)}}}`, `"values":{"--kz-space-band":${nested(100_000)}}`, `"assets":{"logo":${nested(100_000)}}`]) {
+    assert.deepEqual(await refusals(`{"konzilo":"0.45",${parts}}`), shape);
+  }
+  assert.deepEqual(await refusals(nested(100_000)), shape);
+
+  const large = ['the design’s file comes to more than 5 MB; take out what a design tool keeps under ‘tool’, which Konzilo does not read'];
+  assert.deepEqual(await refusals(json({ tool: { a: 'a'.repeat(5 * 1024 * 1024) } })), large);
+  // A small file that is a large one as Konzilo writes it, each part on a line of its own.
+  assert.deepEqual(await refusals(`{"konzilo":"0.45","tool":{"a":${nested(40, `1${',1'.repeat(200_000)}`)}}}`), large);
+  // Many faults are as many refusals.
+  const values = Object.fromEntries(Array.from({ length: 200_000 }, (_, index) => [`--kz-none-${index}`, '']));
+  assert.equal((await read(json({ values }))).refusals.length, 200_000);
+});
+
+// A design comes from whoever has the file, and is read while nobody else is answered.
+test('reads a design four times as large in no more than its share of the time, whatever it holds', async () => {
+  const nested = (depth) => json({ values: { '--kz-page-fill-light': `${'var(--kz-type-base,'.repeat(depth)}1px${')'.repeat(depth)}` } });
+  // Many faults, and as many of the one that is told once.
+  const many = (count) => json({ assets: { typefaces: [...Array(count).fill(1), ...Array(count).fill({ license: 'konzilo-default/a' })] } });
+  const least = async (bytes) => {
+    const took = [];
+    for (let time = 0; time < 3; time += 1) {
+      const from = performance.now();
+      await read(bytes);
+      took.push(performance.now() - from);
+    }
+    return Math.min(...took);
+  };
+  for (const design of [nested, many]) {
+    const [small, large] = [await least(design(10_000)), await least(design(40_000))];
+    // Four times as much to read, and what no reading is without; a walk through all before it for each
+    // thing read takes sixteen times as long.
+    assert.ok(large < 8 * small + 100, `${Math.round(small)} ms and ${Math.round(large)} ms`);
+  }
+  assert.deepEqual(await refusals(nested(10_000)), ['the value ‘--kz-page-fill-light’ is longer than 10,000 characters; write a shorter one']);
+  assert.deepEqual(await refusals(nested(200)), ['the value ‘--kz-page-fill-light’ has more than 100 brackets inside one another; write it with fewer']);
 });
 
 test('refuses a design made for a newer release, naming the release it needs, and says nothing more of it', async () => {

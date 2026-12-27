@@ -6,7 +6,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { coreVersion } from '../archive/version.js';
-import { designText, inOrder } from './files.js';
+import { designText, inOrder, isTooDeep } from './files.js';
 import { DEFAULT_DESIGN } from './whole.js';
 
 /**
@@ -74,7 +74,7 @@ export function designTextForward(text, { runs = runningRelease(), steps = DESIG
   } catch {
     return null;
   }
-  if (!namesRelease(design) || !['values', 'settings', 'assets'].every((part) => design[part] === undefined || isObject(design[part]))) return null;
+  if (isTooDeep(design) || !namesRelease(design) || !['values', 'settings', 'assets'].every((part) => design[part] === undefined || isObject(design[part]))) return null;
   const by = [];
   let brought = design;
   for (const step of between(design, runs, steps)) {

@@ -476,7 +476,7 @@ Two  spaces and a	tab stay, as typed.
 
 ### Headings
 
-A heading is ATX, `##` to `######` and a space, at levels 2 to 6; level 1 is the page's title, never in the body. Its text takes the inline elements but the line break and the footnote mark. An anchor, which a link can lead to, is an empty raw `<a>` with its id before the text, of lowercase letters `a` to `z`, digits, hyphens and underscores; the site gives the heading that id. No two headings of a post hold one anchor, and none takes an id of the footnotes', `footnote-label` or one starting `user-content-fn`, since a link to it would land elsewhere.
+A heading is ATX, `##` to `######` and a space, at levels 2 to 6; level 1 is the page's title, never in the body, where Konzilo's component `hero` alone draws it, once on a page ([`docs/site-design.md`](docs/site-design.md#how-a-page-is-drawn)). Its text takes the inline elements but the line break and the footnote mark. An anchor, which a link can lead to, is an empty raw `<a>` with its id before the text, of lowercase letters `a` to `z`, digits, hyphens and underscores; the site gives the heading that id. No two headings of a post hold one anchor, and none takes an id of the footnotes', `footnote-label` or one starting `user-content-fn`, since a link to it would land elsewhere.
 
 ```markdown body
 ## <a id="the-start"></a>The start
@@ -1832,7 +1832,7 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
 - **A file in the folder that the design does not name** stays in the source, and the build leaves it out.
 - **It is the same in every language.**
 
-A design outside a site is a zip of `design.json` and the files it names, or `design.json` alone. The design is the `design.json` nearest the top of the zip, and paths are read from there. A zip holds at most 500 files, which unpack to at most 50 MB, and none whose name leads out of its folder. A typeface is a WOFF2, a picture an SVG, PNG, JPEG or WebP, and a licence plain text, with no ending or `.txt` or `.md`: each is told by its bytes, not by its name.
+A design outside a site is a zip of `design.json` and the files it names, or `design.json` alone. The design is the `design.json` nearest the top of the zip, and paths are read from there. A zip holds at most 500 files, which unpack to at most 50 MB, and none whose name leads out of its folder. `design.json` holds at most 5 MB, as Konzilo writes it, with nothing nested deeper than 50 levels, and a value at most 10,000 characters, with no more than 100 brackets inside one another. Each file a design names, an address in a value too, is named by its path from `design.json`, whose names hold the letters a to z, large or small, digits, `-`, `_` and `.` alone and do not begin with a full stop, and none stands in a folder `konzilo-default`, which Konzilo keeps for what a design takes from its default design. A file the design does not name may have any name, and is not taken in. A typeface is a WOFF2, a picture an SVG, PNG, JPEG or WebP, and a licence plain text, with no ending or `.txt` or `.md`: each is told by its bytes, not by its name.
 
 ### The service registry
 
