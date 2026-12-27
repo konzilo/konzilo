@@ -326,7 +326,7 @@
   /* In column B of a footer whose text stands at the end, they wrap from the end, a separator after each,
      overhanging the box's end, as the cell's own links do. */
   @container (inline-size > 37.5rem) {
-    .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons) { justify-content: flex-end; margin-inline: -0.0625rem calc(-1 * var(--kz-footer-separator)); clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem); }
+    .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons) { justify-content: flex-end; margin-inline: 0 calc(-1 * var(--kz-footer-separator)); clip-path: inset(-0.25rem calc(var(--kz-footer-separator) - 0.25rem) -0.25rem -0.25rem); }
     .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies, .kz-consent-buttons):dir(rtl) { clip-path: inset(-0.25rem -0.25rem -0.25rem calc(var(--kz-footer-separator) - 0.25rem)); }
     .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies li, .kz-consent-secondary)::before { content: none; }
     .kz-footer[data-konzilo-b-align="end"] [data-konzilo-column="B"] :is(.kz-consent-policies li, .kz-consent-secondary)::after { content: "•"; display: inline-block; inline-size: var(--kz-footer-separator); text-align: center; color: var(--kz-text-muted); }
