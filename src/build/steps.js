@@ -10,6 +10,7 @@
 import { constants, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { DESIGN_PATH } from '../design/files.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
 import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure, named, say } from '../intake/words.js';
@@ -46,19 +47,19 @@ const messageOf = (core, own, notes) => {
 
 // The source's files in `folder` the steps run over, each { path, text, from }, `from` the step
 // `reached`: every current file where the site's steps have something to run, `own`, else the
-// settings alone, which the core's steps alone change.
+// settings alone, beside the site's design, which the core's steps alone change.
 function filesIn(folder, own, reached) {
-  if (own) return sourceFilesIn(folder).map(({ path, contents }) => ({ path, text: contents, from: reached }));
-  const settings = join(folder, SETTINGS);
-  return existsSync(settings) ? [{ path: SETTINGS, text: readFileSync(settings, 'utf8'), from: reached }] : [];
+  const alone = (path) => (existsSync(join(folder, path)) ? [{ path, text: readFileSync(join(folder, path), 'utf8'), from: reached }] : []);
+  const files = own ? sourceFilesIn(folder).map(({ path, contents }) => ({ path, text: contents, from: reached })) : alone(SETTINGS);
+  return [...files, ...alone(DESIGN_PATH)];
 }
 
 // The core's pass over `files` (core-steps.js), which runs at every build, before the site's steps:
 // { files, changed, notes }, `files` as given, each with the text the core's steps left it, which
 // the site's steps are given, `changed` each file they changed, { path, text, by }, and `notes`
 // what they could not bring forward.
-function corePass(files, site) {
-  const { changed, notes } = coreSteps(files, site);
+function corePass(files, site, designSteps) {
+  const { changed, notes } = coreSteps(files, site, { designSteps });
   const texts = new Map(changed.map(({ at, text }) => [at, text]));
   return {
     files: files.map((file, at) => (texts.has(at) ? { ...file, text: texts.get(at) } : file)),
@@ -71,10 +72,11 @@ function corePass(files, site) {
 // in use, as checked. `check(changed)`: what the intake refuses with `changed`, each { path, text },
 // in place of the files at those paths, as intakeCheck() gives it. `save({ files, message })`: one
 // commit of `files`, each { path, text, sha }, `sha` the version it was read at, null for a file to
-// make, giving { saved: true }, or { conflict: true } where another save came first.
+// make, giving { saved: true }, or { conflict: true } where another save came first. `designSteps`: the
+// core's steps for a design, else its own (src/design/steps.js).
 //
-// The core's own steps run first, at every build, over the settings alone where the site's steps
-// have nothing to run, and their changes go in the same save; the record of the step reached is the
+// The core's own steps run first, at every build, over the settings and the design alone where the
+// site's steps have nothing to run, and their changes go in the same save; the record of the step reached is the
 // site's steps' alone. What the core's steps could not bring forward the save's message names; the
 // intake warns of what it leaves at every build until an Admin puts it right.
 //
@@ -83,7 +85,7 @@ function corePass(files, site) {
 // { saved: true } once the steps' save is made, { conflict: true } where another save came first,
 // which a build meets by running the steps again over the source as it then stands, or { failure },
 // why the build makes no release.
-export function contentSteps({ runner, site, check, save }) {
+export function contentSteps({ runner, site, check, save, designSteps }) {
   return async ({ folder, versions, previous }) => {
     let steps;
     let reached;
@@ -97,12 +99,12 @@ export function contentSteps({ runner, site, check, save }) {
     const highest = lastStep(steps);
     if (reached > highest) return { failure: stepsAhead(reached, highest) };
     const own = reached < highest;
-    const core = corePass(filesIn(folder, own, reached), site());
+    const core = corePass(filesIn(folder, own, reached), site(), designSteps);
     if (!own && core.changed.length === 0) return { ran: false };
     let forwarded = { changed: [] };
     if (own) {
       try {
-        forwarded = await runner.forward(core.files, site());
+        forwarded = await runner.forward(core.files.filter(({ path }) => path !== DESIGN_PATH), site());
       } catch (error) {
         if (error instanceof StepsRefused) return { failure: stepsRefused(error.message) };
         throw error;

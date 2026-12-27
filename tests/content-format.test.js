@@ -59,7 +59,7 @@ const shown = {
     embed: /<figure class="kz-embed" data-embed="youtube"/,
     image: /<figure><img[^>]*src="\/_astro\/quay-3f9a1c2b7d\.[^"]*\.webp"[^>]*><figcaption>/,
     gallery: /<figure class="kz-gallery"><figure>.*<figcaption>A farm in summer<\/figcaption><\/figure>/s,
-    'post-list': /<ul class="post-list">.*<a href="\/harbour-lights\/">Harbour lights &amp; lanterns<\/a>/s,
+    'post-list': /<div class="kz-post-list" data-konzilo-presentation="rows">.*<a class="kz-content-link" href="\/harbour-lights\/">The keepers of the lanterns<\/a>/s,
     form: /<form class="kz-form" id="konzilo-form-contact" method="post" action="\/_konzilo\/forms\/contact"/,
     'inline-math': /a formula, <math><semantics>.*<annotation encoding="application\/x-tex">\\pi r\^2<\/annotation><\/semantics><\/math>/s,
     'block-math': /<div class="kz-math"><math display="block"[^>]*><semantics>.*<annotation encoding="application\/x-tex">a\^2 \+ b\^2 = c\^2<\/annotation><\/semantics><\/math><\/div>/s,

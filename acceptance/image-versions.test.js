@@ -95,7 +95,7 @@ describe('a body\'s image, as a browser loads it from the site template\'s demo 
   // In a window `width` wide at a screen's `density`: the width the page draws the first image
   // at, the width of the version the browser shows, by the srcset's descriptor, every width in
   // its srcset, and the widths of its versions the browser asked for.
-  async function loaded(engine, { width, density, image: chosen = (page) => page.locator('article figure:not(.kz-gallery) > button > img').first() }) {
+  async function loaded(engine, { width, density, image: chosen = (page) => page.locator('.kz-article-body figure:not(.kz-gallery) > button > img').first() }) {
     const browser = await ENGINES[engine].launch();
     try {
       const context = await browser.newContext({ viewport: { width, height: 800 }, deviceScaleFactor: density });
@@ -131,34 +131,36 @@ describe('a body\'s image, as a browser loads it from the site template\'s demo 
     }
   }
 
+  // At 384 px the page draws the image 348 px wide, just below a version's width, which each engine
+  // then chooses, whatever it does between two.
   for (const engine of Object.keys(ENGINES)) {
     test(`${engine}: loads the version nearest the drawn width in a narrow window, not the widest, and one twice as wide at density 2`, async () => {
-      const single = await loaded(engine, { width: 400, density: 1 });
-      assert.ok(single.drawn <= 400, `drawn at ${single.drawn} px`);
-      assert.deepEqual(single.widths, [480, 800, 1200, 1600], 'the demo content\'s masters are 1600 px wide');
-      assert.equal(single.shown, 480, `at density 1: ${JSON.stringify(single)}`);
-      assert.deepEqual(single.asked, [480], 'and no other version of it');
+      const single = await loaded(engine, { width: 384, density: 1 });
+      assert.ok(single.drawn <= 384, `drawn at ${single.drawn} px`);
+      assert.deepEqual(single.widths, [360, 509, 720, 1018, 1600], 'the demo content\'s masters are 1600 px wide');
+      assert.equal(single.shown, 360, `at density 1: ${JSON.stringify(single)}`);
+      assert.deepEqual(single.asked, [360], 'and no other version of it');
 
-      const double = await loaded(engine, { width: 400, density: 2 });
-      assert.equal(double.shown, 800, `at density 2: ${JSON.stringify(double)}`);
-      assert.deepEqual(double.asked, [800], 'and no other version of it');
+      const double = await loaded(engine, { width: 384, density: 2 });
+      assert.equal(double.shown, 720, `at density 2: ${JSON.stringify(double)}`);
+      assert.deepEqual(double.asked, [720], 'and no other version of it');
     });
   }
 
   for (const engine of Object.keys(ENGINES)) {
     test(`${engine}: draws a figure with a display width at that width, sharp at density 2 by its full pixels, and no wider a version than it needs at density 1`, async () => {
-      const figure = (page) => page.locator(`article figure > button > img[alt="${FIGURE.alt}"]`);
+      const figure = (page) => page.locator(`.kz-article-body figure > button > img[alt="${FIGURE.alt}"]`);
       const dense = await loaded(engine, { width: 1200, density: 2, image: figure });
       assert.deepEqual(dense.attributes, ['632', '400'], 'its width and height at its display width');
       assert.equal(dense.drawn, 632, `drawn at ${dense.drawn} px`);
-      assert.deepEqual(dense.widths, [480, 800, 1264], 'every version up to its master\'s');
+      assert.deepEqual(dense.widths, [360, 509, 720, 1018, 1264], 'every version up to its master\'s');
       assert.equal(dense.shown, 1264, `its full pixels at density 2: ${JSON.stringify(dense)}`);
       assert.deepEqual(dense.asked, [1264], 'and no other version of it');
 
       const plain = await loaded(engine, { width: 1200, density: 1, image: figure });
       assert.equal(plain.drawn, 632);
-      assert.equal(plain.shown, 800, `its sizes say it is drawn no wider than 632 px: ${JSON.stringify(plain)}`);
-      assert.deepEqual(plain.asked, [800], 'and no other version of it');
+      assert.equal(plain.shown, 720, `its sizes say it is drawn no wider than 632 px: ${JSON.stringify(plain)}`);
+      assert.deepEqual(plain.asked, [720], 'and no other version of it');
     });
   }
 });

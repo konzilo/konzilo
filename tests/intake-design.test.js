@@ -1,0 +1,173 @@
+// The site's design on its way from the source repository to the content folder, which the site is
+// built from (ADR 0100): it goes there whole, one the site cannot be drawn in is refused and the last
+// one stays, and only an Admin's change to it is taken.
+
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { demoSource } from '../src/demo-source.js';
+import { siteDesign, wholeDesign } from '../src/design/index.js';
+import { sourceFilesIn, writeContent } from '../src/intake/content-folder.js';
+import { designIn } from '../src/intake/design.js';
+import { siteDescription } from '../src/site-description.js';
+import { run, sourcePost, written } from './lib/intake.js';
+
+const description = {
+  language: 'en_GB',
+  images: { smallestWidth: 10, displayWidth: 10 },
+  types: { story: { label: 'Article', plural: 'Articles', collection: 'articles', address: '/{slug}/', elements: ['paragraph'] } },
+};
+const FONT = readFileSync(new URL('../src/design/default/typefaces/MonaSansMono-VF.woff2', import.meta.url));
+const VALUE = '--kz-page-text-light';
+const design = (value = '#123456', more = {}) => `${JSON.stringify({ konzilo: '0.45', values: { [VALUE]: value }, ...more }, null, 2)}\n`;
+const FACE = { family: 'Quay', weight: '400', upright: 'typefaces/quay.woff2', license: 'typefaces/OFL.txt' };
+const withFace = { 'design/design.json': design('#123456', { assets: { typefaces: [FACE] } }), 'design/typefaces/quay.woff2': FONT, 'design/typefaces/OFL.txt': 'The licence.\n' };
+const FILES = ['design/design.json', 'design/typefaces/OFL.txt', 'design/typefaces/quay.woff2'];
+
+describe('the site\'s design', () => {
+  let folder;
+  let count = 0;
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'konzilo-intake-design-'));
+  });
+  after(() => rmSync(folder, { recursive: true, force: true }));
+
+  const newFolder = (files = {}) => {
+    const root = join(folder, String(count += 1));
+    mkdirSync(root, { recursive: true });
+    for (const [path, contents] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), contents);
+    }
+    return root;
+  };
+  // A run over a checkout of `files`, as the command makes one.
+  const taken = async (files, options = {}) => {
+    const checkout = newFolder(files);
+    return run(Object.fromEntries(sourceFilesIn(checkout).map(({ path, contents }) => [path, contents])), description, { design: await designIn(checkout), ...options });
+  };
+  const ofDesign = (result) => Object.keys(written(result)).filter((path) => path.startsWith('design/'));
+
+  test('goes to the content folder with every file it names, byte for byte, and with none it does not', async () => {
+    const result = await taken({ ...withFace, 'design/notes.txt': 'Not the design\'s.' });
+    assert.deepEqual(ofDesign(result), FILES);
+    assert.deepEqual(result.refusals, []);
+    assert.ok(FONT.equals(written(result)['design/typefaces/quay.woff2']));
+    assert.equal(String(written(result)['design/design.json']), withFace['design/design.json']);
+  });
+
+  test('is no text the intake reads as a source file', () => {
+    assert.deepEqual(sourceFilesIn(newFolder({ ...withFace, 'settings.json': '{}' })).map(({ path }) => path), ['settings.json']);
+  });
+
+  test('is none where the source holds none, and leaves the content folder with it', async () => {
+    const content = newFolder();
+    const site = siteDescription(description);
+    const first = await taken(withFace);
+    writeContent(content, site, first);
+    assert.ok(existsSync(join(content, 'design/typefaces/quay.woff2')));
+    const second = await taken({}, { ledger: first.ledger });
+    assert.deepEqual(writeContent(content, site, second).removed, FILES);
+    assert.equal(existsSync(join(content, 'design')), false);
+  });
+
+  test('is written with its file last, so that what reads it finds every file it names', async () => {
+    const { written: paths } = writeContent(newFolder(), siteDescription(description), await taken(withFace));
+    assert.deepEqual(paths.filter((path) => path.startsWith('design/')), [...FILES.slice(1), FILES[0]]);
+  });
+
+  test('one with a fault is refused by name, and the last one stays', async () => {
+    const content = newFolder();
+    const site = siteDescription(description);
+    const first = await taken(withFace);
+    writeContent(content, site, first);
+    const broken = await taken({ ...withFace, 'design/design.json': design('red;') }, { ledger: first.ledger });
+    assert.deepEqual(broken.refusals.map(({ file, name }) => [file, name]), [['design/design.json', 'refusal.design-value-mark']]);
+    assert.deepEqual(ofDesign(broken), []);
+    assert.deepEqual(writeContent(content, site, broken).removed, []);
+    assert.equal(readFileSync(join(content, 'design/design.json'), 'utf8'), withFace['design/design.json']);
+    // And it stays for as long as the fault does.
+    const again = await taken({ 'design/design.json': design('red;') }, { ledger: broken.ledger });
+    assert.deepEqual(again.keep, FILES);
+  });
+
+  test('a fault of the design\'s takes nothing from the posts beside it', async () => {
+    const result = await taken({ 'design/design.json': '{', 'articles/aaaaaaaaaaaa.md': sourcePost({ title: 'A', slug: 'a', status: 'published' }, 'Text.') });
+    assert.deepEqual(result.refusals.map(({ name }) => name), ['refusal.design-json']);
+    assert.ok(Object.hasOwn(written(result), 'articles/a.md'));
+  });
+
+  test('is an Admin\'s alone to change, to add to and to take away', async () => {
+    const editor = { by: 'editor@example.com', admin: false };
+    const first = await taken(withFace);
+    const theirs = (result) => result.refusals.map(({ file, name }) => [file, name]);
+    const held = [['design/design.json', 'refusal.admin-file']];
+    const changed = await taken({ ...withFace, 'design/design.json': design('#654321', { assets: { typefaces: [FACE] } }) }, { ledger: first.ledger, changes: { 'design/design.json': editor } });
+    assert.deepEqual(theirs(changed), held);
+    assert.deepEqual(changed.keep, FILES);
+    const swapped = await taken({ ...withFace, 'design/typefaces/OFL.txt': 'Another.\n' }, { ledger: first.ledger, changes: { 'design/typefaces/OFL.txt': editor } });
+    assert.deepEqual(theirs(swapped), [['design/typefaces/OFL.txt', 'refusal.admin-file']]);
+    const gone = await taken({}, { ledger: first.ledger, changes: { 'design/design.json': editor } });
+    assert.deepEqual(theirs(gone), held);
+    assert.deepEqual(gone.keep, FILES);
+    assert.deepEqual(theirs(await taken(withFace, { ledger: first.ledger, changes: { 'design/design.json': editor } })), [], 'as it was last accepted, whoever touched it');
+    assert.deepEqual(theirs(await taken(withFace, { changes: { 'design/design.json': { by: 'admin@example.com', admin: true } } })), []);
+  });
+
+  test('one an Admin took away does not come back by another\'s hand', async () => {
+    const editor = { by: 'editor@example.com', admin: false };
+    const first = await taken(withFace);
+    const gone = await taken({}, { ledger: first.ledger, changes: { 'design/design.json': { by: 'admin@example.com', admin: true } } });
+    assert.deepEqual(gone.refusals, []);
+    const back = await taken(withFace, { ledger: gone.ledger, changes: { 'design/design.json': editor } });
+    assert.deepEqual(back.refusals.map(({ name }) => name), ['refusal.admin-file']);
+    assert.deepEqual(back.keep, []);
+  });
+
+  test('a change no one is known to have made waits, and says so of the design alone', async () => {
+    const waiting = await taken(withFace, { changes: { 'design/design.json': { admin: false, unconfirmed: 'c0ffee' } } });
+    assert.deepEqual(waiting.refusals, []);
+    assert.deepEqual(waiting.unconfirmed, [{ file: 'design/design.json', commit: 'c0ffee' }]);
+  });
+
+  // Konzilo's own demo content, on a site as `konzilo new-site` makes one.
+  test('leaves every post as it was, whichever design the site has', async () => {
+    const template = new URL('../site-template/', import.meta.url);
+    const site = JSON.parse(readFileSync(new URL('files/site-description.json', template), 'utf8'));
+    const now = new Date('2026-12-01T08:00:00Z');
+    const demo = Object.fromEntries(demoSource(siteDescription(site), fileURLToPath(new URL('demo-content', template)), { now }).map(({ path, content }) => [path, content]));
+    const drawnIn = async (files) => run(demo, site, { now, design: files === null ? null : await designIn(newFolder(files)) });
+    // Every file but the design's own and the ledger, which remembers it.
+    const beside = ({ files }) => files.filter(({ path }) => !path.startsWith('design/') && path !== '.post-ids.json');
+    const [none, ...others] = [await drawnIn(null), await drawnIn(withFace), await drawnIn({ 'design/design.json': design('clamp(1rem, 2vw, 3rem)') })];
+    assert.deepEqual(none.refusals, []);
+    assert.ok(none.files.some(({ path }) => path.startsWith('articles/')), 'the demo has articles');
+    for (const other of others) {
+      assert.deepEqual([other.refusals, other.warnings], [none.refusals, none.warnings]);
+      assert.ok(ofDesign(other).length > 0);
+      assert.deepEqual(beside(other), beside(none));
+    }
+  });
+
+  test('is what the site is drawn in, whole, and Konzilo\'s own where the site has none', async () => {
+    const root = newFolder();
+    writeContent(join(root, 'content'), siteDescription(description), await taken(withFace));
+    const drawn = siteDesign(root);
+    const whole = wholeDesign(JSON.parse(withFace['design/design.json']));
+    assert.deepEqual({ ...drawn, files: undefined }, { ...whole, files: undefined });
+    assert.equal(drawn.values[VALUE], '#123456');
+    assert.equal(drawn.files['typefaces/quay.woff2'], join(root, 'content/design/typefaces/quay.woff2'));
+    for (const [path, file] of Object.entries(drawn.files)) assert.ok(statSync(file).isFile(), path);
+    assert.ok(drawn.files['konzilo-default/typefaces/STIXTwoMath-Regular.woff2'].endsWith('/src/design/default/typefaces/STIXTwoMath-Regular.woff2'));
+    assert.equal(siteDesign(newFolder()).assets.logo, 'logo.svg');
+  });
+
+  test('leads a picture a value names to its file', async () => {
+    const root = newFolder({ 'content/design/design.json': design('url("marks/a.svg")'), 'content/design/marks/a.svg': '<svg/>' });
+    assert.equal(siteDesign(root).files['marks/a.svg'], join(root, 'content/design/marks/a.svg'));
+  });
+});

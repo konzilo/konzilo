@@ -82,4 +82,23 @@ It stands under ten degrees for about an hour before it sets, and [the shadows](
 ![A landscape at noon](../media/northern-islands-and-the-meadow-d1cb95f9d6.webp)
 Three times of the day
 
+::::aside{anchor="in-short"}
+
+::eyebrow[In short]
+
+## A fact box
+
+What a reader may want at hand, beside the text or in it.
+
+:::list{type="values"}
+
+- Open
+  - Every day from nine to five
+- Where
+  - By the old bridge
+
+:::
+
+::::
+
 [^1]: A footnote's text.

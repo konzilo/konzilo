@@ -234,6 +234,9 @@ describe('the build of a site\'s body styles for the field', () => {
       const typeface = readFileSync(join(core, 'src/design/default/typefaces/MonaSans-VF.woff2')).toString('base64');
       assert.ok(css.includes(`src: url("data:font/woff2;base64,${typeface}") format("woff2")`));
       assert.match(css, /\.kz-body-text:is\(\.kz-site-body/);
+      // An article's headings, a step smaller than a page's, on the text an article's field marks as one.
+      const headings = (within) => ['h2', 'h3', 'h4'].map((name) => new RegExp(`${within}[^{}]* ${name}[^{}]*\\{[^}]*font-size: ?var\\(--kz-type-(heading-\\d)-size\\)`).exec(css)?.[1]);
+      assert.deepEqual(headings('\\.kz-article-body\\.kz-body-text'), ['heading-3', 'heading-4', 'heading-5']);
       // `url(%23a)` is a drawing's own reference to a part of itself, inside a data address.
       assert.doesNotMatch(css, /url\((?!"?data:|%23)/, 'every file it names is held in it');
     } finally {

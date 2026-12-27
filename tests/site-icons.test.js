@@ -203,13 +203,15 @@ describe('the icons a build makes from the site icon', () => {
     }
   });
 
-  test('the manifest names the site by its title and holds both PNG icons', () => {
+  test('the manifest names the site by its title, holds both PNG icons and has the design\'s brand colour and page background', () => {
     assert.deepEqual(JSON.parse(svg.icons['site.webmanifest']), {
       name: 'Lantern & Co',
       icons: [
         { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
       ],
+      theme_color: '#0f5c4d',
+      background_color: '#ffffff',
     });
   });
 
@@ -246,7 +248,7 @@ describe('the icons a build makes from the site icon', () => {
   });
 
   test('without a title, the manifest has no name', () => {
-    assert.deepEqual(Object.keys(JSON.parse(png.icons['site.webmanifest'])), ['icons']);
+    assert.deepEqual(Object.keys(JSON.parse(png.icons['site.webmanifest'])), ['icons', 'theme_color', 'background_color']);
   });
 
   test('a site built below a base writes the icons at its root and links them, and the manifest its icons, below the base', () => {
@@ -262,10 +264,10 @@ describe('the icons a build makes from the site icon', () => {
     for (const [path, html] of Object.entries(none.pages)) assert.deepEqual(linked(html), [], path);
   });
 
-  test('a site that names no colour tokens has no theme-color, and nothing but its search and sharing tags, its links and the page\'s script after its title', () => {
+  test('a site that names no colour tokens has the default design\'s brand colour as its theme-color, and nothing but that, its search and sharing tags, its links, the design\'s style and the page\'s script after its title', () => {
     for (const built of [svg, png, preview, none]) {
       for (const [path, html] of Object.entries(built.pages)) {
-        assert.deepEqual(themeColours(html), [], path);
+        assert.deepEqual(themeColours(html), ['#0f5c4d'], path);
         assert.match(html, /<\/title>(?:<(?:meta|link) [^>]*>|<script type="application\/ld\+json">[^<]*<\/script>)*<script [^>]*><\/script><\/head>/, path);
       }
     }
@@ -438,7 +440,7 @@ describe('the dev server', () => {
     return { status: response.status, type: response.headers.get('content-type'), bytes: Buffer.from(await response.arrayBuffer()) };
   };
 
-  test('answers each icon and the manifest with its type, the same bytes a build writes, and the start page links them', async () => {
+  test('answers each icon and the manifest with its type, the same bytes a build writes but for the manifest\'s colours, which a build reads from the pages it has written, and the start page links them', async () => {
     const types = {
       'favicon.ico': 'image/x-icon',
       'icon.svg': 'image/svg+xml',
@@ -447,7 +449,10 @@ describe('the dev server', () => {
       'icon-512.png': 'image/png',
       'site.webmanifest': 'application/manifest+json',
     };
-    for (const name of ICONS) assert.deepEqual(await answer(name), { status: 200, type: types[name], bytes: built.icons[name] }, name);
+    for (const name of ICONS.filter((one) => one !== 'site.webmanifest')) assert.deepEqual(await answer(name), { status: 200, type: types[name], bytes: built.icons[name] }, name);
+    const { theme_color: _brand, background_color: _ground, ...manifest } = JSON.parse(built.icons['site.webmanifest']);
+    const { bytes, ...answered } = await answer('site.webmanifest');
+    assert.deepEqual([answered, JSON.parse(bytes)], [{ status: 200, type: types['site.webmanifest'] }, manifest]);
     const page = await (await fetch(`${origin}/`)).text();
     assert.deepEqual(linked(page).map((link) => link.href), ['/favicon.ico', '/icon.svg', '/apple-touch-icon.png', '/site.webmanifest']);
   });

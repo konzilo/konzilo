@@ -2,16 +2,13 @@
 // makes as WebP and writes in `srcset` with `w` descriptors, beside a `sizes` that says how wide
 // the context it is drawn in draws it; a browser then loads the narrowest at least as wide as it
 // draws the image, for the screen's density too (ADR 0022). The widths and sizes are the site's
-// design's, by context, through konzilo({ images }), as `bodyStyles` and `tokens` are (ADR 0054),
-// and so is the aspect ratio a context draws its images in, to which an image of another ratio is
-// cropped around its focal point; a context the design leaves out has the core's.
+// design's, by context, worked out from its own values (src/design/images.js), and so is the aspect
+// ratio a context draws its images in, to which an image of another ratio is cropped around its
+// focal point; what the site gives in konzilo({ images }) wins over the design's.
 //
 // The contexts: a body's image, a gallery's, the lightbox's (which shows a body's images and a
 // gallery's from the same `srcset`, so theirs hold its widths too, unless the context crops them),
-// and a hero's and a card's, which a site's templates draw (imageVersions() in images.js). The
-// core's widths are steps of one ladder, so that an image drawn in two contexts shares its
-// versions, the core's sizes are the site template's, for a site without a design package, and
-// the core crops nothing.
+// and a hero's and a card's, which a site's templates draw (imageVersions() in images.js).
 
 import { focalPointIn, focalPointText, MIDDLE, ratioOf } from '../format/focal-point.js';
 
@@ -23,37 +20,43 @@ export const WIDEST = 2520;
 // are lossless (image-service.js).
 export const QUALITY = 75;
 
-// The contexts the core draws images in, each with its widths, its sizes and its aspect ratio,
-// which is none in the core's, the image's own, so that nothing is cropped.
-export const IMAGE_CONTEXTS = Object.freeze({
-  body: Object.freeze({ widths: Object.freeze([480, 800, 1200, 1600]), sizes: '(min-width: 46rem) 46rem, 100vw', ratio: null }),
-  gallery: Object.freeze({ widths: Object.freeze([480, 800, 1200]), sizes: '(min-width: 46rem) 15rem, (min-width: 28rem) 50vw, 100vw', ratio: null }),
-  lightbox: Object.freeze({ widths: Object.freeze([1600, 2520]), sizes: '100vw', ratio: null }),
-  hero: Object.freeze({ widths: Object.freeze([800, 1200, 1600, 2000, 2520]), sizes: '100vw', ratio: null }),
-  card: Object.freeze({ widths: Object.freeze([480, 800, 1200]), sizes: '(min-width: 40rem) 23rem, 100vw', ratio: null }),
-});
+// The contexts the core draws images in.
+const CONTEXTS = Object.freeze(['body', 'gallery', 'lightbox', 'hero', 'card']);
 
 // The context that shows each image whole, and so has no aspect ratio of its own.
 const WHOLE = 'lightbox';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-// The contexts a site's konzilo({ images }) gives, each over the design's, `design`, as
-// imageContexts() of src/design/images.js works them out: `images` gives
-// any of them, each its `widths`, whole numbers of pixels up to WIDEST, its `sizes`, its `ratio`,
-// the aspect ratio it draws an image in, a width and a height with a colon between, `16:9`, which
-// each version of an image in another ratio is cropped to around its focal point, or any of
-// these, and one left out keeps the design's. The lightbox shows each image whole, and takes no
-// ratio. What the core cannot use fails at once, naming it.
-export function imageContexts(images, design = {}) {
-  const contexts = Object.fromEntries(Object.entries(IMAGE_CONTEXTS).map(([name, core]) => [name, { ...core, ...design[name] }]));
-  if (images === undefined) return contexts;
+// The contexts a site's images are drawn in, { widths, sizes, ratio } by name: its design's,
+// `design`, as imageContexts() of src/design/images.js works them out, and over them those the
+// site gives in konzilo({ images }), `images`, as checkImages() takes them. A context's `ratio` is
+// null where its images keep their own, and nothing is cropped.
+export function imageContexts(images, design) {
+  checkImages(images);
+  return Object.fromEntries(CONTEXTS.map((name) => {
+    const { widths, sizes, ratio } = images?.[name] ?? {};
+    const drawn = { ratio: null, ...design[name] };
+    return [name, {
+      widths: widths === undefined ? drawn.widths : [...new Set(widths)].sort((a, b) => a - b),
+      sizes: sizes === undefined ? drawn.sizes : sizes.trim(),
+      ratio: ratio === undefined ? drawn.ratio : ratioOf(ratio).text,
+    }];
+  }));
+}
+
+// Checks what a site gives in konzilo({ images }): any of the contexts, each its `widths`, whole
+// numbers of pixels up to WIDEST, its `sizes`, its `ratio`, the aspect ratio it draws an image in, a
+// width and a height with a colon between, `16:9`, or any of these. The lightbox shows each image
+// whole, and takes no ratio. What the core cannot use fails at once, naming it.
+export function checkImages(images) {
+  if (images === undefined) return;
   const fail = (what) => {
     throw new Error(`Konzilo: konzilo({ images }) ${what}`);
   };
   if (!isObject(images)) fail('must give each context the site draws images in by its name, such as { body: { widths: [480, 800], sizes: \'100vw\' } }');
   for (const [name, given] of Object.entries(images)) {
-    if (!Object.hasOwn(IMAGE_CONTEXTS, name)) fail(`names the context ${name}, which the core does not know: ${Object.keys(IMAGE_CONTEXTS).join(', ')}`);
+    if (!CONTEXTS.includes(name)) fail(`names the context ${name}, which the core does not know: ${CONTEXTS.join(', ')}`);
     if (!isObject(given)) fail(`must give ${name} its widths, its sizes, its aspect ratio or any of these`);
     for (const key of Object.keys(given)) {
       if (!['widths', 'sizes', 'ratio'].includes(key)) fail(`gives ${name} ${key}, where a context has its widths, its sizes and its aspect ratio`);
@@ -67,13 +70,7 @@ export function imageContexts(images, design = {}) {
     if (sizes !== undefined && (typeof sizes !== 'string' || sizes.trim() === '')) fail(`must give ${name} its sizes as the text of a sizes attribute, such as '100vw'`);
     if (ratio !== undefined && name === WHOLE) fail(`gives ${name} an aspect ratio, where the lightbox shows each image whole`);
     if (ratio !== undefined && ratioOf(ratio) === null) fail(`must give ${name} its aspect ratio as a width and a height with a colon between, such as '16:9', not ${ratio}`);
-    contexts[name] = {
-      widths: widths === undefined ? contexts[name].widths : [...new Set(widths)].sort((a, b) => a - b),
-      sizes: sizes === undefined ? contexts[name].sizes : sizes.trim(),
-      ratio: ratio === undefined ? contexts[name].ratio : ratioOf(ratio).text,
-    };
   }
-  return contexts;
 }
 
 const isTag = (node, tagName) => node?.type === 'element' && node.tagName === tagName;
@@ -96,9 +93,14 @@ const isTag = (node, tagName) => node?.type === 'element' && node.tagName === ta
 // second image of the same master stands after it in its figure, hidden, in the lightbox's widths,
 // which Astro makes as it makes any image, and the lightbox takes out of the figure as its own
 // (WHOLE_ATTRIBUTE, lightbox.js).
-export function versionsInBody(contexts = IMAGE_CONTEXTS) {
+//
+// `contexts` stands on the plugin, where nothing reads it but Astro, which keeps each body it has
+// read until its configuration changes: a design that draws its images otherwise must have every
+// body read again.
+export function versionsInBody(contexts) {
   return {
     name: 'konzilo-image-versions',
+    contexts,
     element: {
       filter: ['img'],
       visit(node, ctx) {

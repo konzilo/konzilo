@@ -59,7 +59,9 @@ export async function printFaults(page, { origin, pagedList = null, heading = 'L
 
     // Content shown on screen that paper hides, not a control: each element
     // hidden on paper whose parent is shown there, and that shows on screen.
-    const CONTROLS = 'button, input, select, textarea, label, form, nav, dialog, [role="dialog"], .kz-pager, [class*="kz-consent"], [class*="kz-embed-allow"], .kz-search-box, [data-konzilo-print-control]';
+    // Of the frame, paper has the header's logo, or the site's title, and none
+    // of its links nor the footer.
+    const CONTROLS = 'button, input, select, textarea, label, form, nav, dialog, [role="dialog"], .kz-pager, [class*="kz-consent"], [class*="kz-embed-allow"], .kz-search-box, [data-konzilo-print-control], .kz-skip-link, .kz-header-cta, .kz-footer';
     for (const element of all) {
       if (!('printCheckScreen' in element.dataset) || shown(element)) continue;
       if (element.parentElement && !shown(element.parentElement) && element.parentElement !== document.body) continue;
@@ -73,7 +75,7 @@ export async function printFaults(page, { origin, pagedList = null, heading = 'L
     const main = mains.length === 1 ? mains[0] : null;
     // What the main content leaves out, and what the consent's script puts in an embed's panel
     // once the page runs, its question and its link to the cookie policy, which no build sees.
-    const LEFT_OUT = 'nav, dialog, template, script, style, [data-konzilo-consent-objection], [data-konzilo-whole], .kz-pager, [data-konzilo-print], .kz-embed > [class*="kz-embed-"]';
+    const LEFT_OUT = 'nav, dialog, template, script, style, [data-konzilo-consent-objection], [data-konzilo-whole], [data-konzilo-beside], .kz-pager, [data-konzilo-print], .kz-embed > [class*="kz-embed-"]';
     const onOrigin = (href) => {
       const url = new URL(href, location.href);
       return url.origin === location.origin ? new URL(`${url.pathname}${url.search}${url.hash}`, publicOrigin) : url;

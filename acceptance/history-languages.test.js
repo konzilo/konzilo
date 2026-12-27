@@ -138,8 +138,8 @@ test('a translation\'s History lists, compares and restores the translation\'s o
 
 test('asks nothing outside this copy of the site, breaks no policy and reports no error', () => {
   // The site holds none of the files the editor looks for here: the authors, and each language's
-  // menu.
-  const absent = ['authors/en-GB', 'menus/en-GB/main.json', 'menus/sv-SE/main.json'].map((path) => `404 ${site.origin.git}/api/v1${repository()}/contents/${path}?ref=main`);
+  // menus.
+  const absent = ['authors/en-GB', 'menus/en-GB/main.json', 'menus/en-GB/social.json', 'menus/sv-SE/main.json', 'menus/sv-SE/social.json'].map((path) => `404 ${site.origin.git}/api/v1${repository()}/contents/${path}?ref=main`);
   assert.deepEqual([...new Set(errorsMet(session.seen))].sort(), absent);
   assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
 });

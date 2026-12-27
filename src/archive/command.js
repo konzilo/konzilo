@@ -149,6 +149,19 @@ const USAGES = {
          sign-in, and removes their second factor, which they set up again then: how people get in
          after a scrubbed import where Forgejo sends no mail, and a reset. The site must be running.`,
   },
+  design: {
+    lines: ['konzilo design import <file>', 'konzilo design export [<file or folder>]', 'konzilo design previous'],
+    text: `design   import gives the site the design in <file>, a zip of a design.json and the files it names,
+         or a design.json alone, in the place of the one it has, with its logo, its logo for dark
+         backgrounds and its site icon where the design has them. A design with a fault is refused
+         whole, each fault said, and one made for an older Konzilo is brought forward. export
+         writes the site's design, its logos and its icon as such a zip, named
+         <site>-design-<UTC moment>.zip where no file is given. previous brings back the design
+         before the one the site has, and given again, the one it replaced. Each save is one
+         commit in the site's source repository, by Konzilo's own account, with the name Git has
+         for you in its message, and the site is built from it as from any save: where it cannot
+         be built, it stays as it was, and the Publishing page says why. The site must be running.`,
+  },
 };
 
 // The usage of `command`, one of the table's, or of all where it is none.
@@ -323,6 +336,22 @@ export function firstPasswordRequest(args) {
   if (rest.length > 1) throw new UsageError('first-password gives one person at a time a first password');
   if (!isPersonName(rest[0])) throw new UsageError(`"${rest[0]}" is no account's name: letters, digits and single dots, dashes or underscores between them`);
   return { name: rest[0] };
+}
+
+const DESIGN_STEPS = ['import', 'export', 'previous'];
+
+// What `konzilo design <args>` asks: { step, file }, `import`, `export` or `previous`, and the file
+// to import, or, where one is given, the file or folder to export to.
+export function designRequest(args) {
+  const { rest: [step, ...files] } = split(args, []);
+  if (!DESIGN_STEPS.includes(step)) throw new UsageError(`design takes import, export or previous${step === undefined ? '' : `, and was given ${step}`}`);
+  if (step === 'previous') {
+    if (files.length > 0) throw new UsageError(`design previous takes no argument, and was given ${files.join(', ')}`);
+    return { step };
+  }
+  if (files.length > 1) throw new UsageError(`design ${step} takes one file${step === 'export' ? ' or folder' : ''}, and was given ${files.length}: ${files.join(', ')}`);
+  if (step === 'import' && files.length === 0) throw new UsageError('design import takes the design\'s file, a zip or a design.json');
+  return { step, file: files[0] };
 }
 
 // What `konzilo start <args>` and `konzilo update <args>` ask: { key, replace }, the file of the

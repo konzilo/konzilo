@@ -76,4 +76,17 @@ describe('the helper a site\'s tests run its migration steps with', () => {
     assert.equal(text('articles/cccccccccccc.md'), given[2].text);
     assert.deepEqual(refusals, []);
   });
+
+  test('the guide\'s step that names the lists of a site from before gives them Konzilo\'s presentations, once, and leaves every other setting and the text as they are', async () => {
+    const step = /```js\n {3}\/\/ migrations\/0001-name-the-lists\.js\n([\s\S]*?) {3}```/.exec(guide)[1].replace(/^ {3}/gm, '');
+    const site = siteWith({ '0001-name-the-lists.js': step });
+    const page = (body) => ({ path: 'pages/aaaaaaaaaaaa.md', text: `---\ntitle: "A presentation=\\"list\\""\nslug: lists\nstatus: published\ndate: 2026-11-01T08:00:00Z\n---\n\n${body}\n` });
+    const given = page('::post-list{type="article" where="date>2026-01-01" presentation="list" date="true" empty="No date yet"}\n\nWords of a presentation="list".\n\n::post-list{type="article" number="3" presentation="cards" columns="3"}');
+    const named = page('::post-list{type="article" where="date>2026-01-01" presentation="rows" empty="No date yet"}\n\nWords of a presentation="list".\n\n::post-list{type="article" number="3" presentation="cards"}');
+    const { failed, files, refusals } = await runSteps({ site, files: [given] });
+    assert.equal(failed, undefined);
+    assert.equal(files[0].text, named.text);
+    assert.deepEqual(refusals, []);
+    assert.deepEqual((await runSteps({ site, files: [named] })).changed, []);
+  });
 });

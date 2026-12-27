@@ -71,7 +71,7 @@ const SOURCES = [
   { heading: 'The words in a value\'s name', what: 'word a value\'s name is made of', names: () => [...SURFACE_KINDS, ...SURFACE_ROLES, ...MODES, ...SHADOWS, ...TEXT_STYLES, ...TYPE_PARTS] },
   { heading: 'A design\'s settings', what: 'setting a design may make', names: () => [...SETTINGS.keys()] },
   { heading: 'The package\'s entry points', what: 'entry point of the package', names: () => Object.keys(pkg.exports).map((path) => `${pkg.name}${path.slice(1)}`) },
-  { heading: 'The components', what: 'component the core gives a template', names: () => readdirSync(join(core, 'src/astro')).filter((name) => name.endsWith('.astro')) },
+  { heading: 'The components', what: 'component the core gives a template', names: () => ['', 'components/', 'page-parts/', 'presentations/'].flatMap((folder) => readdirSync(join(core, 'src/astro', folder)).filter((name) => name.endsWith('.astro')).map((name) => `${folder}${name}`)) },
   { heading: 'The package\'s commands', what: 'command of the package', names: () => Object.keys(pkg.bin) },
   { heading: 'The settings Compose reads', what: 'setting Compose reads from `.env` or `server.env`', names: composeSettings },
   { heading: 'The konzilo command', what: '`konzilo` subcommand', names: () => subcommands().map((name) => `konzilo ${name}`) },
