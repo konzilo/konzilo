@@ -59,10 +59,15 @@ const oneByOne = () => {
 const inTurn = oneByOne();
 let endResting = null;
 
+// The C library of the images keeps what a thread has let go of, for its next need, in as many heaps as eight
+// times the processors: a process that opens one picture after another held twice what the largest takes. In
+// two heaps, and with what is large given back to the system at once, it holds what the picture at hand does.
+const FREED = { MALLOC_ARENA_MAX: '2', MALLOC_MMAP_THRESHOLD_: '131072' };
+
 function started(module, { memory, heap, work }) {
   const child = spawn(process.execPath, [`--max-old-space-size=${heap}`, `--import=${pathToFileURL(FIRST).href}`, CHILD, String(module), JSON.stringify({ memory, work })], {
     stdio: ['pipe', 'ignore', 'pipe', 'pipe'],
-    env: { PATH: process.env.PATH ?? '' },
+    env: { PATH: process.env.PATH ?? '', ...FREED },
   });
   let said = '';
   child.stderr.on('data', (chunk) => {

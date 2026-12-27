@@ -182,16 +182,17 @@ export function namedOriginals(originals, files) {
 // a photograph of 100 megapixels through whatever kind it is, beside the live preview in its 1.5 GB, whose
 // container is the smaller of the two that make masters; the most of the processors' time, in ms, so that a
 // busy server refuses nothing; and how long by the clock, for one that does nothing.
-const LIMITS = { memory: 640, heap: 512, work: 30_000, within: 300_000 };
+const LIMITS = { memory: 640, heap: 512, work: 60_000, within: 300_000 };
 
-// What one master holds while it is made: its original, up to 30 MB, the master, and sharp's work
-// on it.
-const MASTER_BYTES = 128 * 1024 * 1024;
+// What one master holds while it is made: its original, up to 30 MB, the master, sharp's work on it,
+// and the process it is made in.
+const MASTER_BYTES = 160 * 1024 * 1024;
 
 // What the program that makes them holds beside them: the live preview, the smaller of the two that
 // make a site's, held 465 MiB at rest on a server of two processors and 662 on one of four, with a
 // thousand articles (ADR 0005), and is given a third more than the larger. In its 1.5 GB that makes
-// five masters at most, and in the builder's 3 GB seventeen.
+// four masters at most, and in the builder's 3 GB thirteen. Where they take more all the same, the system
+// ends one of their processes, and that master is made again (imagesFrom()).
 const PROGRAM_BYTES = 896 * 1024 * 1024;
 
 // How many masters a program makes at once: one for each processor its container has, as many as
@@ -286,6 +287,10 @@ export async function imagesFrom(originals, masters = new Map(), { atOnce = 1, m
         if (fact === null) again.push(original);
         else facts.set(original.path, fact);
       }
+    } catch (error) {
+      // The run has failed, and nobody waits for the rest.
+      queue.length = 0;
+      throw error;
     } finally {
       await making.end();
     }

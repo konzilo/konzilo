@@ -1,6 +1,6 @@
 // Which originals took more memory or time than there is for one (images.js), by the SHA-256 of each, with
 // the reason it was refused, kept in a file of the program's own beside the content folder, never in it, so
-// that a drawing that takes the optimiser half a minute does so once and not at every build. Another
+// that a drawing that takes the optimiser a minute does so once and not at every build. Another
 // release tries each anew, as its limits may be others.
 
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
