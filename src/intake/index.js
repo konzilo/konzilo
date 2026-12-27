@@ -45,6 +45,9 @@ import { facesOf, reckonTriggers, scheduleOf, shownTriggers, termIdsOf } from '.
 import { notAnAdmin, notTheirs, RELEASE_UNCONFIRMED, unconfirmedApart } from './unconfirmed.js';
 import { fieldValued, named, say } from './words.js';
 
+// What a source with nothing amiss in it has to be told.
+const NOTHING_AMISS = { refusals: [], warnings: [] };
+
 // A post's own statuses, of which it is a draft where it names none of them.
 const STATUSES = new Set(POST_STATUSES);
 
@@ -81,6 +84,8 @@ const STATUSES = new Set(POST_STATUSES);
 // file, which is then the post, whatever coming version has gone out. A draft coming version is on
 // nowhere else, and a post the preview alone shows is published for the coming versions `preview`
 // names (ADR 0098).
+// `amiss`: what of the source the checkout holds is nothing a site can be made of, as pushedAmiss() of
+// source-checkout.js gives it, to be told by its files' names; nothing where left out.
 // `datasetFiles`: the datasets' content files the content folder holds now, each { path, contents },
 // so that a scheduled row published already is not taken as first read with its moment passed;
 // none where left out, as in a live preview.
@@ -179,7 +184,7 @@ export function intake(options) {
 
 const sameFaces = (a, b) => JSON.stringify([...a].sort(([one], [other]) => (one < other ? -1 : 1))) === JSON.stringify([...b].sort(([one], [other]) => (one < other ? -1 : 1)));
 
-function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, design = null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES, granted = NOTHING_GRANTED }, { excluded, refusedBefore, failed, faces, broken }) {
+function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, images = () => null, documents = () => null, design = null, videos = () => null, adminHost = null, publicHosts = [], reader = siteReader, preview = [], share = null, coming = null, components = null, assume = null, pushes = NO_PUSHES, granted = NOTHING_GRANTED, amiss = NOTHING_AMISS }, { excluded, refusedBefore, failed, faces, broken }) {
   const run = {
     site,
     now: clock,
@@ -217,6 +222,8 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     return held ? { reason: held } : originals(path);
   };
   for (const refusal of run.source.refusals) run.refusals.push(refusal);
+  for (const { path, reason } of amiss.refusals) run.refusals.push(named({ file: path, reason }));
+  for (const { path, reason } of amiss.warnings) run.warnings.push(named({ file: path, reason }));
   readDocumentLibrary(run);
   readTerms(run);
   readAdminFiles(run);

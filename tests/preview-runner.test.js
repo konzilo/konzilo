@@ -1526,8 +1526,8 @@ describe('the site\'s design', () => {
 
 describe('the source, as Git gives it', () => {
   // `fetched(args)`: what a command does to the checkout, as Git LFS's fetch puts objects in its
-  // store.
-  const made = ({ fails = () => false, moment = { now: 0 }, fetched = () => {} } = {}) => {
+  // store. `says(args)`: what Git says, where it is another than a commit. `get`: what asks Forgejo.
+  const made = ({ fails = () => false, moment = { now: 0 }, fetched = () => {}, says = () => undefined, get } = {}) => {
     const calls = [];
     const folder = makeFolder();
     const source = gitSource({
@@ -1538,12 +1538,13 @@ describe('the source, as Git gives it', () => {
       home: join(folder, '.home'),
       now: () => moment.now,
       warn: () => {},
+      get,
       command: async (command, args, options) => {
         calls.push({ command, args, options });
         if (args[0] === 'init') mkdirSync(join(folder, '.git'));
         if (fails(args)) throw new Error(`${args[0]} failed`);
         fetched(args, folder);
-        return { stdout: 'a-commit\n' };
+        return { stdout: says(args) ?? 'a-commit\n' };
       },
     });
     return { source, calls, folder };
@@ -1554,8 +1555,8 @@ describe('the source, as Git gives it', () => {
     await source.refresh();
     for (const { args, options } of calls) {
       assert.doesNotMatch(args.join(' '), /a-token/);
-      assert.equal(options.env.GIT_CONFIG_KEY_0, 'http.extraHeader');
-      assert.equal(options.env.GIT_CONFIG_VALUE_0, `Authorization: Basic ${Buffer.from('preview-reader:a-token').toString('base64')}`);
+      const settings = Array.from({ length: Number(options.env.GIT_CONFIG_COUNT) }, (_, at) => [options.env[`GIT_CONFIG_KEY_${at}`], options.env[`GIT_CONFIG_VALUE_${at}`]]);
+      assert.deepEqual(settings.filter(([, value]) => /Authorization/.test(value)), [['http.http://forgejo:3000/a/source.git.extraHeader', `Authorization: Basic ${Buffer.from('preview-reader:a-token').toString('base64')}`]]);
       assert.equal(options.env.GIT_TERMINAL_PROMPT, '0');
     }
     assert.ok(calls.some(({ args }) => args.join(' ') === 'remote add origin http://forgejo:3000/a/source.git'));
@@ -1620,13 +1621,34 @@ describe('the source, as Git gives it', () => {
     await assert.rejects(source.refresh(), /fetch failed/);
   });
 
-  test('leaves a document\'s original as its LFS pointer at every refresh', async () => {
-    const { source, calls } = made();
+  test('fetches no document\'s original as it is brought up to date, and an image\'s object where Forgejo has it', async () => {
+    const pointer = (digit) => `version https://git-lfs.github.com/spec/v1\noid sha256:${digit.repeat(64)}\nsize 1234\n`;
+    const files = { 'documents/annual-0123456789.pdf': pointer('a'), 'media/photo.webp': pointer('b') };
+    const asked = [];
+    const get = async (address, { body }) => {
+      asked.push([address, JSON.parse(body).objects]);
+      return Response.json({ objects: JSON.parse(body).objects.map((object) => ({ ...object, actions: { download: {} } })) });
+    };
+    const { source, calls } = made({
+      get,
+      says: (args) => (args[0] === 'ls-tree' ? Object.keys(files).map((path) => `100644 blob ${'0'.repeat(40)} 130\t${path}\0`).join('') : undefined),
+      fetched: (args, folder) => {
+        if (args[0] === 'reset') {
+          for (const [path, contents] of Object.entries(files)) {
+            mkdirSync(dirname(join(folder, path)), { recursive: true });
+            writeFileSync(join(folder, path), contents);
+          }
+        }
+        if (args[0] === 'lfs' && args[1] === 'fetch') {
+          mkdirSync(join(folder, '.git/lfs/objects/bb/bb'), { recursive: true });
+          writeFileSync(join(folder, '.git/lfs/objects/bb/bb', 'b'.repeat(64)), 'the photo');
+        }
+      },
+    });
     await source.refresh();
-    const lines = calls.map(({ args }) => args.join(' '));
-    const excluded = lines.indexOf('config lfs.fetchexclude documents/**');
-    assert.ok(excluded !== -1, lines.join('\n'));
-    assert.ok(excluded < lines.findIndex((line) => line.startsWith('reset ')), lines.join('\n'));
+    assert.deepEqual(asked, [['http://forgejo:3000/a/source.git/info/lfs/objects/batch', [{ oid: 'b'.repeat(64), size: 1234 }]]]);
+    assert.deepEqual(calls.filter(({ args }) => args[0] === 'lfs' && args[1] === 'fetch').map(({ args }) => args.join(' ')), ['lfs fetch --include= --exclude=documents/** origin']);
+    assert.deepEqual(source.originals().map(({ path, contents }) => [path, contents().toString()]), [['media/photo.webp', 'the photo']]);
   });
 
   test('fetches the object of each original asked for that the checkout does not hold, and gives what each is', async () => {

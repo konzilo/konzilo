@@ -90,7 +90,7 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
     if (progress.planned === null) rmSync(folder, { recursive: true, force: true });
     const home = join(folder, 'home');
     mkdirSync(home, { recursive: true });
-    const environment = gitEnvironment({ user, token, home });
+    const environment = gitEnvironment({ user, token, home, to: forgejo });
     const cloneOf = async (name, of) => {
       const at = join(folder, `${name}.git`);
       const git = gitRunner(at, environment);
@@ -179,7 +179,7 @@ export function forgejoSearch({ forgejo, repository, token, work, user = INSTANC
     rmSync(folder, { recursive: true, force: true });
     const home = join(folder, 'home');
     mkdirSync(home, { recursive: true });
-    const environment = gitEnvironment({ user, token, home });
+    const environment = gitEnvironment({ user, token, home, to: forgejo });
     const fetched = async (name, of, depth = []) => {
       const git = gitRunner(join(folder, name), environment);
       mkdirSync(join(folder, name));

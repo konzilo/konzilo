@@ -15,16 +15,36 @@ export const inFolder = (path, folder) => path.startsWith(`${folder}/`);
 // The folders whose files name no document: the originals' and the libraries'.
 const NAMING_NOTHING = [...ORIGINAL_FOLDERS, IMAGE_LIBRARY_FOLDER, DOCUMENT_LIBRARY_FOLDER];
 
+// The most characters looked through as one, half of what a text can hold.
+const MOST_TOGETHER = 2 ** 28;
+
+// Whether some of `texts` holds what it is asked for, a function: they are looked through as one, a line
+// each, which takes a fraction of the time that one at a time does, or, of more than a text can hold,
+// as a few.
+export function heldInAny(texts) {
+  const together = [];
+  let lines = [];
+  let long = 0;
+  for (const text of texts) {
+    if (long + text.length > MOST_TOGETHER) {
+      together.push(lines.join('\n'));
+      lines = [];
+      long = 0;
+    }
+    lines.push(text);
+    long += text.length + 1;
+  }
+  together.push(lines.join('\n'));
+  return (sought) => together.some((text) => text.includes(sought));
+}
+
 // The entries of the document library among `files`, each { path, contents }, whose ID another of
 // them holds, as a post that names the document does. Found in the text, so that what a draft names
 // counts, which a live preview shows, and an entry nothing names does not, as most of a large
 // library is; a library's own entries and the originals name none.
 export function namedEntries(files) {
-  const text = files
-    .filter(({ path }) => !NAMING_NOTHING.some((folder) => inFolder(path, folder)))
-    .map(asText)
-    .join('\n');
-  return files.filter(({ path }) => inFolder(path, DOCUMENT_LIBRARY_FOLDER) && path.endsWith('.json') && text.includes(path.slice(DOCUMENT_LIBRARY_FOLDER.length + 1, -'.json'.length)));
+  const named = heldInAny(files.filter(({ path }) => !NAMING_NOTHING.some((folder) => inFolder(path, folder))).map(asText));
+  return files.filter(({ path }) => inFolder(path, DOCUMENT_LIBRARY_FOLDER) && path.endsWith('.json') && named(path.slice(DOCUMENT_LIBRARY_FOLDER.length + 1, -'.json'.length)));
 }
 
 // The originals, by their paths in the source, of the documents some file among `files`, each {

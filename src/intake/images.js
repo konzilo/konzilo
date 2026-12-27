@@ -19,7 +19,7 @@ import { MOST_PIXELS, pixelsOf } from '../format/pixels.js';
 import { atOnce } from '../processors.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { isLosslessWebp, kindOf, LONGEST_SIDE, MOST_BYTES } from '../format/originals.js';
-import { asText, inFolder, namedEntries } from './document-originals.js';
+import { asText, heldInAny, inFolder, namedEntries } from './document-originals.js';
 import { svgFacts } from './svg.js';
 import { say } from './words.js';
 
@@ -165,15 +165,11 @@ export async function rasterLook(bytes) {
 // cover is named by its entry in the document library, which counts only where another file names
 // the entry by its ID, as a post that names the document does (namedEntries()).
 export function namedOriginals(originals, files) {
-  const named = files
-    .filter(({ path }) => !inFolder(path, IMAGE_LIBRARY_FOLDER) && !inFolder(path, DOCUMENT_LIBRARY_FOLDER))
-    .map(asText)
-    .join('\n');
-  const covers = namedEntries(files).map(asText);
-  const text = [named, ...covers].join('\n').replaceAll('\\', '');
+  const naming = files.filter(({ path }) => !inFolder(path, IMAGE_LIBRARY_FOLDER) && !inFolder(path, DOCUMENT_LIBRARY_FOLDER));
+  const named = heldInAny([...naming, ...namedEntries(files)].map((file) => asText(file).replaceAll('\\', '')));
   return originals.filter(({ path }) => {
     const name = path.slice(path.indexOf('/') + 1);
-    return text.includes(name) || text.includes(encodeURI(name));
+    return named(name) || named(encodeURI(name));
   });
 }
 

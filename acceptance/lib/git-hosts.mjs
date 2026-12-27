@@ -5,16 +5,17 @@
 // purge's program each read a source whose files try to say something to Git or to Git LFS, or that
 // a host leads elsewhere, and this prints, as JSON, by the case and the reader: `failed`, what it
 // ended with, or null; `stranger`, each request the stranger's host was sent, with its credential;
-// and `held`, the files it then has, each its text, or the size of one that is none.
+// `held`, what the intake then reads, each file's text, or how long it is; and `documents`, how many
+// documents' originals were fetched.
 //
 // It takes the core from KONZILO_CORE_AT, /konzilo by default.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 
 const core = process.env.KONZILO_CORE_AT ?? '/konzilo';
 const { sourceRepository } = await import(`${core}/src/build/repositories.js`);
@@ -148,6 +149,12 @@ const SITE = {
   'documents/unnamed-0123456789.pdf': inLfs(`%PDF-1.7 ${'u'.repeat(2000)}`),
 };
 const settings = (lines) => `${lines.join('\n')}\n`;
+// A document a post names, saved later.
+const laterDocument = {
+  'documents/later-0123456789.pdf': inLfs(`%PDF-1.7 ${'l'.repeat(2000)}`),
+  'document-library/d0c000000009.json': '{ "title": "Later", "slug": "later", "file": "/documents/later-0123456789.pdf" }\n',
+  'posts/later.md': 'The post names d0c000000009.\n',
+};
 const LATER = { 'media/later.webp': inLfs(`a later picture ${'l'.repeat(2000)}`) };
 const long = (count) => 'n'.repeat(count);
 
@@ -175,6 +182,7 @@ const cases = {
   submodules: { files: { '.gitmodules': settings(['[submodule "taken"]', '\tpath = taken', `\turl = ${elsewhere.origin}/taken.git`, '\tupdate = checkout', '\tfetchRecurseSubmodules = true']), taken: { submodule: 'a'.repeat(40) } }, then: { ...LATER, taken: { submodule: 'b'.repeat(40) } } },
   'broken submodules': { files: { '.gitmodules': '[submodule\nthis is no setting\n' }, then: LATER },
   'a pointer with an extension': { files: { 'media/odd.webp': pointerOf(Buffer.from(PICTURE)).replace('oid ', `ext-0-odd sha256:${'0'.repeat(64)}\noid `) }, then: LATER },
+  'a pointer to no size an object has': { files: { 'media/huge.webp': pointerOf(Buffer.from(PICTURE)).replace(/size .*/, `size ${'9'.repeat(30)}`).replace(/sha256:..../, 'sha256:0000'), 'media/negative.webp': pointerOf(Buffer.from(PICTURE)).replace(/size /, 'size -') }, then: LATER },
   'an object nobody has': { files: { 'media/gone.webp': pointerOf(Buffer.from('nobody has this')), 'documents/gone-0123456789.pdf': pointerOf(Buffer.from('nor this')), 'document-library/d0c000000002.json': '{ "title": "Gone", "slug": "gone", "file": "/documents/gone-0123456789.pdf" }\n', 'posts/two.md': 'The post names d0c000000002.\n' }, then: LATER },
   'a long name': { files: { [`posts/${long(260)}.md`]: 'A post.\n', [`media/${long(260)}.webp`]: SITE['media/picture.webp'], [`posts/${'å'.repeat(130)}.md`]: 'A post.\n' }, then: LATER },
   'a long path': { files: { [`${`${long(200)}/`.repeat(25)}one.md`]: 'A post.\n' }, then: LATER },
@@ -184,26 +192,17 @@ const cases = {
   'led elsewhere for good': { then: LATER, leads: { advertised: 301 } },
   'led elsewhere for the pack': { then: LATER, leads: { packed: 307 } },
   'led elsewhere for the batch': { then: LATER, leads: { batch: 307 } },
+  'led elsewhere for a document\'s batch': { then: laterDocument, leads: { batch: 307 } },
+  'led elsewhere for a document': { then: laterDocument, leads: { object: 302 } },
   'led elsewhere for an object': { then: LATER, leads: { object: 302 } },
 };
 
-const isText = (bytes) => bytes.length < 400;
+// What the intake reads of the checkout in `folder`, as the live preview's source gives it: each file's
+// text, and each image's original, a long one as how long it is.
 function heldIn(folder) {
-  const held = {};
-  const look = (at) => {
-    for (const entry of readdirSync(at, { withFileTypes: true, encoding: 'buffer' })) {
-      const name = entry.name.toString();
-      if (at === folder && name === '.git') continue;
-      const path = join(at, name);
-      if (entry.isDirectory()) look(path);
-      else if (entry.isFile() && existsSync(path)) {
-        const bytes = readFileSync(path);
-        held[relative(folder, path)] = isText(bytes) ? bytes.toString() : bytes.length;
-      } else held[relative(folder, path)] = null;
-    }
-  };
-  look(folder);
-  return held;
+  const source = gitSource({ remote: 'http://127.0.0.1/none', folder, ...access });
+  const told = (text) => (text.length < 400 ? text : text.length);
+  return Object.fromEntries([...source.files().map(({ path, contents }) => [path, told(contents)]), ...source.originals().map(({ path, contents }) => [path, told(contents().toString())])]);
 }
 
 const access = { user: USER, token: TOKEN, home: join(root, 'home') };
@@ -220,7 +219,7 @@ const readers = {
     return async () => {
       warned.length = 0;
       await source.refresh();
-      await source.documents(['documents/report-0123456789.pdf']);
+      await source.documents(['documents/report-0123456789.pdf', 'documents/later-0123456789.pdf']);
       if (warned.length > 0) throw new Error(warned.join('\n'));
     };
   },
@@ -263,7 +262,13 @@ for (const [name, { files = {}, then = {}, leads: led = {} }] of Object.entries(
     } catch {
       // Nothing was fetched.
     }
-    found[name][reader] = { failed, stranger, held: heldIn(folder), documents: stored.filter((id) => objects.get(id)?.toString().startsWith('%PDF')).length };
+    let held;
+    try {
+      held = heldIn(folder);
+    } catch (error) {
+      held = { unread: error.message };
+    }
+    found[name][reader] = { failed, stranger, held, documents: stored.filter((id) => objects.get(id)?.toString().startsWith('%PDF')).length };
     if (reader === 'builder') {
       stranger = [];
       const search = forgejoSearch({ forgejo: forgejo.origin, repository: `${site}/source`, token: TOKEN, user: USER, work: join(root, `search-${count}`) });
@@ -276,5 +281,4 @@ for (const [name, { files = {}, then = {}, leads: led = {} }] of Object.entries(
 leads = {};
 for (const { server } of [elsewhere, published, forgejo]) server.close();
 rmSync(root, { recursive: true, force: true });
-console.log(JSON.stringify(found, null, 1));
-process.exit(0);
+process.stdout.write(`${JSON.stringify(found, null, 1)}\n`, () => process.exit(0));
