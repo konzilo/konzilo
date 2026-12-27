@@ -3,7 +3,9 @@
 // what Konzilo makes of the values and draws with, and then the site's own styles.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -139,5 +141,80 @@ describe('a site whose own configuration adds to its design', () => {
   test('takes the theme colour its tokens name from its own property, and the one they leave out from the design', () => {
     const page = readFileSync(join(dist, 'first/index.html'), 'utf8');
     assert.match(page, /<meta name="theme-color" content="#123456"/);
+  });
+});
+
+// Whatever `check` gives once it gives something, and a failure if it never does.
+async function until(check, timeout = 90_000) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const found = await Promise.resolve().then(check).catch(() => null);
+    if (found) return found;
+    if (Date.now() > deadline) throw new Error('It never came.');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+const freePort = () => new Promise((resolve, reject) => {
+  const server = createServer();
+  server.on('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+    const { port } = server.address();
+    server.close(() => resolve(port));
+  });
+});
+
+// The live preview's dev server has its content in a folder of its own, outside the site's files,
+// where the intake puts the design with the rest.
+describe('a dev server whose content gets a design of its own', () => {
+  let repository;
+  let content;
+  let server;
+  let origin;
+
+  before(async () => {
+    repository = siteRepository(undefined);
+    content = mkdtempSync(join(tmpdir(), 'konzilo-drawn-content-'));
+    cpSync(join(repository, 'content'), content, { recursive: true });
+    const port = await freePort();
+    origin = `http://127.0.0.1:${port}`;
+    // In the foreground, which Astro leaves for the background when it finds itself run by an agent,
+    // unless told to ignore its lock file.
+    const args = [astro, 'dev', '--host', '127.0.0.1', '--port', String(port), '--ignore-lock'];
+    server = spawn(process.execPath, args, { cwd: repository, env: { ...astroEnvironment, KONZILO_CONTENT: content }, stdio: 'ignore', detached: true });
+    await until(async () => (await fetch(`${origin}/first/`)).ok);
+  });
+
+  after(() => {
+    // The dev server and what it started, as one process group.
+    try {
+      process.kill(-server.pid);
+    } catch {
+      // It has ended already.
+    }
+    rmSync(repository, { recursive: true, force: true });
+    rmSync(content, { recursive: true, force: true });
+  });
+
+  // The value of the design's primary theme colour in the stylesheet the page links.
+  const primary = async () => {
+    const page = await (await fetch(`${origin}/first/`)).text();
+    for (const [, href] of page.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)) {
+      const found = /--kz-theme-primary: ([^;]+);/.exec(await (await fetch(new URL(href, origin))).text());
+      if (found) return found[1];
+    }
+    return null;
+  };
+  const drawnWith = (colour) => until(async () => (await primary()) === colour);
+
+  test('draws its pages in each design as it comes, with no restart by hand', async () => {
+    const standing = DEFAULT_DESIGN.values['--kz-theme-primary'];
+    await drawnWith(standing);
+    for (const colour of ['#123456', 'oklch(40% 0.1 250)']) {
+      write(content, 'design/design.json', JSON.stringify({ konzilo: DEFAULT_DESIGN.konzilo, values: { '--kz-theme-primary': colour } }));
+      await drawnWith(colour);
+    }
+    rmSync(join(content, 'design/design.json'));
+    await drawnWith(standing);
   });
 });
