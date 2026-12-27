@@ -65,7 +65,6 @@ const CORE_FORM = '<form class="kz-form" id="kz-form-contact" method="post" acti
 // paper.
 const SITE_RULE = '@media print { .print-site-kept { display: inline-flex; } }';
 const SPECIMEN = (names) => names.map((name) => `<p class="print-type" data-konzilo-type="${name}">The ${name} style</p>`).join('');
-const LOGO = picture(36, 36, '#222');
 const CARDS = `::::section{surface="inverse"}\n\n## Plans\n\n:::cards{picture="behind"}\n\n${['Plan the first week', 'What a visit costs', 'Tools we rely on'].map((heading, i) => `### ${heading}\n\n![A landscape](${PICTURES[i]})\n\nThe words of the card.`).join('\n\n')}\n\n:::\n\n::::`;
 
 // A page of every component, in each Mode, in a design.
@@ -74,7 +73,7 @@ async function printPage(design, mode) {
   const band = (surface, content, attributes = '') => `<section class="kz-band"${surface ? ` data-konzilo-surface="${surface}"` : ''}${attributes}><div class="kz-band-content">${content}</div></section>`;
   const card = (surface, heading, name) => `<article class="kz-card ${name}" data-konzilo-surface="${surface}"><h3 class="kz-card-heading" data-konzilo-type="heading-5">${heading}</h3><p class="kz-card-text" data-konzilo-type="small">Its words.</p></article>`;
   const hero = (markdown, settings, name, title) => renderMarkdown(`::::hero\n\n${markdown}\n\n::::`, { design: testDesign({ hero: settings }), title }).replace('class="kz-band kz-hero"', `class="kz-band kz-hero ${name}"`);
-  const header = headerHtml({ identity: { label: 'Example', href: '#home', name: 'Example Gardens', logo: { light: LOGO } }, menu: ['Products', 'Services'].map((label, i) => ({ label, href: `#m${i}`, linkMenu: true })), linkMenu: true, search: { action: '#search' }, cta: { label: 'Get in touch', href: '#contact' }, attachment: 'sticky' });
+  const header = headerHtml({ identity: { label: 'Example', href: '#home', name: 'Example Gardens' }, menu: ['Products', 'Services'].map((label, i) => ({ label, href: `#m${i}`, linkMenu: true })), linkMenu: true, search: { action: '#search' }, cta: { label: 'Get in touch', href: '#contact' }, attachment: 'sticky' });
   const footer = footerHtml({ upper: { surface: 'brand', cells: { a1: { text: 'Footer words' }, b2: { links: [{ label: 'About us', href: '#about' }] } } }, lower: { surface: 'inverse', cells: { a1: { text: 'Street 1' } } } });
   const lists = [];
   for (const name of PRESENTATIONS) {
@@ -424,6 +423,9 @@ test('Chromium\'s PDF on A4 and Letter, with either margin and with or without b
   const viewer = await openBrowser('firefox', { firefoxUserPrefs: { 'pdfjs.disabled': false } });
   const muted = lightnessOf(rgbOf(LIGHT('text-muted')));
   const tab = await maker.newPage();
+  // Everything the sheets hold wrong, told together.
+  const wrong = [];
+  const holds = (right, words) => { if (!right) wrong.push(words); };
   try {
     for (const mode of MODES) {
       await tab.goto(`${server.origin}/print-${mode}.html`);
@@ -443,26 +445,27 @@ test('Chromium\'s PDF on A4 and Letter, with either margin and with or without b
         const text = lines.map((line) => line.text).join('\n');
         const line = (words) => lines.find((one) => one.text.includes(words));
         // Type at the narrow Breakpoint: the body text 17 px, each heading its size there.
-        assert.equal(line('Read ')?.size, 17, `${label}: body text`);
+        holds(line('Read ')?.size === 17, `${label}: body text is ${line('Read ')?.size}, not 17`);
         for (const name of ['heading-1', 'heading-2', 'heading-4', 'small']) {
           const expected = sizeAt(name, SCALE);
           const found = line(`The ${name} style`)?.size;
-          assert.ok(Math.abs(found - expected) < 0.1, `${label}: ${name} is ${found}, not ${expected}, among ${JSON.stringify(lines.filter(({ page }) => page === 1).map((one) => [one.text, one.size]))}`);
+          holds(Math.abs(found - expected) < 0.1, `${label}: ${name} is ${found}, not ${expected}`);
         }
         // The header's identity alone, no footer, no pager, no filters; the notes and the line.
-        assert.ok(text.includes('Example Gardens'), `${label}: the identity`);
-        for (const absent of ['Products', 'Get in touch', 'Footer words', 'About us', 'Next page', 'Category', 'Allow and play', 'Skip to', 'Send it']) assert.ok(!text.includes(absent), `${label}: ${absent} prints`);
-        for (const present of ['[1]', 'https://example.org/guide/', 'Page 2 of 3 of the list at', 'https://video.example/watch/1', 'https://video.example/watch/2', 'A garden walk', 'A kept term']) assert.ok(text.includes(present), `${label}: ${present} does not print`);
-        assert.equal(lines.filter((one) => one.text.includes('Page 2 of 3')).length, PRESENTATIONS.length, `${label}: a line for each list`);
+        holds(text.includes('Example Gardens'), `${label}: the identity`);
+        for (const absent of ['Products', 'Get in touch', 'Footer words', 'About us', 'Next page', 'Category', 'Allow and play', 'Skip to', 'Send it']) holds(!text.includes(absent), `${label}: ${absent} prints`);
+        for (const present of ['[1]', 'https://example.org/guide/', 'Page 2 of 3 of the list at', 'https://video.example/watch/1', 'https://video.example/watch/2', 'A garden walk', 'A kept term']) holds(text.includes(present), `${label}: ${present} does not print`);
+        holds(lines.filter((one) => one.text.includes('Page 2 of 3')).length === PRESENTATIONS.length, `${label}: a line for each list`);
         // No text lighter than the page's muted text, and none on a dark fill: on the paper, or with backgrounds on a light
         // Surface's.
         for (const one of lines) {
-          assert.ok(lightnessOf(one.paper) >= (printBackground ? 200 : 250), `${label}: "${one.text}" prints on ${one.paper}`);
-          assert.ok(lightnessOf(one.ink) <= muted + 24, `${label}: "${one.text}" prints in ${one.ink}, lighter than the muted text`);
+          holds(lightnessOf(one.paper) >= (printBackground ? 200 : 250), `${label}: "${one.text}" prints on ${one.paper}`);
+          holds(lightnessOf(one.ink) <= muted + 24, `${label}: "${one.text}" prints in ${one.ink}, lighter than the muted text`);
         }
         t.diagnostic(`${label}: ${lines.length} lines on ${lines.at(-1).page} sheets`);
       }
     }
+    assert.deepEqual(wrong, []);
   } finally {
     await tab.close();
     await viewer.close();
