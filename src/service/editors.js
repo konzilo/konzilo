@@ -8,7 +8,8 @@
 // export and delete on the *Searches without results* page (ADR 0053), what the *Redirects* page lists beside the site's rules (ADR 0036), the
 // counts of what the site's policy blocked, which an Admin reads on *Policy violations*
 // (ADR 0051), the incoming feeds an Admin adds, changes and removes on the *Feeds* page
-// (ADR 0079), whose posts no form saves, the people with a role, whom an Admin adds on the *Users*
+// (ADR 0079), whose posts no form saves, the site's design, which an Admin imports, exports and
+// brings back on the *Design* page (ADR 0100), the people with a role, whom an Admin adds on the *Users*
 // page through the accounts' own program (ADR 0008), the suggested privacy texts an Admin
 // copies from the *Privacy texts* page (ADR 0052), and the list of titles an internal link is
 // chosen from (ADR 0035), which a Reviewer reads too, what the document library shows of each
@@ -58,6 +59,7 @@ import { purgeKeeper } from './purge.js';
 import { privacyTextsPage } from './privacy-texts.js';
 import { searchesPage } from './searches-without-results-admin.js';
 import { redirectsPage } from './redirects-admin.js';
+import { designPage } from './design-admin.js';
 import { isSourcePath, sourceHistory } from './revisions.js';
 import { forwardContents, isForwardAsked } from './steps.js';
 import { SEPARATORS, submissionsCsv, timeZoneOf } from './submissions-csv.js';
@@ -71,6 +73,7 @@ const PERSONAL_DATA = '/_konzilo/personal-data';
 const LOCKS = '/_konzilo/locks';
 const REVISIONS = '/_konzilo/revisions';
 const DELETED = '/_konzilo/deleted';
+const IS_ADMIN = '/_konzilo/is-admin';
 const STEPS = '/_konzilo/steps';
 const TITLES = '/_konzilo/titles';
 const DOCUMENTS = '/_konzilo/documents';
@@ -154,7 +157,7 @@ const PICTURE_HOLDS = 3600;
 // the site's backup stands, as backup-shown.js's backupStateIn() reads it, or null (ADR 0099).
 // `programs()`: since when each program of the site has not answered, as status-address.js's
 // programWatch() gives it.
-export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, ownServer = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, programs = () => ({}), now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
+export function editorsService({ forgejo, repository, token, rolesToken = null, pushesToken = null, control, purgeControl: shared = purgeControl(null), pictures = null, store = null, forms = () => ({}), mailbox = null, ownServer = false, deliver = null, isPost = () => true, deletable = () => () => null, notFound = null, searches = null, site = () => null, feeds = null, sources = null, releases = null, shares: sharing = null, steps = null, backup = () => null, programs = () => ({}), now = () => new Date(), warn = console.error, get = fetch, locks: { waitAtMost = 25_000, alive } = {}, revisions = {}, designs = {}, purge: purgeOptions = {}, accounts: { control: accounts = accountsControl(null), ...accountsOptions } = {} }) {
   // When the service started, from which a data source that has never succeeded is counted stale.
   const started = now();
   const bringing = bringInTries();
@@ -248,8 +251,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // The Admin's pages that are modules of their own, each owning its paths: *Mail* (ADR 0003),
   // *Consent records* (ADR 0049), *Addresses not found* (ADR 0040), *Searches without results*
   // (ADR 0053), which an Editor uses too, *Redirects* (ADR 0036),
-  // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008) and *Privacy texts*
-  // (ADR 0052).
+  // *Policy violations* (ADR 0051), *Feeds* (ADR 0079), *Users* (ADR 0008), *Design* (ADR 0100) and *Privacy
+  // texts* (ADR 0052).
   const adminPages = [
     usersPage({ forgejo, organisation, rolesToken, control: accounts, adminOf, learnPushes: () => history.learn(), mailbox, get, warn, ...accountsOptions }),
     mailPage({ store, forms, mailbox, ownServer, adminOf, now }),
@@ -261,6 +264,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
     sourcesPage({ store, sources, site, record: () => control.record(), adminOf, personOf: (credential) => personOf(credential), now, since: started }),
+    designPage({ forgejo, repository, token, site, record: () => control.record(), accountsOf: (commits) => history.accountsOf(commits), adminOf, personOf: (credential) => personOf(credential), purging: () => purge.holds(), get, warn, ...designs }),
     privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf ? shareLinksOf.privacyFigures() : null), mailStart: mailbox?.start, adminOf, now, warn }),
   ];
 
@@ -641,6 +645,15 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
+  // Whether the one asking is an Admin, which the editor asks as it loads, for the pages an Admin alone
+  // has in the menu (src/cms/admin-menu.js). It is answered to everyone, and tells anyone else no more
+  // than that they are none.
+  const answerIsAdmin = async (incoming, outgoing) => {
+    incoming.resume();
+    if (incoming.method !== 'GET') return answerMethods(incoming, outgoing, ['GET']);
+    return answerJson(outgoing, 200, { admin: await adminOf(incoming.headers.authorization) === true });
+  };
+
   // A post's coming versions (ADR 0098), to whoever may write, who may open their forms: those
   // that name the post `post` of the type whose collection is `collection`, in the order of their
   // moments, drafts last.
@@ -906,6 +919,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       if (pathname === LOCKS || pathname.startsWith(`${LOCKS}/`)) return answerLocks(incoming, outgoing, pathname.slice(LOCKS.length), searchParams);
       if (pathname === REVISIONS) return answerRevisions(incoming, outgoing, searchParams);
       if (pathname === DELETED) return answerDeleted(incoming, outgoing, searchParams);
+      if (pathname === IS_ADMIN) return answerIsAdmin(incoming, outgoing);
       if (pathname === STEPS) return answerSteps(incoming, outgoing, searchParams);
       if (pathname === TITLES) return answerTitles(incoming, outgoing, searchParams);
       if (pathname === DOCUMENTS) return answerDocuments(incoming, outgoing);

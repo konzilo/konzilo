@@ -1078,9 +1078,10 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           format: several ? formatOf('settings') : 'json',
           fields: [
             { name: 'title', label: say('siteTitle'), widget: 'string', required: false },
-            imageField('logo', say('logo'), { required: false }),
-            imageField('logoDark', say('logoDark'), { required: false, hint: say('logoDarkHint') }, false),
-            imageField('icon', say('icon'), { required: false }, false),
+            // Each says that an import of a design may replace it (ADR 0100).
+            imageField('logo', say('logo'), { required: false, hint: say('logoFromDesign') }),
+            imageField('logoDark', say('logoDark'), { required: false, hint: `${say('logoDarkHint')} ${say('logoFromDesign')}` }, false),
+            imageField('icon', say('icon'), { required: false, hint: say('iconFromDesign') }, false),
             ...settingFields(description.settings),
             ...settingsGroups.map(groupField),
           ],

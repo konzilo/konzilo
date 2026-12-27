@@ -4,6 +4,7 @@
 // pointer unless it is asked for as media.
 
 import { createHash } from 'node:crypto';
+import { text } from 'node:stream/consumers';
 
 const blob = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 const pointer = (bytes) => Buffer.from(`version https://git-lfs.github.com/spec/v1\noid sha256:${createHash('sha256').update(bytes).digest('hex')}\nsize ${bytes.length}\n`);
@@ -12,8 +13,8 @@ const pointer = (bytes) => Buffer.from(`version https://git-lfs.github.com/spec/
  * @param {Record<string, string | Buffer>} files The files of the first commit.
  * @returns A stand-in: `get`, in the place of fetch; `files()`, the branch's files as text;
  *   `bytes(path)`; `push(changes, about)`, a commit of someone else's, `null` for a file removed;
- *   `log()`, the messages, newest first; and `before(times, act)`, which acts just before the
- *   next saves are taken, as many as `times`.
+ *   `log()`, the messages, and `commits()`, the commits, newest first; and `before(times, act)`,
+ *   which acts just before the next saves are taken, as many as `times`.
  */
 export function sourceForgejo(files = {}) {
   const commits = [];
@@ -71,7 +72,9 @@ export function sourceForgejo(files = {}) {
       if (operation === 'delete') tree.delete(path);
       else tree.set(path, Buffer.from(content, 'base64'));
     }
-    return answer(201, { commit: { sha: add(tree, message, 'ada') } });
+    // Forgejo gives every file that was saved back in its answer, whole, before the commit.
+    const given = changes.map(({ operation, path }) => (operation === 'delete' ? null : { ...entry(path, tree.get(path)), type: 'file', encoding: 'base64', content: tree.get(path).toString('base64') }));
+    return answer(201, { files: given, commit: { sha: add(tree, message, 'ada') } });
   }
 
   async function get(address, { method = 'GET', headers = {}, body } = {}) {
@@ -86,11 +89,16 @@ export function sourceForgejo(files = {}) {
         if (between.times === 0) between = null;
         await act();
       }
-      return save(JSON.parse(body));
+      return save(JSON.parse(typeof body === 'string' ? body : await text(body)));
     }
     if (method !== 'GET') return answer(405);
     if (path === '/branches/main') return answer(200, { commit: { id: head().sha } });
     if (path.startsWith('/git/trees/')) return treeAnswer(path.slice('/git/trees/'.length), url.searchParams.get('recursive') === 'true');
+    if (path === '/commits' && url.searchParams.has('not')) {
+      const [from, not] = ['sha', 'not'].map((name) => commits.findIndex(({ sha }) => sha === url.searchParams.get(name)));
+      if (from === -1 || not === -1) return answer(404);
+      return answer(200, commits.slice(not + 1, from + 1).reverse().slice(0, Number(url.searchParams.get('limit'))).map(({ sha }) => ({ sha })));
+    }
     if (path === '/commits') {
       // A file's commits, or every one that changed a file of a folder, as Git lists them by a path.
       const asked = url.searchParams.get('path');
@@ -124,6 +132,7 @@ export function sourceForgejo(files = {}) {
     files: () => Object.fromEntries([...head().tree].map(([path, bytes]) => [path, bytes.toString('utf8')])),
     bytes: (path) => head().tree.get(path),
     log: () => commits.map(({ message }) => message).reverse(),
+    commits: () => commits.map(({ sha }) => sha).reverse(),
     before: (times, act) => {
       between = { times, act };
     },

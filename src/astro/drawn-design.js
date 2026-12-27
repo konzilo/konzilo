@@ -97,7 +97,8 @@ export function writeDesign(dir, { files }) {
   }
 }
 
-// Astro's dev server: the same files at the same addresses, below the site's `base`.
+// Astro's dev server: the same files at the same addresses, below the site's `base`. A page asks for
+// each of them every time it is drawn again, and is told that the one it has still stands.
 export function devDesign({ files }, base = '/') {
   const prefix = base.replace(/\/$/, '');
   return (incoming, outgoing, next) => {
@@ -105,20 +106,37 @@ export function devDesign({ files }, base = '/') {
     const read = pathname.startsWith(`${prefix}/`) && ['GET', 'HEAD'].includes(incoming.method) ? files.get(pathname.slice(prefix.length)) : undefined;
     if (read === undefined) return next();
     const body = read();
-    outgoing.writeHead(200, { 'Content-Type': TYPES[extname(pathname).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': body.length, 'Cache-Control': 'no-cache' });
+    const headers = { 'Cache-Control': 'no-cache', ETag: `"${hashOf(body)}"` };
+    if (incoming.headers['if-none-match'] === headers.ETag) {
+      outgoing.writeHead(304, headers);
+      return outgoing.end();
+    }
+    outgoing.writeHead(200, { ...headers, 'Content-Type': TYPES[extname(pathname).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': body.length });
     outgoing.end(incoming.method === 'HEAD' ? undefined : body);
   };
 }
 
+// The design's stylesheet as a page itself holds it, in Astro's dev server: each file of the design's
+// by its address on the site, below its `base`, since the page stands elsewhere than the stylesheet.
+export function heldDesign({ design, css }, { folder }, base = '/') {
+  const prefix = `${base.replace(/\/$/, '')}${folder}`;
+  return css
+    .replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (whole, quote, address) => (Object.hasOwn(design.files, address.replace(/[?#].*$/s, '')) ? `url("${prefix}${address}")` : whole))
+    // Nothing in it ends the element that holds it.
+    .replaceAll('</', '<\\/');
+}
+
 // The module a page takes its site's design from: `design`, whole, `stylesheet`, the address of its
-// stylesheet, `folder`, the folder its assets are served in, each from the site's root, and
-// `bodyClasses`, the classes a post's body stands in.
+// stylesheet, `held`, the stylesheet itself where the page is to hold it, else null, `folder`, the
+// folder its assets are served in, each address from the site's root, and `bodyClasses`, the classes
+// a post's body stands in.
 const DESIGN = 'virtual:konzilo/design';
 
-export function designModule({ design: { values, settings, assets }, bodyClasses }, { folder, stylesheet: address }) {
+export function designModule({ design: { values, settings, assets }, bodyClasses }, { folder, stylesheet: address }, held = null) {
   const code = [
     `export const design = ${JSON.stringify({ values, settings, assets })};`,
     `export const stylesheet = ${JSON.stringify(address)};`,
+    `export const held = ${JSON.stringify(held)};`,
     `export const folder = ${JSON.stringify(folder)};`,
     `export const bodyClasses = ${JSON.stringify(bodyClasses)};`,
   ].join('\n');
