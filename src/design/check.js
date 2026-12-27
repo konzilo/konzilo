@@ -27,7 +27,10 @@ const fileRefusals = (path, files, missing) => {
   return files.has(path) ? [] : [missing];
 };
 // `found` with that fault once, however many files stand there.
-const keptOnce = (found) => found.filter(({ name }, index) => name !== KEPT || index === found.findIndex((one) => one.name === KEPT));
+const keptOnce = (found) => {
+  const first = found.findIndex(({ name }) => name === KEPT);
+  return found.filter(({ name }, index) => name !== KEPT || index === first);
+};
 
 // What a value leaves open, by what it is.
 const OPEN = {

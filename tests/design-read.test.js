@@ -97,8 +97,10 @@ test('refuses a design\'s file nested without end, or larger than a design is, a
 });
 
 // A design comes from whoever has the file, and is read while nobody else is answered.
-test('reads a design four times as large in no more than its share of the time, however its values are nested', async () => {
+test('reads a design four times as large in no more than its share of the time, whatever it holds', async () => {
   const nested = (depth) => json({ values: { '--kz-page-fill-light': `${'var(--kz-type-base,'.repeat(depth)}1px${')'.repeat(depth)}` } });
+  // Many faults, and as many of the one that is told once.
+  const many = (count) => json({ assets: { typefaces: [...Array(count).fill(1), ...Array(count).fill({ license: 'konzilo-default/a' })] } });
   const least = async (bytes) => {
     const took = [];
     for (let time = 0; time < 3; time += 1) {
@@ -108,10 +110,12 @@ test('reads a design four times as large in no more than its share of the time, 
     }
     return Math.min(...took);
   };
-  const [small, large] = [await least(nested(10_000)), await least(nested(40_000))];
-  // Four times as much to read, and what no reading is without; a walk through all that is open for
-  // each that opens takes sixteen times as long.
-  assert.ok(large < 8 * small + 100, `${Math.round(small)} ms and ${Math.round(large)} ms`);
+  for (const design of [nested, many]) {
+    const [small, large] = [await least(design(10_000)), await least(design(40_000))];
+    // Four times as much to read, and what no reading is without; a walk through all before it for each
+    // thing read takes sixteen times as long.
+    assert.ok(large < 8 * small + 100, `${Math.round(small)} ms and ${Math.round(large)} ms`);
+  }
   assert.deepEqual(await refusals(nested(10_000)), ['the value ‘--kz-page-fill-light’ is longer than 10,000 characters; write a shorter one']);
   assert.deepEqual(await refusals(nested(200)), ['the value ‘--kz-page-fill-light’ has more than 100 brackets inside one another; write it with fewer']);
 });
