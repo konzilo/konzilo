@@ -742,6 +742,8 @@ const cases = {
   'component-section-align': ofSetting('section', 'align', 'middle'),
   'component-section-type': ofSetting('section', 'type', 'banner'),
   'component-aside-anchor': ofSetting('aside', 'anchor', 'In Short'),
+  'component-callout-status': ofSetting('callout', 'status', 'danger'),
+  'component-callout-style': ofSetting('callout', 'style', 'dashed'),
   'component-list-type': ofSetting('list', 'type', 'numbers'),
   'component-list-markers': ofSetting('list', 'markers', 'stars'),
   'component-list-colors': ofSetting('list', 'colors', 'two'),

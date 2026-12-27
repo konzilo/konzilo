@@ -10,8 +10,8 @@
      element's `::before`, so a click and a screen reader reach the picture. In forced colours the fill is the
      system's text colour, which a background would not be, and in print it prints, as a background otherwise does
      not. `--kz-one-color-position` places the picture in its box, as its `object-position`, `center` unless a part
-     says.  The shape is the custom property `--kz-one-color-shape` in the element's `style`, the one style the
-     package writes, since only the page knows its picture; Konzilo's policy admits it by its hash. Where a site's
+     says.  The shape is the custom property `--kz-one-color-shape` in the element's `style`, the one style a
+     component writes, since only the page knows its picture; Konzilo's policy admits it by its hash. Where a site's
      policy refuses it, the picture is drawn as its file and no fill shows: the stylesheet leaves the shape unset,
      and the masks fall back to the whole box for the picture and to nothing for the fill. */
   .kz-one-color {

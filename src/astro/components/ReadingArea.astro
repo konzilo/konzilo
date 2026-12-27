@@ -1,11 +1,14 @@
 ---
 // A column of text with an aside beside it: `side`, `end`, `start` or `none`, where the aside stands, and `stack`, `before`
 // or `after`, where it goes in a narrow window. The slots are written in reading order, and the stylesheet alone places
-// them.
-const { side = 'end', stack = 'before', class: className, ...attributes } = Astro.props;
+// them. Any attribute besides goes on the root.
+import { readingArea } from '../../design/render/pieces.js';
+
+const slot = async (name) => String((await Astro.slots.render(name)) ?? '');
+// In the order they stand, so that what each holds is counted in that order.
+const after = Astro.props.stack === 'after';
+const before = !after && Astro.slots.has('aside') ? await slot('aside') : undefined;
+const flow = await slot('default');
+const aside = after && Astro.slots.has('aside') ? await slot('aside') : before;
 ---
-<div {...attributes} class:list={['kz-reading-area', className]} data-konzilo-side={side} data-konzilo-stack={stack}>
-  {stack === 'before' && Astro.slots.has('aside') && <div class="kz-reading-area-aside"><slot name="aside" /></div>}
-  <div class="kz-reading-area-flow"><slot /></div>
-  {stack === 'after' && Astro.slots.has('aside') && <div class="kz-reading-area-aside"><slot name="aside" /></div>}
-</div>
+<Fragment set:html={readingArea(Astro.props, { flow, aside })} />

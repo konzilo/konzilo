@@ -3700,6 +3700,78 @@ describe('the body field, alone', () => {
     });
   });
 
+  describe('Konzilo\'s callout and sidenote', () => {
+    // A site that declares no component, whose page takes the two.
+    const declared = { ...everyElement, types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'callout', 'sidenote'] } } };
+    const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
+    const elements = declared.types.page.elements;
+    const opened = (body) => call('open', body, { components, elements });
+    const intakeOf = (body) => {
+      const result = run({ [pagePath]: pageSource(body) }, declared);
+      return { refusals: result.refusals.map((one) => one.message), body: bodyOf(written(result)['pages/hello-world.md'] ?? '') };
+    };
+    const frame = (name) => page.locator(`.kz-component[data-component="${name}"]`);
+    const typed = (text) => page.keyboard.type(text, { delay: KEY_DELAY });
+    const fromMenu = async (label) => {
+      await typed(`/${label}`);
+      await page.locator('.milkdown-slash-menu li.hover', { hasText: label }).waitFor();
+      await page.keyboard.press('Enter');
+    };
+    const BODY = 'One\n\n:::callout{status="warning" style="outlined"}\n\n### Save _first_\n\nAn import replaces [every value](/a-guide/).\n\n- One thing\n- Another\n\n:::\n\n:::sidenote\n\n### Hardening off\n\nA week **outdoors** by day.\n\n:::\n\nTwo';
+
+    test('open in frames that name them, with the settings and the blocks in place, and change nothing; a setting and a text changed are written in the exact form and undone to the bytes', async () => {
+      assert.deepEqual(intakeOf(BODY), { refusals: [], body: BODY }, 'the exact form');
+      assert.equal(await opened(BODY), 'editor');
+      assert.deepEqual(await call('containers'), [
+        { name: 'callout', attributes: { status: 'warning', style: 'outlined' }, blocks: ['heading', 'paragraph', 'bullet_list'] },
+        { name: 'sidenote', attributes: {}, blocks: ['heading', 'paragraph'] },
+      ]);
+      const label = (name) => frame(name).locator('.kz-component-label').textContent();
+      assert.deepEqual([await label('callout'), await label('sidenote')], ['Callout', 'Sidenote']);
+      const status = frame('callout').getByLabel('Status', { exact: true });
+      assert.deepEqual([await status.inputValue(), await status.locator('option').evaluateAll((options) => options.map((option) => option.value))], ['warning', ['info', 'success', 'warning', 'error']]);
+      assert.equal(await frame('callout').getByLabel('Style', { exact: true }).inputValue(), 'outlined');
+      await call('poke');
+      assert.deepEqual(await call('changes'), []);
+      assert.equal(await call('written'), BODY);
+
+      // The default of a setting is left out, and so are the braces where nothing is left in them.
+      await status.selectOption('info');
+      await call('flush');
+      assert.equal(await call('value'), BODY.replace('{status="warning" style="outlined"}', '{style="outlined"}'));
+      await call('caretAt', ' by day.', { end: true });
+      await typed(' In again at night.');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, BODY.replace('{status="warning" style="outlined"}', '{style="outlined"}').replace('by day.', 'by day. In again at night.'));
+      assert.deepEqual(intakeOf(value), { refusals: [], body: value });
+      await call('undoAll');
+      assert.equal(await call('value'), BODY);
+    });
+
+    test('from the block menu, with blocks written inside and left by Enter, in the exact form', async () => {
+      await opened('One');
+      await call('focusEnd');
+      await page.keyboard.press('Enter');
+      await fromMenu('Callout');
+      await typed('### Save first');
+      await page.keyboard.press('Enter');
+      await typed('Words.');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await fromMenu('Sidenote');
+      await typed('A week outdoors.');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await typed('After');
+      await call('flush');
+      const value = await call('value');
+      assert.equal(value, 'One\n\n:::callout\n\n### Save first\n\nWords.\n\n:::\n\n:::sidenote\n\nA week outdoors.\n\n:::\n\nAfter');
+      assert.deepEqual(intakeOf(value), { refusals: [], body: value });
+      assert.deepEqual((await call('check', value, FORMS, {}, elements)).reasons, []);
+    });
+  });
+
   describe('a container of the site\'s own', () => {
     // A site with containers of its own, one of which its page does not take, and its components as
     // the editor's configuration gives them.

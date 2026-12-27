@@ -53,7 +53,7 @@ test('finds what no browser reads as one value', () => {
   assert.equal(faultOf('"initial"'), null);
 });
 
-test('gives each other property a value is written over, a fallback\'s among them', () => {
+test('gives each other property a value refers to, a fallback\'s among them', () => {
   assert.deepEqual(readValue('min(calc(100% - 2 * var(--kz-a)), VAR( --kz-b , var(--kz-c)))').properties, ['--kz-a', '--kz-b', '--kz-c']);
   assert.deepEqual(readValue('v\\61r(--kz-a) var(/* here */ --kz-\\62)').properties, ['--kz-a', '--kz-b']);
   assert.deepEqual(readValue('"var(--kz-a)" /* var(--kz-b) */').properties, []);
@@ -70,4 +70,24 @@ test('gives each address a value leads to, however it is written', () => {
   ]) assert.deepEqual(readValue(text), { fault: null, properties: [], addresses }, text);
   // An address nobody can read before the page is drawn.
   for (const text of ['src(var(--kz-a))', 'src(attr(href))', 'image-set(var(--kz-a) 1x)']) assert.deepEqual(faultOf(text), { kind: 'unreadable' }, text);
+});
+
+test('knows an address still open from one that is closed, at any depth', () => {
+  for (const text of [
+    'image-set("a.png" 1x) var(--kz-a)', 'image-set(image("a.png") 1x) var(--kz-a)', 'url("a.png") var(--kz-a, url("b.png")) var(--kz-b)',
+    'linear-gradient(var(--kz-a), var(--kz-b)), image-set("a.png" 1x)',
+  ]) assert.equal(faultOf(text), null, text);
+  for (const text of ['image-set(image("a.png") 1x, var(--kz-a) 2x)', 'image-set(calc((1px + var(--kz-a))))', 'image-set("a.png" 1x) image(var(--kz-a))']) assert.deepEqual(faultOf(text), { kind: 'unreadable' }, text);
+});
+
+test('takes a value no longer and no deeper than a fixed measure, far above what one needs', () => {
+  assert.equal(faultOf(`"${'a'.repeat(9_998)}"`), null);
+  assert.deepEqual(faultOf(`"${'a'.repeat(9_999)}"`), { kind: 'long', most: 10_000 });
+  const nested = (open, close, depth) => `${open.repeat(depth)}1px${close.repeat(depth)}`;
+  for (const [open, close] of [['(', ')'], ['[', ']'], ['calc(', ')'], ['var(--kz-a,', ')']]) {
+    assert.equal(faultOf(nested(open, close, 100)), null, open);
+    assert.deepEqual(faultOf(nested(open, close, 101)), { kind: 'deep', most: 100 }, open);
+  }
+  // Many beside one another are no depth.
+  assert.equal(faultOf('var(--kz-a) '.repeat(800)), null);
 });

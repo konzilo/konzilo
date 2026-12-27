@@ -390,7 +390,7 @@
                 "name",
                 "both"
               ],
-              "description": "What names the site: its logo, its name or both."
+              "description": "What names the site: its logo, its name or both; its logo where it has no name."
             },
             "brand-axis": {
               "type": "string",
@@ -828,7 +828,7 @@
             "properties": {
               "family": {
                 "type": "string",
-                "pattern": "^[^\"\\\\\\u0000-\\u001f\\u007f]+$",
+                "pattern": "^[^\"\\\\<\\u0000-\\u001f\\u007f]+$",
                 "description": "The family's name, as the values name it."
               },
               "weight": {

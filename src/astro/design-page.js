@@ -178,7 +178,8 @@ export async function siteFrame(url, entry = null) {
   const texts = pageTexts(url);
   const language = pageLanguage(url);
   const search = searchPage(url);
-  const site = { name: settings.title || undefined, slogan: settings.slogan, logo };
+  // A site need not have a title, or not in every language, and its logo then stands alone.
+  const site = { name: settings.title || undefined, slogan: settings.slogan, logo, homeWord: breadcrumbTexts(publicSite(url).locale).home };
   const menu = menuProps(main, { current: url.pathname, base: import.meta.env.BASE_URL });
   const { headerActionLabel: action, headerActionPage: to } = settings;
   const header = headerProps(design.settings.header, site, {
@@ -189,12 +190,10 @@ export async function siteFrame(url, entry = null) {
     home: startPage(language),
     words: headerWords(texts, publicSite(url).languageTag),
   });
-  // A site with no title yet has a placeholder alone in its header, which leads to its start page.
-  header.identity.label ??= breadcrumbTexts(publicSite(url).locale).home;
 
   const footer = footerSettings(design.settings.footer);
   const content = {
-    'upper-a1': { content: site.name || !logo.placeholder ? footerBrand(design, site) : '' },
+    'upper-a1': { content: footerBrand(design, site) },
     'upper-b1': { content: socialRow(social) },
     'upper-a2': { content: lines(settings.footerText) },
     'upper-b2': { links: menu.filter(({ href }) => href).map(({ label, href, current }) => ({ label, href, current })) },

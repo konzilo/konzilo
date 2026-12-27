@@ -2,14 +2,17 @@
 # that answers it with what no log may hold (compose-project.js): with no log. Docker writes what a
 # container says on its standard output into its log beside whoever reads it, on a server into the
 # system's journal, and what these containers say is an archive, with every secret of the site, the
-# words a purge took, or the Admins' addresses. Each service whose program may tell any of that stands
-# here; an update's trial, whose programs tell none, keeps its log. The file is the command's own and
-# not the release's, so that it holds for a site of any release, and it goes last, so that it holds
-# whatever log the site's or the server's own Compose files give the service. The backup that runs
-# keeps its log, which holds what it tells of itself: Docker logs nothing of what a command says that
-# is run in a container that runs, by `docker compose exec`.
+# words a purge took, the Admins' addresses, or a whole design, which would fill the log with its
+# typefaces and pictures. Each service whose program may tell any of that stands here; an update's
+# trial, whose programs tell none, keeps its log. The file is the command's own and not the release's,
+# so that it holds for a site of any release, and it goes last, so that it holds whatever log the
+# site's or the server's own Compose files give the service. The backup that runs keeps its log, which
+# holds what it tells of itself: Docker logs nothing of what a command says that is run in a container
+# that runs, by `docker compose exec`. The seed a site starts with keeps its log too: it is started
+# without this file.
 services:
   backup: { logging: { driver: none } }
   collect: { logging: { driver: none } }
   accounts: { logging: { driver: none } }
   purge: { logging: { driver: none } }
+  seed: { logging: { driver: none } }

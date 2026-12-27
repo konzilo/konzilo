@@ -107,9 +107,9 @@ A built-in type that names no `elements` holds the core's, Konzilo's components 
 
 | Type | What its posts' bodies hold by default |
 |---|---|
-| `canvas` | `paragraph`, `heading`, `list`, `embed`, `image`, `gallery`, `post-list`, `form`, and all twelve of Konzilo's components |
+| `canvas` | `paragraph`, `heading`, `list`, `embed`, `image`, `gallery`, `post-list`, `form`, and all fourteen of Konzilo's components |
 | `page` | What a canvas holds, and `quote`, `code`, `table` and `consent-objection` |
-| `article` | `paragraph`, `heading`, `list`, `quote`, `code`, `table`, `footnotes`, `embed`, `image`, `gallery`, and of Konzilo's components `aside`, `eyebrow` and `list-directive` |
+| `article` | `paragraph`, `heading`, `list`, `quote`, `code`, `table`, `footnotes`, `embed`, `image`, `gallery`, and of Konzilo's components `aside`, `callout`, `sidenote`, `eyebrow` and `list-directive` |
 
 A canvas and a page offer every structured data type, `WebPage`, `AboutPage`, `ContactPage`, `CollectionPage`, `Article`, `BlogPosting` and `NewsArticle`, `WebPage` their default, and an article the kinds of article, `Article`, `BlogPosting` and `NewsArticle`, `Article` its default.
 
@@ -476,7 +476,7 @@ Two  spaces and a	tab stay, as typed.
 
 ### Headings
 
-A heading is ATX, `##` to `######` and a space, at levels 2 to 6; level 1 is the page's title, never in the body. Its text takes the inline elements but the line break and the footnote mark. An anchor, which a link can lead to, is an empty raw `<a>` with its id before the text, of lowercase letters `a` to `z`, digits, hyphens and underscores; the site gives the heading that id. No two headings of a post hold one anchor, and none takes an id of the footnotes', `footnote-label` or one starting `user-content-fn`, since a link to it would land elsewhere.
+A heading is ATX, `##` to `######` and a space, at levels 2 to 6; level 1 is the page's title, never in the body, where Konzilo's component `hero` alone draws it, once on a page ([`docs/site-design.md`](docs/site-design.md#how-a-page-is-drawn)). Its text takes the inline elements but the line break and the footnote mark. An anchor, which a link can lead to, is an empty raw `<a>` with its id before the text, of lowercase letters `a` to `z`, digits, hyphens and underscores; the site gives the heading that id. No two headings of a post hold one anchor, and none takes an id of the footnotes', `footnote-label` or one starting `user-content-fn`, since a link to it would land elsewhere.
 
 ```markdown body
 ## <a id="the-start"></a>The start
@@ -888,6 +888,8 @@ Konzilo has components of its own, which every site has without declaring them: 
 | An opening, with the page's heading | `:::hero` | `surface`, `height`, `logoColors` |
 | A section | `:::section` | `surface`, `anchor`, `body`, `align`, `type` |
 | A fact box | `:::aside` | `anchor` |
+| A callout, a message a reader should not miss | `:::callout` | `status`, `style` |
+| A sidenote, a short note beside the text | `:::sidenote` | |
 | A styled list, round a list | `:::list`, in `elements` as `list-directive`, since Markdown's list is `list` | `type`, `markers`, `colors` |
 | Cards, one from each heading | `:::cards` | `type`, `markers`, `picture`, `symbol` |
 | An accordion, one item from each heading | `:::accordion` | `first`, `expand` |
@@ -898,7 +900,9 @@ Konzilo has components of its own, which every site has without declaring them: 
 | Small print | `::small[Text]` | |
 | Breadcrumbs, the page's place on the site | `::breadcrumbs` | |
 
-The first nine are containers, which hold blocks: each an element the type takes, images and other components among them, with a blank line after the opening fence and before the closing one, and a fence one colon longer than the longest fence inside it. The last three are leaves, on a line of their own, and the label of `eyebrow` and `small` holds the inline elements of a heading. A setting at its default is left out, and the others are written in the order above. Konzilo's declarations, `src/format/konzilo-components.json`, hold each setting's values and the reasons a component is refused for what it holds, such as cards with no heading to begin a card at.
+The first eleven are containers, which hold blocks: each an element the type takes, images and other components among them, with a blank line after the opening fence and before the closing one, and a fence one colon longer than the longest fence inside it. The last three are leaves, on a line of their own, and the label of `eyebrow` and `small` holds the inline elements of a heading. A setting at its default is left out, and the others are written in the order above. Konzilo's declarations, `src/format/konzilo-components.json`, hold each setting's values and the reasons a component is refused for what it holds, such as cards with no heading to begin a card at.
+
+A callout's first heading is its title. Its `status` is `info`, the default, `success`, `warning` or `error`, and its `style` `filled`, the default, or `outlined`; a callout with no heading is titled by its status. A sidenote belongs to the block before it, and holds paragraphs, with a heading first where it has one, and no other block. Any other is refused, naming the block to move out of it.
 
 A section on its raised surface, holding an eyebrow, a heading and a styled list:
 
@@ -1828,7 +1832,7 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
 - **A file in the folder that the design does not name** stays in the source, and the build leaves it out.
 - **It is the same in every language.**
 
-A design outside a site is a zip of `design.json` and the files it names, or `design.json` alone. The design is the `design.json` nearest the top of the zip, and paths are read from there. A zip holds at most 500 files, which unpack to at most 50 MB, and none whose name leads out of its folder. A typeface is a WOFF2, a picture an SVG, PNG, JPEG or WebP, and a licence plain text, with no ending or `.txt` or `.md`: each is told by its bytes, not by its name.
+A design outside a site is a zip of `design.json` and the files it names, or `design.json` alone. The design is the `design.json` nearest the top of the zip, and paths are read from there. A zip holds at most 500 files, which unpack to at most 50 MB, and none whose name leads out of its folder. `design.json` holds at most 5 MB, as Konzilo writes it, with nothing nested deeper than 50 levels, and a value at most 10,000 characters, with no more than 100 brackets inside one another. Each file a design names, an address in a value too, is named by its path from `design.json`, whose names hold the letters a to z, large or small, digits, `-`, `_` and `.` alone and do not begin with a full stop, and none stands in a folder `konzilo-default`, which Konzilo keeps for what a design takes from its default design. A file the design does not name may have any name, and is not taken in. A typeface is a WOFF2, a picture an SVG, PNG, JPEG or WebP, and a licence plain text, with no ending or `.txt` or `.md`: each is told by its bytes, not by its name.
 
 ### The service registry
 

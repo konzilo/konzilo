@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { htmlToHast } from 'satteri';
 import { british } from '../refusals.js';
 import { SITE_DESCRIPTION_FILE, siteRules } from '../site-description.js';
+import { VOID_ELEMENTS } from '../design/render/html.js';
+import { blockSlot } from './block-slots.js';
 import { WHOLE_ATTRIBUTE } from './image-versions.js';
 import { describedSite } from './languages.js';
 
@@ -363,11 +365,6 @@ function placedParts(html, names, known, withheld) {
   return parts;
 }
 
-// The name of the slot through which a container's component is given the block at `index`
-// among the nodes at the top of its tree, `content.children`: `block-0`, `block-1` and on. A
-// node that is no block, text of whitespace alone or a comment, takes its index and has no slot.
-export const blockSlot = (index) => `block-${index}`;
-
 // HTML's whitespace, which text between a body's blocks is.
 const WHITESPACE = /^[ \t\n\f\r]*$/;
 
@@ -437,7 +434,6 @@ export function bodyTree(html) {
   return tree;
 }
 
-const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const RAW = new Set(['script', 'style', 'textarea', 'title']);
 
 // The next tag from `at`: { start, end, name, closing, void, attributes },
@@ -478,7 +474,7 @@ export function nextTag(html, at) {
       }
       attributes[attribute.toLowerCase()] = decoded(value);
     }
-    const tag = { start: i, end: j + 1, name, closing: closing === '/', void: VOID.has(name) || html[j - 1] === '/', attributes };
+    const tag = { start: i, end: j + 1, name, closing: closing === '/', void: VOID_ELEMENTS.has(name) || html[j - 1] === '/', attributes };
     if (!tag.closing && RAW.has(name)) {
       const end = html.toLowerCase().indexOf(`</${name}`, tag.end);
       return { ...tag, end: end === -1 ? html.length : end };

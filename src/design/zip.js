@@ -7,6 +7,8 @@
 
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
+import { refuse } from './refused.js';
+
 // The most files a design comes with, and the most bytes they are unpacked. The largest typefaces
 // are a few megabytes a file.
 export const MOST_FILES = 500;
@@ -22,17 +24,6 @@ const [STORED, DEFLATED] = [0, 8];
 const LOCKED = 0x1;
 const NAMED_IN_UTF8 = 0x800;
 
-// A zip that is refused, `refusal` its reason by a name of the catalogues with its values.
-export class ZipRefusal extends Error {
-  constructor(name, values = {}) {
-    super(name);
-    this.name = 'ZipRefusal';
-    this.refusal = { name, values };
-  }
-}
-const refuse = (name, values) => {
-  throw new ZipRefusal(name, values);
-};
 const damaged = () => refuse('refusal.design-zip-damaged');
 const tooMany = () => refuse('refusal.design-zip-many', { most: MOST_FILES });
 const tooLarge = () => refuse('refusal.design-zip-large', { most: MOST_UNPACKED / 1024 / 1024 });
@@ -75,7 +66,7 @@ const isOfMacOS = (name) => name.startsWith('__MACOSX/') || name.split('/').at(-
  * @param {Buffer} bytes The zip.
  * @returns {Map<string, Buffer>} Each file's bytes by its path from the zip's folder, in the zip's
  *   order, without its folders and without what macOS adds of its own.
- * @throws {ZipRefusal} Where it is no whole zip, or one that Konzilo does not take.
+ * @throws {Refused} Where it is no whole zip, or one that Konzilo does not take.
  */
 export function unzip(bytes) {
   if (bytes.length < END_SIZE) damaged();
