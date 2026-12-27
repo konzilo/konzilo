@@ -48,6 +48,31 @@ On Linux the services, which run as user 1000, may not read what another person 
 - **How it ends.** The container goes with the command, so that the port is free again. Ctrl-C in a terminal ends both. So does a signal: `SIGTERM` to the command, `SIGHUP`, which a terminal window that is closed sends it, or `SIGINT` to its process group, since `SIGINT` to `konzilo` alone does nothing. The command then ends by that signal. `konzilo build` and `konzilo dev` end at once and give nothing back, since a build that is not done is no site. The container goes too where nobody reads what the command writes any more, as in `konzilo run <script> | head`, a script of `konzilo run` then as at `SIGTERM`. `SIGKILL` alone, which no program can answer, leaves the container running.
 - **When a script is ended.** A script of `konzilo run` that Ctrl-C, a closed window or a signal ends is told of it, each process of its group, and has ten seconds to clean up and end. What still runs then is killed. Press Ctrl-C again to end it at once. What the script had written, changed or removed by then is in the site's folder afterwards, finished or not, as after a script that fails. That is given back whole, however long it takes, up to two minutes in all; a third Ctrl-C ends the command at once, and leaves out the rest.
 - **What a script does not see.** A script of `konzilo run` runs in the copy, which holds nothing of what a build made in the site's folder, so it finds no `dist/`, nor `.astro/`, `.git/`, `.env` or `local-secrets/`. A script that reads the built pages builds them itself first, in the same script.
+- **A script that needs a browser.** Konzilo's images hold none, and the core resolves nowhere on the computer itself, so `konzilo run` has the core and no browser, and the computer a browser and no core. A script that looks at the site's pages needs the browser alone: run it on the computer, with `node`, against the address `konzilo dev` says, or on what `konzilo build` wrote into `dist/`. One that calls the core too runs there as well, and takes the core from the release store ([Where a release's files lie](#where-a-releases-files-lie)), with the browser's driver among the site's own packages, as `playwright-core` is:
+
+  ```js
+  // scripts/look.js, run in the site's folder by `node scripts/look.js`
+  import { execFileSync } from 'node:child_process';
+  import { createRequire } from 'node:module';
+  import { homedir } from 'node:os';
+  import { join } from 'node:path';
+  import { chromium } from 'playwright-core';
+
+  const store = process.env.KONZILO_STORE || join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'konzilo');
+  const release = execFileSync('konzilo', ['--version'], { encoding: 'utf8' }).trim();
+  const core = createRequire(join(store, 'releases', release, 'cli/node_modules/@konzilo/core/package.json'));
+  const { siteDesign } = await import(core.resolve('@konzilo/core/design'));
+  const { draw } = await import(core.resolve('@konzilo/core/design/draw'));
+
+  const { html, css } = await draw(siteDesign(process.cwd()), { body: '## A heading\n\nSome words.' }, { title: 'A page' });
+  const browser = await chromium.launch({ channel: 'chrome' });
+  const page = await browser.newPage();
+  await page.setContent(`<!doctype html><html data-konzilo-mode="light"><style>${css}</style><body>${html}</body></html>`);
+  console.log(await page.locator('h2').boundingBox());
+  await browser.close();
+  ```
+
+  What of the package needs Astro, its components and whatever reads the site's collections, runs in Konzilo's images alone.
 - **What is not given back.** `konzilo run` gives back files alone. It names each link a script made, changed or removed, and each folder it cannot read, leaves what the site's folder has there as it is, and exits with 1. Nor does it give back what a script changes in the demo content, which it finds where the site has no `content/`: it names that, and exits with 1. A script that writes the site's first content, as a migration does, may thus meet the demo's files. What it writes under names of its own is given back, and all it writes is where it removes `content/` first. Where it writes over a file of the demo's instead, such as `settings.json`, make an empty folder `content/` in the site's folder, and run it again: it then finds no demo content.
 - **Where a name stands in the way.** Where a script made a file of a folder, or a folder of a file, the site's folder keeps what it has there, whole, and the run says which stands there: remove it yourself, and run the script again. A Mac's file system, as most are set up, takes `Report.txt` and `report.txt` for one name. Of two such new files the run gives back one and names the other. A file the script gave another such name gets it; a folder keeps the name it had, and the run says so. Each time it exits with 1.
 - **Several at once.** The three share one copy of the site's code and work there side by side, but none starts while a `konzilo run` is ending: it says what it waits for, and starts from what that script wrote. A file you change in the site's folder while a script runs stays as you have it, whatever the script did to it, but for one you save in the very instant the run gives the same file back: the run looks at each file right before it writes it, and what you saved in between is written over. One save has next to no chance to meet that instant, but a `git checkout` over hundreds of files that the script changes too, just as it ends, may lose some. So do not change the same files while a script runs. What you had committed, Git still has. Where another `konzilo run` worked in the copy at the same time, or a command started later has made it ready again, a run gives back only files that are new to the site's folder. It names the files it left as they were, says what to do, and exits with 1. Where the other script still works, the run says that some of what is new may be that script's, and not whole yet. A command started beside a script makes the copy anew from the site's folder, and what the script had written, changed or removed by then is lost: the run says so once the script has ended, and exits with 1, and you run the script again. So start `konzilo dev` before a script that is to run beside it. The run then gives back what the script wrote and changed, but removes nothing from the site's folder. It names what is gone from the copy and still there, and exits with 1. Either the script or `konzilo dev` took it out of the copy. If the script was meant to remove it, remove it yourself, or end `konzilo dev` and run the script again.
@@ -172,6 +197,29 @@ Its settings are in its environment:
 - `KONZILO_STORE`: the release store, by default `${XDG_DATA_HOME:-$HOME/.local/share}/konzilo`.
 - `KONZILO_CHECKOUT`: a checkout of the core, which the command runs in place of any release, asking no address and checking no signature, with `KONZILO_CORE` the checkout, from which Compose builds the images, for the core's own development.
 - `KONZILO_SIGNING_PUBLIC_KEY`: the file of another public key than the core's maintainers', such as a test's.
+
+### Where a release's files lie
+
+The release store, on a computer and on a server alike, is `${XDG_DATA_HOME:-$HOME/.local/share}/konzilo`, or the folder `KONZILO_STORE` names. It holds each release the command has taken, once their signatures are checked:
+
+| In the store | What it is |
+| --- | --- |
+| `releases/X.Y.Z/ready` | There once the release is whole: read nothing of one that lacks it |
+| `releases/X.Y.Z/core/` | The release's Compose files, `compose/compose.yaml` among them, which names each of the core's images by its digest, and `versions.env`, the pins |
+| `releases/X.Y.Z/cli/node_modules/@konzilo/core/` | The package, `@konzilo/core`, with the packages it depends on beside it, but for Astro, which is in the builder's image alone |
+| `releases/X.Y.Z/konzilo-core-X.Y.Z.tgz`, `konzilo-compose-X.Y.Z.tgz` | The two files as they were fetched, each with the bundle of its signature beside it, `<file>.sigstore.json` |
+
+A script of a site's own may read these. They stay where they are within a major, and below 1.0.0 within a minor; whatever else the store holds is Konzilo's own, and may change in any release. `konzilo --version`, run in the site's folder, says which release the site runs, and has it in the store by then. Ask it each time, since the command removes a release that no folder runs any longer, and write nothing in the store.
+
+### Where the public key is
+
+Each file a release attaches, and each of the core's images, is signed by the core's maintainers' key. Its public half is [`image-signing-key.pub`](image-signing-key.pub) in this folder of Konzilo's repository, at each release's tag. The package and the release's Compose files do not hold it, since a key that came with a file would prove nothing of that file. So take it from the repository, `vX.Y.Z` being the release:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/konzilo/konzilo/vX.Y.Z/compose/image-signing-key.pub
+```
+
+Konzilo's command has it already: on a computer in the release store, `command/image-signing-key.pub`, and on a server at `/etc/konzilo/image-signing-key.pub`. `cosign verify-blob --key image-signing-key.pub --insecure-ignore-tlog=true --bundle <file>.sigstore.json <file>` checks a file by it, and [the check of an image](#a-site-on-a-server-of-its-own) is told with the server's.
 
 ## A site on a server of its own
 
@@ -642,7 +690,7 @@ konzilo design previous              # the design before this one is brought bac
 - **When it shows:** the site is built from the new design at once, as after any save. Where the site cannot be built, visitors go on seeing it as it was, and the *Publishing* page tells an Admin why.
 - **Who did it:** each import is one commit in the source repository, by Konzilo's own account, whose message names the file and the name Git has for you on the computer.
 
-An export says the file it wrote on its standard output, never writes over a file, and holds everything another site needs to look the same. The commands exit 0 where they did what was asked, 1 where they refuse, having changed nothing, and 2 where they were asked wrongly.
+An export says the file it wrote on its standard output, never writes over a file, and holds everything another site needs to look the same. Konzilo's license asks nothing of it, also where the design began as Konzilo's default one: whoever made it may keep it private, share it on any terms or sell it ([`SITE-EXCEPTION.md`](../SITE-EXCEPTION.md#2-what-this-exception-permits), 2.1). The default design's typefaces keep their own license, whose text the zip holds beside them. The commands exit 0 where they did what was asked, 1 where they refuse, having changed nothing, and 2 where they were asked wrongly.
 
 ## Moving a site
 
