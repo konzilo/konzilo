@@ -22,7 +22,7 @@ after(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 const folderOfTurn = () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-turn-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-turn-${process.pid}-`));
   folders.push(folder);
   return join(folder, 'turn');
 };

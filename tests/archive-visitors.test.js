@@ -17,7 +17,7 @@ import { openStore } from '../src/service/store.js';
 import { secretsInFile } from './lib/secrets.js';
 import { STAT4, WITHOUT_STAT4 } from './lib/sqlite.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-visitors-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-visitors-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 let count = 0;
 const fresh = (name) => join(folder, `${(count += 1)}-${name}`);

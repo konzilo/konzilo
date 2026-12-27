@@ -714,7 +714,7 @@ describe('the interface language', () => {
   });
 
   test('is written by konzilo-cms beside the site\'s own: one configuration in each language the interface comes in', (t) => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-cms-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-cms-${process.pid}-`));
     t.after(() => rmSync(folder, { recursive: true, force: true }));
     const site = join(folder, 'site');
     mkdirSync(site);
@@ -1646,7 +1646,7 @@ describe('a required field that stands alone', () => {
 describe('the aspect ratios of a site\'s design, as the editor\'s configuration reads them', () => {
   const integration = file('src/astro/index.js');
   const siteWith = (config) => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-design-ratios-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-design-ratios-${process.pid}-`));
     if (config !== null) writeFileSync(join(folder, 'astro.config.mjs'), config);
     return folder;
   };

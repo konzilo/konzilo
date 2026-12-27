@@ -54,7 +54,7 @@ const sources = {
 // store from the build before, as the builder and a site's own builds keep it. `processZone`: the
 // zone the build runs in, its process's `TZ`, this machine's where none is given.
 function build(timeZone, posts, processZone = null) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-time-zone-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-time-zone-${process.pid}-`));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   for (const [path, contents] of Object.entries(sources)) {
     mkdirSync(dirname(join(repository, path)), { recursive: true });

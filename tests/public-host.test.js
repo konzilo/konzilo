@@ -71,7 +71,7 @@ const posts = [
 // above, its posts written as a build writes them, and built by Astro in
 // `environment`.
 function build(description, environment) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-public-host-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-public-host-${process.pid}-`));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   for (const [path, contents] of Object.entries({ ...sources, 'site-description.json': JSON.stringify(description) })) {
     mkdirSync(dirname(join(repository, path)), { recursive: true });

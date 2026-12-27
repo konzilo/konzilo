@@ -13,7 +13,7 @@ import { after, test } from 'node:test';
 
 import { archiveName, FORMAT, FORMAT_STEPS, readArchive, writeArchive } from '../src/archive/index.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-format-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-format-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 let made = 0;

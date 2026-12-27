@@ -29,7 +29,7 @@ export function purgeService({ credential, ask = fetching() }) {
     throw new Error(`the service answered ${answer.status}`);
   };
   return {
-    // { admin: true, purge, purges, open } to an Admin, { admin: false } to anyone else who may
+    // { admin: true, purge, purges, open, ended } to an Admin, { admin: false } to anyone else who may
     // write, or null where the service cannot be asked or answers otherwise.
     async status() {
       try {
@@ -39,8 +39,8 @@ export function purgeService({ credential, ask = fetching() }) {
         if (!answer.ok) return null;
         const read = await json(answer);
         if (read === null || typeof read !== 'object' || !Array.isArray(read.purges)) return null;
-        const { purge = null, purges, open = [] } = read;
-        return { admin: true, purge, purges, open };
+        const { purge = null, purges, open = [], ended = [] } = read;
+        return { admin: true, purge, purges, open, ended };
       } catch {
         return null;
       }

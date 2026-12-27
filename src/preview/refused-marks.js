@@ -24,6 +24,7 @@ import { CATALOGUES, interfaceLanguageTag, text } from '../catalogues.js';
 import { marksOnPage } from '../cms/preview/marked-blocks.js';
 import { REFUSAL_SIGN } from '../refusals.js';
 import { MARKED_MESSAGE, PLACE_MESSAGE, READY_MESSAGE, SELECTED_MESSAGE } from '../cms/preview/paths.js';
+import { lastInBody, pageScript } from './last-in-body.js';
 
 // What the page is given to mark the blocks `marked`, as the preview's runner gives them: each
 // [mark, count, before], the block by its mark on the page, how many refusals it holds and
@@ -48,18 +49,12 @@ export function refusedMarksOf({ marked, language }) {
   };
 }
 
-// The script that marks the blocks, which holds all it needs, and nothing in it can end the
-// element it stands in. Its texts are ASCII, every other character escaped.
-const escaped = (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`;
-export const refusedMarksScript = (given) => `(${refusedMarks})(${JSON.stringify(given).replace(/[<\u0080-￿]/g, escaped)});`;
+// The script that marks the blocks.
+export const refusedMarksScript = (given) => pageScript(refusedMarks, given);
 
 // A page of the site with the marks `given` in it: their script last in its body, where it runs
 // once the blocks are read and before the page is first drawn, and takes itself out as it runs.
-export function withRefusedMarks(html, given) {
-  const script = `<script>${refusedMarksScript(given)}</script>`;
-  const at = html.toLowerCase().lastIndexOf('</body');
-  return at === -1 ? `${html}${script}` : `${html.slice(0, at)}${script}${html.slice(at)}`;
-}
+export const withRefusedMarks = (html, given) => lastInBody(html, refusedMarksScript(given));
 
 // The marks themselves, run in the page.
 export function refusedMarks(given) {

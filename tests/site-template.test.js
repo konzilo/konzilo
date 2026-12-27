@@ -68,7 +68,7 @@ const posts = [
 // hidden folders in node_modules stay out, Vite's cache of a dev server among
 // them, which each repository keeps for itself (lib/astro.js).
 function siteRepository() {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-template-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-template-${process.pid}-`));
   for (const file of ['astro.config.mjs', 'site-description.json']) cpSync(join(template, file), join(repository, file));
   cpSync(join(template, 'src'), join(repository, 'src'), { recursive: true });
   for (const file of readdirSync(join(repository, 'src'), { recursive: true })) {

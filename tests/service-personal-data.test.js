@@ -59,7 +59,7 @@ describe('a person\'s submissions, for Admins', () => {
   const words = ({ submissions }) => submissions.map(({ fields }) => fields.find(({ name }) => name === 'message')?.value);
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-personal-data-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-personal-data-${process.pid}-`));
     file = join(folder, 'service.sqlite');
   });
   after(() => rmSync(folder, { recursive: true, force: true }));

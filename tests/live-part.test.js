@@ -19,7 +19,7 @@ describe('the live run', () => {
   let folder;
   let file;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-live-part-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-live-part-${process.pid}-`));
     file = join(folder, 'copy.json');
     writeFileSync(file, JSON.stringify(copyFor({
       name: 'site',

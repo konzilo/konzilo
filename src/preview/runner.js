@@ -172,18 +172,21 @@ function pagesOf(result, { waiting, versions }, site, asked) {
 }
 
 
-// What a run writes, as one value: two runs that would write the same give the same. `kept`: the
-// files it keeps, as they last were (keptIn()).
-const versionOf = (result, kept) => {
-  const hash = createHash('sha256');
-  for (const { path, contents, hash: given } of [...result.files, ...kept]) {
-    if (path === POST_IDS_FILE) continue;
-    // A document's contents are read only to be written; its hash says them.
-    hash.update(`${path}\n`).update(typeof contents === 'function' ? given : contents).update('\n');
-  }
-  hash.update(result.keep.join('\n'));
-  return hash.digest('hex').slice(0, 16);
+// What the content folder holds of the site once a run is written, each file by its path: the hash of
+// each the run writes, and of each it keeps though it writes none of it, such as a refused post's,
+// the one the run before it, `before`, left there, or null where that is not known.
+const leavesOf = (result, before) => {
+  // A document's contents are read only to be written; its hash says them.
+  const hashOf = ({ contents, hash }) => (typeof contents === 'function' ? hash : createHash('sha256').update(contents).digest('hex'));
+  const leaves = new Map(result.files.filter(({ path }) => path !== POST_IDS_FILE).map((file) => [file.path, hashOf(file)]));
+  for (const path of result.keep) if (!leaves.has(path)) leaves.set(path, before?.leaves.get(path) ?? null);
+  return leaves;
 };
+
+// The same as one value: two runs that leave the same files there give the same, whichever of them
+// they write and which they keep, so that a refused draft whose last good page stays gives the one
+// the page was drawn from.
+const versionOf = (leaves) => createHash('sha256').update(JSON.stringify([...leaves].sort(([a], [b]) => (a < b ? -1 : 1)))).digest('hex').slice(0, 16);
 
 // The keys a path asked for may be known by: its own, and, for a list's later page,
 // `<address>page/<n>/`, its post's or its term's. None for a path no page can be at.
@@ -244,16 +247,24 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   let swept = false;
   // The post each pane's page is of, { address, file }, its address as pageKeys() knows it and its
   // source file, by that address and the moment it was given with, since two posts out at different
-  // moments may have one address: the post whose own draft was last answered with both. A coming
-  // version's page names its file itself. The latest used last.
+  // moments may have one address: the post whose own draft was last answered with both, but for one
+  // that comes to a page another form has (hasAnother()). A page whose address names its file,
+  // `named`, as a coming version's does, needs none of this. The latest used last.
   const inPanes = new Map();
   const paneKey = (address, moment) => `${momentKey(moment)} ${address}`;
-  const givenToPane = (file, address, moment) => {
+  const givenToPane = (file, address, moment, named) => {
     for (const [key, one] of inPanes) if (one.file === file && one.address !== address) inPanes.delete(key);
-    if (address === null) return;
+    if (address === null || named) return;
     inPanes.delete(paneKey(address, moment));
     inPanes.set(paneKey(address, moment), { address, file });
     if (inPanes.size > PANES_KEPT) inPanes.delete(inPanes.keys().next().value);
+  };
+  // Whether another form has its page at an address and a moment: another post, whose draft is still
+  // kept, was last answered with them.
+  const hasAnother = (file, address, moment) => {
+    const key = paneKey(address, moment);
+    const other = inPanes.get(key)?.file ?? file;
+    return other !== file && drafts.has(other) && [...inPanes].findLast(([, one]) => one.file === other)[0] === key;
   };
   // Every image the content folder has held since the preview began.
   const shownImages = new Set();
@@ -384,6 +395,21 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   };
 
+  // The ledger of a later moment's run without what it remembers of each draft whose last good page
+  // stays, but for the draft at `staying`: the post is out at that moment no more, and its page is
+  // shown in a run of its own (runAt()), so that it is there as it is now, and holds no address.
+  const withoutStaying = (ledger, staying) => {
+    const left = [...drafts].filter(([path, { stays }]) => stays && path !== staying).map(([path]) => keyOfPath(path));
+    if (ledger === null || left.length === 0) return ledger;
+    const now = runs.get(NOW)?.result.ledger.posts ?? {};
+    const posts = { ...ledger.posts };
+    for (const key of left) {
+      delete posts[key];
+      if (now[key] !== undefined) posts[key] = now[key];
+    }
+    return { ...ledger, posts };
+  };
+
   // What each post waits for now, by its source file: its moment, and whether that is assumed, or
   // that nothing known tells it.
   const waitingNow = () => new Map((runs.get(NOW)?.result.posts ?? [])
@@ -453,7 +479,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const lastGood = drafts.get(staying)?.lastGood ?? null;
     const files = lastGood === null ? input.files : input.files.map((file) => (file.path === staying ? { path: staying, contents: lastGood.contents } : file));
     const before = runBefore(key, moment, coming);
-    const given = { files, site, now: clock, ledger: ledgerFrom(before), images: input.images, documents: input.documents, design: input.design, adminHost, publicHosts, components, assume: now(), coming };
+    const given = { files, site, now: clock, ledger: moment === null ? ledgerFrom(before) : withoutStaying(ledgerFrom(before), staying), images: input.images, documents: input.documents, design: input.design, adminHost, publicHosts, components, assume: now(), coming };
     // Every saved post, as it stands at this moment. Should its check break on one, the preview
     // goes on as it was before it showed them, with the drafts someone looks at alone.
     let result;
@@ -464,8 +490,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       result = intake({ ...given, preview: input.drafts });
     }
     for (const broken of result.broken) tellOf(broken);
-    const kept = keptIn(result, before);
-    const made = { from, moment, coming, staying, result, version: versionOf(result, kept), kept };
+    const leaves = leavesOf(result, before);
+    const made = { from, moment, coming, staying, result, version: versionOf(leaves), leaves, kept: keptIn(result, before) };
     runs.delete(key);
     runs.set(key, made);
     if (key === NOW) {
@@ -655,7 +681,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       const { result } = await prepared(null);
       const draft = drafts.get(file);
       const scene = draft?.stays ? draft.lastGood : sceneOf(file, result);
-      return scene === null ? null : { moment: scene.moment, coming: scene.coming, staying: draft?.stays ? file : null };
+      return scene === null ? null : { moment: scene.moment, coming: scene.coming ?? coming, staying: draft?.stays ? file : null };
     }),
 
     // What the 404 page at `path` is built from at `moment`, a page that nothing else answers: the
@@ -755,7 +781,14 @@ export function previewRunner({ site: described, source, content, adminHost = nu
             if (draft.stays) at = last;
           }
           const address = addressAt(at);
-          givenToPane(path, address === null || at.post !== path ? null : pageKeys(address)[0], at.moment);
+          const own = address === null || at.post !== path ? null : pageKeys(address)[0];
+          // A page another form has already is the other form's by its address, so this one's names
+          // its own file, asked for as its post there, and so does its last good page from then on.
+          if (own !== null && at.coming === null && hasAnother(path, own, at.moment)) {
+            at = { ...at, coming: path };
+            if (draft.lastGood !== null) draft.lastGood.coming = path;
+          }
+          givenToPane(path, own, at.moment, at.coming !== null);
           return { address: shownWith(address, at.coming), refusals, moment: at.moment, ...(draft.stays ? { due: scene.moment } : {}) };
         };
         const asWritten = await answered(body);

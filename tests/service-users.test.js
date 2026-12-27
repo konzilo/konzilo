@@ -47,7 +47,7 @@ describe('the Users page', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-users-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-users-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

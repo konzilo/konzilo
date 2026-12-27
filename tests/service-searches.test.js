@@ -69,7 +69,7 @@ describe('the searches without results, for Admins and Editors', () => {
   const entries = (body) => body.searches.map(({ words, count }) => [words, count]);
 
   beforeEach(async () => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-searches-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-searches-${process.pid}-`));
     log = join(folder, 'log');
     mkdirSync(log);
     mkdirSync(join(folder, 'search'));

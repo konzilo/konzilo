@@ -38,7 +38,9 @@ export function previewStage({ runner, dev, hold = HOLD, now = Date.now, later =
     runningAt = keyOf(item);
     if (item.asking) held = { key: runningAt, until: now() + hold };
     else if (held?.key === runningAt) held = null;
-    Promise.resolve().then(item.work).then(item.resolve, item.reject).finally(() => {
+    // Begun at once, while the folder shows what was asked for: a draft taken a moment later makes a
+    // newer version of it, which it does not show yet.
+    Promise.try(item.work).then(item.resolve, item.reject).finally(() => {
       running -= 1;
       pump();
     });

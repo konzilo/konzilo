@@ -27,7 +27,7 @@ import { collectionFor } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { ORIGINAL, sha256, siteVolumes } from './lib/site-volumes.mjs';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-archive-export-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-export-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@example.com' } });

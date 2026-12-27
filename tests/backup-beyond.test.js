@@ -24,7 +24,7 @@ import { purgeControl } from '../src/purge/control.js';
 import { claimWhileAsked } from '../src/trial/claim.js';
 import { git, ORIGINAL, RELEASE, sha256, siteVolumes } from './lib/site-volumes.mjs';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-backup-beyond-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-backup-beyond-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const VERSIONS = { core: '0.45.0', forgejo: '17.0.5' };

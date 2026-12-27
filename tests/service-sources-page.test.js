@@ -115,7 +115,7 @@ describe('the Sources page and the data sources on the Publishing page', () => {
 
   before(async () => {
     clock = new Date(STARTED);
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-sources-page-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-sources-page-${process.pid}-`));
     await start();
   });
   after(async () => {

@@ -33,7 +33,7 @@ test('refuses another account than the one that owns the site\'s folder, saying 
 });
 
 test('gives the command so that a shell runs it with the words it was given, whatever they hold', () => {
-  const bin = mkdtempSync(join(tmpdir(), 'konzilo-site-account-'));
+  const bin = mkdtempSync(join(tmpdir(), `konzilo-site-account-${process.pid}-`));
   try {
     writeFileSync(join(bin, 'konzilo'), '#!/bin/sh\npwd\nprintf \'%s\\n\' "$@"\n', { mode: 0o755 });
     const words = ['import', '--replace', '/srv/konzilo/Anna\'s site; $HOME.konzilo'];
@@ -48,7 +48,7 @@ test('gives the command so that a shell runs it with the words it was given, wha
 // A launcher of an earlier release, which the install line alone renews, takes a release into the
 // store of whoever runs it, the newest out, whose Compose files may not be those the site runs by.
 test('lists no backups by a release out of another store than that of the account that owns the site\'s folder', () => {
-  const store = mkdtempSync(join(tmpdir(), 'konzilo-site-account-store-'));
+  const store = mkdtempSync(join(tmpdir(), `konzilo-site-account-store-${process.pid}-`));
   try {
     const owner = { uid: process.getuid() + 1, name: 'konzilo' };
     const docker = { silent: () => assert.fail('asked'), lacking: () => assert.fail('asked') };

@@ -309,7 +309,7 @@ describe('the intake\'s datasets', () => {
 
 describe('the content folder\'s datasets', () => {
   test('lose the file of a dataset the site no longer declares, and keep a refused one\'s', () => {
-    const content = mkdtempSync(join(tmpdir(), 'konzilo-datasets-'));
+    const content = mkdtempSync(join(tmpdir(), `konzilo-datasets-${process.pid}-`));
     try {
       mkdirSync(join(content, 'datasets'));
       writeFileSync(join(content, 'datasets/gone.csv'), 'a\n');

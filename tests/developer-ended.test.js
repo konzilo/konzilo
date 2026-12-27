@@ -85,7 +85,7 @@ describe('a developer\'s command that a signal ends', () => {
   let bin;
   let site;
   before(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-ended-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-ended-${process.pid}-`)));
     bin = join(root, 'bin');
     site = join(root, 'lantern');
     mkdirSync(join(bin, 'containers'), { recursive: true });

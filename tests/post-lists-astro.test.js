@@ -153,7 +153,7 @@ const content = {
 // it, in the environment `env` adds to the suite's; { status, output,
 // main(path) }.
 function build(files, options, { base = content, env = {} } = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-post-lists-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-post-lists-${process.pid}-`));
   repositories.push(repository);
   // The core's dependencies, each on its own, for a package of the site's to stand among them.
   mkdirSync(join(repository, 'node_modules'));

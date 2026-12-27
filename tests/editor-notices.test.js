@@ -15,7 +15,7 @@ import { editorNotices, noticesFile } from '../scripts/notices.js';
 
 // A folder with a core and its node_modules, each package from its files.
 function folder(t, files) {
-  const root = mkdtempSync(join(tmpdir(), 'konzilo-notices-'));
+  const root = mkdtempSync(join(tmpdir(), `konzilo-notices-${process.pid}-`));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -188,7 +188,7 @@ test('writes the notices as one text, each package with its license and its text
 
 // The one test here that runs the real build, a few seconds on a laptop.
 test('the editor\'s build writes the notices beside the bundle, with every package it bundled and its license text, and the page links to them', async (t) => {
-  const out = mkdtempSync(join(tmpdir(), 'konzilo-editor-'));
+  const out = mkdtempSync(join(tmpdir(), `konzilo-editor-${process.pid}-`));
   t.after(() => rmSync(out, { recursive: true, force: true }));
   await buildEditor(out);
   const text = readFileSync(join(out, 'third-party-notices.txt'), 'utf8');

@@ -44,7 +44,7 @@ const env = { PATH: process.env.PATH, KONZILO_SITE: 'a-site', KONZILO_ORIGIN: 'h
 let folder;
 let count = 0;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-trial-build-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-trial-build-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

@@ -10,7 +10,7 @@ import { openStore, STEPS, STORE_FILE } from '../src/service/store.js';
 import { serviceVersion } from '../src/update/data-versions.js';
 
 test('leaves the count of data a later release has moved forward as it is, so that the later one does not take its step again', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-store-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-store-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const file = join(folder, STORE_FILE);
   openStore(file).close();

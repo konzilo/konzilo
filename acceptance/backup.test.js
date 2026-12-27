@@ -12,7 +12,8 @@
 // seconds; and a restore of the second of an update's two, taken before a purge of a passage, made
 // after it, gives what was saved between the two, makes the purge again before the site opens, says so,
 // and leaves the passage nowhere in either repository's history nor on the site; that purge comes
-// between two backups of another update, whose second takes nothing of the first.
+// between two backups of another update, whose second takes nothing of the first; and a purge of a
+// deleted post that is asked for as the site is restored, and not made, is made once the site is up.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -42,6 +43,8 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 const CORE_VERSION = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version;
 // What is purged, a person's name and number, in a post's text.
 const PASSAGE = 'Ebba Svensson, 070-123 45 67';
+// A post deleted before any backup, and what its text says.
+const DELETED = { path: 'articles/0d0e0f0a0b0c.md', says: 'A line of the post that is deleted.' };
 // What is saved, and uploaded, between the two backups of an update.
 const BETWEEN = 'A line saved between the two backups.';
 const UPLOADED = randomBytes(1 << 20);
@@ -107,6 +110,9 @@ describe('a backup taken from within the project, and a restore that makes every
     post = first.path;
     const { text } = await fileOf(post);
     await save(post, `${text.trimEnd()}\n\nAsk ${PASSAGE} about it.\n`, 'Name the contact');
+    const own = text.replace(/^title: .*$/m, 'title: The post that is deleted').replace(/^slug: .*\n/m, '').replace(/^title: .*$/m, (line) => `${line}\nslug: the-post-that-is-deleted`);
+    await api(`${repository()}/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: 'A post to delete', files: [{ operation: 'create', path: DELETED.path, content: Buffer.from(`${own.trimEnd()}\n\n${DELETED.says}\n`).toString('base64') }] }) });
+    await api(`${repository()}/contents`, { method: 'POST', body: JSON.stringify({ branch: 'main', message: 'Delete it', files: [{ operation: 'delete', path: DELETED.path, sha: (await fileOf(DELETED.path)).sha }] }) });
     // An original of 24 MB that nothing changes, kept in Git LFS, so that what a backup with nothing
     // changed adds is measured against an archive of a site's size, and not against restic's
     // smallest piece, half a megabyte.
@@ -409,6 +415,12 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.equal(said.length, 1);
     assert.deepEqual(kept(), []);
 
+    // Another, of the deleted post, asked for as its program does not run, so that it is not made before
+    // the restore, which keeps it.
+    site.compose('stop', 'purge');
+    const waits = await service('/_konzilo/purge', { method: 'POST', body: JSON.stringify({ path: DELETED.path, course: 'anyway' }) });
+    assert.equal(waits.status, 202, JSON.stringify(waits.body));
+
     // The restore removes the site's volumes, what the sources' container keeps its records in
     // among them, which are read first where the run records its reach (reach.js).
     const restored = readReachAround(site.env, () => konzilo('restore', '--replace', snapshot.slice(0, 8)));
@@ -417,7 +429,14 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.match(restored.stderr, new RegExp(`konzilo: restored the site ${site.name} from the snapshot ${snapshot.slice(0, 8)} of destination 1, taken `));
     assert.match(restored.stderr, /konzilo: made again the purge of a passage, asked for by [^\n]*konzilo\)? at \d{4}-/);
     assert.doesNotMatch(restored.stderr + restored.stdout, new RegExp(PASSAGE), 'the passage is never said');
+    assert.match(restored.stderr, /konzilo: keeping the purge of articles\/0d0e0f0a0b0c\.md, which [^\n]+ asked for, to be made once the site has been built/);
     site.up();
+    const madeLater = await until('the purge that was asked for, made once the site is up', async () => {
+      const { body } = await service('/_konzilo/purge');
+      return ['done', 'failed'].includes(body?.purge?.state) && body.purge;
+    }, 900_000);
+    assert.deepEqual([madeLater.id, madeLater.state], [waits.body.purge.id, 'done'], JSON.stringify(madeLater));
+    assert.deepEqual(clonedAnew(site, 'source', DELETED.says, { anyCase: true }).marked, []);
     for (const name of ['source', 'content']) {
       const { marked, messages } = clonedAnew(site, name, PASSAGE, { anyCase: true });
       assert.deepEqual({ marked, messages }, { marked: [], messages: 0 }, name);

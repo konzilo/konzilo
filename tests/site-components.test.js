@@ -299,7 +299,7 @@ describe("the site's check of what its components hold", () => {
     for (const folder of folders) rmSync(folder, { recursive: true, force: true });
   });
   const checksIn = (source) => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-component-checks-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-component-checks-${process.pid}-`));
     folders.push(folder);
     writeFileSync(join(folder, 'checks.js'), source);
     return componentChecksOf(siteDescription(own({ componentChecks: 'checks.js' })), folder);
@@ -333,7 +333,7 @@ describe("the site's check of what its components hold", () => {
   };
   const named = { ...components, 'site-section': { ...components['site-section'], reasons: { 'raised-empty': raisedEmpty } } };
   const checksOf = (source, declared = named) => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-component-checks-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-component-checks-${process.pid}-`));
     folders.push(folder);
     writeFileSync(join(folder, 'checks.js'), source);
     const site = own({ components: declared, componentChecks: 'checks.js' });
@@ -475,7 +475,7 @@ describe("the site's check of what its components hold", () => {
   };
   // The refusals of the body above, where the check gives its section this reason.
   const givenOnHeld = async (reason) => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-component-checks-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-component-checks-${process.pid}-`));
     folders.push(folder);
     writeFileSync(join(folder, 'checks.js'), `export function componentProblems(name) {\n  return name === 'site-section' ? [${reason}] : [];\n}\n`);
     const site = own({ components: held, componentChecks: 'checks.js', ...heldSite });
@@ -566,7 +566,7 @@ describe("the site's check of what its components hold", () => {
   test('the content format document\'s check, on its own site and page, gives the refusals the document says', async () => {
     const document = contentFormat();
     const example = (marker) => document.examples.find((one) => one.attributes[marker] && one.attributes.site === 'reasons').text;
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-component-checks-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-component-checks-${process.pid}-`));
     folders.push(folder);
     writeFileSync(join(folder, 'component-checks.js'), example('component-checks'));
     const site = siteDescription(markedExamples(document).sites.reasons);

@@ -39,7 +39,7 @@ const post = (title, { date, draft = false, publishedWith } = {}) => [
 
 // A site's own demo content in a fresh folder: `files`, each by its path in demo-content/.
 const demoWith = (files) => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-set-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-set-${process.pid}-`));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(site, 'demo-content', path, '..'), { recursive: true });
     writeFileSync(join(site, 'demo-content', path), text);

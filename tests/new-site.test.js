@@ -32,7 +32,7 @@ describe('konzilo new-site', () => {
   let site;
 
   before(() => {
-    folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-new-site-')));
+    folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-new-site-${process.pid}-`)));
     site = join(folder, 'lantern');
   });
 

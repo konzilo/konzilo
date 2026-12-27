@@ -71,7 +71,7 @@ describe('the list of titles', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-titles-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-titles-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

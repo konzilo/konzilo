@@ -23,7 +23,7 @@ describe('a site\'s Compose environment', () => {
   let site;
   let core;
   before(() => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-site-compose-')));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-site-compose-${process.pid}-`)));
     site = join(root, 'lantern');
     core = join(root, 'release/core');
     mkdirSync(join(core, 'compose'), { recursive: true });

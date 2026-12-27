@@ -33,7 +33,7 @@ const HOSTS = ['example.org'];
 // `steps`: each time it was stopped, started or restored. at() runs a tick `minute` minutes into
 // 2026-12-23, and gives the mails it sent, by their subjects.
 function given(t, { moves = false } = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-bring-back-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-bring-back-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const live = join(folder, 'site');
   mkdirSync(live);

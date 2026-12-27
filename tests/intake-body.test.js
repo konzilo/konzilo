@@ -184,7 +184,7 @@ describe('one master per original, named by the original', () => {
   });
 
   test('a shared master stays while a content file names it, a refused post\'s last one too, and goes when none does', () => {
-    const content = mkdtempSync(join(tmpdir(), 'konzilo-shared-master-'));
+    const content = mkdtempSync(join(tmpdir(), `konzilo-shared-master-${process.pid}-`));
     const page = (title, slug, body) => sourcePost({ title, slug, status: 'published' }, body);
     const MASTER = 'media/harbour-faf546aae9.webp';
     let ledger = null;

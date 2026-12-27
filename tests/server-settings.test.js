@@ -152,7 +152,7 @@ test('refuses a server whose secrets, or Forgejo\'s SMTP password, lie within th
 // Forgejo's SMTP password, each by a path of its own, which say nothing of where they lie, so that
 // each is found by its device and inode, whatever path or link leads there.
 test('finds the settings whose folder or file lies within the site\'s folder, by device and inode', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-within-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-within-${process.pid}-`));
   try {
     const site = join(folder, 'site');
     mkdirSync(join(site, 'kept', 'secrets'), { recursive: true });

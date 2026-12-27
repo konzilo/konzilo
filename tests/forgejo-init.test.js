@@ -19,7 +19,7 @@ describe('Forgejo\'s first step', () => {
   let made;
   let secret;
   before(() => {
-    root = mkdtempSync(join(tmpdir(), 'konzilo-forgejo-init-'));
+    root = mkdtempSync(join(tmpdir(), `konzilo-forgejo-init-${process.pid}-`));
     made = join(root, 'made');
     secret = join(root, 'secrets/instance-password');
     for (const folder of ['bin', 'secrets', 'templates', 'gitea']) mkdirSync(join(root, folder));

@@ -198,7 +198,7 @@ describe('the start page an Admin chooses on the site in two languages the suite
     let result;
 
     before(async () => {
-      repository = mkdtempSync(join(tmpdir(), 'konzilo-start-languages-'));
+      repository = mkdtempSync(join(tmpdir(), `konzilo-start-languages-${process.pid}-`));
       result = await built(repository, sourceWith());
     });
 
@@ -243,7 +243,7 @@ describe('the start page an Admin chooses on the site in two languages the suite
     let result;
 
     before(async () => {
-      repository = mkdtempSync(join(tmpdir(), 'konzilo-start-languages-draft-'));
+      repository = mkdtempSync(join(tmpdir(), `konzilo-start-languages-draft-${process.pid}-`));
       result = await built(repository, sourceWith(swedishDraft));
     });
 

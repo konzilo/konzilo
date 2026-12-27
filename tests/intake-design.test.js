@@ -39,7 +39,7 @@ describe('the site\'s design', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-intake-design-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-intake-design-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
