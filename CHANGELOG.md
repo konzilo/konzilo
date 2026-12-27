@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - For a developer: a site's own script finds a release's package in the release store by its name, `@konzilo/core`, also where a command from 0.44 or earlier took the release. That command lays it down by its former name alone, and the release now adds the other. (ADR 0011)
 - A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
 - Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
+- An image of more pixels than the site takes is refused for that, with how many it has and the most there may be. It was told that it is no image. (ADR 0022)
+- An SVG far wider than it is high, or the other way, can be the image a page is shared with. It stopped the build. (ADR 0023)
 - A post with a very long text, a very long list or table, or many blocks is read and checked in a moment, where some took minutes. (ADR 0027)
 - Thousands of redirects that each lead to the next are checked in a moment, where 20,000 took a minute. (ADR 0036)
 - A redirect pattern hands on what it matched as the visitor's browser sent it: a space, `å` or a question mark in an old address no longer leads to a broken one. (ADR 0036)
@@ -60,6 +62,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - One item of an incoming feed can no longer keep the feed's other items from being read. What an item nests very deep is taken as its text. (ADR 0079)
 - A redirect pattern leads nobody to another website by what a visitor asks for, on the web server as in the local copy. Such an address is answered as one the site does not have. (ADR 0036)
 - An address that begins with `/\`, which a browser reads as another website's, is no link on the site any more: in a post and in a menu it is refused, and in a text of the footer it stands as it is written. (ADR 0100)
+- A picture that takes very much memory to open no longer stops the editor's service when the image library is opened. The library says *Too large to show here* in its place, and the picture can be chosen all the same. (ADR 0055, ADR 0114)
+- One image can no longer keep the whole site from being published, or the live preview from being shown. A file that is not whole, and one that takes too much memory or time to open or to prepare, is refused alone, and the refusal says what to do. The same holds for the design in the site's source. (ADR 0022, ADR 0023, ADR 0100, ADR 0114)
+- An SVG whose style reaches for something outside the file is refused however the style is written. (ADR 0023)
 
 ## [0.45.0] – 2026-12-27
 

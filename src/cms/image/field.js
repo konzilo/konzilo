@@ -34,7 +34,7 @@ import '../body/field.css';
 import { chooseImage } from '../body/chooser.js';
 import { uploadProblem } from '../body/chooser-check.js';
 import { button, made } from '../body/dialog.js';
-import { pictureAddress } from '../body/library.js';
+import { pictureAddress, whyNoPicture } from '../body/library.js';
 import { downloadButton, offered, shownFile } from '../download.js';
 import { say } from '../interface-language.js';
 import { MEDIA_FOLDER, uploadedName } from '../../format/masters.js';
@@ -172,7 +172,7 @@ export function mountImageField(host, { value, changed, addFile, library, exists
         picture.hidden = false;
         empty.hidden = true;
       } else {
-        empty.textContent = say('image.cannotShow');
+        empty.textContent = whyNoPicture(library, showingSrc);
       }
     };
     void pictureAddress(library, showingSrc).then(showing);

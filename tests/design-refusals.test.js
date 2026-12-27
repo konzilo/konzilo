@@ -1,10 +1,13 @@
 // Every refusal the catalogues have words for of a design (ADR 0100): each has a case here, which
 // makes it be given, by its name and values, and holds its words in each interface language. None
-// comes from the intake's reading of a post, whose refusals intake-refusals.test.js holds alike. A
-// refusal of a design the catalogues gain needs its case here.
+// comes from the intake's reading of a post, whose refusals intake-refusals.test.js holds alike, and
+// one from its reading of the design's folder. A refusal of a design the catalogues gain needs its
+// case here.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
 
@@ -14,6 +17,7 @@ import { readerApart } from '../src/design/read-apart.js';
 import { checkedDesign, readDesign } from '../src/design/read.js';
 import { designStore } from '../src/design/store.js';
 import { MOST_FILES, zipFiles } from '../src/design/zip.js';
+import { designIn } from '../src/intake/design.js';
 import { reasonIn } from '../src/refusals.js';
 import { sourceForgejo } from './lib/source-forgejo.js';
 
@@ -45,6 +49,20 @@ const site = (files, ask, options = {}) => async () => {
   const forgejo = sourceForgejo(files);
   const store = designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', known: forgejo.known(), get: forgejo.get, pause: async () => {}, ...options });
   return (await ask(store, forgejo)).refusals;
+};
+// A design's folder as somebody pushed it to the source, its files of these sizes, in bytes.
+const pushed = (sizes) => async () => {
+  const checkout = mkdtempSync(join(tmpdir(), 'konzilo-design-folder-'));
+  try {
+    mkdirSync(join(checkout, 'design'));
+    for (const [name, size] of Object.entries(sizes)) {
+      writeFileSync(join(checkout, 'design', name), '');
+      truncateSync(join(checkout, 'design', name), size);
+    }
+    return (await designIn(checkout)).refusals;
+  } finally {
+    rmSync(checkout, { recursive: true, force: true });
+  }
 };
 const withLogo = () => zip(['design.json', text({ assets: { logo: 'mark.svg' } })], ['mark.svg', MARK]);
 // A drawing with a style for each of its many parts, which its optimiser takes a while to compare.
@@ -111,6 +129,7 @@ const cases = {
   'design-zip-link': [read(altered(zip(['design.json', '{}']), 40, 0xff, 0xa1)), { file: 'design.json' }],
   'design-zip-twice': [read(zip(['design.json', '{}'], ['design.json', '{}'])), { file: 'design.json' }],
   'design-zip-many': [read(zip(...Array.from({ length: MOST_FILES + 1 }, (_, index) => [`${index}.txt`]))), { most: MOST_FILES }],
+  'design-folder-large': [pushed({ 'design.json': 1, 'film.bin': 100_000_000 }), { folder: 'design', most: 100 }],
   'design-zip-large': [async () => read(zip(['a.txt', Buffer.alloc(50_000_001)]))(), { most: 50 }],
   'design-zip-none': [read(zip(['mark.svg', MARK])), { file: 'design.json' }],
   'design-zip-several': [read(zip(['a/design.json', '{}'], ['b/design.json', '{}'])), null],
