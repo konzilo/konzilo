@@ -196,16 +196,28 @@ describe('a dev server whose content gets a design of its own', () => {
     rmSync(content, { recursive: true, force: true });
   });
 
-  // The value of the design's primary theme colour in the stylesheet the page links.
-  const primary = async () => {
-    const page = await (await fetch(`${origin}/first/`)).text();
-    for (const [, href] of page.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)) {
-      const found = /--kz-theme-primary: ([^;]+);/.exec(await (await fetch(new URL(href, origin))).text());
-      if (found) return found[1];
-    }
-    return null;
-  };
+  const pageAt = async (path) => (await fetch(`${origin}${path}`)).text();
+  // The value of the design's primary theme colour on the page, which holds the design's stylesheet.
+  const primary = async () => /--kz-theme-primary: ([^;]+);/.exec(await pageAt('/first/'))?.[1] ?? null;
   const drawnWith = (colour) => until(async () => (await primary()) === colour);
+
+  // A stylesheet a page asks for holds its first drawing, and WebKit shows an empty frame meanwhile
+  // each time the live preview draws the page again.
+  test('gives a page the design\'s stylesheet within it, for the page to ask for none, its typefaces where they answer', async () => {
+    const page = await pageAt('/first/');
+    assert.doesNotMatch(page, /<link[^>]*rel="stylesheet"/);
+    for (const [name, value] of Object.entries(DEFAULT_DESIGN.values)) assert.ok(page.includes(`${name}: ${value};`) || page.includes(`{ ${name}: ${value}; }`), name);
+    const typefaces = [...page.matchAll(/@font-face \{[^}]*url\("([^"]+)"\)/g)].map(([, address]) => address);
+    assert.ok(typefaces.length > 0);
+    for (const address of typefaces) {
+      assert.match(address, /^\//);
+      const answer = await fetch(`${origin}${address}`);
+      assert.deepEqual([answer.status, answer.headers.get('content-type')], [200, 'font/woff2'], address);
+      // A page drawn again asks whether the typeface it has is still the one, and is not sent it again.
+      const again = await fetch(`${origin}${address}`, { headers: { 'If-None-Match': answer.headers.get('etag') ?? '' } });
+      assert.deepEqual([again.status, (await again.arrayBuffer()).byteLength], [304, 0], address);
+    }
+  });
 
   test('draws its pages in each design as it comes, with no restart by hand', async () => {
     const standing = DEFAULT_DESIGN.values['--kz-theme-primary'];

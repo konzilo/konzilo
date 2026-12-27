@@ -1,0 +1,10 @@
+---
+// The stylesheet of the site's design, in a page's head (drawn-design.js): a file of the release,
+// which the page links below the site's base, or in Astro's dev server the stylesheet itself, as the
+// dev server gives a page each other stylesheet. A stylesheet asked for holds a page's first drawing,
+// and WebKit then shows an empty frame each time the live preview draws the page again (ADR 0067).
+import { held, stylesheet } from 'virtual:konzilo/design';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+{held === null ? <link rel="stylesheet" href={`${base}${stylesheet}`} /> : <style is:inline set:html={held}></style>}
