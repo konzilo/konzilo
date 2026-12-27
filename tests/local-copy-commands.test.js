@@ -50,7 +50,7 @@ describe('a local copy\'s commands', () => {
   let core;
 
   before(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-local-copy-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-local-copy-${process.pid}-`)));
     site = join(root, 'lantern');
     bin = join(root, 'bin');
     core = join(root, 'release/core');

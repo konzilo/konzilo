@@ -18,10 +18,12 @@
 // --site      the site repository, whose site-description.json it reads; here by default
 // --content   the content folder; $KONZILO_CONTENT or `content` by default
 // --confirm   the code of a deletion the guard stopped, which holds for this build alone
-// --granted   a JSON file of what a person has said yes to removing in another way, an Admin's
-//             yes to a data source's run held back, { posts, dated, rows } (src/granted.js), which
-//             the guard neither counts nor puts in the code (src/intake/guard.js); a deletion of
-//             one of its `posts` stands, whoever pushed it (src/intake/index.js)
+// --granted   a JSON file of what a person has said yes to removing in another way, each Admin's
+//             yes to a data source's run held back, [{ commit, posts, dated, rows }], `commit` the
+//             source commit it was written for, or null (src/granted.js). What the source has held
+//             again since that commit is left out (src/still-granted.js); the rest the guard neither
+//             counts nor puts in the code (src/intake/guard.js), and a deletion of one of its `posts`
+//             stands, whoever pushed it (src/intake/index.js)
 // --heavy     a file of its own, outside the content folder, that keeps from run to run which images
 //             took more memory or time than there is for one (src/intake/heavy-originals.js), so
 //             that none is tried again; without it, each run tries them all
@@ -55,7 +57,7 @@
 // written, removed, next, granted, grantedLeft, sourcesBehind, keptOfSources }, `unconfirmed` each
 // change still waited for, as unconfirmedApart() gives it (src/intake/unconfirmed.js), `granted`
 // what of --granted this build removes and `grantedLeft` what of it is still to be removed
-// (src/intake/granted-left.js), both in its shape, `sourcesBehind` the data sources whose last
+// (src/intake/granted-left.js), both { posts, dated, rows }, of every yes together, `sourcesBehind` the data sources whose last
 // run the site does not show (src/intake/source-accounts.js), and `keptOfSources` what the site
 // still shows of what they wrote, whatever their source files say (src/intake/kept-of-sources.js);
 // with --foresee, { foreseen }, each waiting post's foreseen refusals by its source file
@@ -90,7 +92,8 @@ import { askVideoFacts, videosToAsk } from '../src/intake/videos.js';
 import { exitOnceWritten } from '../src/exit-once-written.js';
 import { MIGRATOR } from '../src/migrations/migrator.js';
 import { savedIn, VERSION_WRITER } from '../src/format/version-save.js';
-import { grantedOf, NOTHING_GRANTED } from '../src/granted.js';
+import { mergedGranted, yesesOf } from '../src/granted.js';
+import { stillGranted } from '../src/still-granted.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const usage = () => {
@@ -111,23 +114,24 @@ if (parsed.values.foresee && parsed.values.share !== undefined) usage();
 if (Boolean(parsed.values.admins) !== Boolean(parsed.values.pushers) || Boolean(parsed.values.admins) !== Boolean(parsed.values.reviewers)) usage();
 if (parsed.values.unconfirmed !== undefined && !parsed.values.pushers) usage();
 
-// What --granted names, as the guard takes it; a file that cannot be read, or holds no such yes, is
-// a wrong call, so that a yes of another shape never reaches the guard.
-const grantedGiven = () => {
-  if (parsed.values.granted === undefined) return NOTHING_GRANTED;
+// The yeses that the file --granted names holds, each with the commit it was written for, or none where
+// it is not given; a file that cannot be read, or holds no such list, is a wrong call, so that a yes of
+// another shape never reaches the guard.
+const yesesGiven = () => {
+  if (parsed.values.granted === undefined) return [];
   let read = null;
   try {
-    read = grantedOf(JSON.parse(readFileSync(parsed.values.granted, 'utf8')));
+    read = yesesOf(JSON.parse(readFileSync(parsed.values.granted, 'utf8')));
   } catch {
     // Read as no yes, below.
   }
   if (read === null) {
-    console.error(`konzilo-intake: ${parsed.values.granted} holds no yes of the shape { posts, dated, rows }`);
+    console.error(`konzilo-intake: ${parsed.values.granted} holds no yeses of the shape [{ commit, posts, dated, rows }]`);
     process.exit(2);
   }
   return read;
 };
-const granted = grantedGiven();
+const yeses = yesesGiven();
 
 // A moment in ISO 8601, a date and a time with its offset, so that it is the same moment
 // wherever it runs.
@@ -280,10 +284,33 @@ function holds(hash, path) {
   }
 }
 
+// The text of the file at `path` as the commit `hash` left it, or null where it holds none.
+function textAt(path, hash) {
+  return holds(hash, path) ? execFileSync('git', ['show', `${hash}:${path}`], { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 256 }) : null;
+}
+
+// The commits of the checkout made after `hash`, each with the files it changed, or none where the
+// checkout does not hold that one, as where the source was read before it was made.
+function commitsSince(hash) {
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', hash, 'HEAD'], { cwd: checkout, stdio: 'ignore' });
+  } catch {
+    return [];
+  }
+  const log = execFileSync('git', ['log', '--no-renames', '--format=%x00%H', '--name-only', '-z', `${hash}..HEAD`], { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 256 });
+  const since = [];
+  for (const part of log.split('\0').map((one) => one.replace(/^\n/, ''))) {
+    if (/^[0-9a-f]{40,64}$/.test(part)) since.push({ commit: part, paths: [] });
+    else if (part !== '') since.at(-1).paths.push(part);
+  }
+  return since;
+}
+
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 try {
   const site = readSiteDescription(join(siteFolder, SITE_DESCRIPTION_FILE));
+  const granted = mergedGranted(await Promise.all(yeses.map(({ commit, ...yes }) => (commit === null ? yes : stillGranted(yes, { since: commitsSince(commit), textAt, site, now })))));
   // An original, an image's or a document's, reaches the function only through a seam.
   const files = sourceFilesIn(checkout);
   const media = join(content, MEDIA_FOLDER);

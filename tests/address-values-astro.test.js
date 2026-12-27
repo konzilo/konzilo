@@ -75,7 +75,7 @@ describe('a site whose addresses hold a post\'s date and term', () => {
   const levels = (path) => [...document(path).querySelectorAll('nav li')].map((item) => item.querySelector('a')?.getAttribute('href') ?? item.textContent);
 
   before(() => {
-    repository = mkdtempSync(join(tmpdir(), 'konzilo-address-values-'));
+    repository = mkdtempSync(join(tmpdir(), `konzilo-address-values-${process.pid}-`));
     symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
     for (const [path, contents] of Object.entries(files)) {
       mkdirSync(dirname(join(repository, path)), { recursive: true });

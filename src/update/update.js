@@ -58,7 +58,7 @@ import { dirname, join } from 'node:path';
 
 import { dockerOf } from '../archive/compose-project.js';
 import { exportSite } from '../archive/export.js';
-import { importSite } from '../archive/import.js';
+import { importSite, PURGE_ASKED } from '../archive/import.js';
 import { restoreSite } from '../archive/restore.js';
 import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS, waitsToldTo } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
@@ -400,9 +400,10 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
       return backupTaken(await current.heard(waits, 'compose', 'exec', '-T', 'backup', ...now, ...(to === null ? [] : [String(to)])), to);
     },
     // Takes `backup` in again, over the data the project holds, by the release in use, marked until
-    // it has finished (restore-mark.js), which takes the mark of any that broke before it away.
+    // it has finished (restore-mark.js), which takes the mark of any that broke before it away. A purge
+    // that waits is kept, and made once the site is up.
     restore: (backup, log) => (backup.file
-      ? markedWhile(folder, (changing) => importSite({ folder, file: backup.file, replace: true, docker: current, log, changing }), ['import', '--replace', backup.file])
+      ? markedWhile(folder, (changing) => importSite({ folder, file: backup.file, replace: true, keep: [PURGE_ASKED], docker: current, log, changing }), ['import', '--replace', backup.file])
       : markedWhile(folder, (changing) => restoreSite({ folder, destination: backup.destination, snapshot: backup.snapshot, replace: true, docker: current, log, changing, server: true }), ['restore', '--replace', '--destination', String(backup.destination), backup.snapshot])),
     // The mark of a restore on the server that has not finished, or null.
     restoreUnfinished: () => restoreUnfinished(folder),

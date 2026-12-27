@@ -16,7 +16,7 @@ import { documentsIn, imageOriginalsIn } from '../src/source-checkout.js';
 const PDF = Buffer.from('%PDF-1.7\nthe report\n%%EOF\n');
 
 test('a folder in no Git repository gives an original as its file there is', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-no-git-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-no-git-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   mkdirSync(join(folder, 'documents'));
   writeFileSync(join(folder, 'documents/report.pdf'), PDF);
@@ -26,7 +26,7 @@ test('a folder in no Git repository gives an original as its file there is', (t)
 });
 
 test('a checkout Git cannot read throws, rather than be read as a folder of files', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-broken-git-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-broken-git-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   execFileSync('git', ['init', '--quiet', folder]);
   mkdirSync(join(folder, 'documents'));

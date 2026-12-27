@@ -19,7 +19,7 @@ const MODULE = fileURLToPath(new URL('../src/update/site-hold.js', import.meta.u
 let folder;
 let bin;
 before(() => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-site-hold-')));
+  folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-site-hold-${process.pid}-`)));
   bin = flockIn(join(folder, 'bin'));
 });
 // Each holder a test that failed left running.

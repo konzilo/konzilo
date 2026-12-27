@@ -71,7 +71,7 @@ const types = { post: { label: 'Article', plural: 'Articles', collection: 'artic
 
 // The site, built by Astro: { repository, dist, output(path), remove() }.
 export function objectionSite(consent) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-consent-objection-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-consent-objection-${process.pid}-`));
   const remove = () => rmSync(repository, { recursive: true, force: true });
   try {
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });

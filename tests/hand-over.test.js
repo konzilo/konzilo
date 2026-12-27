@@ -172,8 +172,9 @@ before(async () => {
   writeFileSync(join(core, 'compose/server.yaml'), '# The server overlay: a stand-in.\nservices: {}\n');
 });
 
+// None leaves git's own upkeep running, whose files go away as a test copies the repository.
 const git = (at, ...args) => {
-  const done = spawnSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', ...args], { cwd: at, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  const done = spawnSync('git', ['-c', 'user.name=Developer', '-c', 'user.email=developer@example.org', '-c', 'maintenance.auto=false', ...args], { cwd: at, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
   assert.equal(done.status, 0, done.stderr);
   return done.stdout.trim();
 };

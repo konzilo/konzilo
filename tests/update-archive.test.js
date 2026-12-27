@@ -18,7 +18,7 @@ const STATE = { at: '2026-12-23T03:00:00Z', from: 'a'.repeat(40), to: 'b'.repeat
 
 // `run` the folder of a server, removed once it is done.
 async function inFolder(run) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-update-left-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-update-left-${process.pid}-`));
   try {
     mkdirSync(join(folder, 'updates'));
     // One a person put there, of the same site.

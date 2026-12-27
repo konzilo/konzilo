@@ -17,7 +17,7 @@ const script = fileURLToPath(new URL('../scripts/ready-browsers.sh', import.meta
 describe('the guided script for the installed browsers', () => {
   let folder;
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-ready-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-ready-${process.pid}-`));
     mkdirSync(join(folder, 'bin'));
     // The script stands in a repository of its own here, whose packages are installed.
     mkdirSync(join(folder, 'core/scripts'), { recursive: true });

@@ -15,7 +15,7 @@ import { purgeControl } from '../src/purge/control.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 import { claimWhileAsked } from '../src/trial/claim.js';
 
-const root = mkdtempSync(join(tmpdir(), 'konzilo-update-claim-'));
+const root = mkdtempSync(join(tmpdir(), `konzilo-update-claim-${process.pid}-`));
 after(() => rmSync(root, { recursive: true, force: true }));
 const controlOf = () => {
   const folder = mkdtempSync(join(root, 'control-'));
@@ -132,6 +132,7 @@ function purging(t, control) {
 
 test('lets no purge begin until its claim has ended, one asked for before it or after, and then has it made', async (t) => {
   const { folder, control } = controlOf();
+  control.writeRecord({ at: '2026-12-26T09:00:00Z', outcome: 'published' });
   const claim = claimIn(folder);
   await claim.answered;
   const { purges, made } = purging(t, control);

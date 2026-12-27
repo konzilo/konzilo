@@ -23,7 +23,7 @@ describe('small pictures of originals', () => {
   let large;
 
   before(async () => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-thumbnails-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-thumbnails-${process.pid}-`));
     large = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#336699' } }).withExif({ IFD0: { Copyright: 'Someone', ImageDescription: 'A secret place' } }).jpeg().toBuffer();
   });
   after(() => rmSync(folder, { recursive: true, force: true }));

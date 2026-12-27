@@ -45,7 +45,7 @@ async function making(folder, place) {
 }
 
 test('leaves no folder in the temporary folder where a signal stops it as it makes the releases, nor what one killed outright left', async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-stopped-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-server-stopped-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const place = join(folder, 'tmp');
   for (const one of ['bin', 'tmp']) mkdirSync(join(folder, one));

@@ -19,7 +19,7 @@ const broken = { name: 'Firefox', version: '162.0.2', outcome: 'failed', why: 'w
 describe('the installed browsers after the live run', () => {
   let folder;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-installed-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-installed-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

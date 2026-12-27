@@ -39,7 +39,7 @@ describe('a release in the store', () => {
   let folder;
   let key;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-release-package-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-release-package-${process.pid}-`));
     key = signingKey();
   });
   after(() => rmSync(folder, { recursive: true, force: true }));

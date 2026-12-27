@@ -21,7 +21,7 @@ import { purgeOnRequest } from '../src/purge/program.js';
 
 const BUILDER = fileURLToPath(new URL('lib/builder-at-work.mjs', import.meta.url));
 const RECORD = new URL('../src/build/record.js', import.meta.url).href;
-const root = mkdtempSync(join(tmpdir(), 'konzilo-left-build-'));
+const root = mkdtempSync(join(tmpdir(), `konzilo-left-build-${process.pid}-`));
 const builders = new Set();
 after(() => {
   for (const builder of builders) builder.kill('SIGKILL');
@@ -83,6 +83,7 @@ test('lets an export begin at once where the builder was killed in the middle of
 test('lets a purge begin at once where the builder was killed in the middle of a build, and never while one runs', async () => {
   const { folder, end } = await builderAtWork();
   const control = buildControl(folder);
+  control.writeRecord({ at: '2026-12-26T09:00:00Z', outcome: 'published' });
   const purges = purgeControl(mkdtempSync(join(root, 'purge-')));
   purges.askPurge({ id: 'p1', path: 'articles/aaaaaaaaaaaa.md' });
   let looks = 0;

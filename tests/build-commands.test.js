@@ -76,7 +76,7 @@ describe('a command a build waits for', () => {
   const started = [];
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-build-commands-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-build-commands-${process.pid}-`));
   });
   after(() => {
     for (const pid of started) if (alive(pid)) process.kill(pid, 'SIGKILL');

@@ -17,7 +17,7 @@ for (const name of ['copyTo', 'copyToSync']) {
     let from;
     let to;
     beforeEach(() => {
-      folder = mkdtempSync(join(tmpdir(), 'konzilo-copy-file-'));
+      folder = mkdtempSync(join(tmpdir(), `konzilo-copy-file-${process.pid}-`));
       [from, to] = ['from', 'to'].map((one) => join(folder, one));
     });
     afterEach(() => rmSync(folder, { recursive: true, force: true }));

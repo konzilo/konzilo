@@ -10,7 +10,7 @@ import { test } from 'node:test';
 
 import { givenRun, openRun, reportsFolder } from '../scripts/gate-report.js';
 
-const folder = () => mkdtempSync(join(tmpdir(), 'konzilo-gate-report-'));
+const folder = () => mkdtempSync(join(tmpdir(), `konzilo-gate-report-${process.pid}-`));
 
 test('lies in a folder of no clone, ~/.konzilo/gate-reports, unless the setting names another', () => {
   assert.equal(reportsFolder({}), join(homedir(), '.konzilo', 'gate-reports'));

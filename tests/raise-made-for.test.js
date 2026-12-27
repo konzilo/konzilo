@@ -15,7 +15,7 @@ import { siteRefusal } from '../src/site-packages.js';
 
 let site;
 beforeEach(() => {
-  site = mkdtempSync(join(tmpdir(), 'konzilo-made-for-'));
+  site = mkdtempSync(join(tmpdir(), `konzilo-made-for-${process.pid}-`));
 });
 afterEach(() => rmSync(site, { recursive: true, force: true }));
 

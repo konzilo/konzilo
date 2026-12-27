@@ -89,7 +89,7 @@ const page = [
 // A site repository with Astro and Konzilo's package installed, a page per
 // article, and one article's content file.
 function siteRepository(description, extra = {}) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-headers-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-headers-${process.pid}-`));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const integration = JSON.stringify(join(core, 'src/astro/index.js'));
   const sources = {

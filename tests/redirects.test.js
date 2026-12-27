@@ -105,7 +105,7 @@ function page(collection) {
 // design, and its content folder, into which the posts are exported as a
 // build writes them.
 function siteRepository() {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-redirects-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-redirects-${process.pid}-`));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const integration = JSON.stringify(join(core, 'src/astro/index.js'));
   const sources = {
@@ -396,7 +396,7 @@ const languagesSite = {
 const inLanguage = (ID, slug, locale) => post({ ID, slug: slug, title: `Post ${ID}`, body: paragraphs('Body.'), meta: { _locale: [locale] } });
 
 function languagesRepository(own = {}, redirects = []) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-redirects-languages-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-redirects-languages-${process.pid}-`));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const integration = JSON.stringify(join(core, 'src/astro/index.js'));
   const helpers = JSON.stringify(join(core, 'src/astro/site-languages.js'));

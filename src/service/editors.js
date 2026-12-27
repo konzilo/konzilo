@@ -55,6 +55,7 @@ import { notFoundPage } from './not-found-admin.js';
 import { findSubmissions, idsOf, soughtOf } from './personal-data.js';
 import { passageOf } from '../purge/passage.js';
 import { purgeControl } from '../purge/control.js';
+import { heldUpBy } from '../purge/waits.js';
 import { purgeKeeper } from './purge.js';
 import { privacyTextsPage } from './privacy-texts.js';
 import { searchesPage } from './searches-without-results-admin.js';
@@ -435,7 +436,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // identity keeps who pushed it (ADR 0074) and an Admin's yes to the data source's run it is (ADR
   // 0028), and a purged post's share links go, and a purged coming version's, and their builds with
   // them (ADR 0032).
-  const purge = purgeKeeper({ table, control: shared, updating: () => control.isUpdating?.() === true, now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
+  const purge = purgeKeeper({ table, control: shared, heldUpBy: () => heldUpBy(control, now().valueOf()), now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
     history.purgesChanged(renamed);
     control.grantsRenamed(renamed);
     if (entry?.path && (isPost(entry.path) || isVersionFile(entry.path))) shareLinksOf?.forgetPost(postOf(entry.path).post);
@@ -673,8 +674,8 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     }
   };
 
-  // An Admin's purge (ADR 0078), to an Admin alone: how it stands, who has which form open, and
-  // the purges made before, who and when; asked for by a deleted entry's path, or by a passage,
+  // An Admin's purge (ADR 0078), to an Admin alone: how it stands, how the last ones ended, who has
+  // which form open, and the purges made before, who and when; asked for by a deleted entry's path, or by a passage,
   // and the course to take with the forms open, `anyway` or `wait`; one that is unfinished
   // finished, by `finish`; and one its program has not taken up stopped.
   const answerPurge = async (incoming, outgoing) => {
@@ -688,7 +689,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       } catch (error) {
         warn(`The record of purges could not be read: ${error.message}`);
       }
-      return answerJson(outgoing, 200, { purge: purge.forAdmin(), purges, open: purge.formsOpen() });
+      return answerJson(outgoing, 200, { purge: purge.forAdmin(), purges, open: purge.formsOpen(), ended: purge.ended() });
     }
     if (incoming.method === 'DELETE') {
       incoming.resume();

@@ -30,7 +30,7 @@ describe('how the site\'s backup stands, in how publishing stands', () => {
       if (pathname === '/api/v1/repos/org/source/git/trees/main') return answerOf({ tree: [], truncated: false });
       throw new Error(`nothing to say of ${pathname}`);
     };
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-backup-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-backup-${process.pid}-`));
     const service = editorsService({ forgejo: 'http://forgejo', repository: 'org/source', token: 'read-token', rolesToken: 'roles-token', control: buildControl(join(folder, 'control')), get, backup: () => state, warn: () => {} });
     server = createServer((incoming, outgoing) => service.request(incoming, outgoing));
     await new Promise((go) => server.listen(0, '127.0.0.1', go));

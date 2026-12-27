@@ -410,9 +410,9 @@ describe('a site built with astro build for https://www.example.com', () => {
       'card.png': await plainImage(sharp, { width: 1000, height: 900 }),
       'logo.svg': LOGO,
     };
-    disk = mkdtempSync(join(tmpdir(), 'konzilo-uploads-'));
+    disk = mkdtempSync(join(tmpdir(), `konzilo-uploads-${process.pid}-`));
     for (const [file, bytes] of Object.entries(images)) writeFileSync(join(disk, file), bytes);
-    repository = mkdtempSync(join(tmpdir(), 'konzilo-head-tags-'));
+    repository = mkdtempSync(join(tmpdir(), `konzilo-head-tags-${process.pid}-`));
     // The core's dependencies, and the core itself as a site installs it.
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {

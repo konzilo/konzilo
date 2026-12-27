@@ -34,6 +34,7 @@ import { DRAFT_PATH, HEALTH_PATH, MOMENT_PARAMETER, momentKey, NOW, POST_PAGE_PA
 import { cookieIn } from '../cookies.js';
 import { documentHeaders, documentOfAddress } from '../format/documents.js';
 import { accessTo, CREDENTIAL } from '../forgejo.js';
+import { withPageBehind } from './page-behind.js';
 import { refusedMarksOf, withRefusedMarks } from './refused-marks.js';
 import { forgejoSignIn, SIGN_IN_LASTS, STATE } from './sign-in.js';
 import { previewStage } from './stage.js';
@@ -151,6 +152,14 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   // Each page as it was last drawn at a moment, by the moment, the version it was drawn from and
   // its path: { status, headers, body }.
   const drawn = new Map();
+  // What a page is of, or an answer to a draft (page-behind.js): the `version` of what the preview
+  // shows then, null where that is not known, and when, in turn with every other, by a number that
+  // is higher the later, also than any given before the preview last started.
+  let lastTurn = 0;
+  const ofNow = (version) => {
+    lastTurn = Math.max(lastTurn + 1, now());
+    return { version, turn: lastTurn };
+  };
   // A browser's own sign-in, one cookie for each, so that tabs that sign in at once keep theirs; a
   // `__Host-` name would have to be for every path. `state` is one the gate gave (STATE).
   const signInCookie = (state) => `${secure ? '__Secure-konzilo-preview-sign-in' : `${cookieName}_sign_in`}_${state.slice(0, 12)}`;
@@ -354,8 +363,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       // Answered once the dev server shows the draft, at its moment, with the file its page's
       // address names asked for, or its last good page, where that stays, as `due` says.
       const { file } = shown.address === null ? { file: null } : sceneIn(new URL(shown.address, origin));
-      await stage.at(shown.moment, async () => {}, file === null ? null : runner.coming(file), shown.due === undefined ? null : draft.path);
-      return answer(outgoing, 200, shown, forTheEditor);
+      const scene = [shown.moment, file === null ? null : runner.coming(file), shown.due === undefined ? null : draft.path];
+      const of = await stage.at(scene[0], async () => ofNow(runner.version(...scene)), scene[1], scene[2]);
+      return answer(outgoing, 200, { ...shown, of }, forTheEditor);
     } catch (error) {
       warn(`The preview broke: ${error.stack ?? error.message}`);
       return answer(outgoing, 500, { message: 'The preview broke, and shows the last good page.' }, forTheEditor);
@@ -423,8 +433,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   // too, and a page with what marks the blocks `marked`, as the runner gives them
   // (refused-marks.js): one that has any, the page of a draft drawn with blocks of its body stood
   // in for, and every page in a frame, `framed`, whose pane tells it which blocks to mark from
-  // then on.
-  const answerDrawn = (incoming, outgoing, { status, headers, body, stream }, { toolbarFor = null, more = {}, marked = [], framed = false } = {}) => {
+  // then on, and of the last draft answered, which the page holds against what it is `of` itself
+  // (page-behind.js).
+  const answerDrawn = (incoming, outgoing, { page: { status, headers, body, stream }, of }, { toolbarFor = null, more = {}, marked = [], framed = false } = {}) => {
     if (keptFromFollowing(incoming, { statusCode: status })) {
       stream?.destroy();
       outgoing.writeHead(204, own);
@@ -445,7 +456,9 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     let page = body;
     const marks = framed || marked.length > 0;
     if ((toolbarFor !== null || marks) && takesToolbar({ statusCode: status, headers })) {
-      const withMarks = marks ? withRefusedMarks(body.toString('utf8'), refusedMarksOf({ marked, language })) : body.toString('utf8');
+      // What has it drawn again comes first, since the marks say that the page is there to be told.
+      const written = framed ? withPageBehind(body.toString('utf8'), of) : body.toString('utf8');
+      const withMarks = marks ? withRefusedMarks(written, refusedMarksOf({ marked, language })) : written;
       page = Buffer.from(toolbarFor === null ? withMarks : withToolbar(withMarks, toolbarFor(status)), 'utf8');
     }
     outgoing.writeHead(status, { ...rest, ...ownFor(incoming.url, status, headers), ...more, 'Content-Length': String(page.length) });
@@ -460,13 +473,14 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
   };
 
   // A page at `moment`, with `coming` asked for and the last good page of `staying`, as `version` of
-  // it is drawn: as it was drawn before where the dev server shows another moment, or else drawn now that it shows this one.
+  // it is drawn: as it was drawn before where the dev server shows another moment, or else drawn now
+  // that it shows this one; with what it is of (ofNow()), `{ page, of }`.
   // `waits`: whether to wait for it to show this moment where it is not drawn yet; else null, for a
   // page that says it is being prepared.
   const pageAt = async (incoming, path, { moment, coming, staying = null, version, waits }) => {
     const scene = { moment, coming, staying };
     const key = version === null ? null : drawnKey(scene, version, path);
-    if (key !== null && !stage.ready(moment, coming, staying) && drawn.has(key)) return drawn.get(key);
+    if (key !== null && !stage.ready(moment, coming, staying) && drawn.has(key)) return { page: drawn.get(key), of: ofNow(version) };
     if (!waits && !stage.ready(moment, coming)) {
       stage.ask(moment, coming);
       return null;
@@ -474,10 +488,11 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     return stage.at(moment, async () => {
       // Drawn from what the folder shows, which is this moment's latest version as it begins.
       const shown = runner.version(moment, coming, staying);
+      const of = ofNow(shown);
       const page = await drawnBy(incoming, path);
       // A document, which may be large, is not kept: it is asked for again.
       if (shown !== null && !page.stream) keepDrawn(drawnKey(scene, shown, path), page);
-      return page;
+      return { page, of };
     }, coming, staying);
   };
 
@@ -581,7 +596,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
     const drawnPage = waited ? await drawing : await withinMoment(drawing, waitsLong - (performance.now() - began));
     if (drawnPage === LONG) {
       // Drawn all the same, and let go of.
-      drawing.then((late) => late?.stream?.destroy(), () => {});
+      drawing.then((late) => late?.page.stream?.destroy(), () => {});
       waitedOnce.set(looked, now());
       return looksAgain(outgoing, TAB_PAGES.starting, more);
     }
@@ -642,7 +657,7 @@ export function previewGate({ origin, adminOrigin, forgejo, forgejoOrigin = null
       const drawnPage = await pageAt(incoming, path, { moment, coming, staying, version, waits: true });
       // Not found, and its post was moved while the page waited to be drawn: drawn at the moment it
       // has now.
-      if (NOT_FOUND.has(drawnPage.status)) {
+      if (NOT_FOUND.has(drawnPage.page.status)) {
         const moved = await paneScene(pathname, asked, file);
         if (sceneKey(moved.moment, moved.coming, moved.staying) !== sceneKey(moment, coming, staying)) continue;
       }

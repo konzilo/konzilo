@@ -13,7 +13,7 @@ import { after, test } from 'node:test';
 
 import { leave, lostOf } from '../server/lib/leaving.js';
 
-const work = mkdtempSync(join(tmpdir(), 'konzilo-server-leaving-'));
+const work = mkdtempSync(join(tmpdir(), `konzilo-server-leaving-${process.pid}-`));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const ARCHIVE = 'the bytes of an archive\n'.repeat(5000);

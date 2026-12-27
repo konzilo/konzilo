@@ -29,7 +29,7 @@ describe('the log of addresses not found', () => {
   let clock;
 
   beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-not-found-fold-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-not-found-fold-${process.pid}-`));
     made.push(folder);
     log = join(folder, 'log');
     release = join(folder, 'public/current');

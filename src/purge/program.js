@@ -13,12 +13,15 @@
 // refs and objects a collection bundles (ADR 0099); one stopped before it ended is taken over. A
 // purge done notes when, before it lets the builds go on, so that a collection tells a release in
 // use built before it, which may hold what it took, and takes none until the build it asks for has
-// made the release anew. A purge does not begin while an update has a claim on the builds, from before
-// the update holds what people save until its new version's first build is made (src/trial/claim.js),
-// since that build waits for a purge, and the version would not be up in time; it begins once the claim
-// has ended. One that holds the builds already goes on, as the update waits for it. The program takes a
-// purge up once it holds the builds, and until then the service may take it back, as when an Admin stops
-// it; the program then lets the builds go, and makes nothing of it.
+// made the release anew. A purge does not begin while an update has a claim on the builds, from
+// before the update holds what people save until its new version's first build is made
+// (src/trial/claim.js), since that build waits for a purge, and the version would not be up in time;
+// it begins once the claim has ended. Nor does one begin before the site's first build has been
+// made, for the same reason, as one kept where a backup has taken the place of the site's data meets
+// it (control.js). One that holds the builds already goes on, as the update waits for it. The
+// program takes a purge up once it holds the builds and none runs, and until then the service may
+// take it back, as when an Admin stops it; the program then lets the builds go, and makes nothing of
+// it.
 
 import { HOLDER, holderOf } from '../backup/marks.js';
 import { progressOf } from './control.js';
@@ -39,10 +42,10 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
   const holder = () => holderOf(control.buildsHeldBy(), now().valueOf());
   // Holds the builds for a purge, at once where nothing holds them, and over its own mark; a
   // collection's that was stopped it takes away, where it still says what was read, and then takes
-  // them as where none holds them, so that a collection that took it over in between keeps it;
-  // gives false where a collection that runs holds them, as no purge may meanwhile, or where an
-  // update has a claim on them, which is looked for once more when they are taken, as an update
-  // that has claimed them looks whether they are.
+  // them as where none holds them, so that a collection that took it over in between keeps it; gives
+  // false where a collection that runs holds them, as no purge may meanwhile, where the site has not
+  // been built yet, or where an update has a claim on them, which is looked for once more when they
+  // are taken, as an update that has claimed them looks whether they are.
   const tookBuilds = () => {
     const read = control.buildsHeldBy();
     const holding = holderOf(read, now().valueOf());
@@ -51,7 +54,7 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       control.holdBuilds();
       return true;
     }
-    if (control.isUpdating()) return false;
+    if (control.isUpdating() || control.recordAt() === null) return false;
     if (holding === HOLDER.left) control.releaseBuildsIf(read);
     if (!control.takeBuilds()) return false;
     if (!control.isUpdating()) return true;
@@ -86,12 +89,13 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       await sleep(every);
       continue;
     }
+    while (control.isBuilding() && going() && purgeControl.purgeRequest() !== null) await sleep(every);
+    if (!going()) break;
     const request = purgeControl.takeUpPurge();
     if (request === null) {
       if (!unfinished(purgeControl.progress())) control.releaseBuilds();
       continue;
     }
-    while (control.isBuilding() && going()) await sleep(every);
     const { id } = request;
     // The purge an unfinished one left, which is finished as it was asked for; another waits.
     const kept = purgeControl.progress();

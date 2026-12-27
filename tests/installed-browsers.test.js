@@ -21,7 +21,7 @@ const core = fileURLToPath(new URL('../', import.meta.url));
 describe('the browsers a computer has', () => {
   let folder;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-browsers-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-browsers-${process.pid}-`));
     mkdirSync(join(folder, 'own/Firefox.app/Contents'), { recursive: true });
     writeFileSync(join(folder, 'own/Firefox.app/Contents/Info.plist'), '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>162.0.2</string></dict></plist>\n');
   });
@@ -76,7 +76,7 @@ describe('Safari\'s driver', { skip: process.platform === 'darwin' ? false : 'Sa
   // The stand-in for Safari's own program, which no other process has.
   let safari;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-safari-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-safari-${process.pid}-`));
     mkdirSync(join(folder, 'Safari.app/Contents/MacOS'), { recursive: true });
     safari = join(folder, 'Safari.app/Contents/MacOS/Safari');
     symlinkSync(process.execPath, safari);
@@ -307,7 +307,7 @@ describe('npm run browsers', () => {
   // a site, that is written down and refused.
   for (const args of [['--ready', 'safari'], ['safari']]) {
     test(`starts no driver, and makes no site, for \`${args.join(' ')}\` without the leave of whoever uses the computer`, { skip: process.platform === 'darwin' ? false : 'only a Mac has Safari' }, () => {
-      const folder = mkdtempSync(join(tmpdir(), 'konzilo-leave-'));
+      const folder = mkdtempSync(join(tmpdir(), `konzilo-leave-${process.pid}-`));
       try {
         const started = join(folder, 'started');
         writeFileSync(join(folder, 'guard.mjs'), `
@@ -337,7 +337,7 @@ describe('npm run browsers', () => {
 
   // An installed browser trusts what the computer trusts, and no check of a certificate is turned off.
   test('refuses a live copy whose certificates only given roots vouch for, before anything starts', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'konzilo-copy-'));
+    const folder = mkdtempSync(join(tmpdir(), `konzilo-copy-${process.pid}-`));
     try {
       const copy = join(folder, 'copy.json');
       writeFileSync(copy, JSON.stringify({
