@@ -16,7 +16,7 @@ import { promisify } from 'node:util';
 import { comingFrom, handOver } from '../src/apart/handed.js';
 import { apart, TookTooMuch, WorkFailed } from '../src/apart/index.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-apart-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-apart-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 const module = pathToFileURL(join(folder, 'work.mjs'));
 writeFileSync(join(folder, 'work.mjs'), `

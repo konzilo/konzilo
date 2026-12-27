@@ -10,7 +10,7 @@ import { after, test } from 'node:test';
 import { heavyOriginals } from '../src/intake/heavy-originals.js';
 import { imagesFrom } from '../src/intake/images.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'konzilo-heavy-'));
+const folder = mkdtempSync(join(tmpdir(), `konzilo-heavy-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
 const HEAVY = { name: 'refusal.svg-heavy', values: {} };
 let count = 0;

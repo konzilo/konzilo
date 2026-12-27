@@ -52,7 +52,7 @@ const site = (files, ask, options = {}) => async () => {
 };
 // A design's folder as somebody pushed it to the source, its files of these sizes, in bytes.
 const pushed = (sizes) => async () => {
-  const checkout = mkdtempSync(join(tmpdir(), 'konzilo-design-folder-'));
+  const checkout = mkdtempSync(join(tmpdir(), `konzilo-design-folder-${process.pid}-`));
   try {
     mkdirSync(join(checkout, 'design'));
     for (const [name, size] of Object.entries(sizes)) {
