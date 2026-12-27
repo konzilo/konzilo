@@ -10,7 +10,7 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { demoSource } from '../src/demo-source.js';
-import { drawnDesign, servedDesign } from '../src/astro/drawn-design.js';
+import { drawnDesign, heldDesign, servedDesign } from '../src/astro/drawn-design.js';
 import { storedFiles } from '../src/design/files.js';
 import { siteDesign, wholeDesign } from '../src/design/index.js';
 import { checkedDesign } from '../src/design/read.js';
@@ -184,6 +184,19 @@ describe('the site\'s design', () => {
     assert.equal(own.stylesheet, none.stylesheet);
     assert.deepEqual([...own.files.keys()], [...none.files.keys()]);
     for (const [address, read] of own.files) assert.ok(read().equals(none.files.get(address)()), address);
+  });
+
+  test('serves a picture a value leads to at an address that holds in every stylesheet, on the site and in a preview below a base', () => {
+    const fill = String.raw`url("marks/pict\75 re.svg") center / cover, clamp(1rem,  2vw, 3rem)`;
+    const root = newFolder({ 'content/design/design.json': design(fill), 'content/design/marks/picture.svg': '<svg/>' });
+    for (const base of ['/', '/_konzilo/preview/']) {
+      const { folder: at, stylesheet, files } = servedDesign(drawnDesign(root), '_astro', base);
+      const css = files.get(stylesheet)().toString();
+      assert.ok(files.has(`${at}marks/picture.svg`));
+      const value = `${VALUE}: url("${base.slice(0, -1)}${at}marks/picture.svg") center / cover, clamp(1rem,  2vw, 3rem);`;
+      assert.ok(css.includes(value), css.split('\n').find((line) => line.includes(VALUE)));
+      assert.ok(heldDesign(drawnDesign(root), { folder: at }, base).includes(value));
+    }
   });
 
   test('leads a picture a value names to its file', async () => {

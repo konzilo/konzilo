@@ -3,12 +3,13 @@
 // the one place the integration, the editor's configuration (src/design-ratios.js) and the body field's
 // stylesheet (src/field-body-styles.js) have a site's design from.
 //
-// The design's own stylesheet, designCss(), holds each value as the design has it, so it is written
-// into a release as it stands and never goes through Vite, whose minifier rewrites values. It stands in
-// a folder of the design's beside the build's other assets, with the design's typefaces and logos at
-// the paths the stylesheet names them by. The folder is named by the assets' contents and the
-// stylesheet by its own, so that an address always holds the same bytes, and a design whose values
-// alone have changed has its typefaces where they were. Head.astro links the stylesheet on every page.
+// The design's own stylesheet, designCss(), holds each value as the design has it, but for the address
+// of a file, which is where the file is served. So it is written into a release as it stands and never
+// goes through Vite, whose minifier rewrites values. It stands in a folder of the design's beside the
+// build's other assets, with the design's typefaces, logos and pictures at the paths the design names
+// them by. The folder is named by the assets' contents and the stylesheet by its own, so that an
+// address always holds the same bytes, and a design whose values alone have changed has its typefaces
+// where they were. Head.astro links the stylesheet on every page.
 // The fixed stylesheets, which make every kind of Surface of the values and draw the components, are
 // the same on every site and go through Vite as any other (DRAWING).
 
@@ -44,8 +45,9 @@ export const DESIGN_TOKENS = Object.freeze({ primary: '--kz-theme-primary', base
  *   What the site's own configuration adds: `images`, konzilo({ images }), whose contexts win over the
  *   design's, and `bodyStyles`, as bodyStylesOf() gives them, which are loaded after the design's.
  * @returns {{ design: object, css: string, images: object, bodyStyles: object | null, bodyClasses: string[] }}
- *   The design, whole; its stylesheet; the widths, sizes and aspect ratio it draws an image in, by
- *   context; the site's own body styles; and the classes a body stands in.
+ *   The design, whole; its stylesheet, with each file of the design's by its path; the widths, sizes and
+ *   aspect ratio it draws an image in, by context; the site's own body styles; and the classes a body
+ *   stands in.
  */
 export function drawnDesign(root, { images, bodyStyles = null } = {}) {
   const design = siteDesign(root);
@@ -69,17 +71,23 @@ const TYPES = {
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
 };
 
+// The design's stylesheet as a page takes it, each file of the design's by its address on the site,
+// `folder` below the site's `base`.
+const pageCss = (design, folder, base) => designCss(design, `${base.replace(/\/$/, '')}${folder}`);
+
 /**
  * What a site's pages are served of its design.
- * @param {{ design: object, css: string }} drawn As drawnDesign() gives it.
+ * @param {{ design: object }} drawn As drawnDesign() gives it.
  * @param {string} assets The folder of the build's assets, Astro's `build.assets`.
+ * @param {string} base The path the site stands at, Astro's `base`.
  * @returns {{ folder: string, stylesheet: string, files: Map<string, () => Buffer> }} The address of the
  *   design's folder and of its stylesheet, from the site's root, and every file served there, by its
  *   address, each read when asked for.
  */
-export function servedDesign({ design, css }, assets = '_astro') {
+export function servedDesign({ design }, assets = '_astro', base = '/') {
   const paths = Object.keys(design.files).sort();
   const folder = `/${assets}/design.${hashOf(...paths.flatMap((path) => [path, '\0', readFileSync(design.files[path])]))}/`;
+  const css = pageCss(design, folder, base);
   const address = `${folder}design.${hashOf(css)}.css`;
   return {
     folder,
@@ -116,15 +124,9 @@ export function devDesign({ files }, base = '/') {
   };
 }
 
-// The design's stylesheet as a page itself holds it, in Astro's dev server: each file of the design's
-// by its address on the site, below its `base`, since the page stands elsewhere than the stylesheet.
-export function heldDesign({ design, css }, { folder }, base = '/') {
-  const prefix = `${base.replace(/\/$/, '')}${folder}`;
-  return css
-    .replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (whole, quote, address) => (Object.hasOwn(design.files, address.replace(/[?#].*$/s, '')) ? `url("${prefix}${address}")` : whole))
-    // Nothing in it ends the element that holds it.
-    .replaceAll('</', '<\\/');
-}
+// The design's stylesheet as a page itself holds it, in Astro's dev server. Nothing in it ends the
+// element that holds it.
+export const heldDesign = ({ design }, { folder }, base = '/') => pageCss(design, folder, base).replaceAll('</', '<\\/');
 
 // The module a page takes its site's design from: `design`, whole, `stylesheet`, the address of its
 // stylesheet, `held`, the stylesheet itself where the page is to hold it, else null, `folder`, the

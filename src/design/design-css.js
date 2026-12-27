@@ -7,6 +7,7 @@
 // serves the two leaves this one as it is written: a minifier would write `#ffffff` and a `clamp()`
 // in words of its own.
 
+import { withAddresses } from './css-value.js';
 import { TEXT_STYLES } from './format.js';
 import { readingColumnQueries } from './lengths.js';
 
@@ -19,8 +20,8 @@ const FRAME = {
   own: ['--kz-frame-color: var(--kz-on-light, var(--kz-frame-color-light))var(--kz-on-dark, var(--kz-frame-color-dark));'],
 };
 
-function typefaceRules({ family, weight, stretch, slant, upright, italic }) {
-  const rule = (path, style) => `@font-face { font-family: "${family}"; src: url("${path}") format("woff2"); font-weight: ${weight};${stretch === undefined ? '' : ` font-stretch: ${stretch};`} font-style: ${style}; font-display: swap; }`;
+function typefaceRules({ family, weight, stretch, slant, upright, italic }, folder) {
+  const rule = (path, style) => `@font-face { font-family: "${family}"; src: url("${folder}${path}") format("woff2"); font-weight: ${weight};${stretch === undefined ? '' : ` font-stretch: ${stretch};`} font-style: ${style}; font-display: swap; }`;
   return [rule(upright, slant === undefined ? 'normal' : `oblique ${slant}`), ...(italic === undefined ? [] : [rule(italic, 'italic')])];
 }
 
@@ -28,11 +29,16 @@ function typefaceRules({ family, weight, stretch, slant, upright, italic }) {
  * The stylesheet of a design.
  * @param {{ values: object, settings: object, assets: object }} design A whole design, as
  *   siteDesign() and wholeDesign() give it.
- * @returns {string} The stylesheet. Each address in it, a typeface's or a value's own, is a path from
- *   the design's file, so the design's files stand at those paths beside the stylesheet.
+ * @param {string} [folder] The address the design's files are served below, from the root of the host,
+ *   which each address in the stylesheet then begins with, a typeface's and a value's own. Most
+ *   browsers read an address in a custom property from the stylesheet that uses the property, not from
+ *   the one that has it, so a path from this one would lead astray.
+ * @returns {string} The stylesheet. Without `folder`, each address in it is a path from the design's
+ *   file, as the design has it.
  */
-export function designCss(design) {
-  const { values, settings, assets } = design;
+export function designCss(design, folder = '') {
+  const { settings, assets } = design;
+  const values = folder === '' ? design.values : Object.fromEntries(Object.entries(design.values).map(([name, value]) => [name, withAddresses(value, (path) => `${folder}${path}`) ?? value]));
   // A text style whose features come first from a window of some width has none on the root itself.
   const staged = new Map(TEXT_STYLES.map((style) => [`--kz-type-${style}-features`, settings.type[style]['features-from']]).filter(([, from]) => from !== '0'));
   const root = [
@@ -52,7 +58,7 @@ export function designCss(design) {
   const lines = (list) => list.map((line) => `  ${line}`).join('\n');
   return `${[
     '/* The design of the site, as Konzilo writes it from the design\'s file. */',
-    ...assets.typefaces.flatMap(typefaceRules),
+    ...assets.typefaces.flatMap((typeface) => typefaceRules(typeface, folder)),
     '@layer kz-design, kz-base, kz-components, kz-core;',
     '@layer kz-design.values, kz-design.surfaces;',
     '@layer kz-design.values {',

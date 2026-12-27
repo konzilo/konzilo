@@ -38,12 +38,16 @@ class Fault extends Error {
 const fail = (fault) => { throw new Fault(fault); };
 const unreadable = () => fail({ kind: 'unreadable' });
 
-function read(text) {
-  if (text.length > MOST_CHARACTERS) fail({ kind: 'long', most: MOST_CHARACTERS });
+// A value read: `properties`, those it refers to, and `addresses`, each `{ address, from, to }`, as a
+// browser reads it, and where the string or the bare address stands in the text. `ours`: that Konzilo
+// is to write the value into a stylesheet, and not that it stands in one, so that what could end its
+// rule, or cannot be told of before a page is drawn, is a fault.
+function read(text, { ours }) {
+  if (ours && text.length > MOST_CHARACTERS) fail({ kind: 'long', most: MOST_CHARACTERS });
   // No text a browser takes in holds these.
   if (text.includes('\0') || !text.isWellFormed()) unreadable();
   // A stylesheet may stand in a page's own HTML, where `</style>` ends it wherever it stands.
-  if (text.includes('<')) fail({ kind: 'mark', mark: '<' });
+  if (ours && text.includes('<')) fail({ kind: 'mark', mark: '<' });
 
   const properties = [];
   const addresses = [];
@@ -153,12 +157,13 @@ function read(text) {
       const end = text.indexOf('*/', at + 2);
       if (end === -1) fail({ kind: 'open', what: 'comment' });
       at = end + 2;
-    } else if (MARKS.has(char)) {
+    } else if (ours && MARKS.has(char)) {
       fail({ kind: 'mark', mark: char });
     } else if (char === '"' || char === '\'') {
       token('string');
-      const read = string();
-      if (ADDRESSED.has(open.at(-1)?.name)) addresses.push(read);
+      const from = at;
+      const address = string();
+      if (ADDRESSED.has(open.at(-1)?.name)) addresses.push({ address, from, to: at });
     } else if (char === ')' || char === ']') {
       const frame = closes();
       if (frame?.close !== char) fail({ kind: 'mark', mark: char });
@@ -186,13 +191,14 @@ function read(text) {
       at += 1;
       const called = read.toLowerCase();
       // A function of a stylesheet's own, which no design brings, would leave the property without a value.
-      if (called.startsWith('--')) unreadable();
-      if (PUT_IN.has(called) && addressed > 0) unreadable();
+      if (ours && called.startsWith('--')) unreadable();
+      if (ours && PUT_IN.has(called) && addressed > 0) unreadable();
       if (called === 'url') {
         const start = at;
         spaces();
         if (text[at] !== '"' && text[at] !== '\'') {
-          addresses.push(bareAddress());
+          const address = bareAddress();
+          addresses.push({ address, from: start, to: at - 1 });
           continue;
         }
         at = start;
@@ -204,7 +210,7 @@ function read(text) {
     }
   }
   if (open.length > 0) fail({ kind: 'open', what: 'bracket' });
-  if (tokens === 0 || (tokens === 1 && only !== null && NO_VALUE.has(only.toLowerCase()))) fail({ kind: 'empty' });
+  if (ours && (tokens === 0 || (tokens === 1 && only !== null && NO_VALUE.has(only.toLowerCase())))) fail({ kind: 'empty' });
   return { properties, addresses };
 }
 
@@ -222,9 +228,35 @@ function read(text) {
  */
 export function readValue(text) {
   try {
-    return { fault: null, ...read(text) };
+    const { properties, addresses } = read(text, { ours: true });
+    return { fault: null, properties, addresses: addresses.map(({ address }) => address) };
   } catch (error) {
     if (!(error instanceof Fault)) throw error;
     return { fault: error.fault, properties: [], addresses: [] };
   }
+}
+
+/**
+ * A value with other addresses in the place of its own.
+ * @param {string} text A value a design has, or any stylesheet.
+ * @param {(address: string) => string | null} led The address to put in the place of one, given as a
+ *   browser reads it, or null to leave it as it is.
+ * @returns {string | null} The value, each other character of it as it stood; null where no browser
+ *   reads it.
+ */
+export function withAddresses(text, led) {
+  let made = '';
+  let done = 0;
+  try {
+    for (const { address, from, to } of read(text, { ours: false }).addresses) {
+      const other = led(address);
+      if (other === null) continue;
+      made += `${text.slice(done, from)}"${other.replace(/["\\]/g, '\\$&')}"`;
+      done = to;
+    }
+  } catch (error) {
+    if (!(error instanceof Fault)) throw error;
+    return null;
+  }
+  return made + text.slice(done);
 }

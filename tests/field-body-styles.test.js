@@ -139,6 +139,13 @@ describe('the site\'s body styles as the field takes them', () => {
     const css = "@import url('https://fonts.example.com/css2?family=Elsewhere');\nblockquote { background-image: url(/images/dot.png); color: red; }\nhr { background: url(https://images.example.com/rule.png); height: 1px; }\nem { background: url('/images/gone.png'); }";
     same(confined(css, { publicFile }), `${alone('blockquote', 2)} { background-image: url("data:image/png;base64,${files['/images/dot.png'].toString('base64')}"); color: red; }\n${alone('hr', 2)} { height: 1px; }\n${alone('em', 2)} { }`);
   });
+
+  test('hold a file however its address is written, as a browser reads it', () => {
+    const files = { 'picture.svg': Buffer.from('<svg/>') };
+    const held = `data:image/svg+xml;base64,${files['picture.svg'].toString('base64')}`;
+    const css = 'blockquote { background: url("pict\\75 re.svg"); }\nhr { background: image-set("picture.svg" 1x); content: "url(gone.svg)"; }';
+    same(confined(css, { publicFile: (address) => files[address] ?? null }), `${alone('blockquote', 2)} { background: url("${held}"); }\n${alone('hr', 2)} { background: image-set("${held}" 1x); content: "url(gone.svg)"; }`);
+  });
 });
 
 // A site's own stylesheet, which imports a file of its own and a package's stylesheet, and names

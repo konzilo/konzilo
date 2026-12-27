@@ -572,7 +572,7 @@ export default function konzilo(given = {}) {
         addMiddleware({ entrypoint: PAGE_MIDDLEWARE, order: 'pre' });
         parallel = Boolean(config.experimental?.parallelPrerender);
         assets = config.build?.assets ?? assets;
-        served = servedDesign(drawn, assets);
+        served = servedDesign(drawn, assets, config.base);
         // The workers the builder gives a build to draw its pages in, on a server with the
         // processors and the memory for them (src/processors.js, ADR 0005), where the site sets
         // none of its own.
