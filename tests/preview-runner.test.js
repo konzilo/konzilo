@@ -541,8 +541,8 @@ describe('the runs', () => {
     const at = (moment, staying = null) => ({ moment, coming: null, staying });
     // The content folder made to show what the frame of the pane whose address names `moment` is
     // shown.
-    const showInFrame = async (preview, address, moment) => {
-      const scene = await preview.pane(address, moment);
+    const showInFrame = async (preview, address, moment, file = null) => {
+      const scene = await preview.pane(address, moment, file);
       return preview.show(scene.moment, scene.coming, scene.staying);
     };
     const REFUSED = { title: 'A <b>bold</b> title', slug: 'ahead' };
@@ -724,6 +724,23 @@ describe('the runs', () => {
         }
         assert.notEqual(versions[0], versions[1], when);
       }
+    });
+
+    // A page in the pane is drawn again where the preview shows another version than it was drawn
+    // from (ADR 0032), which one that shows the same files is not.
+    test('is of the version it was while its draft is refused, whatever moment is shown in between, with its image, and of another once its words are', async () => {
+      const preview = runner();
+      const image = { image: { src: '/media/one.png', alt: 'A picture' } };
+      const images = [{ name: 'one.png', data: Buffer.from('one').toString('base64') }];
+      await preview.take({ ...ahead({ ...image, body: 'Good words.' }), images });
+      const good = await preview.prepare(CHRISTMAS);
+      for (const between of [null, CHRISTMAS]) {
+        await preview.take({ ...ahead({ ...image, ...REFUSED, body: 'Later words.' }), images });
+        await preview.show(between);
+        assert.equal(await preview.prepare(CHRISTMAS), good, String(between));
+      }
+      await preview.take({ ...ahead({ ...image, body: 'Later words.' }), images });
+      assert.notEqual(await preview.prepare(CHRISTMAS), good);
     });
 
     // What a form holds of an image not saved yet comes with each draft, and with no other.

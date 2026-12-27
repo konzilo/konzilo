@@ -19,7 +19,7 @@ import { refusalShown } from '../refusals.js';
 import { atMoment, previewClient } from './client.js';
 import { draftOf } from './draft.js';
 import { marksOnPage } from './marked-blocks.js';
-import { DRAWN_MESSAGE, LEAVING_MESSAGE, MARKED_MESSAGE, PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
+import { DRAWN_MESSAGE, LATEST_MESSAGE, LEAVING_MESSAGE, MARKED_MESSAGE, PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
 import { previewWindow } from '../preview-window/window.js';
 import { formOf } from '../lock/keeper.js';
 import { interfaceLanguage } from '../interface-language.js';
@@ -92,7 +92,7 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
   return function KonziloPreview({ entry, document: paneDocument, window: paneWindow }) {
     const React = globalThis.__SVELTIA_CMS_REACT__;
     const { createElement: h } = React;
-    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], marked: [], leads: null, stopped: null, moment: null, due: null, longWait: false, drawn: false });
+    const [state, setState] = React.useState({ phase: 'opening', address: null, refusals: [], marked: [], leads: null, stopped: null, moment: null, due: null, latest: null, longWait: false, drawn: false });
     const [size, setSize] = React.useState({ width: WIDTH, height: 800 });
     const holder = React.useRef(null);
     const shown = React.useRef(null);
@@ -129,6 +129,14 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
       const page = framed()?.contentWindow;
       if (marks !== null && spokenFrom.has(page)) page.postMessage({ type: MARKED_MESSAGE, marks }, origin);
     };
+    // The last draft answered, by the address the frame is sent to for it, or null: the page there is
+    // told of it with each answer and whenever it says it is there, and one drawn before that from
+    // other files has itself drawn again (preview/page-behind.js).
+    const latest = React.useRef(null);
+    const tellLatest = () => {
+      const page = framed()?.contentWindow;
+      if (latest.current !== null && spokenFrom.has(page)) page.postMessage({ type: LATEST_MESSAGE, ...latest.current }, origin);
+    };
 
     client.current ??= previewClient({ origin, credential, changed: setState });
     unsavedId.current ??= freshId();
@@ -148,6 +156,7 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
         if (data?.type === READY_MESSAGE) {
           tellSelected();
           tellMarked(client.current.marksForPage());
+          tellLatest();
         }
         if (data?.type === STOPPED_MESSAGE) client.current.stopped(data);
         // The page in the pane's own frame is drawn and answers to a click, whatever it still loads.
@@ -257,6 +266,9 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
       const page = framed()?.contentWindow;
       if (src !== null && spokenFrom.has(page)) page.postMessage({ type: LEAVING_MESSAGE, to: src }, origin);
     }, [src, away]);
+    // After the word that the frame is sent elsewhere, so that the page left minds that alone.
+    latest.current = src === null || state.latest === null ? null : { to: src, version: state.latest.version, turn: state.latest.turn };
+    React.useEffect(tellLatest, [state.latest, src, away]);
     // White behind the page, so that a page being drawn again never shows the editor's colours.
     // A page drawn says so (preview-drawn.js), and one that says nothing, as an error's, has drawn
     // once it has loaded.

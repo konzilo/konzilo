@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The live preview beside the form shows the last thing you wrote on a slow connection too. A page still on its way when you wrote on could stay one change behind until you wrote again. (ADR 0032)
+
 ## [0.45.0] – 2026-12-27
 
 ### Before you update from 0.44.1

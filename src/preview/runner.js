@@ -171,18 +171,21 @@ function pagesOf(result, { waiting, versions }, site, asked) {
 }
 
 
-// What a run writes, as one value: two runs that would write the same give the same. `kept`: the
-// files it keeps, as they last were (keptIn()).
-const versionOf = (result, kept) => {
-  const hash = createHash('sha256');
-  for (const { path, contents, hash: given } of [...result.files, ...kept]) {
-    if (path === POST_IDS_FILE) continue;
-    // A document's contents are read only to be written; its hash says them.
-    hash.update(`${path}\n`).update(typeof contents === 'function' ? given : contents).update('\n');
-  }
-  hash.update(result.keep.join('\n'));
-  return hash.digest('hex').slice(0, 16);
+// What the content folder holds of the site once a run is written, each file by its path: the hash of
+// each the run writes, and of each it keeps though it writes none of it, such as a refused post's,
+// the one the run before it, `before`, left there, or null where that is not known.
+const leavesOf = (result, before) => {
+  // A document's contents are read only to be written; its hash says them.
+  const hashOf = ({ contents, hash }) => (typeof contents === 'function' ? hash : createHash('sha256').update(contents).digest('hex'));
+  const leaves = new Map(result.files.filter(({ path }) => path !== POST_IDS_FILE).map((file) => [file.path, hashOf(file)]));
+  for (const path of result.keep) if (!leaves.has(path)) leaves.set(path, before?.leaves.get(path) ?? null);
+  return leaves;
 };
+
+// The same as one value: two runs that leave the same files there give the same, whichever of them
+// they write and which they keep, so that a refused draft whose last good page stays gives the one
+// the page was drawn from.
+const versionOf = (leaves) => createHash('sha256').update(JSON.stringify([...leaves].sort(([a], [b]) => (a < b ? -1 : 1)))).digest('hex').slice(0, 16);
 
 // The keys a path asked for may be known by: its own, and, for a list's later page,
 // `<address>page/<n>/`, its post's or its term's. None for a path no page can be at.
@@ -453,8 +456,8 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       warn(`The preview could not show every saved post, and shows those published and the drafts being edited: ${error.message}`);
       result = intake({ ...given, preview: input.drafts });
     }
-    const kept = keptIn(result, before);
-    const made = { from, moment, coming, staying, result, version: versionOf(result, kept), kept };
+    const leaves = leavesOf(result, before);
+    const made = { from, moment, coming, staying, result, version: versionOf(leaves), leaves, kept: keptIn(result, before) };
     runs.delete(key);
     runs.set(key, made);
     if (key === NOW) {

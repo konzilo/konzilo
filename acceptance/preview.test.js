@@ -1308,6 +1308,58 @@ describe('the live preview', () => {
     });
   }
 
+  // The dev server has a page drawn again over a channel the page opens with a script of its own,
+  // which here comes a second late, as over a slow connection. The next draft is shown before that,
+  // so the page of the one before never hears of it (ADR 0032).
+  for (const engine of Object.keys(ENGINES)) {
+    describe(`on a slow connection, in ${engine}`, () => {
+      test('shows the last words written, though the page they came after could not hear of them, and draws a page that shows them once', async () => {
+        const session = await openEditor(engine, site);
+        try {
+          await signIn(session, site);
+          const { page } = session;
+          const trail = await trailIn(session);
+          await openPost(page, ARTICLE_TITLE);
+          const met = (from, found) => trail.slice(from).filter(found).length;
+          const untilMet = async (from, what, found) => {
+            for (const deadline = Date.now() + ON_THE_PAGE; met(from, found) === 0;) {
+              assert.ok(Date.now() < deadline, `${what}: ${JSON.stringify(trail.slice(from))}`);
+              await new Promise((go) => setTimeout(go, 50));
+            }
+          };
+          await untilMet(0, 'the page was never drawn', ({ drawn }) => drawn === ARTICLE_TITLE);
+          await page.waitForTimeout(2000);
+          const title = page.getByRole('textbox', { name: 'Main headline', exact: true });
+
+          // Written, a pause, some more, and no more than that.
+          await session.context.route('**/@vite/client*', async (route) => {
+            await new Promise((go) => setTimeout(go, 1000));
+            await route.continue().catch(() => {});
+          });
+          const from = trail.length;
+          const sent = page.waitForRequest((request) => request.url().endsWith(DRAFT_PATH));
+          await title.fill('Words written first');
+          await sent;
+          await title.fill('Words written last');
+          await untilMet(from, 'the last words were never shown', ({ drawn }) => drawn === 'Words written last');
+          await page.waitForTimeout(3000);
+          assert.equal(trail.findLast(({ drawn }) => drawn !== undefined).drawn, 'Words written last');
+          assert.ok(met(from, ({ status }) => status !== undefined) <= 3, `the page went round: ${JSON.stringify(trail.slice(from))}`);
+
+          // The page's channel is open by now, so that the dev server tells it, and the pane too.
+          const then = trail.length;
+          await title.fill('Words written after a while');
+          await untilMet(then, 'the words were never shown', ({ drawn }) => drawn === 'Words written after a while');
+          await page.waitForTimeout(3000);
+          assert.equal(met(then, ({ status }) => status !== undefined), 1, `drawn once: ${JSON.stringify(trail.slice(then))}`);
+          assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
+        } finally {
+          await session.browser.close();
+        }
+      });
+    });
+  }
+
   // The preview's window of its own draws a page again as the pane does (ADR 0064, ADR 0067).
   for (const engine of Object.keys(ENGINES)) {
     describe(`in its window of its own, in ${engine}`, () => {
