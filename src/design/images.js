@@ -626,21 +626,6 @@ export function imageSizes(image, design, picture, options = {}) {
   return { sizes: pictureSizes(design, picture, { ...options, ratio: ratioFrom(width, height), display: displayWidthOf(sizes) }) };
 }
 
-// The `sizes` of a picture behind a band's text, whatever the design: the band's width, the window's,
-// and in a hero of a `height`, `third`, `half`, `two-thirds` or `full`, as wide as its `ratio` makes
-// that share of the window's height where that is wider, which such a hero requires.
-export const bandPictureSizes = (options) => sizesOf(bandDrawing(options));
-
-// The proportions of the picture a `Band` or a `Hero` is given versions of, from the width and height
-// it requires with a `srcset`: its sizes follows them where the band is taller than they are. None
-// without a `srcset`.
-export function bandPictureRatio(component, { srcset, pictureWidth, pictureHeight }) {
-  if (!srcset) return undefined;
-  const ratio = ratioFrom(pictureWidth, pictureHeight);
-  if (ratio !== undefined) return ratio;
-  throw new TypeError(`A ${component} given a srcset requires pictureWidth and pictureHeight, its picture's own width and height, by which it works out the picture's sizes: give them from Astro's getImage(), as image.attributes.width and image.attributes.height`);
-}
-
 // ---------- The pictures made through getImage() ----------
 
 // The widths and sizes, { widths, sizes }, of a picture that fills an item of a series of `count`

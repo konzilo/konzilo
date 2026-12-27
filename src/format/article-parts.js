@@ -100,6 +100,13 @@ export function teaserHeadlineOf(data) {
   return eyebrow && headline ? `${eyebrow}: ${headline}` : headline;
 }
 
+// What a post says of itself in a sentence: its excerpt, else its teaser's text, else its standfirst, its spaces, line
+// breaks included, collapsed to one; nothing when it says none of them. A teaser drawn of a post shows it.
+export function ownSummary(data = {}) {
+  const found = [data.excerpt, data.teaser?.text, data.standfirst].map(given).find((one) => one !== '');
+  return (found ?? '').replace(/\s+/g, ' ');
+}
+
 // The teaser's text: its own, else the standfirst.
 export const teaserTextOf = (data) => given(data.teaser?.text) || given(data.standfirst);
 

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pageContext } from '../src/design/render/context.js';
-import { filterRowsOf, ownSummary, pagerHtml, presentationHtml, teaserCard, teaserOf, teaserRow, termsOf } from '../src/design/render/teasers.js';
+import { filterRowsOf, pagerHtml, presentationHtml, teaserCard, teaserOf, teaserRow, termsOf } from '../src/design/render/teasers.js';
 import { render } from './lib/astro-component.js';
 import { iconHtml } from '../src/design/directives/icons.js';
 import { teaserPictures } from '../src/design/images.js';
@@ -24,9 +24,6 @@ const POSTS = [
 const context = (options) => pageContext({ design: testDesign(), title: 'T', warn: () => {}, ...options });
 
 test('a teaser takes the core\'s summary, the category\'s name or else the eyebrow, and the teaser\'s own headline and picture first', async () => {
-  assert.equal(ownSummary({ excerpt: '  ', teaser: { text: 'Teaser\n text' }, standfirst: 'Standfirst' }), 'Teaser text');
-  assert.equal(ownSummary({ standfirst: 'Standfirst' }), 'Standfirst');
-  assert.equal(ownSummary({ description: 'Not a summary' }), '');
   // Its picture in the widths and with the sizes the presentation gives it.
   assert.deepEqual(await teaserOf(POSTS[0], { getEntry, getImage, taxonomies: ['topics'], picture: { widths: [360, 509, 720], sizes: '(min-width: 40rem) 20rem, 100vw' } }), {
     href: '/soil/', headline: 'Know your soil', text: 'What lies below.', label: 'Guides',

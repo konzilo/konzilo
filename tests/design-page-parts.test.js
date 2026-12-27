@@ -7,8 +7,6 @@ import { render } from './lib/astro-component.js';
 import { designPage, pageContext } from '../src/design/render/context.js';
 import { actionsList, articleBody, articleOpening, looseSection, metaLineHtml, pageBody, recommendedReading, section, smallPrint, termOpening, titleBand, valueList } from '../src/design/render/parts.js';
 import { iconHtml } from '../src/design/directives/icons.js';
-import { PARTS } from '../src/design/render/parts.js';
-import { readdirSync } from 'node:fs';
 import { tableRunsScript, withTableRuns } from '../src/design/render/table-runs.js';
 
 const md = String.raw;
@@ -365,11 +363,6 @@ test('the parts\' components draw what the parts draw, from the page\'s context 
   assert.match(tight(await render('page-parts/PageBody', {}, { default: '<p>Words.</p>' }, { locals })), /<h1[^>]*>Planning a garden<\/h1>.*<div class="kz-section-body kz-body-text"><p>Words\.<\/p><\/div>/s);
   assert.match(await render('page-parts/ArticleBody', { menu: false }, { default: '<p><strong>Why?</strong></p>' }, { locals }), /<p class="kz-question"><strong>Why\?<\/strong><\/p>/);
   await assert.rejects(render('page-parts/TitleBand', {}, undefined, { locals: {} }), /designPage/);
-});
-
-test('every part is a component of its own', () => {
-  const files = readdirSync(new URL('../src/astro/page-parts/', import.meta.url)).filter((name) => name.endsWith('.astro')).map((name) => name.replace(/\.astro$/, ''));
-  assert.deepEqual(files.sort(), [...PARTS].sort());
 });
 
 // What the same Markdown in a body draws, for a part a template writes to be held to.

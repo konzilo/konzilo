@@ -16,7 +16,7 @@ import { registryOf } from './astro/directives.js';
 import { latexOf } from './astro/formulas.js';
 import { termFilesIn } from './astro/languages.js';
 import { readContentFile } from './astro/reader.js';
-import { ownSummary } from './astro/summary.js';
+import { ownSummary } from './format/article-parts.js';
 import { labelIn } from './catalogues.js';
 import { contentValues, publicAddress } from './format/addresses.js';
 import { startAddressIn, startPageFiles } from './format/start-page.js';

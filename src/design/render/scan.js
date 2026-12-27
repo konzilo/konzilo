@@ -2,9 +2,8 @@
 // Astro's own rendering, so a scan of its tags is enough: comments and the text of raw text elements are skipped, a
 // void element has no end, and an element ends at the end tag of its name that matches it. A part reads what a block's
 // slot holds with it (render.js, withRoom()), and the page parts read a body the core drew with it (parts.js).
-import { attributes } from './html.js';
+import { attributes, VOID_ELEMENTS } from './html.js';
 
-const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const RAW = new Set(['script', 'style', 'textarea', 'title']);
 
 const decode = (text) => text.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|quot|lt|gt|apos);/gi, (whole, name) => {
@@ -56,7 +55,7 @@ export function nextTag(html, at) {
       }
       found[attribute.toLowerCase()] = decode(value);
     }
-    const tag = { start: i, end: j + 1, name, closing: closing === '/', void: VOID.has(name) || html[j - 1] === '/', attributes: found };
+    const tag = { start: i, end: j + 1, name, closing: closing === '/', void: VOID_ELEMENTS.has(name) || html[j - 1] === '/', attributes: found };
     if (!tag.closing && RAW.has(name)) {
       const end = html.toLowerCase().indexOf(`</${name}`, tag.end);
       return { ...tag, textEnd: end === -1 ? html.length : end };

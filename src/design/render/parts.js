@@ -16,6 +16,7 @@
 // tables right after that last table's box or figure (withTableRuns(), table-runs.js), written once by
 // whichever of pageBody(), articleBody() and section() reads it first.
 import { DECK_LINE, headedLayout, sectionLayout, sectionParts } from '../../format/konzilo-components/section.js';
+import { BUILT_IN_TAXONOMIES } from '../../format/built-in-types.js';
 import { heroAttributes } from './hero-attributes.js';
 import { contactOf } from '../directives/cards.js';
 import { serviceOf } from '../directives/actions.js';
@@ -64,8 +65,8 @@ export function titleBand(ctx, { title = ctx.title, eyebrow, deck, surface, brea
       rest !== '' ? tag('div', { class: 'kz-section-body kz-body-text' }, rest) : ''));
 }
 
-// The collections of the core's built-in taxonomies, by their names.
-const TAXONOMIES = Object.freeze({ categories: 'category', topics: 'topics', authors: 'authors' });
+// The built-in taxonomies, by the collections of their terms.
+const TAXONOMIES = Object.freeze(Object.fromEntries(Object.entries(BUILT_IN_TAXONOMIES).map(([name, { collection }]) => [collection, name])));
 
 /**
  * A term's opening, as a term's page shows it: the breadcrumbs, the term's image as a portrait where it has one, the
@@ -598,5 +599,3 @@ export function recommendedReading(ctx, { teasers = [], heading = ctx.words.reco
         tag('div', { class: 'kz-card-grid kz-cards' }, teasers.map((teaser) => teaserCard(teaser, { ground }))),
         more ? tag('ul', { class: 'kz-actions', role: 'list' }, tag('li', {}, tag('a', { class: 'kz-action', href: more.href, 'data-konzilo-main-action': '' }, escapeText(more.label)))) : '')));
 }
-
-export const PARTS = Object.freeze(['TitleBand', 'TermOpening', 'PageBody', 'ArticleOpening', 'ArticleBody', 'RecommendedReading', 'Section', 'ValueList', 'Actions', 'SmallPrint']);

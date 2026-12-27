@@ -11,6 +11,7 @@
 // formulas, images, galleries and embeds are no part of it.
 
 import { htmlToHast, markdownToHtml } from 'satteri';
+import { ownSummary } from '../format/article-parts.js';
 import { directiveReader } from './directives.js';
 import { isFormulaBox, latexOf } from './formulas.js';
 import { formulaPlugins, markdownFeatures, markdownHastPlugins } from './reader.js';
@@ -28,20 +29,12 @@ const LEFT_OUT = new Set(['figure', 'pre', 'template', 'script', 'style', 'img']
 const BLOCKS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote', 'table', 'tr', 'td', 'th', 'div', 'section', 'br', 'hr', 'dt', 'dd']);
 
 // The summary of an entry as Astro hands a template one: what the post says
-// of itself, ownSummary(), when it says anything, else its `body`, the
+// of itself, ownSummary() of format/article-parts.js, when it says anything, else its `body`, the
 // content file's Markdown. Spaces, line breaks included, collapse to one.
 export function summary({ data = {}, body = '' }) {
   const own = ownSummary(data);
   if (own !== '') return own;
   return cut(plainText(body), SUMMARY_LENGTH);
-}
-
-// What a post says of itself in a sentence, by its frontmatter `data`: its
-// excerpt, else its teaser's text, else its standfirst, its spaces collapsed;
-// nothing when it says none of them.
-export function ownSummary(data = {}) {
-  const found = [data.excerpt, data.teaser?.text, data.standfirst].find((one) => typeof one === 'string' && one.trim() !== '');
-  return collapse(found ?? '');
 }
 
 // A body's plain text, as the site renders it, a space between blocks.

@@ -14,7 +14,8 @@
 // itself takes the sizes of the width it draws it at in place of the body's (imageSizes()), and so does a figure a part
 // passes through, by the room the parts it stands in leave it, whether it is drawn from the tree or through its slot
 // (withRoom()).
-import { allQuestions } from '../directives/accordion.js';
+import { blockSlot } from '../../astro/block-slots.js';
+import { allQuestions } from '../../format/questions.js';
 import { serviceOf } from '../directives/actions.js';
 import { contactOf } from '../directives/cards.js';
 import { iconHtml } from '../directives/icons.js';
@@ -1091,10 +1092,6 @@ function draw(name, attributes, content, ctx, slotOf, { loader } = {}) {
   return RENDERERS[name](attributes ?? {}, children, { ...ctx, slotOf }, { loader });
 }
 
-// The name of the slot through which the core gives a component the node at `index` in its tree (the core's
-// blockSlot()).
-const slotName = (index) => `block-${index}`;
-
 /**
  * The slots a directive's component asks the core for, by name, in the order of its body: `block-<index>` for each
  * block at the top of its body it draws through its slot (throughSlot()), every block of a section's body. A component
@@ -1117,7 +1114,7 @@ export function blockSlots(name, attributes, content, ctx, { place } = {}) {
     return '';
   };
   draw(name, attributes, copy, { ...ctx, place, id: (prefix) => `${prefix}-0`, warn: () => {} }, slotOf);
-  return [...asked].sort(([a], [b]) => a - b).map(([index, where]) => (where === undefined ? { name: slotName(index) } : { name: slotName(index), place: where }));
+  return [...asked].sort(([a], [b]) => a - b).map(([index, where]) => (where === undefined ? { name: blockSlot(index) } : { name: blockSlot(index), place: where }));
 }
 
 /**
@@ -1134,7 +1131,7 @@ export function blockSlots(name, attributes, content, ctx, { place } = {}) {
  * @returns {string} Its HTML.
  */
 export function renderDirective(name, attributes, content, ctx, { slots = {}, block, loader, place } = {}) {
-  const names = new Map((content?.children ?? []).map((node, index) => [node, slotName(index)]));
+  const names = new Map((content?.children ?? []).map((node, index) => [node, blockSlot(index)]));
   const slotOf = (node) => (names.has(node) && Object.hasOwn(slots, names.get(node)) ? String(slots[names.get(node)] ?? '') : undefined);
   return withMark(draw(name, attributes, content, { ...ctx, place }, slotOf, { loader }), block);
 }

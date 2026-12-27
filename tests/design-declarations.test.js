@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { COLUMN_COMPONENTS, KONZILO_COMPONENTS as components, KONZILO_PRESENTATIONS as presentations } from '../src/format/konzilo-components.js';
+import { KONZILO_COMPONENTS as components, KONZILO_PRESENTATIONS as presentations } from '../src/format/konzilo-components.js';
 import { markerAttributes } from '../src/format/konzilo-components/markers.js';
 import { readComponents, withComponents } from '../src/format/components.js';
 import { label } from '../src/checks.js';
@@ -66,9 +66,7 @@ test('the presentations are declared with a label in both languages and the opti
   assert.deepEqual(Object.keys(presentations.rows.options), ['pictures', 'group']);
 });
 
-test('what stands in a column of text is a part of the components, and nothing changes the data', () => {
-  assert.deepEqual([...COLUMN_COMPONENTS], ['aside', 'callout', 'sidenote', 'list', 'accordion', 'tabs', 'choice', 'small']);
-  for (const name of COLUMN_COMPONENTS) assert.ok(Object.hasOwn(components, name), name);
+test('nothing changes the data of the components', () => {
   assert.throws(() => { components.hero.attributes.height.values.push('any'); }, TypeError);
   assert.throws(() => { presentations.rows.options.group.options.push('month'); }, TypeError);
 });
