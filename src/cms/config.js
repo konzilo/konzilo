@@ -47,6 +47,10 @@ import { HOST_KINDS, SAFEGUARDS, STORAGE_KINDS } from '../consent/lists.js';
 import { isLocalName, LOOPBACK } from '../local-names.js';
 import { COLLECTION_GROUPS, inGroups } from './list-groups.js';
 
+// The class an article's text stands within on its page, by which its headings are drawn a step
+// smaller than a page's (design/css/article-text.css).
+const ARTICLE_TEXT = 'kz-article-body';
+
 // How deep a menu's entries go in the form. Sveltia has no recursive field.
 const MENU_DEPTH = 3;
 
@@ -759,7 +763,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
       shares: () => (!sharing ? null : { name: SHARES_FIELD, label: say('shares'), widget: SHARES_WIDGET, required: false, languages: several ? description.languages.map(({ tag }) => tag) : [], ...within(SAME_IN_EACH) }),
       publishing: () => ({ name: 'publishing', label: say('publishing'), widget: PUBLISHING_WIDGET, required: false, ...within(SAME_IN_EACH) }),
       parent: () => (type.hierarchical ? { name: 'parent', label: say('parent'), ...relation(type.collection, POST_TITLE), required: false, ...within(SAME_IN_EACH) } : null),
-      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists, within: type.name } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...within(TRANSLATED) }),
+      body: () => ({ name: 'body', label: say('body'), widget: type.editor === 'structure' ? STRUCTURE_WIDGET : BODY_WIDGET, required: false, elements: type.elements, forms, editable, formLabels, ...countsWithoutStorage, links, ...(type.editor !== 'structure' && type.elements.includes('post-list') ? { lists, within: type.name } : {}), ...(description.images?.smallestWidth ? { smallestWidth: description.images.smallestWidth } : {}), frames, ...(built === ARTICLE ? { textClass: ARTICLE_TEXT } : {}), ...within(TRANSLATED) }),
       headline: () => (headline.length === 0 ? null : coreGroup('headline', say('groupHeadline'), headline)),
       terms: () => (terms.length === 0 ? null : termsGroup(terms)),
       own: ownGroups,

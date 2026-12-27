@@ -73,6 +73,11 @@ test('edits a body in Konzilo\'s own field, which knows what its type takes and 
   }
 });
 
+test('says of an article\'s body field that its text is an article\'s, whose headings a page draws smaller, and of no other', () => {
+  for (const name of ['articles', 'articles-coming']) assert.equal(field(collection(name).fields, 'body').textClass, 'kz-article-body', name);
+  for (const name of ['pages', 'canvases']) assert.equal(field(collection(name).fields, 'body').textClass, undefined, name);
+});
+
 test('tells a body\'s field which texts an editor may change of each form where it is placed', () => {
   const fields = [{ name: 'email', label: 'Email', kind: 'email', required: true }];
   const declared = JSON.parse(readFileSync(file('site-template/files/site-description.json'), 'utf8'));

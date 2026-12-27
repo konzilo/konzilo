@@ -2,7 +2,7 @@
 // template in Compose, in each browser engine: the field loads the body.css konzilo-cms built
 // beside the editor's configuration, and the headings, a paragraph and a table's caption and note
 // of the demo content's article have the font, size, weight and colour in the field that they have on the
-// public page, each heading the size the site's design gives its level, while the field's frame, its
+// public page, each heading the size the site's design gives its level in an article, while the field's frame, its
 // menus and a kept block keep their own look, and the editor loads nothing it should not.
 
 import assert from 'node:assert/strict';
@@ -15,9 +15,10 @@ const ARTICLE = '/every-element/';
 const ARTICLE_TITLE = 'Every element of body text';
 const LOOK = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'color'];
 const HEADINGS = ['h2', 'h3', 'h4', 'h5', 'h6'];
-// The size the default design gives a heading of each level, of the body's, in the editor's window of
-// 1,400 px, where each step of its scale is 1.123 times the one below it.
-const HEADING_SIZES = { h2: 1.589, h3: 1.416, h4: 1.261, h5: 1.123, h6: 1 };
+// The size the default design gives a heading of each level in an article, of the body's, in the
+// editor's window of 1,400 px, where each step of its scale is 1.123 times the one below it: a step
+// smaller than a page's, down to the body's own.
+const HEADING_SIZES = { h2: 1.416, h3: 1.261, h4: 1.123, h5: 1, h6: 1 };
 
 // What an element computes of each property in LOOK.
 const lookOf = (locator) => locator.evaluate((element, names) => {
