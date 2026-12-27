@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -80,6 +80,32 @@ test('takes the copy of the signing key a run killed outright left at the next r
   assert.equal(copies().length, 1, 'nothing takes it away where the run is killed');
   sweep(env);
   assert.deepEqual(readdirSync(at('tmp')), []);
+});
+
+// Run bare by `node --test`, a file makes its folder where every program's are, by a name of its own
+// that tells no process, and one that is stopped takes nothing away.
+test('takes a folder that a test file run alone left as it was stopped, by the name the file gives it, once nothing has touched it for a day', async (t) => {
+  const { at, env } = placeOf(t, 'exit 0');
+  const [day, now] = [24 * 60 * 60_000, Date.now()];
+  const made = {
+    'prepare-site-a1B2c3': now - 25 * 60 * 60_000,
+    'konzilo-acceptance-reach-a1B2c3': now - 2 * day,
+    'konzilo-gate-reach-files-a1B2c3': now - 2 * day,
+    'prepare-site-x1Y2z3': now - 60 * 60_000,
+    'prepare-site-a1B2c3d': now - 2 * day,
+    'prepare-sites-a1B2c3': now - 2 * day,
+    'another-program-a1B2c3': now - 2 * day,
+  };
+  for (const [name, moment] of Object.entries(made)) {
+    mkdirSync(at('tmp', name, 'site'), { recursive: true });
+    writeFileSync(at('tmp', name, 'site/file'), 'left');
+    chmodSync(at('tmp', name, 'site'), 0o500);
+    utimesSync(at('tmp', name), new Date(moment), new Date(moment));
+  }
+  assert.equal(sweep(env).status, 0);
+  const left = readdirSync(at('tmp')).sort();
+  for (const name of left) chmodSync(at('tmp', name, 'site'), 0o700);
+  assert.deepEqual(left, ['another-program-a1B2c3', 'konzilo-gate-reach-files-a1B2c3', 'prepare-site-a1B2c3d', 'prepare-site-x1Y2z3', 'prepare-sites-a1B2c3']);
 });
 
 test('leaves nothing of a release\'s check that is stopped while it waits for the registry', async (t) => {
