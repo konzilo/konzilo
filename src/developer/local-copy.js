@@ -16,6 +16,7 @@ import { formerPackages } from '../former-packages.js';
 import { formerStyles } from '../former-styles.js';
 import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { packagesRefusal, siteRefusal } from '../site-packages.js';
+import { passwordsMissing } from './local-passwords.js';
 import { composeTooOld, hasOverlay, letContainersRead, passwordElsewhere } from './person-overlay.js';
 import { thisPerson, userOn } from './person.js';
 
@@ -109,11 +110,13 @@ export function composeOn(site, args, env, { person = thisPerson(), user = userO
 // `konzilo up [<Compose's options>]`: starts the copy and waits for it, then says its addresses, for
 // `person`, last, below what is called by a former name that stops nothing. Where the services read a
 // copy of the person's files, it refuses, with nothing started, a Compose too old for that and a
-// password the copy would not take. Gives the exit status.
+// password the copy would not take, and for everyone a copy that lacks a password's file. Gives the
+// exit status.
 export function up(site, args, { env, log, say, person = thisPerson() }) {
   const user = userOn({ site: checkedSite(site, 'up'), env, person });
   const settings = settingsIn(site, env);
-  const refused = user && (composeTooOld(env) ?? passwordElsewhere({ site, env, secrets: resolve(site, settings.KONZILO_SECRETS || 'local-secrets') }));
+  const secrets = resolve(site, settings.KONZILO_SECRETS || 'local-secrets');
+  const refused = (user && (composeTooOld(env) ?? passwordElsewhere({ site, env, secrets }))) ?? passwordsMissing({ site, env, secrets });
   if (refused) throw new LocalCopyRefusal(refused);
   const status = composeOn(site, ['up', '--wait', ...args], env, { user });
   if (status !== 0) {
@@ -124,6 +127,16 @@ export function up(site, args, { env, log, say, person = thisPerson() }) {
   formerNamesTold(site).forEach(log);
   say(`${addressesOf(settings).join('\n')}\n`);
   return 0;
+}
+
+// `konzilo compose <args>`: Compose's command `args` on the copy, as given. Many need none of the
+// passwords, as `logs` and `stop`, so that a missing one refuses none of them; where Compose fails,
+// `log(line)` says what is missing, below what Compose says. Gives the exit status.
+export function compose(site, args, { env, log }) {
+  const status = composeOn(checkedSite(site, 'compose'), args, env);
+  const missing = status === 0 ? null : passwordsMissing({ site, env });
+  if (missing) missing.split('\n').forEach(log);
+  return status;
 }
 
 // The developer's own commands that run on the site at `site` just now, each { container, command },
