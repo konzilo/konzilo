@@ -1075,6 +1075,7 @@ export function cmsConfig(description, { forgejo, repository, clientId, site, pr
           fields: [
             { name: 'title', label: say('siteTitle'), widget: 'string', required: false },
             imageField('logo', say('logo'), { required: false }),
+            imageField('logoDark', say('logoDark'), { required: false, hint: say('logoDarkHint') }, false),
             imageField('icon', say('icon'), { required: false }, false),
             ...settingFields(description.settings),
             ...settingsGroups.map(groupField),

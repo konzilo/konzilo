@@ -257,7 +257,7 @@ test('shows the site\'s settings and groups in one file, and a menu in its own',
   const [settings] = collection('settings').files;
   assert.equal(settings.file, 'settings.json');
   // Share links' group is there where share links are, with the live preview's host.
-  for (const name of ['title', 'logo', 'icon', ...description.groups.map((group) => group.name).filter((name) => name !== 'shareLinks')]) {
+  for (const name of ['title', 'logo', 'logoDark', 'icon', ...description.groups.map((group) => group.name).filter((name) => name !== 'shareLinks')]) {
     assert.ok(field(settings.fields, name), name);
   }
   assert.ok(field(cmsConfig(description, { ...place, preview: 'http://localhost:4404' }).collections.find((one) => one.name === 'settings').files[0].fields, 'shareLinks'));
@@ -1046,7 +1046,7 @@ describe('the image library', () => {
   test('is there on every site, since every image field chooses from it, the logo\'s too', () => {
     assert.equal(libraryOf(['paragraph']).folder, 'image-library');
     const settings = cmsConfig(describedWith(['paragraph']), place).collections.find(({ name }) => name === 'settings').files[0].fields;
-    assert.deepEqual(settings.filter(({ name }) => ['logo', 'icon'].includes(name)).map(({ widget, alt }) => [widget, alt]), [['konzilo-image', true], ['konzilo-image', false]]);
+    assert.deepEqual(settings.filter(({ name }) => ['logo', 'logoDark', 'icon'].includes(name)).map(({ widget, alt }) => [widget, alt]), [['konzilo-image', true], ['konzilo-image', false], ['konzilo-image', false]]);
   });
 
   test('tells a body how narrow an upload may be', () => {

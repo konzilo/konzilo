@@ -21,8 +21,7 @@ const storeOf = (forgejo, options = {}) => designStore({ forgejo: 'http://forgej
 // A design in one colour, with a logo of that colour, and what else it is given.
 const design = (color, { logo = true, assets = {}, files = {}, ...parts } = {}) => zipFiles([
   { name: 'design.json', content: JSON.stringify({ konzilo: '0.45', values: { '--kz-page-background-light': color }, ...parts, assets: { ...(logo ? { logo: 'logos/mark.svg' } : {}), ...assets } }) },
-  ...(logo ? [{ name: 'logos/mark.svg', content: mark(color) }] : []),
-  ...Object.entries(files).map(([name, content]) => ({ name, content })),
+  ...Object.entries({ ...(logo ? { 'logos/mark.svg': mark(color) } : {}), ...files }).map(([name, content]) => ({ name, content })),
 ]);
 const TYPEFACE = { family: 'Quay', weight: '400', upright: 'typefaces/quay.woff2', license: 'typefaces/OFL.txt' };
 const typeface = { assets: { typefaces: [TYPEFACE] }, files: { 'typefaces/quay.woff2': FONT, 'typefaces/OFL.txt': 'OFL 1.1\n' } };
@@ -41,7 +40,7 @@ test('an import is one save of the design, its files, and its logos and icon as 
   assert.deepEqual(forgejo.log(), ['Import the design harbour.zip\n\nImported by Ada Lind', 'The first save']);
 
   const files = forgejo.files();
-  assert.deepEqual(Object.keys(files).filter((path) => path.startsWith('design/')).sort(), ['design/design.json', 'design/typefaces/OFL.txt', 'design/typefaces/quay.woff2']);
+  assert.deepEqual(Object.keys(files).filter((path) => path.startsWith('design/')).sort(), ['design/design.json', 'design/saved.json', 'design/typefaces/OFL.txt', 'design/typefaces/quay.woff2']);
   assert.ok(forgejo.bytes('design/typefaces/quay.woff2').equals(FONT));
   assert.deepEqual(JSON.parse(files['design/design.json']), { konzilo: '0.45', values, assets: { typefaces: [TYPEFACE] }, tool: { inputs: { density: 75 } } });
   assert.deepEqual([shows(forgejo, 'logo'), shows(forgejo, 'logoDark'), shows(forgejo, 'icon')], [mark('teal'), mark('white'), mark('gold')]);
@@ -67,7 +66,7 @@ test('a second import replaces the whole design, its files and the logo included
   await store.importDesign(design('teal', { ...typeface, settings: { header: { search: false } } }));
   await store.importDesign(design('plum', { logo: false, assets: { logo: 'mark.svg' }, files: { 'mark.svg': mark('plum') } }));
   assert.deepEqual(JSON.parse(forgejo.files()['design/design.json']), { konzilo: '0.45', values: { '--kz-page-background-light': 'plum' } });
-  assert.deepEqual(Object.keys(forgejo.files()).filter((path) => path.startsWith('design/')), ['design/design.json']);
+  assert.deepEqual(Object.keys(forgejo.files()).filter((path) => path.startsWith('design/')).sort(), ['design/design.json', 'design/saved.json']);
   assert.equal(shows(forgejo, 'logo'), mark('plum'));
 });
 
@@ -109,11 +108,14 @@ test('an export holds the design as it is kept, the tool\'s choices with it, and
 });
 
 test('an export imported into another site leaves it the same files, byte for byte, and exports alike', async () => {
-  const [one, other] = [siteWith(), siteWith()];
+  const [one, other] = [siteWith(), siteWith({ 'pages/b2.md': 'x' })];
+  other.push({ 'pages/b2.md': null }, { message: 'Another history' });
   await storeOf(one).importDesign(design('teal', { ...typeface, assets: { ...typeface.assets, 'logo-dark': 'dark.svg', icon: 'logo.svg' }, files: { ...typeface.files, 'dark.svg': mark('white'), 'logo.svg': mark('gold') } }));
   const exported = (await storeOf(one).exportDesign()).bytes;
   await storeOf(other).importDesign(exported);
-  assert.deepEqual(other.files(), one.files());
+  // But what marks the import in the site's own history, which no export holds.
+  const kept = ({ 'design/saved.json': _, ...files }) => files;
+  assert.deepEqual(kept(other.files()), kept(one.files()));
   const again = (await storeOf(other).exportDesign()).bytes;
   assert.deepEqual([...unzip(again)], [...unzip(exported)]);
 });
@@ -159,6 +161,44 @@ test('the design before comes back as a save of its own, with its logo, and back
   assert.deepEqual([colorOf(forgejo), shows(forgejo, 'logo')], ['plum', mark('plum')]);
 });
 
+// Every import that saves something is a design of its own, whatever part of it differs.
+const inPlum = { files: { 'logos/mark.svg': mark('plum') } };
+const otherFace = readFileSync(new URL('../src/design/default/typefaces/STIXTwoMath-Regular.woff2', import.meta.url));
+for (const [what, one, two, part] of [
+  ['its logo', {}, inPlum, (forgejo) => shows(forgejo, 'logo')],
+  ['the file of a typeface', typeface, { ...typeface, files: { ...typeface.files, 'typefaces/quay.woff2': otherFace } }, (forgejo) => forgejo.bytes('design/typefaces/quay.woff2').toString('base64')],
+]) {
+  test(`a design that differs from the one before only in ${what} is a design of its own`, async () => {
+    const forgejo = siteWith();
+    const store = storeOf(forgejo);
+    await store.importDesign(design('gold'), { file: 'first.zip' });
+    await store.importDesign(design('teal', one), { file: 'one.zip' });
+    const before = part(forgejo);
+    await store.importDesign(design('teal', two), { file: 'two.zip' });
+    const after = part(forgejo);
+    assert.notEqual(after, before);
+    const { now, before: back } = await store.standingDesign();
+    assert.deepEqual([now.file, back.file], ['two.zip', 'one.zip']);
+    assert.equal((await store.previousDesign({ from: now.commit })).saved.file, 'one.zip');
+    assert.deepEqual([colorOf(forgejo), part(forgejo)], ['teal', before]);
+    assert.equal((await store.previousDesign()).saved.file, 'two.zip');
+    assert.deepEqual([colorOf(forgejo), part(forgejo)], ['teal', after]);
+  });
+}
+
+test('the design that stands, imported again over a logo an Admin chose, is undone by the design before', async () => {
+  const forgejo = siteWith();
+  const store = storeOf(forgejo);
+  await store.importDesign(design('teal'), { file: 'teal.zip' });
+  forgejo.push({ 'media/own.svg': mark('navy'), 'settings.json': text({ ...settingsOf(forgejo), logo: { src: '/media/own.svg' } }) });
+  await store.importDesign(design('teal'), { file: 'again.zip' });
+  assert.equal(shows(forgejo, 'logo'), mark('teal'));
+  const { now, before } = await store.standingDesign();
+  assert.deepEqual([now.file, before.file], ['again.zip', 'teal.zip']);
+  await store.previousDesign();
+  assert.deepEqual([colorOf(forgejo), shows(forgejo, 'logo')], ['teal', mark('navy')]);
+});
+
 test('before the first import stands Konzilo\'s default design, and before that nothing', async () => {
   const forgejo = siteWith();
   const store = storeOf(forgejo);
@@ -166,6 +206,7 @@ test('before the first import stands Konzilo\'s default design, and before that 
   await store.importDesign(design('teal'), { file: 'teal.zip' });
   assert.equal((await store.previousDesign()).saved.standard, true);
   assert.deepEqual([colorOf(forgejo), settingsOf(forgejo)], [null, SETTINGS]);
+  assert.deepEqual(Object.keys(forgejo.files()).filter((path) => path.startsWith('design/')), []);
   assert.equal(forgejo.log()[0], 'Bring back Konzilo\'s default design');
   assert.equal((await store.previousDesign()).saved.file, 'teal.zip');
   assert.deepEqual([colorOf(forgejo), shows(forgejo, 'logo')], ['teal', mark('teal')]);
@@ -247,14 +288,41 @@ test('an import of the design that stands saves nothing, and says so', async () 
   const forgejo = siteWith();
   const store = storeOf(forgejo);
   await store.importDesign(design('teal'));
+  const files = forgejo.files();
   assert.deepEqual((await store.importDesign(design('teal'))).saved, { commit: null, images: [] });
   assert.equal(forgejo.log().length, 2);
+  // Nor does the site's own export, whose files are the design's by other names.
+  assert.equal((await store.importDesign((await store.exportDesign()).bytes, { file: 'export.zip' })).saved.commit, null);
+  assert.deepEqual(forgejo.files(), files);
 });
 
 test('saves nothing while an Admin purges the history', async () => {
   const forgejo = siteWith();
   assert.deepEqual(words(await storeOf(forgejo, { paused: () => true }).importDesign(design('teal'))), ['an Admin is purging something from the history for good, so no design can be saved until it is done; try again then']);
   assert.equal(forgejo.log().length, 1);
+});
+
+test('waits while a backup holds the saves, and says so where it goes on', async () => {
+  const forgejo = siteWith();
+  let looks = 0;
+  const { saved } = await storeOf(forgejo, { held: () => (looks += 1) < 4 }).importDesign(design('teal'));
+  assert.ok(saved.commit);
+  assert.equal(looks, 4);
+  assert.deepEqual(words(await storeOf(forgejo, { held: () => true }).importDesign(design('gold'))), ['a backup or an update of the site holds every save just now, and no design was saved; try again in a few minutes']);
+  assert.equal(colorOf(forgejo), 'teal');
+});
+
+// Forgejo answers 403 where another push moved the branch between its own look and its push, as it does
+// where the account may not save, and only its message tells the two apart.
+test('makes a save again that another made at the same instant came before', async () => {
+  const forgejo = siteWith();
+  let turned = 0;
+  const get = (address, init) => {
+    if (init?.method !== 'POST' || (turned += 1) > 2) return forgejo.get(address, init);
+    return new Response(JSON.stringify({ message: 'PushRejected Error: exit status 1 - remote: error: cannot lock ref \'refs/heads/main\': is at b0251a20 but expected 00adff14' }), { status: 403 });
+  };
+  assert.ok((await storeOf(forgejo, { get }).importDesign(design('teal'))).saved.commit);
+  assert.equal(turned, 3);
 });
 
 test('gives up, saying why, where Forgejo will not take the save', async () => {

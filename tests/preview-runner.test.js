@@ -1398,6 +1398,38 @@ describe('a post a draft chooses', () => {
   });
 });
 
+describe('the site\'s design', () => {
+  const design = (value) => ({ hashes: new Map(), files: new Map([['design/design.json', Buffer.from(`{"values":"${value}"}`)]]), refusals: [] });
+
+  test('is shown as the source holds it, read once for each commit', async () => {
+    const content = makeFolder();
+    let head = 'a-commit';
+    let reads = 0;
+    const source = {
+      refresh: async () => {},
+      head: () => head,
+      files: () => [],
+      originals: () => [],
+      design: async () => {
+        reads += 1;
+        return design(head);
+      },
+    };
+    const runner = previewRunner({ site, source, content });
+    const shown = () => readFileSync(join(content, 'design/design.json'), 'utf8');
+    await runner.show(null);
+    assert.equal(shown(), '{"values":"a-commit"}');
+    await runner.refresh();
+    await runner.show(null);
+    assert.equal(reads, 1);
+    head = 'another';
+    await runner.refresh();
+    await runner.show(null);
+    assert.equal(shown(), '{"values":"another"}');
+    assert.equal(reads, 2);
+  });
+});
+
 describe('the source, as Git gives it', () => {
   // `fetched(args)`: what a command does to the checkout, as Git LFS's fetch puts objects in its
   // store.

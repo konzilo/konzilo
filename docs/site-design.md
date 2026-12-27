@@ -4,6 +4,12 @@ A site's design comes from its own stylesheets and components, which the templat
 
 Every class and every custom property the core writes begins with `kz-`, and so do its cascade layers and animations; a site's own use any other beginning, so that neither ever meets the other's (ADR 0100). The core's data attributes, `data-konzilo-*`, its IDs and its elements have `konzilo` in their names.
 
+## The design an Admin imports
+
+A site's design ([ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)) is an Admin's to change, by an import, and lies in the folder `design/` of the source repository and of the content folder ([The site's design](../content-format.md#the-sites-design)), never in the site repository. `siteDesign(root)` of `@konzilo/core/design` gives it to code of the site's own, for the site's folder `root`: every value and setting there is, those the design leaves out from Konzilo's default design; its `assets`; and in `files` where each file they name lies on disk. A site with no design of its own gets the default design, whole.
+
+The site's logo, its logo for dark backgrounds and its icon are the settings', `logo`, `logoDark` and `icon`, wherever they came from, so a page takes them from there and not from the design.
+
 ## What a site gives the integration
 
 `konzilo({ … })` in `astro.config.mjs` takes each of these from the site. A design package hands over what is its own, and the site adds what only it knows, such as the presentations its description declares.
