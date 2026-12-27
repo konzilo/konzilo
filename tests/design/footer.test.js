@@ -326,6 +326,31 @@ test('a row of links, or of the consent\'s buttons, that its cell has room for s
   }
 });
 
+test('the buttons that open the consent again have room in the footer: at the page\'s end each is whole, within its band and covered by nothing, on a phone and in a wide window', { timeout: 240000 }, async () => {
+  const consent = `<div class="kz-consent-controls"><ul class="kz-consent-policies"><li><a href="#privacy">Privacy policy</a></li><li><a href="#cookies">Cookie policy</a></li></ul><div class="kz-consent-buttons">${['Change privacy settings', 'Withdraw consent'].map((label) => `<button type="button" class="kz-consent-secondary">${label}</button>`).join('')}</div></div>`;
+  const lower = { surface: 'inverse', cells: { a1: { text: 'Street 1' }, b1: { text: 'All rights reserved' }, b2: { content: consent } } };
+  const files = Object.fromEntries(['flow', 'reveal'].map((attachment) => [`/${attachment}.html`, framePage({ attachment: 'sticky' }, { lower, attachment })]));
+  for (const [name, browser] of browsers) for (const width of [320, 1280]) {
+    const { tab, ready, close } = await openFrame(browser, files, { viewport: { width, height: 700 } });
+    try {
+      for (const file of Object.keys(files)) {
+        await tab.goto(`${ORIGIN}${file}`);
+        await ready();
+        await tab.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        await settle(tab);
+        const controls = await tab.evaluate(() => [...document.querySelectorAll('.kz-consent-controls :is(a, button)')].map((control) => {
+          const box = control.getBoundingClientRect();
+          const band = control.closest('.kz-footer-band').getBoundingClientRect();
+          const inside = (rect) => box.left >= rect.left && box.right <= rect.right && box.top >= rect.top && box.bottom <= rect.bottom;
+          const hits = [[0.5, 0.5], [0.02, 0.5], [0.98, 0.5], [0.5, 0.1], [0.5, 0.9]].map(([x, y]) => document.elementFromPoint(box.left + x * box.width, box.top + y * box.height));
+          return { words: control.textContent, whole: control.scrollWidth <= control.clientWidth + 1 || control.localName === 'a', inBand: inside(band), inWindow: inside({ left: 0, top: 0, right: innerWidth, bottom: innerHeight }), clear: hits.every((hit) => hit === control) };
+        }));
+        assert.deepEqual(controls, ['Privacy policy', 'Cookie policy', 'Change privacy settings', 'Withdraw consent'].map((words) => ({ words, whole: true, inBand: true, inWindow: true, clear: true })), `${name}, ${width} px, ${file}`);
+      }
+    } finally { await close(); }
+  }
+});
+
 test('a link in a line of the footer\'s text is underlined without the pointer, on every Surface a band may take, while its rows of links are not', { timeout: 240000 }, async () => {
   // A link in the text colour beside muted words may be about 2:1 from them, where a link told apart by colour alone
   // needs 3:1 and a further cue. So a link in running text is underlined at rest, its line thicker under the pointer, as
