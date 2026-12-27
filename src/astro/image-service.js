@@ -2,8 +2,8 @@
 // makes images with sharp, but for an SVG asked for as a raster, such as a
 // PNG for sharing or an icon, which it would draw only at the SVG's own size,
 // and only with `image.dangerouslyProcessSVG`. Here sharp draws the SVG at the
-// size asked for, and Astro's service makes the raster from that drawing as
-// from any picture, so the option stays off. An SVG shown as an SVG passes
+// size asked for (format/draw-svg.js), and Astro's service makes the raster
+// from that drawing as from any picture, so the option stays off. An SVG shown as an SVG passes
 // through Astro's service unchanged. And a picture asked for at a width and a
 // height to fill (`fit: 'cover'`), as a sharing image is, is
 // enlarged where it is smaller, which Astro's service never does, so that
@@ -36,6 +36,7 @@
 // that point. One in the ratio already is not cropped, and an SVG never is.
 
 import sharpService from 'astro/assets/services/sharp';
+import { drawSvg } from '../format/draw-svg.js';
 import { cropOf, focalPointIn, MIDDLE } from '../format/focal-point.js';
 import { isLosslessWebp } from '../format/originals.js';
 import { DISPLAY_WIDTH_OPTION, FOCAL_POINT_OPTION, focalPointOfPosition, focalPointPosition, QUALITY, RATIO_OPTION, versionWidths } from './image-versions.js';
@@ -46,34 +47,6 @@ const SVG = /<svg\s([^>"']|"[^"]*"|'[^']*')*>/;
 
 function isSvg(bytes) {
   return SVG.test(bytes.toString('utf8', 0, 1000));
-}
-
-// The density at which sharp draws the SVG at least `width` wide and
-// `height` high, either of which may be absent. sharp draws a size in pixels
-// in proportion to the density, and one in a unit of length, such as mm,
-// in proportion to its square.
-async function densityFor(sharp, input, { width, height }) {
-  const at = async (density) => sharp(input, { density }).metadata();
-  const own = await at(72);
-  const twice = await at(144);
-  const power = Math.max(1, Math.log2(twice.width / own.width));
-  const needed = (size) => Math.max(...[[width, size.width], [height, size.height]].filter(([wanted]) => wanted).map(([wanted, has]) => wanted / has), 1e-6);
-  let density = Math.min(100_000, Math.max(1, 72 * needed(own) ** (1 / power)));
-  for (let tries = 0; tries < 4; tries += 1) {
-    const short = needed(await at(density));
-    if (short <= 1) break;
-    density = Math.min(100_000, density * short ** (1 / power) * 1.001);
-  }
-  return density;
-}
-
-// The SVG `input` drawn by sharp as a PNG at least `width` wide and `height`
-// high, either of which may be absent, or at its own size without either.
-// The site's icons are drawn here too (site-icons.js).
-export async function drawSvg(input, { width, height } = {}) {
-  const { default: sharp } = await import('sharp');
-  const density = width || height ? await densityFor(sharp, input, { width, height }) : 72;
-  return sharp(input, { density }).png().toBuffer();
 }
 
 // Whether a raster is asked for at a width and a height to fill, as a
@@ -154,17 +127,13 @@ const service = {
       const { fit, position, ...asked } = options;
       return sharpService.transform(made, asked, config, logger);
     }
-    if (!isSvg(input)) {
-      if (!(await smallerThanAskedToFill(sharp, input, options))) return sharpService.transform(input, options, config, logger);
-      // Enlarged to fill the size asked for, then made as asked.
-      const { width, height, position } = options;
-      const filled = await sharp(input).rotate().resize({ width, height, fit: 'cover', position }).png().toBuffer();
-      return sharpService.transform(filled, options, config, logger);
-    }
-    if (options.format === undefined || options.format === 'svg') {
-      return sharpService.transform(input, options, config, logger);
-    }
-    return sharpService.transform(await drawSvg(input, options), options, config, logger);
+    if (!raster) return sharpService.transform(input, options, config, logger);
+    const picture = isSvg(input) ? await drawSvg(input, options) : input;
+    if (!(await smallerThanAskedToFill(sharp, picture, options))) return sharpService.transform(picture, options, config, logger);
+    // Enlarged to fill the size asked for, then made as asked.
+    const { width, height, position } = options;
+    const filled = await sharp(picture).rotate().resize({ width, height, fit: 'cover', position }).png().toBuffer();
+    return sharpService.transform(filled, options, config, logger);
   },
 };
 

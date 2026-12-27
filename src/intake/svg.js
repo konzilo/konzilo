@@ -1,6 +1,7 @@
 // The strict check of an SVG original, which refuses rather than cleans: an SVG can
 // carry script, and a browser runs it when the file is opened by its address. It reads
-// the file strictly as XML, and gives the reason in plain words, or null.
+// the file strictly as XML, and gives the reason in plain words, or null. It takes a time that
+// grows with the file's size alone, whatever stands in it, since every build checks each drawing.
 
 import sax from 'sax';
 import { say } from './words.js';
@@ -8,6 +9,15 @@ import { say } from './words.js';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 const REFERENCES = new Set(['href', 'src']);
 const ANIMATIONS = new Set(['animate', 'animatemotion', 'animatetransform', 'animatecolor', 'set']);
+
+// The most elements inside one another, and the most attributes on one: each many times what a drawing
+// has. What sharp reads a drawing by takes no more than 256 levels, so that a site whose sharing image is
+// deeper could not be built.
+const DEEPEST = 200;
+const MOST_ATTRIBUTES = 1000;
+// How much of a file the parser is given at a time, in characters, so that an element with far more
+// attributes than that is refused before all of them are compared with one another.
+const PIECE = 16_384;
 
 const still = (mime, base64) => {
   const bytes = Buffer.from(base64.slice(0, 64), 'base64');
@@ -56,7 +66,7 @@ function cssReference(css) {
 
 // Whether a drawing says its proportions: by a viewBox of four numbers, or by a width and a height, the
 // size in either more than nothing.
-const isSize = (text) => /^[\d.]+$/.test(text) && /[1-9]/.test(text);
+const isSize = (text) => /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) && /[1-9]/.test(text);
 const proportioned = ({ width = '', height = '', viewBox = '' }) => {
   const box = viewBox.trim().split(/[\s,]+/);
   if (box.length === 4 && box.slice(0, 2).every((text) => /^-?[\d.]+$/.test(text)) && box.slice(2).every(isSize)) return true;
@@ -74,6 +84,14 @@ export function svgSize(text) {
 
 // What an SVG holds that the site cannot show, by its name in the catalogues.
 const part = (name, values = {}) => ({ name: `about.svg-${name}`, values });
+const TOO_MANY_ATTRIBUTES = part('attributes', { most: { number: MOST_ATTRIBUTES } });
+
+class Problem extends Error {
+  constructor(reason) {
+    super('the SVG has a problem');
+    this.reason = reason;
+  }
+}
 
 // Why the site cannot show this SVG, or null. `bytes` are the original's.
 export function svgProblem(bytes) {
@@ -82,17 +100,14 @@ export function svgProblem(bytes) {
   if (!Buffer.from(text, 'utf8').equals(bytes)) return say('refusal.svg', { what: part('not-utf8') });
   const declared = /^﻿?<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i.exec(text)?.[1];
   if (declared && declared.toLowerCase() !== 'utf-8') return say('refusal.svg', { what: part('encoding', { encoding: declared }) });
-  let problem = null;
   let root = null;
   const stack = [];
+  // The first problem ends the reading: what follows a fault may be a fault at every character.
   const refuse = (what) => {
-    problem ??= say('refusal.svg', { what });
+    throw new Problem(say('refusal.svg', { what }));
   };
   const parser = sax.parser(true, { xmlns: true, position: false });
-  parser.onerror = (error) => {
-    refuse(part('malformed', { detail: error.message.split('\n')[0] }));
-    parser.error = null;
-  };
+  parser.onerror = (error) => refuse(part('malformed', { detail: error.message.split('\n')[0] }));
   parser.ondoctype = (doctype) => {
     if (/\[|<!ENTITY/i.test(doctype)) refuse(part('doctype'));
   };
@@ -103,10 +118,13 @@ export function svgProblem(bytes) {
     const local = node.local.toLowerCase();
     root ??= node;
     stack.push(local);
+    if (stack.length > DEEPEST) refuse(part('deep', { most: DEEPEST }));
     if (local === 'script') refuse(part('script'));
     if (local === 'foreignobject') refuse(part('foreign-object'));
     if (node.uri === XHTML) refuse(part('xhtml'));
-    for (const attribute of Object.values(node.attributes)) {
+    const attributes = Object.values(node.attributes);
+    if (attributes.length > MOST_ATTRIBUTES) refuse(TOO_MANY_ATTRIBUTES);
+    for (const attribute of attributes) {
       const name = attribute.local.toLowerCase();
       const { value } = attribute;
       if (name.startsWith('on')) refuse(part('handler', { handler: attribute.name }));
@@ -127,8 +145,16 @@ export function svgProblem(bytes) {
   };
   parser.ontext = css;
   parser.oncdata = css;
-  parser.write(text.replace(/^﻿/, '')).close();
-  if (problem) return problem;
+  try {
+    for (let at = text.charCodeAt(0) === 0xfeff ? 1 : 0; at < text.length; at += PIECE) {
+      parser.write(text.slice(at, at + PIECE));
+      if (parser.attribList.length > MOST_ATTRIBUTES) refuse(TOO_MANY_ATTRIBUTES);
+    }
+    parser.close();
+  } catch (error) {
+    if (error instanceof Problem) return error.reason;
+    throw error;
+  }
   if (!root || root.local !== 'svg') return say('refusal.svg', { what: part('root') });
   const given = Object.fromEntries(Object.values(root.attributes).map((attribute) => [attribute.local, attribute.value]));
   if (!proportioned(given)) return say('refusal.svg', { what: part('proportions') });

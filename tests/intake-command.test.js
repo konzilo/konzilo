@@ -82,6 +82,29 @@ describe('konzilo-intake', () => {
     assert.deepEqual(report.written.sort(), files);
   });
 
+  // One file must never keep the rest of the site from being published.
+  test('refuses the post alone whose image\'s file was cut short, and one known to take too much, and publishes the others', async () => {
+    const image = (background) => sharp({ create: { width: 400, height: 300, channels: 3, background } }).jpeg().toBuffer();
+    const [whole, cut, heavy] = await Promise.all(['#a33', '#3a3', '#33a'].map(image));
+    const withImage = (slug, name) => post(slug, { image: { src: `/media/${name}`, alt: 'A photo' } });
+    const site = newSite({
+      'articles/aaaaaaaaaaaa.md': withImage('first', 'whole.jpg'),
+      'articles/bbbbbbbbbbbb.md': withImage('second', 'cut.jpg'),
+      'articles/cccccccccccc.md': withImage('third', 'heavy.jpg'),
+      'media/whole.jpg': whole,
+      'media/cut.jpg': cut.subarray(0, cut.length - 400),
+      'media/heavy.jpg': heavy,
+    });
+    const known = join(site.root, 'heavy.json');
+    const { version } = JSON.parse(readFileSync(join(core, 'package.json'), 'utf8'));
+    writeFileSync(known, JSON.stringify({ release: version, originals: { [createHash('sha256').update(heavy).digest('hex')]: { name: 'refusal.image-heavy', values: {} } } }));
+    const { status, stderr, report } = intake(site, '--heavy', known);
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(report.refusals.map(({ file, name, values }) => [file, values?.why?.name ?? name]).sort(), [['articles/bbbbbbbbbbbb.md', 'refusal.image-broken'], ['articles/cccccccccccc.md', 'refusal.image-heavy']]);
+    assert.deepEqual(listing(join(site.content, 'articles')), ['first.md']);
+    assert.equal(listing(join(site.content, 'media')).length, 1);
+  });
+
   // The host the site is built for serves its own pages, which no service an Admin declares may
   // name, as the Services form refuses it at Save.
   test('refuses a service that names the host the site is built for, as KONZILO_ORIGIN names it', () => {

@@ -448,12 +448,13 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
 // stopped, and the function rejects with TookTooLong. A run for a share link's build names its own
 // content folder, `content`, and the post it shares, `share` (ADR 0032). A run for the check of the
 // waiting posts names the build's moment, `foresee`, and writes nothing (ADR 0031); one whose
-// `signal` aborts is stopped at once, and the function rejects with the signal's reason.
-export function intakeCommand({ program, siteFolder, contentFolder, environment, limit }) {
+// `signal` aborts is stopped at once, and the function rejects with the signal's reason. `heavy`: the
+// file that keeps which originals took too much (src/intake/heavy-originals.js), if any.
+export function intakeCommand({ program, siteFolder, contentFolder, environment, limit, heavy = null }) {
   const command = commandWithin(limit);
   return async (checkout, { admins, reviewers, pushers, unconfirmed = null }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null, granted = null } = {}) => {
     const given = grantsAny(granted) ? grantedFile(granted) : null;
-    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, ...(unconfirmed ? ['--unconfirmed', unconfirmed] : []), '--site', siteFolder, '--content', content, ...(confirmed ? ['--confirm', confirmed] : []), ...(given ? ['--granted', given.file] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
+    const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, ...(unconfirmed ? ['--unconfirmed', unconfirmed] : []), '--site', siteFolder, '--content', content, ...(heavy ? ['--heavy', heavy] : []), ...(confirmed ? ['--confirm', confirmed] : []), ...(given ? ['--granted', given.file] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
     try {
       const { stdout } = await command(process.execPath, args, { env: environment, signal });
       return { status: 0, report: JSON.parse(stdout) };

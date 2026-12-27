@@ -3,11 +3,19 @@
 // master. This module makes that from the originals, with sharp at the version Astro
 // takes and SVGO, before the function runs: a master already in the content folder is
 // used as it is, since the same original always gives the same bytes.
+//
+// An original comes from whoever may write to the source, and may be cut short, may open to more than
+// there is room for, or may take the optimiser minutes, so each new master is made in a process of its own
+// (src/apart), within limits, and whatever goes wrong with one refuses that original alone.
 
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { optimize } from 'svgo';
+import { apart, TookTooMuch, WorkFailed } from '../apart/index.js';
+import { SHARING_SIZE } from '../format/article-parts.js';
 import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
+import { drawSvg } from '../format/draw-svg.js';
+import { MOST_PIXELS, pixelsOf } from '../format/pixels.js';
 import { atOnce } from '../processors.js';
 import { hashDigits, IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { isLosslessWebp, kindOf, LONGEST_SIDE, MOST_BYTES } from '../format/originals.js';
@@ -15,9 +23,15 @@ import { asText, inFolder, namedEntries } from './document-originals.js';
 import { svgProblem, svgSize } from './svg.js';
 import { say } from './words.js';
 
+export { pixelsOf };
+
 const QUALITY = 90;
 // The longest side of the picture a raster is looked at by, in pixels.
 const GLANCE = 64;
+// How far into a drawing its first tag has to end for the site's build to measure it, in bytes, as Astro
+// does, and that tag, as Astro and the site's image service know one.
+const FIRST_TAG_WITHIN = 1000;
+const FIRST_TAG = /<svg\s([^>"']|"[^"]*"|'[^']*')*>/;
 
 // The master of a still raster: a WebP at quality 90, its longest side at most 2520
 // pixels, scaled down only, upright, in sRGB by the original's own profile, and without
@@ -37,34 +51,68 @@ export function svgMaster(text) {
   return Buffer.from(optimize(text, { multipass: true }).data);
 }
 
-async function rasterFacts(bytes, hash, existing) {
-  let meta;
+const svgRefusal = (name) => ({ reason: say('refusal.svg', { what: { name: `about.svg-${name}`, values: {} } }) });
+const broken = () => ({ reason: say('refusal.image-broken') });
+const tooMany = (pixels) => ({ reason: say('refusal.image-pixels', { pixels: { number: Math.ceil(pixels / 1_000_000) }, most: { number: Math.floor(MOST_PIXELS / 1_000_000) } }) });
+
+// What sharp says of a raster that is an image it can open, or why it is none.
+async function opened(bytes) {
   try {
-    meta = await sharp(bytes).metadata();
+    const meta = await sharp(bytes).metadata();
+    return (meta.pages ?? 1) > 1 ? { reason: say('refusal.image-moving') } : { meta };
   } catch {
-    return { reason: say('refusal.image-kind', { kind: say('about.this-file') }) };
+    const pixels = await pixelsOf(bytes);
+    return pixels > MOST_PIXELS ? tooMany(pixels) : broken();
   }
-  if ((meta.pages ?? 1) > 1) return { reason: say('refusal.image-moving') };
-  const master = existing ?? await rasterMaster(bytes);
-  const { width, height } = await sharp(master).metadata();
-  return { hash, extension: 'webp', width, height, contents: master };
 }
 
-// An SVG the optimiser cannot get through, such as one whose style nests its selectors past
-// what its parsers' call stacks hold, is refused, so that one file never stops the intake.
-function svgFacts(bytes, hash, existing) {
-  const problem = svgProblem(bytes);
-  if (problem) return { reason: problem };
-  const { width, height } = svgSize(bytes.toString('utf8'));
-  let contents = existing;
-  if (!contents) {
-    try {
-      contents = svgMaster(bytes.toString('utf8'));
-    } catch {
-      return { reason: say('refusal.svg', { what: { name: 'about.svg-unoptimisable', values: {} } }) };
-    }
+// What a master already made of a raster says of it, or null for one that cannot be read.
+async function rasterMade(master, hash) {
+  try {
+    const { width, height } = await sharp(master).metadata();
+    return { hash, extension: 'webp', width, height, contents: master };
+  } catch {
+    return null;
   }
-  return { hash, extension: 'svg', svg: true, width, height, contents };
+}
+
+async function rasterFacts(bytes, hash) {
+  const { reason } = await opened(bytes);
+  if (reason) return { reason };
+  try {
+    return await rasterMade(await rasterMaster(bytes), hash) ?? broken();
+  } catch {
+    return broken();
+  }
+}
+
+// What a master already made of a drawing says of it. The check is made anew each time, so that what a
+// release has come to refuse goes.
+function svgMade(bytes, hash, master) {
+  const reason = svgProblem(bytes);
+  if (reason) return { reason };
+  return { hash, extension: 'svg', svg: true, ...svgSize(bytes.toString('utf8')), contents: master };
+}
+
+// An SVG the optimiser cannot get through, such as one whose style nests its selectors past what its
+// parsers' call stacks hold, is refused, and so is one the site could not be built with: whose size Astro
+// cannot read, or that sharp cannot draw as it draws a sharing image.
+async function svgFacts(bytes, hash) {
+  const reason = svgProblem(bytes);
+  if (reason) return { reason };
+  let master;
+  try {
+    master = svgMaster(bytes.toString('utf8'));
+  } catch {
+    return svgRefusal('unoptimisable');
+  }
+  if (!FIRST_TAG.test(master.toString('utf8', 0, FIRST_TAG_WITHIN))) return svgRefusal('first-tag');
+  try {
+    await drawSvg(master, SHARING_SIZE);
+  } catch {
+    return svgRefusal('undrawable');
+  }
+  return svgMade(bytes, hash, master);
 }
 
 // Why an original is no image of the site's by its size and its first bytes, or null.
@@ -78,38 +126,33 @@ function kindProblem(bytes) {
 
 const hashOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
+// What a master already made of the original says of it, as originalFacts() gives it, or null for one that
+// cannot be read. It costs next to nothing, whatever the original is.
+const factsMade = (bytes, hash, master) => (kindOf(bytes) === 'svg' ? svgMade(bytes, hash, master) : rasterMade(master, hash));
+
 // What one original is: { hash, extension, width, height, svg, contents }, the width
 // measured as the master's, or { reason }. `existing`, the master already made of this
 // hash, if any.
 export async function originalFacts(bytes, existing = null) {
   const reason = kindProblem(bytes);
   if (reason !== null) return { reason };
-  return kindOf(bytes) === 'svg' ? svgFacts(bytes, hashOf(bytes), existing) : rasterFacts(bytes, hashOf(bytes), existing);
-}
-
-// How many pixels a raster has, as its own first bytes say, or null where they cannot be read.
-export async function pixelsOf(bytes) {
-  try {
-    const { width, height } = await sharp(bytes, { limitInputPixels: false }).metadata();
-    return width * height;
-  } catch {
-    return null;
-  }
+  const hash = hashOf(bytes);
+  const made = existing === null ? null : await factsMade(bytes, hash, existing);
+  return made ?? (kindOf(bytes) === 'svg' ? svgFacts(bytes, hash) : rasterFacts(bytes, hash));
 }
 
 // What originalFacts() says of a raster but its master, `contents`, for whoever asks only whether the
 // site can use it: it is read to its end but drawn at a fraction of its size, which takes less memory
-// than a master does. One that cannot be read to its end is no image.
+// than a master does. One that cannot be read to its end is not whole.
 export async function rasterLook(bytes) {
   const reason = kindProblem(bytes);
   if (reason !== null) return { reason };
-  let meta;
+  const { meta, reason: refused } = await opened(bytes);
+  if (refused) return { reason: refused };
   try {
-    meta = await sharp(bytes).metadata();
-    if ((meta.pages ?? 1) > 1) return { reason: say('refusal.image-moving') };
     await sharp(bytes).resize({ width: GLANCE, height: GLANCE, fit: 'inside', withoutEnlargement: true }).toColourspace('srgb').raw().toBuffer();
   } catch {
-    return { reason: say('refusal.image-kind', { kind: say('about.this-file') }) };
+    return broken();
   }
   const { width, height } = meta.autoOrient;
   const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));
@@ -134,6 +177,12 @@ export function namedOriginals(originals, files) {
     return text.includes(name) || text.includes(encodeURI(name));
   });
 }
+
+// What a process that makes masters may take of one original (src/apart): the most memory, in MB, which lets
+// a photograph of 100 megapixels through whatever kind it is, beside the live preview in its 1.5 GB, whose
+// container is the smaller of the two that make masters; the most of the processors' time, in ms, so that a
+// busy server refuses nothing; and how long by the clock, for one that does nothing.
+const LIMITS = { memory: 640, heap: 512, work: 30_000, within: 300_000 };
 
 // What one master holds while it is made: its original, up to 30 MB, the master, and sharp's work
 // on it.
@@ -168,30 +217,82 @@ export function isWholeMaster(bytes) {
 // `made`, where it is given, is told of each master made here as it is made, { path, hash,
 // extension, contents }, `path` its original's, and waited for before another original is read, so
 // that a program that may be stopped on the way can keep what it has made (the live preview's). A
-// master already there that is not whole is then made again, and told of, to be put in its place;
-// where nobody is told, it is used as it is, and a run that cannot read it stops.
-export async function imagesFrom(originals, masters = new Map(), { atOnce = 1, made = null } = {}) {
+// master already there that is not whole is made again, to be put in its place.
+//
+// An original that cannot be read, or that takes more than there is for one, is refused, and no other. Where
+// the system ended its process, as where several at once took all the memory there is, it is tried again
+// once the others are done. `heavy`, where it is given, keeps which took too much (heavy-originals.js), so
+// that they are not tried again at every run. `limits`: LIMITS by default. `warn` is told of an original
+// refused for what nobody foresaw.
+export async function imagesFrom(originals, masters = new Map(), { atOnce = 1, made = null, heavy = null, limits = {}, warn = console.error } = {}) {
   const read = (contents) => (typeof contents === 'function' ? contents() : Buffer.from(contents));
   const byHash = new Map();
   for (const [name, contents] of masters) {
     const hash = /-([0-9a-f]{10})\.(?:webp|svg)$/.exec(name)?.[1];
     if (hash) byHash.set(hash, contents);
   }
-  const facts = new Map();
-  let next = 0;
-  const work = async () => {
-    while (next < originals.length) {
-      const { path, contents } = originals[next];
-      next += 1;
-      const bytes = read(contents);
-      const existing = byHash.get(hashDigits(createHash('sha256').update(bytes).digest('hex')));
-      const there = existing === undefined ? null : read(existing);
-      const taken = there !== null && (made === null || isWholeMaster(there)) ? there : null;
-      const fact = await originalFacts(bytes, taken);
-      facts.set(path, fact);
-      if (made !== null && taken === null && fact.contents && !(there && fact.contents.equals(there))) await made({ path, hash: fact.hash, extension: fact.extension, contents: fact.contents });
+  const wholeMaster = (hash) => {
+    try {
+      const master = read(byHash.get(hashDigits(hash)) ?? '');
+      return isWholeMaster(master) ? master : null;
+    } catch {
+      return null;
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(atOnce, originals.length)) }, work));
+
+  // What one original is, its master made by `making` where there is none, or null where the system ended the
+  // process and `last` does not say that no other is at work.
+  const factOf = async ({ path, contents }, making, last) => {
+    let bytes;
+    try {
+      bytes = read(contents);
+    } catch (error) {
+      warn(`The original ${path} could not be read, and is refused: ${error.message}`);
+      return broken();
+    }
+    const reason = kindProblem(bytes);
+    if (reason !== null) return { reason };
+    const hash = hashOf(bytes);
+    const there = wholeMaster(hash);
+    const kept = there === null ? null : await factsMade(bytes, hash, there);
+    if (kept !== null) return kept;
+    const known = heavy?.reasonOf(hash) ?? null;
+    if (known !== null) return { reason: known };
+    try {
+      const fact = await making.call('originalFacts', bytes);
+      if (made !== null && fact.contents) await made({ path, hash, extension: fact.extension, contents: fact.contents });
+      return fact;
+    } catch (error) {
+      if (error instanceof WorkFailed) {
+        warn(`The original ${path} could not be made a master of, and is refused: ${error.message}`);
+        return broken();
+      }
+      if (!(error instanceof TookTooMuch)) throw error;
+      if (error.by === 'system' && !last) return null;
+      const why = say(kindOf(bytes) === 'svg' ? 'refusal.svg-heavy' : 'refusal.image-heavy');
+      if (error.by === 'memory' || error.by === 'work') heavy?.note(hash, why);
+      return { reason: why };
+    }
+  };
+
+  const facts = new Map();
+  const again = [];
+  // Goes through the originals that `queue` gives, in one process, started at the first that needs it.
+  const work = async (queue, last) => {
+    const making = apart(import.meta.url, { ...LIMITS, ...limits, rests: Infinity });
+    try {
+      for (let original = queue.shift(); original !== undefined; original = queue.shift()) {
+        const fact = await factOf(original, making, last);
+        if (fact === null) again.push(original);
+        else facts.set(original.path, fact);
+      }
+    } finally {
+      await making.end();
+    }
+  };
+  const queue = [...originals];
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(atOnce, originals.length)) }, () => work(queue, false)));
+  await work(again, true);
+  heavy?.settle();
   return (path) => facts.get(path) ?? null;
 }

@@ -25,6 +25,7 @@ import { keyOfPath, POST_IDS_FILE } from '../format/write.js';
 import { componentChecksOf } from '../intake/component-checks.js';
 import { keepMaster, sweepUnfinished, walk, writeContent } from '../intake/content-folder.js';
 import { namedDocumentOriginals } from '../intake/document-originals.js';
+import { heavyOriginals } from '../intake/heavy-originals.js';
 import { imagesFrom, mastersAtOnce, namedOriginals } from '../intake/images.js';
 import { intake } from '../intake/index.js';
 import { idsNamed } from '../intake/post-names.js';
@@ -219,13 +220,14 @@ export function draftProblem(site, { path, fields, images: given = [] } = {}) {
 // gives it. `content`: the preview's content folder. `adminHost` and `publicHosts`: as the intake
 // takes them.
 // `components`: the site's check of what its components hold, as intake/component-checks.js
-// gives it, or null. `warn`: where a run that broke is told of.
+// gives it, or null. `heavy`: the file that keeps which originals took too much to make a master of
+// (intake/heavy-originals.js), if any. `warn`: where a run that broke is told of.
 //
 // A moment is null for now, or a later moment on the timeline, as the intake writes one. `coming`
 // is the source file asked for as its post beside it, or null, and `staying` that of the refused
 // draft whose last good page stays there, or null: a run of its own, which that draft's pane alone
 // is shown (pane()), while a tab, the timeline and every other pane read the drafts as they are.
-export function previewRunner({ site: described, source, content, adminHost = null, publicHosts = [], now = () => new Date(), images: imagesOf = imagesFrom, components = null, warn = console.error }) {
+export function previewRunner({ site: described, source, content, adminHost = null, publicHosts = [], now = () => new Date(), images: imagesOf = imagesFrom, heavy = null, components = null, warn = console.error }) {
   const site = siteDescription(described);
   const drafts = new Map();
   // How many times the drafts have changed, and what was last read, so that a run with nothing
@@ -267,7 +269,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
     const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
     // Each master is kept as it is made, so that a preview stopped before its first run is over
     // makes only the rest at its next start.
-    images = { key, of: await imagesOf(originals, masters, { atOnce: MASTERS_AT_ONCE, made: (master) => keepMaster(content, master) }) };
+    images = { key, of: await imagesOf(originals, masters, { atOnce: MASTERS_AT_ONCE, made: (master) => keepMaster(content, master), heavy: heavy === null ? null : heavyOriginals(heavy) }) };
     return images.of;
   };
 
