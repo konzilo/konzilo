@@ -62,23 +62,26 @@ function valueRefusals(name, value, files) {
 // order: a browser gives none of them a value. They are looked for in the whole design, since a
 // value the default design fills in may close one.
 function ringsIn(values) {
-  const refersTo = new Map(Object.entries(values).map(([name, value]) => [name, readValue(value).properties.filter((one) => Object.hasOwn(values, one))]));
+  const refersTo = new Map(Object.entries(values).map(([name, value]) => [name, new Set(readValue(value).properties.filter((one) => Object.hasOwn(values, one)))]));
   // Each name's place in the order the search met them, and the first place it leads back to.
   const met = new Map();
   const path = [];
+  const onPath = new Set();
   const rings = [];
   const search = (name) => {
     const place = met.size;
     met.set(name, place);
     path.push(name);
+    onPath.add(name);
     let first = place;
     for (const next of refersTo.get(name)) {
       if (!met.has(next)) first = Math.min(first, search(next));
-      else if (path.includes(next)) first = Math.min(first, met.get(next));
+      else if (onPath.has(next)) first = Math.min(first, met.get(next));
     }
     if (first === place) {
       const ring = path.splice(path.indexOf(name));
-      if (ring.length > 1 || refersTo.get(name).includes(name)) rings.push(VALUE_NAMES.filter((one) => ring.includes(one)));
+      for (const one of ring) onPath.delete(one);
+      if (ring.length > 1 || refersTo.get(name).has(name)) rings.push(VALUE_NAMES.filter((one) => ring.includes(one)));
     }
     return first;
   };

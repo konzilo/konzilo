@@ -26,62 +26,111 @@ const unreadable = (why) => {
 // longest takes about a hundred.
 const MOST_PIECES = 1000;
 
+// What is read so far of the values of one design, which are not changed once they are made:
+// `written`, what writtenOut() gave of each, so that values that name one another in a chain are
+// not read anew for each value above them; `within`, the names of those it is at, each named by the
+// one before it; and `pieces`, how many pieces were cut and written out for them in all.
+const READINGS = new WeakMap();
+function readingOf(values) {
+  if (!READINGS.has(values)) READINGS.set(values, { written: new Map(), within: [], pieces: 0 });
+  return READINGS.get(values);
+}
+// How many pieces reading the lengths among `values` has taken so far.
+export const piecesRead = (values) => readingOf(values).pieces;
+
 // The pieces of a CSS value, as CSS's own tokenizer cuts them: a comment, which is none; a space; a
 // number with its unit, whose sign belongs to it where it stands against it, so that `2rem -1rem`
 // is two lengths and no sum; a name, a function's where a parenthesis follows at once; and a sign.
 const PIECE = /\/\*[^]*?\*\/|(?<space>\s+)|(?<number>[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?)(?<unit>%|-?[a-z_][\w-]*|--[\w-]*)?|(?<name>-?[a-z_][\w-]*|--[\w-]+)(?<call>\()?|(?<sign>[-+*/(),])/iy;
 
-function piecesOf(value) {
+// The pieces of `value`, no more of them than one value may have, and for each that opens a
+// parenthesis, by its place, the place of the one that closes it.
+function piecesOf(value, reading) {
   if (value === undefined) unreadable('is missing');
   if (typeof value !== 'string') unreadable('is no text');
   const pieces = [];
+  const ends = new Map();
+  const open = [];
   PIECE.lastIndex = 0;
   for (let at = 0; at < value.length; at = PIECE.lastIndex) {
     const found = PIECE.exec(value);
     if (!found) unreadable(`holds ${value.slice(at, at + 12)}, which is no part of a length`);
     const { space, number, unit = '', name, call, sign } = found.groups;
+    if (call || sign === '(') open.push(pieces.length);
+    else if (sign === ')' && open.length > 0) ends.set(open.pop(), pieces.length);
     if (space) pieces.push({ sign: ' ' });
     else if (number) pieces.push({ number: Number(number), unit: unit.toLowerCase() });
     else if (call) pieces.push({ call: name.toLowerCase() });
     else if (name) pieces.push({ name });
     else if (sign) pieces.push({ sign });
+    else continue;
+    reading.pieces += 1;
+    if (pieces.length > MOST_PIECES) unreadable('is too long');
   }
-  return pieces;
+  return { pieces, ends };
 }
 
-// Where the call whose first piece after its parenthesis is at `from` ends: at its own closing one.
-function endOfCall(pieces, from) {
-  let depth = 1;
-  for (let at = from; at < pieces.length; at++) {
-    if (pieces[at].call || pieces[at].sign === '(') depth += 1;
-    else if (pieces[at].sign === ')' && --depth === 0) return at;
-  }
-  return unreadable('leaves a parenthesis open');
-}
+const pastSpaces = (pieces, from) => {
+  let at = from;
+  while (pieces[at].sign === ' ') at += 1;
+  return at;
+};
 
-// `pieces` with each var() among them replaced by the pieces of the value it names, or by what it
-// holds after a comma where the design has no such value, as CSS does it before it works anything
-// out. `within` is the names these pieces are read for, so that a value that comes back to itself
-// stops, and `read` how many pieces are read so far.
-function writtenOut(values, pieces, within, read = { pieces: 0 }) {
+// The pieces of the design's value `name` with each var() among them replaced by those of the value
+// it names, or by what it holds after a comma where the design has no such value, as CSS does it
+// before it works anything out: { pieces, walked }, `walked` how many were read for it. A value that
+// comes back to itself stops.
+function writtenOut(values, name) {
+  const reading = readingOf(values);
+  const { written, within } = reading;
+  const known = written.get(name);
+  if (known?.error) throw known.error;
+  if (known) return known;
+  if (within.includes(name)) unreadable(`comes back to itself, by ${[...within.slice(within.indexOf(name)), name].join(', ')}`);
+
   const out = [];
-  for (let at = 0; at < pieces.length; at++) {
-    if (++read.pieces > MOST_PIECES) unreadable('is too long');
-    if (pieces[at].call !== 'var') out.push(pieces[at]);
-    else {
-      const end = endOfCall(pieces, at + 1);
-      const held = pieces.slice(at + 1, end);
-      const comma = held.findIndex(({ sign }) => sign === ',');
-      const [{ name } = {}, more] = (comma < 0 ? held : held.slice(0, comma)).filter(({ sign }) => sign !== ' ');
-      if (!name?.startsWith('--') || more) unreadable('holds a var() that names no value');
-      if (within.includes(name)) unreadable(`comes back to itself, by ${[...within.slice(within.indexOf(name)), name].join(', ')}`);
-      if (Object.hasOwn(values, name)) out.push(...writtenOut(values, piecesOf(values[name]), [...within, name], read));
-      else if (comma >= 0) out.push(...writtenOut(values, held.slice(comma + 1), within, read));
-      else unreadable(`names ${name}, which the design has no value for`);
-      at = end;
+  let walked = 0;
+  const walk = (count) => {
+    walked += count;
+    if (walked > MOST_PIECES) unreadable('is too long');
+  };
+  within.push(name);
+  try {
+    const { pieces, ends } = piecesOf(values[name], reading);
+    // The ends of the var()s whose other value, the one after the comma, is written out.
+    const passed = new Set();
+    for (let at = 0; at < pieces.length; at++) {
+      if (passed.has(at)) continue;
+      walk(1);
+      if (pieces[at].call !== 'var') {
+        out.push(pieces[at]);
+        reading.pieces += 1;
+        continue;
+      }
+      const end = ends.get(at) ?? unreadable('leaves a parenthesis open');
+      const named = pastSpaces(pieces, at + 1);
+      const after = named === end ? end : pastSpaces(pieces, named + 1);
+      const { name: one } = pieces[named];
+      if (!one?.startsWith('--') || (after !== end && pieces[after].sign !== ',')) unreadable('holds a var() that names no value');
+      if (Object.hasOwn(values, one)) {
+        const held = writtenOut(values, one);
+        walk(held.walked);
+        for (const piece of held.pieces) out.push(piece);
+        reading.pieces += held.pieces.length;
+        at = end;
+      } else if (after !== end) {
+        passed.add(end);
+        at = after;
+      } else unreadable(`names ${one}, which the design has no value for`);
     }
+    written.set(name, { pieces: out, walked });
+  } catch (error) {
+    if (error instanceof UnreadableLength) written.set(name, { error });
+    throw error;
+  } finally {
+    within.pop();
   }
-  return out;
+  return written.get(name);
 }
 
 // What each unit is of the one its kind is read in, a rem or a radian: a length's as a function of
@@ -199,7 +248,7 @@ function termOf(pieces) {
 // The length the design's value `name` comes to, as a function of the window's width, both in rem.
 // Fails with an UnreadableLength where it is no length Konzilo can read, saying why.
 export function lengthOf(values, name) {
-  const pieces = writtenOut(values, piecesOf(values[name]), [name]);
+  const { pieces } = writtenOut(values, name);
   const made = termOf(pieces);
   // No length at all is written without its unit too.
   if (made.kind === 'number' && pieces.every(({ number, sign }) => number === 0 || sign === ' ')) return () => 0;
