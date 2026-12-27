@@ -67,14 +67,14 @@ Use the `mattpocock-skills:implement-spec` skill on the package issue. It is bui
 - **An issue in another repository** is built in that repository, under its own `AGENTS.md` or `README.md`.
   - **When:** once every core issue it is blocked by is released. One with no such blocker may be built at once.
   - **Against what:** the core's release, never its branch.
-  - **Released by** that repository's own guide. Konzilo Design has none yet, so it is released as its last release was:
-    - `package.json`, `CHANGELOG.md` and the `generator-version` in `examples/example.design.json` in one commit, `Release X.Y.Z: <what>`;
-    - `npm test`, and its tests against the core's release, `KONZILO_CORE=<a checkout of that release> node --test test/konzilo-build.test.js test/wire.test.js`: the build test, and `wire` on a site that release's `new-site` makes and on one from each earlier release it knows, the checkout's git history giving them, so that a stale `wire/template.json` is caught before the release;
-    - an annotated tag;
-    - a GitHub release with the same kinds of files as the last one (`gh release view --json assets`).
+  - **Released by** that repository's own guide. Konzilo Design has none, so it is released so:
+    - Its core first: `package.json` names the package of the core's release it draws with, and `npm install`, `npm run core` and `node scripts/third-party.js` bring `core/` and `THIRD-PARTY.md` up to it.
+    - `package.json`, `package-lock.json` and `CHANGELOG.md` in one commit, `Release X.Y.Z: <what>`, and `npm test` on it, in the machine's turn (`node <the core>/scripts/turn.js npm test`).
+    - The commit on `main`, and an annotated tag.
+    - A GitHub release with the package (`npm pack`) and the gallery (`npm run gallery`, `konzilo-design-gallery-X.Y.Z.html`).
+    - npm: the workflow `npm.yml` publishes `@konzilo/design` from the tag as the GitHub release is published. The release is done when `npm view @konzilo/design@X.Y.Z` shows it. A publish that failed is started again by `gh workflow run npm.yml --ref vX.Y.Z`; a version is never published twice.
   - **Thomas's command to build a package is his asking** under those repositories' rules ("commit, push or publish only when Thomas asks"), for that package's issues, their commits, pushes and releases included (`autonomy.md`).
 - **Lockstep.** When a package has released the core or the design system, the demo takes the releases up and publishes its image, as its `docs/agents/releasing.md` says, so that the four repositories stay in step, each release built against the versions published before it. The demo site, `konzilo/konzilo-demo`, is public.
-  - **A core release that changes a file of `site-template/files/` that Konzilo Design's `wire/template.json` names** is followed by a design release that adds that file's new digest and the core's release to `releases`, removing none, proved by `test/wire.test.js` against the core's release, before the demo takes the releases up. Where the change is more than a comment or whitespace, that release also brings the file `wire` writes in its place up to what the template now holds.
 - **A sub-issue still `needs-info` or `ready-for-human`** is left open with a comment, and the rest is built. The package stays open until it is done.
 - **When everything is closed,** close the package issue with a comment naming the releases, and drop its number from its title. Then bring `docs/agents/status.md` up to what is so.
 
