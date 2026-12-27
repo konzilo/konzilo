@@ -117,6 +117,35 @@ test('the brand is the logo, the name or both as the design says, the name where
   assert.deepEqual(shows('logo', { name: 'Name', logo: { dark: '/one.svg' } })[0], { light: '/one.svg', dark: '/one.svg' });
 });
 
+// A site need not have a title, and one in several languages may have it in some of them alone.
+test('the header and the footer show the same brand: with no name the logo, whatever the design says, named by its text alternative or else the start page\'s word', () => {
+  const OWN = { light: '/own.svg', dark: '/own.svg' };
+  const shown = (part, identity, site) => {
+    const design = testDesign({ header: { identity } });
+    const page = read(part === 'header' ? headerHtml(headerProps(design.settings.header, { homeWord: 'Home', ...site })) : footerBrand(design, { homeWord: 'Home', ...site }));
+    const brand = page.querySelector('.kz-brand');
+    const [image] = brand.querySelectorAll('img');
+    // What the header's link is called, or, of the footer's brand, which is no link, what its picture says or its name.
+    const called = part === 'header' ? page.querySelector('.kz-header-identity').getAttribute('aria-label') : image?.getAttribute('alt') || brand.textContent;
+    return [image?.getAttribute('src') ?? null, image?.getAttribute('alt') ?? null, brand.querySelector('.kz-brand-name')?.textContent ?? null, called];
+  };
+  const NAMED = { ...OWN, alt: 'The mark' };
+  const PLACED = { ...OWN, placeholder: true };
+  for (const part of ['header', 'footer']) {
+    const all = (site) => ['logo', 'name', 'both'].map((identity) => shown(part, identity, site));
+    assert.deepEqual(all({ logo: NAMED }), Array(3).fill(['/own.svg', 'The mark', null, 'The mark']), `${part}: no name, a logo with words of its own`);
+    assert.deepEqual(all({ logo: OWN }), Array(3).fill(['/own.svg', 'Home', null, 'Home']), `${part}: no name, a logo with none`);
+    assert.deepEqual(all({ logo: PLACED }), Array(3).fill(['/own.svg', 'Home', null, 'Home']), `${part}: no name, a placeholder`);
+    const beside = ['/own.svg', '', 'Name', 'Name'];
+    const alone = [null, null, 'Name', 'Name'];
+    assert.deepEqual(all({ name: 'Name', logo: NAMED }), [['/own.svg', 'The mark', null, 'The mark'], alone, beside], `${part}: a name and a logo`);
+    assert.deepEqual(all({ name: 'Name', logo: OWN }), [['/own.svg', 'Name', null, 'Name'], alone, beside], `${part}: a name and a logo with no words`);
+    assert.deepEqual(all({ name: 'Name', logo: PLACED }), [beside, alone, beside], `${part}: a name and a placeholder`);
+    assert.deepEqual(all({ name: 'Name' }), Array(3).fill(alone), `${part}: a name alone`);
+  }
+  assert.equal(footerBrand(testDesign(), { homeWord: 'Home' }), '', 'and nothing where there is neither');
+});
+
 test('the brand in a cell of the footer has the logo its Surface takes: the dark one on a dark Surface, and both where it follows the mode', () => {
   const logos = (surface, site, band = 'upper') => {
     const design = testDesign({ header: { identity: 'logo' }, footer: { [band]: { ...testDesign().settings.footer[band], surface } } });
