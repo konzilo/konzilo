@@ -125,7 +125,8 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
       test('an Editor and a Reviewer have no way to the page, nor to a route of it', async () => {
         const ebba = await sessionAs(engine, site, 'ebba');
         try {
-          await Promise.all([ebba.page.waitForResponse((answer) => answer.url().endsWith('/_konzilo/is-admin')), ebba.page.reload()]);
+          // The editor has been told that Ebba is no Admin, as the browser's own list of what it loaded shows.
+          await ebba.page.waitForFunction(() => performance.getEntriesByType('resource').some(({ name, responseEnd }) => name.endsWith('/_konzilo/is-admin') && responseEnd > 0), undefined, { timeout: 60_000 });
           await ebba.page.getByRole('radio', { name: 'Users', exact: true }).waitFor({ timeout: 60_000 });
           assert.equal(await ebba.page.getByRole('radio', { name: 'Design', exact: true }).count(), 0);
           await ebba.page.evaluate(() => {
@@ -212,7 +213,7 @@ if (existsSync('content/design/design.json') && JSON.parse(readFileSync('content
             probe.style.color = given;
             const { color: painted } = getComputedStyle(probe);
             probe.remove();
-            return { value: getComputedStyle(document.documentElement).getPropertyValue('--kz-page-background-light').trim(), ground: getComputedStyle(document.body).backgroundColor, wanted: painted };
+            return { value: getComputedStyle(document.documentElement).getPropertyValue('--kz-page-background-light').trim(), ground: getComputedStyle(document.querySelector('.kz-page')).backgroundColor, wanted: painted };
           }, color);
           assert.deepEqual({ value, ground }, { value: color, ground: wanted });
         } finally {
