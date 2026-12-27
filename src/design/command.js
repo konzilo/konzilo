@@ -47,8 +47,8 @@ export function designOf({ folder, docker = dockerOf({ folder }), by, cwd = proc
     }
     const { volumes } = docker.project();
     const command = ['node', '/konzilo/src/archive/in-container.js', 'design', name, JSON.stringify(about)];
-    // What tells that a purge, a backup or an update holds the saves (step.js).
-    const marks = ['build-control:/control', 'backup-control:/backup-control'].map((one) => one.split(':')).map(([volume, at]) => `${volumes[volume]}:${at}:ro`);
+    // What tells that a purge, a backup or an update holds the saves, and who pushed what (step.js).
+    const marks = ['build-control:/control', 'backup-control:/backup-control', 'site-work:/work'].map((one) => one.split(':')).map(([volume, at]) => `${volumes[volume]}:${at}:ro`);
     return JSON.parse(docker.runService('seed', command, { input, volumes: marks }).trim().split('\n').at(-1));
   };
 

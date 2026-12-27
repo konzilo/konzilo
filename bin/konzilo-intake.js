@@ -73,6 +73,7 @@ import { keyOfPath, POST_IDS_FILE } from '../src/format/write.js';
 import { MEDIA_FOLDER } from '../src/format/masters.js';
 import { datasetFiles, postFiles, sourceFilesIn, walk, writeContent } from '../src/intake/content-folder.js';
 import { componentChecksOf } from '../src/intake/component-checks.js';
+import { DESIGN_FOLDER, SAVED_PATH } from '../src/design/files.js';
 import { designIn } from '../src/intake/design.js';
 import { documentsIn } from '../src/source-checkout.js';
 import { imagesFrom, mastersAtOnce, namedOriginals } from '../src/intake/images.js';
@@ -146,7 +147,9 @@ const content = resolve(parsed.values.content ?? process.env.KONZILO_CONTENT ?? 
 // released it, so that release came after the version a build last accepted wherever that
 // version was still the feed's. A migration step's save is no change of its own (ADR 0091): what it
 // changed counts as changed by whoever changed it before, and only a file nobody else ever changed
-// counts as the migrator's, as an Admin's. The version writer's save of a post's file, which brings
+// counts as the migrator's, as an Admin's. A save of a design is of its whole folder (ADR 0100), and
+// Git names no file it left as it was, so an Admin's save of the folder's mark counts as theirs of each
+// file there that nobody has changed since, and so does one whose pusher is not named yet. The version writer's save of a post's file, which brings
 // a coming version that went out into it (ADR 0098), counts as a save by the account that saved the
 // coming version last, which the save's message names: what that account could not have saved
 // gains nothing by it, and no message counts but one the version writer pushed. Such a file is as
@@ -179,6 +182,8 @@ function lastChanges(admins, reviewers, pushers, { unconfirmed = new Set(), ledg
     if (accepted?.fromFeed === true) return FEED_READER;
     return typeof accepted?.fromSource === 'string' ? sourceAccount(accepted.fromSource) : null;
   };
+  // The newest change of the design folder's mark, where it says whose the whole folder is.
+  let designed = null;
   // The version writer's commit of each path it was the last to change.
   const brought = {};
   const changeBy = (by, hash = null) => {
@@ -202,7 +207,8 @@ function lastChanges(admins, reviewers, pushers, { unconfirmed = new Set(), ledg
         if (by === FEED_READER && !changes[path].feedReader && !Object.hasOwn(feedReaders, path)) feedReaders[path] = hash;
         continue;
       }
-      changes[path] = changeBy(by, hash);
+      changes[path] = designed !== null && path.startsWith(`${DESIGN_FOLDER}/`) ? designed : changeBy(by, hash);
+      if (path === SAVED_PATH && (changes[path].admin || changes[path].unconfirmed)) designed = changes[path];
       if (by === VERSION_WRITER) brought[path] = hash;
     }
   }
@@ -314,7 +320,7 @@ try {
   }
 
   const { written, removed } = writeContent(content, site, result);
-  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, granted: guard.granted, grantedLeft: grantedLeft(granted, { present, datasets, files, result, site, now }), sourcesBehind: result.sourcesBehind, keptOfSources: result.keptOfSources }, null, 2));
+  console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, design: result.design, granted: guard.granted, grantedLeft: grantedLeft(granted, { present, datasets, files, result, site, now }), sourcesBehind: result.sourcesBehind, keptOfSources: result.keptOfSources }, null, 2));
 } catch (error) {
   console.error(`konzilo-intake: the check broke, and nothing was written: ${error.stack ?? error.message}`);
   await exitOnceWritten(1);

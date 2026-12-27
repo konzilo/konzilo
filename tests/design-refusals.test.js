@@ -42,7 +42,8 @@ function altered(bytes, at, ...set) {
 // A site's design in its source, and what is asked of it.
 const site = (files, ask, options = {}) => async () => {
   const forgejo = sourceForgejo(files);
-  return (await ask(designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', get: forgejo.get, pause: async () => {}, ...options }))).refusals;
+  const store = designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', known: forgejo.known(), get: forgejo.get, pause: async () => {}, ...options });
+  return (await ask(store, forgejo)).refusals;
 };
 const withLogo = () => zip(['design.json', text({ assets: { logo: 'mark.svg' } })], ['mark.svg', MARK]);
 // A drawing with a style for each of its many parts, which its optimiser takes a while to compare.
@@ -108,6 +109,10 @@ const cases = {
   'design-settings': [site({ 'settings.json': '{' }, (store) => store.importDesign(withLogo())), {}],
   'design-purge': [site({}, (store) => store.importDesign(withLogo()), { paused: () => true }), {}],
   'design-held': [site({}, (store) => store.importDesign(withLogo()), { held: () => true }), {}],
+  'design-settings-held': [site({}, (store, forgejo) => {
+    forgejo.push({ 'settings.json': '{}' }, { login: 'ebba' });
+    return store.importDesign(withLogo());
+  }), {}],
   'design-first': [site({ 'settings.json': '{}' }, (store) => store.previousDesign()), {}],
   'design-moved': [site({ 'design/design.json': text({}) }, (store) => store.previousDesign({ from: 'another' })), {}],
 };

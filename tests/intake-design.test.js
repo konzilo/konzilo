@@ -3,6 +3,7 @@
 // one stays, and only an Admin's change to it is taken.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -174,7 +175,7 @@ describe('the site\'s design', () => {
 
   test('is served alike, byte for byte and at the same addresses, where a site has the default design as its own, from an export', async () => {
     const forgejo = sourceForgejo({ 'settings.json': '{"title": "The Harbour"}' });
-    const { bytes } = await designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', get: forgejo.get }).exportDesign();
+    const { bytes } = await designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', known: forgejo.known(), get: forgejo.get }).exportDesign();
     const [[, file], ...files] = unzip(bytes);
     const imported = await checkedDesign(file, new Map(files));
     const root = newFolder();
@@ -197,6 +198,46 @@ describe('the site\'s design', () => {
       assert.ok(css.includes(value), css.split('\n').find((line) => line.includes(VALUE)));
       assert.ok(heldDesign(drawnDesign(root), { folder: at }, base).includes(value));
     }
+  });
+
+  // What the build says it has taken, as the store of the site's design asks of it.
+  test('is the design before of whoever saved it, once the site has taken it, though they are an Admin no more', async () => {
+    const forgejo = sourceForgejo({ 'settings.json': '{"title": "The Harbour"}' });
+    const by = (login) => ({ by: login, admin: ['ada', 'bo'].includes(login) });
+    let build = null;
+    const built = async (login) => {
+      const files = Object.fromEntries(['settings.json', ...Object.keys(forgejo.files()).filter((path) => path.startsWith('design/'))].map((path) => [path, forgejo.bytes(path)]));
+      build = await taken(files, { ledger: build?.ledger ?? null, changes: { 'design/design.json': by(login), 'design/saved.json': by(login), 'settings.json': by('ada') } });
+      return build.refusals.map(({ name }) => name);
+    };
+    const asBo = (color) => forgejo.push({ 'design/design.json': design(color), 'design/saved.json': `"${color}"` }, { login: 'bo', message: `Import the design ${color}.zip` });
+    const store = () => designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', known: forgejo.known({ built: () => build?.design ?? null }), get: forgejo.get, pause: async () => {} });
+    const standing = async () => {
+      const { now, before, inUse } = await store().standingDesign();
+      return [now.file ?? null, before?.file ?? null, inUse];
+    };
+    // While Bo was an Admin.
+    const teal = asBo('teal');
+    assert.deepEqual(await built('bo'), []);
+    // And after: what the site took stands, and what Bo pushes now is as any other's, the same design too.
+    assert.deepEqual(await standing(), ['teal.zip', null, true]);
+    assert.equal((await store().standingDesign()).before.standard, true);
+    forgejo.push({ 'design/design.json': design('plum') }, { login: 'bo', message: 'Import the design plum.zip' });
+    assert.deepEqual(await standing(), ['teal.zip', null, true]);
+    await store().importDesign(Buffer.from(design('gold')), { file: 'gold.zip' });
+    assert.deepEqual(await standing(), ['gold.zip', 'teal.zip', false], 'the site is not drawn in it yet');
+    assert.deepEqual(await built('ada'), []);
+    assert.deepEqual(await standing(), ['gold.zip', 'teal.zip', true]);
+    forgejo.push({ 'design/design.json': design('teal') }, { login: 'ebba', message: 'Import the design teal.zip' });
+    assert.deepEqual(await standing(), ['gold.zip', 'teal.zip', true], 'a design taken from one is not another\'s to put back');
+    assert.equal((await store().standingDesign()).before.commit, teal);
+    // Neither the ledger nor the build's record says who saved it.
+    assert.equal(build.design.settings, createHash('sha256').update(forgejo.bytes('settings.json')).digest('hex'));
+    assert.deepEqual(build.design.taken, build.ledger.design.taken);
+    assert.equal(build.design.taken.length, 2);
+    assert.ok(build.design.taken.every((one) => /^[0-9a-f]{64}$/.test(one)));
+    const { saved } = await store().previousDesign();
+    assert.equal(saved.file, 'teal.zip');
   });
 
   test('leads to a picture however its address is written, in a stylesheet of its own and in one a page holds', () => {

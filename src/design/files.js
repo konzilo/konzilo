@@ -1,6 +1,8 @@
 // The files of a design (ADR 0100): the design's own and those it names, by their paths from it, and
 // where a site keeps them, in its source repository and in its content folder alike.
 
+import { createHash } from 'node:crypto';
+
 import { readValue } from './css-value.js';
 
 /** The name of a design's file, in a zip and in the source repository. */
@@ -31,6 +33,30 @@ export function filesNamed({ values = {}, assets = {} }) {
     ...typefaces.flatMap(({ upright, italic, license }) => [upright, ...(italic === undefined ? [] : [italic]), license]),
     ...picturesIn(values),
   ])];
+}
+
+/** The version Git gives a file, by its bytes. */
+export const versionOf = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+
+/**
+ * What tells a design as somebody saved it from every other, by which a build says which designs the site
+ * has taken: the versions of its file and of each file it names, with the account that saved it, in one
+ * hash, so that no name stands where it is kept.
+ * @param {string} by The account.
+ * @param {string | null} text The design's file, null for none, which is Konzilo's default design.
+ * @param {Map<string, string>} versions The version of each file beside it, by its path from it.
+ * @returns {string | null} null where it is no design, or lacks a file it names.
+ */
+export function savedMark(by, text, versions) {
+  let named = [];
+  try {
+    if (text !== null) named = filesNamed(JSON.parse(text)).sort();
+  } catch {
+    return null;
+  }
+  if (!named.every((path) => versions.has(path))) return null;
+  const files = text === null ? [] : [[DESIGN_FILE, versionOf(Buffer.from(text))], ...named.map((path) => [path, versions.get(path)])];
+  return createHash('sha256').update(JSON.stringify([by, files])).digest('hex');
 }
 
 /** The text of a design's file, as Konzilo writes it. */

@@ -21,6 +21,7 @@
 // sending reads no answer. An export waits for its turn.
 
 import { DESIGN_FOLDER } from '../design/files.js';
+import { knownSaves } from '../design/known.js';
 import { designStore } from '../design/store.js';
 import { MOST_UNPACKED } from '../design/zip.js';
 import { isCoreAccount } from '../people.js';
@@ -44,14 +45,17 @@ const remember = (map, key, value) => {
 
 // The page's answers. `site()`: the site description in use, as checked, or null. `record()`: the
 // last build's record, as record.js reads it. `accountsOf(commits)`: who pushed each of the commits,
-// { sha, date }, as revisions.js gives it. `adminOf(credential)`: as answers.js's asAdmin() takes it.
-// `personOf(credential)`: who asks, { name }, or null. `purging()`: whether an Admin's purge waits or
-// runs. `held()`: whether a backup or an update holds the saves. `most`: the most bytes a design's
-// file may have.
+// { sha, date }, as revisions.js gives it. `rolesToken`: a credential that reads the organisation's
+// teams. `adminOf(credential)`: as answers.js's asAdmin() takes it. `personOf(credential)`: who asks,
+// { login, name }, or null. `purging()`: whether an Admin's purge waits or runs. `held()`: whether a
+// backup or an update holds the saves. `most`: the most bytes a design's file may have.
 //
 // Gives { owns(pathname), answer(incoming, outgoing, pathname, searchParams) }.
-export function designPage({ forgejo, repository, token, site = () => null, record = () => null, accountsOf, adminOf, personOf, purging = () => false, held = () => false, most = LARGEST_FILE, sleep, get = fetch, warn = console.error }) {
-  const designs = (credential) => designStore({ forgejo, repository, token: credential, images: site()?.images ?? null, paused: purging, held, get, pause: sleep });
+export function designPage({ forgejo, repository, token, rolesToken = null, site = () => null, record = () => null, accountsOf, adminOf, personOf, purging = () => false, held = () => false, most = LARGEST_FILE, sleep, get = fetch, warn = console.error }) {
+  // Who saved a design by a commit made here, { login, name }, until Forgejo's feed has recorded the push.
+  const savedHere = new Map();
+  const known = knownSaves({ forgejo, repository, rolesToken, accountsOf, record, savedBy: (commit) => savedHere.get(commit)?.login ?? null, get });
+  const designs = (credential) => designStore({ forgejo, repository, token: credential, known, images: site()?.images ?? null, paused: purging, held, get, pause: sleep });
   const asService = () => designs(token);
   const asAsker = (incoming) => designs(incoming.headers.authorization.replace(/^\S+ /, ''));
 
@@ -64,11 +68,9 @@ export function designPage({ forgejo, repository, token, site = () => null, reco
   };
   let saving = false;
 
-  // Who saved a design by a commit made here, until Forgejo's feed has recorded the push.
-  const savedHere = new Map();
   const whoSaved = async ({ commit, by, at }) => {
     const { account, moment } = (await accountsOf([{ sha: commit, date: at }]))[commit];
-    if (account === null) return { at: moment, by: savedHere.get(commit) ?? null };
+    if (account === null) return { at: moment, by: savedHere.get(commit)?.name ?? null };
     // The command's saves are a machine account's, whose message says who asked for them. Of anyone
     // else's push a message is no more than what they wrote (ADR 0008).
     return { at: moment, by: isCoreAccount(account.login) ? by : account.name };
@@ -91,20 +93,21 @@ export function designPage({ forgejo, repository, token, site = () => null, reco
 
   // How far the design saved by `commit` is on its way to visitors, `{ state }`: `live`, `building`,
   // `unconfirmed` while Forgejo has not yet said that an Admin saved it, `refused` with the build's
-  // `refusals`, or `failed` with the `reason` no release could be made for.
-  const buildOf = async (commit) => {
+  // `refusals`, or `failed` with the `reason` no release could be made for. One the site is drawn in,
+  // `inUse`, is not the one a build refused or waits for: somebody else's has been pushed since.
+  const buildOf = async (commit, inUse) => {
     const { source = null, release = null, reason = null, refusals = [], unconfirmed = [] } = record() ?? {};
     if (source === null || !await holds(source, commit)) return { state: 'building' };
     const ofDesign = ({ file }) => typeof file === 'string' && file.startsWith(`${DESIGN_FOLDER}/`);
-    if (refusals.some(ofDesign)) return { state: 'refused', refusals: refusals.filter(ofDesign) };
-    if (unconfirmed.some(ofDesign)) return { state: 'unconfirmed' };
+    if (!inUse && refusals.some(ofDesign)) return { state: 'refused', refusals: refusals.filter(ofDesign) };
+    if (!inUse && unconfirmed.some(ofDesign)) return { state: 'unconfirmed' };
     if (release?.source && await holds(release.source, commit)) return { state: 'live' };
     return reason === null ? { state: 'building' } : { state: 'failed', reason };
   };
 
   const shown = async () => {
-    const { now, before } = await asService().standingDesign();
-    return { now: await named(now), before: await named(before), build: now.commit === undefined ? null : await buildOf(now.commit), most };
+    const { now, before, inUse } = await asService().standingDesign();
+    return { now: await named(now), before: await named(before), build: now.commit === undefined ? null : await buildOf(now.commit, inUse), most };
   };
 
   // Saves by `save(designs)`, one at a time, and answers with what came of it.
@@ -112,7 +115,7 @@ export function designPage({ forgejo, repository, token, site = () => null, reco
     const person = await personOf(incoming.headers.authorization);
     const { refusals, saved } = await save(asAsker(incoming));
     if (refusals) return answerJson(outgoing, 422, { refusals });
-    if (saved.commit !== null && person !== null) remember(savedHere, saved.commit, person.name);
+    if (saved.commit !== null && person !== null) remember(savedHere, saved.commit, { login: person.login, name: person.name });
     return answerJson(outgoing, 200, { saved });
   };
 

@@ -1830,7 +1830,7 @@ A menu the site description declares is `menus/<menu>.json`: `items`, its entrie
 - **The source and the content hold the same design.** The build writes the source's design into the content folder with `konzilo`, the release it is made for, as the release that runs, and brought forward where a release has changed a name. `design.json` is written last, so that whatever reads it finds the files it names.
 - **A collection cannot have its folder.** No type and no taxonomy has `design` as its `collection`.
 - **Each save of a design is marked,** in the source alone: `design/saved.json` holds `on`, the commit the save was made on, which no other save has. So the history of the folder tells one design from the next, also where they differ in nothing but a logo, whose file is not there. No export holds it, and an import that changes nothing leaves it.
-- **It is taken whole or not at all.** A design with a fault, or one that somebody other than an Admin changed, is refused, and the one the site was drawn in before stays.
+- **It is taken whole or not at all.** A design with a fault, or one that somebody other than an Admin changed, is refused, and the one the site was drawn in before stays. An Admin's save of the mark counts as theirs of each file in the folder that nobody has changed since, also where it left the file as somebody else had pushed it.
 - **A file in the folder that the design does not name** stays in the source, and the build leaves it out.
 - **It is the same in every language.**
 
@@ -1964,6 +1964,7 @@ An ID is text, the name of the post's source file, such as `96ba709ec918`, which
 - **`files`**, the SHA-256 of each of an Admin's source files the site last took.
 - **`chosen`**, the posts the settings last chose as `legalPages` and for `notFound`, and as `startPage`, which it names only where one is chosen.
 - **`settingsMedia`**, the masters the settings last named, which stay while a later settings file is refused.
+- **`design`**, the [site's design](#the-sites-design), with `files`, the content files it is; `hashes`, the SHA-256 of each source file it was last taken from; and `taken`, one SHA-256 for each design the site has taken since the first import, of its files and of the account that saved it, the one the site is drawn in last, by which a design still counts as the site's once whoever saved it is an Admin no more. The file names it only once the site has taken a design.
 - **`consent`**, the service registry's `revision`, and `revised`, the day it last changed.
 - **`videos`**, by key, for each post whose body embeds a video its service marks up and whose service was asked, and for each such [coming version](#coming-versions), by its key among `versions`, while its file stands, `source`, the SHA-256 of the source file it was asked for, and `videos`, by each video's address, what its service said: its facts, `{ "name", "thumbnailUrl", "uploadDate", "duration", "description" }`, the last three where it gave them, `{ "refused": true }` where it refused the video or gave too little, or `{ "unanswered": true }` where it did not answer in time; kept while the source file stays as it was ([Embeds](#embeds)). The file names it only where there is one.
 

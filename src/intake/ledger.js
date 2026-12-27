@@ -10,7 +10,7 @@
 // addresses each document of the document library is and was live at, and of each of its entries the hash of its file last accepted with the source whose account changed it last, where one did (source-accounts.js), the source hash of each file of an Admin's that was accepted, what the settings last
 // chose and the masters they last named, since a refused settings file's kept file holds
 // on to them, the content files the site's design is, `files`, with the hash of each source file it
-// was last accepted from, `hashes` (design.js), the consent revision with the day it last changed, and per dataset the hashes of its
+// was last accepted from, `hashes`, and the mark of each design taken, `taken` (design.js), the consent revision with the day it last changed, and per dataset the hashes of its
 // source file last accepted and of its content file, the moment its rows last changed and the
 // scheduled rows seen waiting (readDatasets() of datasets.js). A post's entry also names,
 // as `released`, each automatic old address an Admin removed whose entry in the source's
@@ -34,7 +34,7 @@ import { entriesLedger } from './source-accounts.js';
 import { slugIn, termLedgerKey } from './terms.js';
 import { videosLedger } from './videos.js';
 
-export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, datasets: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], design: { files: [], hashes: {} }, consent: null });
+export const emptyLedger = () => ({ posts: {}, awaited: {}, terms: {}, datasets: {}, files: {}, chosen: { legalPages: [], notFound: null, startPage: null }, settingsMedia: [], design: { files: [], hashes: {}, taken: [] }, consent: null });
 
 // A ledger read from a file: only the shape the intake writes is believed. A file written
 // by another hand is not assumed to be right, and counts for nothing.
@@ -54,7 +54,7 @@ export function normalLedger(given) {
     files: isObject(given.files) ? given.files : empty.files,
     chosen: isObject(given.chosen) ? { legalPages: given.chosen.legalPages ?? [], notFound: given.chosen.notFound ?? null, startPage: given.chosen.startPage ?? null } : empty.chosen,
     settingsMedia: Array.isArray(given.settingsMedia) ? given.settingsMedia : empty.settingsMedia,
-    design: isObject(given.design) && Array.isArray(given.design.files) && isObject(given.design.hashes) ? given.design : empty.design,
+    design: isObject(given.design) && Array.isArray(given.design.files) && isObject(given.design.hashes) ? { ...given.design, taken: Array.isArray(given.design.taken) ? given.design.taken : [] } : empty.design,
     consent: isObject(given.consent) ? given.consent : null,
     ...(isObject(given.videos) ? { videos: given.videos } : {}),
   };
@@ -233,7 +233,7 @@ export function nextLedger(run, settings, datasets = {}, design = run.ledger.des
     files: sortedKeys(files),
     chosen: settings.refused ? ledger.chosen : run.chosen,
     settingsMedia: settings.refused ? ledger.settingsMedia : [...settings.masters.keys()].sort(),
-    ...(design.files.length > 0 ? { design } : {}),
+    ...(design.files.length > 0 || design.taken.length > 0 ? { design } : {}),
     consent: run.consentRecord ?? ledger.consent,
     ...(Object.keys(videos).length > 0 ? { videos } : {}),
   };

@@ -45,7 +45,7 @@ function docker(answer, { running = true } = {}) {
   const asked = [];
   return {
     asked,
-    project: () => ({ name: 'harbour', site: 'harbour', volumes: { 'build-control': 'harbour_build-control', 'backup-control': 'harbour_backup-control' } }),
+    project: () => ({ name: 'harbour', site: 'harbour', volumes: { 'build-control': 'harbour_build-control', 'backup-control': 'harbour_backup-control', 'site-work': 'harbour_site-work' } }),
     compose: () => (running ? 'web\nforgejo\n' : 'web\n'),
     runService(service, command, options) {
       asked.push({ service, command, ...options });
@@ -65,7 +65,7 @@ test('an import hands the file on standard input to a container of the seed\'s, 
     service: 'seed',
     command: ['node', '/konzilo/src/archive/in-container.js', 'design', 'import', '{"file":"harbour.zip","by":"Ada Lind"}'],
     input: DESIGN,
-    volumes: ['harbour_build-control:/control:ro', 'harbour_backup-control:/backup-control:ro'],
+    volumes: ['harbour_build-control:/control:ro', 'harbour_backup-control:/backup-control:ro', 'harbour_site-work:/work:ro'],
   }]);
   assert.deepEqual(await asking(docker({ saved: { commit: 'c0ffee', images: [] } })).import('harbour.zip'), ['the site has the design harbour.zip from its next build, which begins now']);
   assert.deepEqual(await asking(docker({ saved: { commit: null, images: [] } })).import('harbour.zip'), ['the site has the design harbour.zip already, so nothing is changed']);
@@ -111,7 +111,7 @@ test('the design before says which it is', async () => {
 
 test('the step in the project imports, exports and brings back by the store', async () => {
   const forgejo = sourceForgejo({ 'settings.json': '{}' });
-  const step = (name, about, input) => designStep([name, ...(about ? [JSON.stringify(about)] : [])], { input: async () => input, store: { forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', get: forgejo.get, pause: async () => {} } });
+  const step = (name, about, input) => designStep([name, ...(about ? [JSON.stringify(about)] : [])], { input: async () => input, store: { forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', known: forgejo.known(), get: forgejo.get, pause: async () => {} } });
   const { saved } = await step('import', { file: 'harbour.zip', by: 'Ada Lind' }, DESIGN);
   assert.ok(saved.commit);
   assert.equal(forgejo.log()[0], 'Import the design harbour.zip\n\nImported by Ada Lind');

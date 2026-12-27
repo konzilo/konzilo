@@ -233,6 +233,32 @@ describe('a build', () => {
     assert.equal(record.posts['articles/bbbbbbbbbbbb.md'].source, undefined);
   });
 
+  test('records what the site has taken of an Admin\'s, its designs and its settings, which stands through builds that take none (ADR 0100)', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'konzilo-build-roles-'));
+    const file = (name, held) => {
+      writeFileSync(join(folder, name), JSON.stringify(held));
+      return join(folder, name);
+    };
+    const read = async ({ source }) => ({ admins: file('admins', ['ada']), reviewers: file('reviewers', []), pushers: file('pushers', Object.fromEntries(execFileSync('git', ['log', '--format=%H'], { cwd: source.folder, encoding: 'utf8' }).trim().split('\n').map((sha) => [sha, 'ada']))) });
+    try {
+      const design = (color) => JSON.stringify({ konzilo: '0.45', values: { '--kz-page-background-light': color } });
+      const site = newSite({ 'settings.json': '{}', 'design/design.json': design('teal') }, { roles: { read } });
+      const first = (await site.build()()).design;
+      assert.equal(first.settings, createHash('sha256').update('{}').digest('hex'));
+      assert.equal(first.taken.length, 1);
+      site.save({ 'design/design.json': design('red;') });
+      const refused = await site.build()();
+      assert.deepEqual([refused.refusals.length, refused.design], [1, first]);
+      site.save({ 'design/design.json': design('plum') });
+      const { reason, design: second } = await site.build({ astro: async () => { throw new Error('no'); } })();
+      assert.notEqual(reason, null);
+      assert.deepEqual([second.taken.length, second.taken[0]], [2, first.taken[0]]);
+      assert.deepEqual((await site.build({ intake: async () => { throw new Error('no'); } })()).design, second);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   test('records each post\'s removed old addresses that count no more, which the Redirects page takes out of redirects.json (ADR 0036)', async () => {
     // Every save is an Admin's, Anna's, as the pushers say.
     let source = null;

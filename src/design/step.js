@@ -7,17 +7,23 @@ import { buffer } from 'node:stream/consumers';
 import { arrangement } from '../arrangement.js';
 import { holderOf, HOLDER, savesHeldIn } from '../backup/marks.js';
 import { buildControl } from '../build/record.js';
+import { rolesFolderOf } from '../build/roles-folder.js';
 import { siteDescriptionFileOf } from '../built-in-templates.js';
 import { readSiteDescription } from '../site-description.js';
+import { knownSaves, learntFrom } from './known.js';
 import { designStore } from './store.js';
 
-/** What designStore() is given in the seed's container, where the command mounts the marks too. */
+/**
+ * What designStore() is given in the seed's container, where the command mounts the marks and the
+ * builder's work folder too.
+ */
 export function storeInProject({ token, environment = process.env }) {
   const control = buildControl('/control');
+  const source = { forgejo: arrangement().forgejo, repository: `${environment.KONZILO_SITE}/source`, token };
+  const history = learntFrom(rolesFolderOf('/work'), source);
   return {
-    forgejo: arrangement().forgejo,
-    repository: `${environment.KONZILO_SITE}/source`,
-    token,
+    ...source,
+    known: knownSaves({ ...source, rolesToken: token, accountsOf: history.accountsOf, record: control.record }),
     images: readSiteDescription(siteDescriptionFileOf('/site')).images,
     paused: () => holderOf(control.buildsHeldBy()) === HOLDER.purge,
     held: () => savesHeldIn('/backup-control'),

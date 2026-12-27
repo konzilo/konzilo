@@ -6,7 +6,7 @@
 //   use-release NAME  /public: makes the release NAME the one in use
 //   first-password NAME  /state, in the seed's container: gives the person NAME the password on
 //                     its standard input through Forgejo's API, and forgets their key
-//   design NAME ABOUT  /state, /site, /control and /backup-control, in the seed's container: takes in
+//   design NAME ABOUT  /state, /site, /control, /backup-control and /work, in the seed's container: takes in
 //                     the design on its standard input, gives the site's, or brings back the one
 //                     before, by the NAME import, export or previous, told ABOUT as JSON
 
