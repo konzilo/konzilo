@@ -405,8 +405,9 @@ async function readPdf(viewer, pdf) {
           for (let i = 0; i < pixels.length; i += 4) {
             if (Math.abs(lightness(pixels[i], pixels[i + 1], pixels[i + 2]) - lightness(...paper)) > Math.abs(lightness(...ink) - lightness(...paper))) ink = [pixels[i], pixels[i + 1], pixels[i + 2]];
           }
-          // A point is 4/3 of a CSS pixel.
-          lines.push({ page: number, text: item.str, size: Math.round(size * 4 / 3 * 100) / 100, ink, paper });
+          // A point is 4/3 of a CSS pixel. The typeface draws a heading's a with the glyph of ɑ, which Chromium's PDF names
+          // it by.
+          lines.push({ page: number, text: item.str.replaceAll('ɑ', 'a'), size: Math.round(size * 4 / 3 * 100) / 100, ink, paper });
         }
       }
       return lines;
