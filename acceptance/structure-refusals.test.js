@@ -402,6 +402,9 @@ describe('a refused block in the structure field\'s tree', () => {
         const [told] = await toldIn(callout);
         assert.equal(told.at, 'status');
         assert.ok(told.parts.some((part) => part.includes('‘danger’')), told.parts.join(' | '));
+        // Its values by the words an editor reads, in the menu and on the buttons, the file's own word in the file alone.
+        const menu = callout.locator('> .kz-tree-form [data-setting="status"] select');
+        assert.deepEqual(await menu.locator('option').evaluateAll((options) => options.map((one) => one.textContent)), ['danger', 'Information', 'Success', 'Warning', 'Error']);
         await act(callout, 'Change Status to Error').click();
         await counts('1 problem on the page');
         await folded(sidenote, false);
