@@ -7,12 +7,12 @@
 
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
 
-import { refuse } from './refused.js';
+import { refusal, refuse, Refused } from './refused.js';
 
 // The most files a design comes with, and the most bytes they are unpacked. The largest typefaces
 // are a few megabytes a file.
 export const MOST_FILES = 500;
-export const MOST_UNPACKED = 50 * 1024 * 1024;
+export const MOST_UNPACKED = 50_000_000;
 // The most entries read at all: folders, and what macOS adds, come beside the files.
 const MOST_ENTRIES = 4 * MOST_FILES;
 
@@ -26,7 +26,11 @@ const NAMED_IN_UTF8 = 0x800;
 
 const damaged = () => refuse('refusal.design-zip-damaged');
 const tooMany = () => refuse('refusal.design-zip-many', { most: MOST_FILES });
-const tooLarge = () => refuse('refusal.design-zip-large', { most: MOST_UNPACKED / 1024 / 1024 });
+/** What refuses a zip that is too large, as it is or unpacked. */
+export const TOO_LARGE = refusal('refusal.design-zip-large', { most: MOST_UNPACKED / 1_000_000 });
+const tooLarge = () => {
+  throw new Refused([TOO_LARGE]);
+};
 
 /** Whether bytes are a zip, by their first ones: an entry's header, or the end of an empty zip. */
 export const isZip = (bytes) => bytes.length >= 4 && [LOCAL, END].includes(bytes.readUInt32LE(0));
@@ -49,8 +53,10 @@ function nameOf(bytes) {
   }
 }
 
-// Whether a name is a path down from the zip's folder, on any system.
-const isBelow = (name) => !/[\\\x00-\x1f\x7f]/.test(name) && !/^[A-Za-z]:/.test(name)
+// Whether a name is a path down from the zip's folder, on any system. macOS has none longer than a
+// thousand characters or so.
+const LONGEST_NAME = 1000;
+const isBelow = (name) => name.length <= LONGEST_NAME && !/[\\\x00-\x1f\x7f]/.test(name) && !/^[A-Za-z]:/.test(name)
   && name.replace(/\/$/, '').split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 
 // The kind of file a Unix program says an entry is, by the mode it had there: a file or a folder, or

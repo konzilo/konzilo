@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import defaultDesign from '../src/design/default/design.json' with { type: 'json' };
-import { lengthOf, measuresOf, readingColumnQueries, UnreadableLength } from '../src/design/lengths.js';
+import { VALUE_NAMES } from '../src/design/format.js';
+import { dividesByLength, lengthOf, measuresOf, piecesRead, readingColumnQueries, UnreadableLength } from '../src/design/lengths.js';
 
 // What `value` comes to in a window `rem` wide, among `others`, the design's other values.
 const read = (value, rem = 60, others = {}) => lengthOf({ ...others, '--kz-tried': value }, '--kz-tried')(rem);
@@ -63,6 +64,25 @@ describe('a length of a design', () => {
       ['"2rem"', /no part of a length/], [2, /no text/], [undefined, /missing/],
       [`calc(${'('.repeat(5000)}1rem${')'.repeat(5001)}`, /too long/], [`calc(${'('.repeat(400)}1rem`, /no formula/],
     ]) assert.throws(() => read(value, 60, others), (error) => error instanceof UnreadableLength && why.test(error.message), String(value).slice(0, 40));
+  });
+});
+
+describe('the work of reading a design\'s values', () => {
+  // The first 500 values the format has, each as `written` makes it of the next one's name, the last `0`.
+  const names = VALUE_NAMES.slice(0, 500);
+  const designed = (written) => Object.fromEntries(names.map((name, at) => [name, at + 1 < names.length ? written(names[at + 1]) : '0']));
+  for (const [what, written] of [
+    ['long and name one another in a chain', (next) => `var(${next}) ${'1 '.repeat(4500)}`],
+    ['short and name one another in a chain', (next) => `calc(var(${next}) + 1rem)`],
+    ['each name the next many times over', (next) => `var(${next}) `.repeat(300)],
+    ['each hold the next where the design has no such value, one in another', (next) => `${'var(--kz-none, '.repeat(90)}var(${next})${')'.repeat(90)}`],
+  ]) test(`is no more than two thousand pieces a value, where they are ${what}`, () => {
+    const values = designed(written);
+    for (const name of names) dividesByLength(values, name);
+    const read = piecesRead(values);
+    assert.ok(read > 0 && read <= names.length * 2000, `${read} pieces for ${names.length} values`);
+    for (const name of names) dividesByLength(values, name);
+    assert.equal(piecesRead(values), read, 'a value read once is not read again');
   });
 });
 

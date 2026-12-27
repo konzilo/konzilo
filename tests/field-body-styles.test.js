@@ -139,6 +139,13 @@ describe('the site\'s body styles as the field takes them', () => {
     const css = "@import url('https://fonts.example.com/css2?family=Elsewhere');\nblockquote { background-image: url(/images/dot.png); color: red; }\nhr { background: url(https://images.example.com/rule.png); height: 1px; }\nem { background: url('/images/gone.png'); }";
     same(confined(css, { publicFile }), `${alone('blockquote', 2)} { background-image: url("data:image/png;base64,${files['/images/dot.png'].toString('base64')}"); color: red; }\n${alone('hr', 2)} { height: 1px; }\n${alone('em', 2)} { }`);
   });
+
+  test('hold a file however its address is written, as a browser reads it', () => {
+    const files = { 'picture.svg': Buffer.from('<svg/>') };
+    const held = `data:image/svg+xml;base64,${files['picture.svg'].toString('base64')}`;
+    const css = 'blockquote { background: url("pict\\75 re.svg"); }\nhr { background: image-set("picture.svg" 1x); content: "url(gone.svg)"; }';
+    same(confined(css, { publicFile: (address) => files[address] ?? null }), `${alone('blockquote', 2)} { background: url("${held}"); }\n${alone('hr', 2)} { background: image-set("${held}" 1x); content: "url(gone.svg)"; }`);
+  });
 });
 
 // A site's own stylesheet, which imports a file of its own and a package's stylesheet, and names
@@ -239,6 +246,21 @@ describe('the build of a site\'s body styles for the field', () => {
       assert.deepEqual(headings('\\.kz-article-body\\.kz-body-text'), ['heading-3', 'heading-4', 'heading-5']);
       // `url(%23a)` is a drawing's own reference to a part of itself, inside a data address.
       assert.doesNotMatch(css, /url\((?!"?data:|%23)/, 'every file it names is held in it');
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  test('holds each picture the design\'s values lead to, however its address is written', async () => {
+    const grain = '<svg xmlns="http://www.w3.org/2000/svg" />';
+    const plain = siteWith('export default { integrations: [konzilo()] };\n', { 'content/design/images/grain.svg': grain });
+    try {
+      for (const written of ['url("images/grain.svg")', 'url("images/gr\\61in.svg")', 'image-set("images/grain.svg" 1x)']) {
+        writeFileSync(join(plain, 'content/design/design.json'), JSON.stringify({ konzilo: DEFAULT_DESIGN.konzilo, values: { '--kz-page-fill-light': written } }));
+        const { css } = await fieldBodyStyles(plain, (message) => assert.fail(message));
+        const [, fill] = /--kz-page-fill-light: ([^;]*;[^;]*;)/.exec(css) ?? [];
+        assert.ok(fill?.includes(`"data:image/svg+xml;base64,${Buffer.from(grain).toString('base64')}"`), `${written}: ${fill?.slice(0, 200)}`);
+      }
     } finally {
       rmSync(plain, { recursive: true, force: true });
     }

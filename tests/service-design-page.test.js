@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { afterEach, describe, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
+import { savedMark } from '../src/design/files.js';
 import { unzip, zipFiles } from '../src/design/zip.js';
 import { editorsService } from '../src/service/editors.js';
 import { sourceForgejo } from './lib/source-forgejo.js';
@@ -70,6 +71,12 @@ async function running({ files = { 'settings.json': '{"title":"Harbour"}\n' }, h
     rmSync(folder, { recursive: true, force: true });
   });
   const ask = (path, { who = 'token anna', headers = {}, ...init } = {}) => fetch(`http://127.0.0.1:${server.address().port}${path}`, { ...init, headers: { ...(who ? { authorization: who } : {}), ...headers } });
+  // Forgejo's feed as it stands once it has recorded a push of the latest commit by `login`.
+  const pushed = (login, name = '') => {
+    const [latest, before] = forgejo.commits();
+    feed.push({ id: feed.length + 1, op_type: 'commit_repo', act_user: { login, full_name: name }, created: '2027-03-01T09:00:00Z', content: JSON.stringify({ HeadCommit: { Sha1: latest }, CompareURL: before ? `harbour/source/compare/${before}...${latest}` : '' }) });
+  };
+  pushed('konzilo');
   return {
     forgejo,
     saves,
@@ -78,11 +85,7 @@ async function running({ files = { 'settings.json': '{"title":"Harbour"}\n' }, h
     shown: async (who) => json(await ask(PAGE, { who })),
     imported: async (bytes, { who, file = 'teal.zip' } = {}) => json(await ask(`${PAGE}/import?file=${encodeURIComponent(file)}`, { who, method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: bytes })),
     broughtBack: async (from, { who } = {}) => json(await ask(`${PAGE}/previous`, { who, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from }) })),
-    // Forgejo's feed as it stands once it has recorded a push of the latest commit by `login`.
-    pushed: (login, name = '') => {
-      const [latest, before] = forgejo.commits();
-      feed.push({ id: feed.length + 1, op_type: 'commit_repo', act_user: { login, full_name: name }, created: '2027-03-01T09:00:00Z', content: JSON.stringify({ HeadCommit: { Sha1: latest }, CompareURL: before ? `harbour/source/compare/${before}...${latest}` : '' }) });
-    },
+    pushed,
   };
 }
 
@@ -226,16 +229,24 @@ describe('the Design page', () => {
     assert.equal((await broughtBack(now.commit)).body.refusals[0].name, 'refusal.design-moved');
   });
 
-  test('says who saved a design by who pushed it, not by what the save says of itself', async () => {
-    const { imported, forgejo, shown, pushed } = await running();
+  test('says who saved a design by who pushed it, not by what the save says of itself, and takes an Admin\'s alone', async () => {
+    const { imported, ask, forgejo, shown, pushed } = await running();
     await imported(TEAL);
     assert.equal((await shown('token alva')).body.now.by, 'Anna Admin', 'known here before Forgejo has recorded the push');
     pushed('anna', 'Anna A. Admin');
     assert.equal((await shown()).body.now.by, 'Anna A. Admin');
     forgejo.push({ 'design/design.json': PLUM }, { message: 'Import the design plum.zip\n\nImported by The Mayor' });
-    assert.deepEqual([(await shown()).body.now.file, (await shown()).body.now.by], ['plum.zip', null]);
+    const stands = async () => {
+      const { now } = (await shown()).body;
+      const design = unzip(Buffer.from(await (await ask(`${PAGE}/export`)).arrayBuffer())).get('design.json');
+      return [now.file, now.by, JSON.parse(design).values['--kz-page-background-light']];
+    };
+    assert.deepEqual(await stands(), ['teal.zip', 'Anna A. Admin', 'teal'], 'nobody is known to have pushed the later one');
     pushed('ebba', 'Ebba Editor');
-    assert.equal((await shown()).body.now.by, 'Ebba Editor');
+    assert.deepEqual(await stands(), ['teal.zip', 'Anna A. Admin', 'teal']);
+    forgejo.push({ 'design/design.json': PLUM.replace('plum', 'gold') }, { message: 'Import the design gold.zip\n\nImported by The Mayor' });
+    pushed('alva', 'Alva Admin');
+    assert.deepEqual(await stands(), ['gold.zip', 'Alva Admin', 'gold']);
     // A machine account's, as the command's: the message is Konzilo's own.
     forgejo.push({ 'design/design.json': TEAL }, { message: 'Import the design teal.zip\n\nImported by Olle Operator' });
     pushed('konzilo');
@@ -260,6 +271,10 @@ describe('the Design page', () => {
     const refusal = { file, name: 'refusal.not-an-admin', values: { by: 'ebba' } };
     control.writeRecord({ source: later, release: release(later), reason: null, refusals: [{ file: 'pages/a.md', name: 'x' }, refusal], unconfirmed: [] });
     assert.deepEqual((await shown()).body.build, { state: 'refused', refusals: [refusal] });
+    // The refusal is of what another has pushed since, where the site is drawn in the Admin's.
+    const taken = [savedMark('anna', forgejo.files()[file], new Map())];
+    control.writeRecord({ source: later, release: release(later), reason: null, refusals: [refusal], unconfirmed: [], design: { taken } });
+    assert.deepEqual((await shown()).body.build, { state: 'live' });
     control.writeRecord({ source: later, release: release(later), reason: null, refusals: [], unconfirmed: [] });
     assert.deepEqual((await shown()).body.build, { state: 'live' });
     control.writeRecord({ source: 'gone', release: release('gone'), reason: null, refusals: [], unconfirmed: [] });

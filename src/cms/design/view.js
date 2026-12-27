@@ -18,7 +18,7 @@ import { ask } from '../question.js';
 import { reasonShown, wordsShown } from '../refusals.js';
 import { saveInBrowser } from '../submissions/client.js';
 import { browserTimeZone, zoneNote } from '../time-zone.js';
-import { broughtBack, chosenShown, designNamed, exported, importedDesign, onItsWay, readStanding, replacedShown } from './client.js';
+import { broughtBack, chosenShown, designNamed, exported, importedDesign, leftShown, onItsWay, readStanding, replacedShown } from './client.js';
 import './design.css';
 
 const HINT = { ...LINE, margin: 0, opacity: 0.8 };
@@ -177,7 +177,7 @@ export function designPage({ credential = signedInCredential, timeZone = null, q
       if (result?.adminOnly) setAnswer(result);
       await watching.current?.look();
       setBusy(false);
-      if (result?.saved) tell(part, { words: [...done(result.saved), replacedShown(result.saved.images)].filter(Boolean).join(' ') });
+      if (result?.saved) tell(part, { words: [...done(result.saved), replacedShown(result.saved.images), leftShown(result.saved.left)].filter(Boolean).join(' ') });
       else if (result?.refusals) tell(part, { words: lead, refusals: result.refusals });
       else if (result?.tooLarge) tell(part, { words: tooLarge(), alert: true });
       else tell(part, { words: say(result?.busy ? 'design.busy' : result?.held ? 'design.held' : 'design.notTold'), alert: true });

@@ -234,6 +234,8 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
         warnings: (report?.warnings ?? previous?.warnings ?? []).filter(({ post }) => !post),
         unconfirmed: report ? report.unconfirmed ?? [] : previous?.unconfirmed ?? [],
         ...(pushes.length > 0 ? { pushes } : {}),
+        // What the site has taken of an Admin's, as the intake says once it has written anything.
+        ...(report?.design ?? previous?.design ? { design: report?.design ?? previous.design } : {}),
       };
       control.writeRecord(record);
       control.log({

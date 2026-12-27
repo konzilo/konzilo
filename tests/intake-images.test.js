@@ -264,6 +264,7 @@ describe('an SVG', () => {
     ['a reference outside, in src', svg('<rect src="https://example.com/"/>'), /outside the file/],
     ['a CSS url()', svg('<rect fill="url(https://example.com/a)"/>'), /outside the file/],
     ['a CSS url() in a style', svg('<style>rect { fill: url("a.svg#b"); }</style>'), /outside the file/],
+    ['a CSS url() that nothing closes, which a browser reads to the end', svg('<rect fill="url(https://example.com/a"/>'), /outside the file/],
     ['an @import', svg('<style>@import "a.css";</style>'), /@import/],
     ['an image-set()', svg('<rect style="fill: image-set(\'a.png\' 1x)"/>'), /image-set/],
     ['a moving image inside', svg(`<image href="data:image/gif;base64,${Buffer.from('GIF89a').toString('base64')}"/>`), /outside the file/],
@@ -285,6 +286,18 @@ describe('an SVG', () => {
       assert.match(problem, words('svg'));
     });
   }
+
+  // A drawing of a few kilobytes is looked through at once, whatever stands in it.
+  for (const [what, bytes] of [
+    ['an address that nothing closes, before many spaces', svg(`<style>url(${' '.repeat(20_000)}</style>`)],
+    ['many addresses that nothing closes', svg(`<g x="${'url('.repeat(100_000)}"/>`)],
+    ['proportions of many digits that are none', svg('', `viewBox="0 0 ${'1'.repeat(20_000)} ${'1'.repeat(20_000)}x"`)],
+    ['a width of many digits that is none', svg('', `width="${'1'.repeat(200_000)}x" height="1"`)],
+  ]) test(`with ${what} is looked through in no time`, { timeout: 5_000 }, () => {
+    const start = performance.now();
+    svgProblem(bytes);
+    assert.ok(performance.now() - start < 1_000, `${Math.round(performance.now() - start)} ms`);
+  });
 
   // Whatever the optimiser makes of a style, the intake goes on: the SVG is optimised or refused.
   const optimisedOrRefused = (facts) => {

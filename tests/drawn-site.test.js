@@ -98,18 +98,20 @@ describe('a site with no design of its own, built', () => {
   test('serves the design\'s typefaces, each with its licence, where the stylesheet looks for them', () => {
     const named = [...css.matchAll(/url\("([^"]+)"\)/g)].map(([, path]) => path);
     assert.equal(named.length, 4);
-    for (const path of [...named, ...DEFAULT_DESIGN.assets.typefaces.map(({ license }) => license)]) {
-      const served = join(dist, dirname(address), path);
+    for (const path of [...named, ...DEFAULT_DESIGN.assets.typefaces.map(({ license }) => `${dirname(address)}/${license}`)]) {
+      const served = join(dist, path);
       assert.ok(existsSync(served), path);
-      assert.deepEqual(readFileSync(served), readFileSync(join(core, 'src/design/default', path)), path);
+      assert.deepEqual(readFileSync(served), readFileSync(join(core, 'src/design/default', path.slice(dirname(address).length + 1))), path);
     }
   });
 });
 
-// The CSS of a stylesheet a page links, below the base the page is built at.
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8H0z"/></svg>\n';
+
+// The text of a file a page is served, such as a stylesheet, below the base the page is built at.
 const cssAt = (dist, href, base = '/') => readFileSync(join(dist, href.slice(base.length - 1)), 'utf8');
 
-describe('a site whose own configuration adds to its design', () => {
+describe('a site with a design of its own, whose own configuration adds to it', () => {
   const options = { bodyStyles: ['./src/styles/own.css'], tokens: { colors: { primary: '--own-ink' } } };
   let repository;
   let dist;
@@ -117,6 +119,8 @@ describe('a site whose own configuration adds to its design', () => {
 
   before(() => {
     repository = siteRepository(options, { 'src/styles/own.css': ':root { --own-ink: #123456; }\n.kz-body-text { --own: yes; }\n' });
+    write(repository, 'content/design/design.json', JSON.stringify({ konzilo: '0.45', values: { '--kz-page-fill-light': String.raw`url("marks/pict\75 re.svg") center / cover` } }));
+    write(repository, 'content/design/marks/picture.svg', PICTURE);
     build(repository, ['--base', '/preview/']);
     dist = join(repository, 'dist');
     sheets = linkedIn(dist, 'first/index.html');
@@ -136,6 +140,13 @@ describe('a site whose own configuration adds to its design', () => {
       for (const [sheet] of places) assert.notEqual(sheet, -1, JSON.stringify({ drawing, sheets, places }));
       assert.deepEqual([...places].sort(([a, b], [c, d]) => a - c || b - d), places, drawing);
     }
+  });
+
+  // A browser reads an address in a value from the stylesheet that uses the value, which stands elsewhere.
+  test('leads to a picture in a value by its whole address on the site, below its base', () => {
+    const [, picture] = /--kz-page-fill-light: url\("([^"]+)"\) center \/ cover;/.exec(sheets.map((href) => cssAt(dist, href, '/preview/')).join('\n')) ?? [];
+    assert.match(picture ?? '', /^\/preview\/_astro\/design\.[0-9a-f]+\/marks\/picture\.svg$/);
+    assert.equal(cssAt(dist, picture, '/preview/'), PICTURE);
   });
 
   test('takes the theme colour its tokens name from its own property, and the one they leave out from the design', () => {

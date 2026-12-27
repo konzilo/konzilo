@@ -109,6 +109,15 @@ test('refuses a zip a file of which would be written outside its folder', () => 
   }
 });
 
+test('refuses a zip with a name longer than any path, at once', { timeout: 20_000 }, () => {
+  const long = `${'a/'.repeat(30_000)}mark.svg`;
+  const start = performance.now();
+  assert.match(refused(crafted([{ name: 'design.json', content: DESIGN }, ...Array.from({ length: 400 }, (_, at) => ({ name: `${at}/${long}` }))])), /^the zip holds ‘0\/(?:a\/){99}…’, whose name leads out of it or is no path;/);
+  assert.ok(performance.now() - start < 1_000);
+  const most = `${'a/'.repeat(495)}mark.svg`;
+  assert.deepEqual([...unzip(crafted([{ name: 'design.json', content: DESIGN }, { name: most }])).keys()], ['design.json', most]);
+});
+
 test('refuses a link, whatever it leads to, and anything else that is neither a file nor a folder', () => {
   for (const mode of [0o120777, 0o020666, 0o010644]) {
     assert.equal(refused(crafted([{ name: 'design.json', content: DESIGN }, { name: 'mark.svg', content: 'logos/mark.svg', mode }])), 'the zip holds ‘mark.svg’, which is a link or no file; put the file itself in its place');

@@ -2,8 +2,9 @@
 // its icon put into the site's settings, exported as it stands, and the one before brought back.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 
 import { designStore } from '../src/design/store.js';
 import { unzip, zipFiles } from '../src/design/zip.js';
@@ -16,7 +17,7 @@ const SETTINGS = { title: 'The Harbour', slogan: 'Lanterns', search: { site: fal
 const text = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 const siteWith = (files = {}) => sourceForgejo({ 'settings.json': text(SETTINGS), 'pages/a1.md': '---\ntitle: A\n---\n', ...files });
-const storeOf = (forgejo, options = {}) => designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', get: forgejo.get, pause: async () => {}, ...options });
+const storeOf = (forgejo, options = {}) => designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', known: forgejo.known(), get: forgejo.get, pause: async () => {}, ...options });
 
 // A design in one colour, with a logo of that colour, and what else it is given.
 const design = (color, { logo = true, assets = {}, files = {}, ...parts } = {}) => zipFiles([
@@ -112,7 +113,7 @@ test('an export imported into another site leaves it the same files, byte for by
   other.push({ 'pages/b2.md': null }, { message: 'Another history' });
   await storeOf(one).importDesign(design('teal', { ...typeface, assets: { ...typeface.assets, 'logo-dark': 'dark.svg', icon: 'logo.svg' }, files: { ...typeface.files, 'dark.svg': mark('white'), 'logo.svg': mark('gold') } }));
   const exported = (await storeOf(one).exportDesign()).bytes;
-  await storeOf(other).importDesign(exported);
+  await storeOf(other).importDesign(Buffer.from(exported));
   // But what marks the import in the site's own history, which no export holds.
   const kept = ({ 'design/saved.json': _, ...files }) => files;
   assert.deepEqual(kept(other.files()), kept(one.files()));
@@ -230,10 +231,31 @@ test('bringing the design before back leaves an image an Admin has chosen since'
   assert.deepEqual([colorOf(forgejo), shows(forgejo, 'logo'), shows(forgejo, 'icon')], ['plum', mark('navy'), mark('silver')]);
 });
 
+test('a logo comes back with the design before though its file has been deleted from the library since', async () => {
+  const forgejo = siteWith({ 'settings.json': text({ ...SETTINGS, logo: { src: '/media/own.svg' } }), 'media/own.svg': mark('navy') });
+  const store = storeOf(forgejo);
+  await store.importDesign(design('teal'));
+  forgejo.push({ 'media/own.svg': null });
+  const { saved } = await store.previousDesign();
+  assert.deepEqual([saved.images, saved.left], [['logo'], []]);
+  assert.deepEqual([settingsOf(forgejo).logo.src, shows(forgejo, 'logo')], ['/media/own.svg', mark('navy')]);
+});
+
+test('a logo whose file is in no history any more stays away, and the site keeps both logos it has, and is told so', async () => {
+  const forgejo = siteWith({ 'settings.json': text({ ...SETTINGS, logo: { src: '/media/own.svg' }, logoDark: { src: '/media/purged.svg' }, icon: { src: '/media/icon.svg' } }), 'media/own.svg': mark('navy'), 'media/icon.svg': mark('gold') });
+  const store = storeOf(forgejo);
+  const images = { assets: { 'logo-dark': 'dark.svg', icon: 'icon.svg' }, files: { 'dark.svg': mark('white'), 'icon.svg': mark('silver') } };
+  await store.importDesign(design('teal', images));
+  const { saved } = await store.previousDesign();
+  assert.deepEqual([saved.standard, saved.images, saved.left], [true, ['icon'], ['logo', 'logo-dark']]);
+  assert.deepEqual([shows(forgejo, 'logo'), shows(forgejo, 'logoDark'), shows(forgejo, 'icon')], [mark('teal'), mark('white'), mark('gold')]);
+  assert.equal(colorOf(forgejo), null);
+});
+
 test('says which design stands, and which would come back', async () => {
   const forgejo = siteWith();
   const store = storeOf(forgejo);
-  assert.deepEqual(await store.standingDesign(), { now: { standard: true }, before: null });
+  assert.deepEqual(await store.standingDesign(), { now: { standard: true }, before: null, inUse: true });
   await store.importDesign(design('teal'), { file: 'teal.zip', by: 'Ada Lind' });
   const first = await store.standingDesign();
   assert.deepEqual([first.now.file, first.now.by, first.before], ['teal.zip', 'Ada Lind', { standard: true }]);
@@ -253,6 +275,109 @@ test('a design brought forward by a migration step is still the same design', as
   assert.equal((await store.standingDesign()).now.file, 'plum.zip');
   assert.equal((await store.previousDesign()).saved.file, 'teal.zip');
   assert.equal(colorOf(forgejo), 'teal');
+});
+
+// The site takes an Admin's change to its design alone (ADR 0008), so another's push to it is no design
+// the site has had, whatever the push says of itself.
+describe('a design somebody else pushed', () => {
+  const THEIRS = text({ konzilo: '0.45', values: { '--kz-page-background-light': 'crimson' } });
+  const asEbba = { login: 'ebba', message: 'Import the design first.json' };
+  const colorIn = (bytes) => JSON.parse(unzip(bytes).get('design.json')).values['--kz-page-background-light'];
+
+  test('is neither the one that stands, nor the one an export gives, nor the one before', async () => {
+    const forgejo = siteWith();
+    const store = storeOf(forgejo);
+    await store.importDesign(design('teal', typeface), { file: 'first.json' });
+    const { now: first } = await store.standingDesign();
+    forgejo.push({ 'design/design.json': THEIRS, 'design/typefaces/quay.woff2': null }, asEbba);
+    assert.deepEqual((await store.standingDesign()).now.commit, first.commit);
+    const { bytes } = await store.exportDesign();
+    assert.equal(colorIn(bytes), 'teal');
+    assert.ok(unzip(bytes).get('typefaces/quay.woff2').equals(FONT));
+
+    await store.importDesign(design('plum'), { file: 'second.json' });
+    assert.equal((await store.standingDesign()).before.commit, first.commit);
+    assert.equal((await store.previousDesign()).saved.file, 'first.json');
+    assert.equal(colorOf(forgejo), 'teal');
+    assert.ok(forgejo.bytes('design/typefaces/quay.woff2').equals(FONT));
+  });
+
+  test('nor is one that nobody is known to have pushed', async () => {
+    const forgejo = siteWith();
+    forgejo.push({ 'design/design.json': THEIRS }, asEbba);
+    const store = storeOf(forgejo, { known: forgejo.known({ pushersOf: async () => ({}) }) });
+    assert.deepEqual(await store.standingDesign(), { now: { standard: true }, before: null, inUse: true });
+    assert.deepEqual(words(await store.previousDesign()), ['the site has had no other design to bring back']);
+  });
+
+  test('is saved again by the Admin who imports the same one, so that the site takes it as theirs', async () => {
+    const forgejo = siteWith();
+    const store = storeOf(forgejo);
+    await store.importDesign(design('teal', { logo: false }));
+    forgejo.push({ 'design/design.json': JSON.stringify({ konzilo: '0.45', values: { '--kz-page-background-light': 'plum' } }, null, 2).concat('\n') }, asEbba);
+    const { saved } = await store.importDesign(design('plum', { logo: false }), { file: 'plum.zip' });
+    assert.notEqual(saved.commit, null);
+    assert.equal((await store.standingDesign()).now.file, 'plum.zip');
+  });
+
+  test('or took away is taken away by the Admin who goes back to the default design', async () => {
+    const forgejo = siteWith();
+    const store = storeOf(forgejo);
+    await store.importDesign(design('teal', { logo: false }));
+    forgejo.push({ 'design/design.json': null, 'design/saved.json': null }, asEbba);
+    assert.equal((await store.standingDesign()).now.standard, undefined);
+    const { saved } = await store.previousDesign();
+    assert.equal(saved.standard, true);
+    assert.notEqual(saved.commit, null);
+    assert.equal((await store.standingDesign()).now.standard, true);
+    // And the way back is as before.
+    await store.previousDesign();
+    assert.equal(colorOf(forgejo), 'teal');
+  });
+});
+
+// An import writes the settings with the design's logo in them, as an Admin's, so it would else make an
+// Admin's change of whatever stood there.
+describe('settings somebody else pushed', () => {
+  const HELD = ['the site’s settings hold a change that is not known to be an Admin’s, so the site has not taken it; save the site settings as you want them, and try again'];
+  const own = { 'settings.json': text({ ...SETTINGS, logo: { src: '/media/own.svg' } }), 'media/own.svg': mark('navy') };
+  const pushed = (forgejo) => forgejo.push({ 'settings.json': text({ title: 'Theirs', logo: { src: '/media/theirs.svg' } }), 'media/theirs.svg': mark('crimson') }, { login: 'ebba' });
+
+  test('are not saved as an Admin\'s with a design\'s logo, and a design with none is imported beside them', async () => {
+    const forgejo = siteWith(own);
+    const store = storeOf(forgejo);
+    await store.importDesign(design('teal'));
+    pushed(forgejo);
+    assert.deepEqual(words(await store.importDesign(design('plum'))), HELD);
+    assert.deepEqual(words(await store.previousDesign()), HELD);
+    assert.equal(settingsOf(forgejo).title, 'Theirs');
+    assert.deepEqual((await store.importDesign(design('grey', { logo: false }))).saved.images, []);
+    // An Admin has looked at them.
+    forgejo.push({ 'settings.json': text({ title: 'Ours', logo: { src: '/media/own.svg' } }) });
+    assert.deepEqual((await store.importDesign(design('plum'))).saved.images, ['logo']);
+    assert.equal(settingsOf(forgejo).title, 'Ours');
+  });
+
+  test('are not made where somebody else took them away', async () => {
+    const forgejo = siteWith();
+    forgejo.push({ 'settings.json': null }, { login: 'ebba' });
+    assert.deepEqual(words(await storeOf(forgejo).importDesign(design('teal'))), HELD);
+  });
+
+  test('give an export no logo', async () => {
+    const forgejo = siteWith(own);
+    pushed(forgejo);
+    assert.equal(String(unzip((await storeOf(forgejo).exportDesign()).bytes).get('logo.svg')), mark('navy'));
+  });
+
+  test('are the site\'s where it took them as they are, whoever saved them', async () => {
+    const forgejo = siteWith(own);
+    pushed(forgejo);
+    const settings = createHash('sha256').update(forgejo.bytes('settings.json')).digest('hex');
+    const store = storeOf(forgejo, { known: forgejo.known({ built: () => ({ settings }) }) });
+    assert.equal(String(unzip((await store.exportDesign()).bytes).get('logo.svg')), mark('crimson'));
+    assert.deepEqual((await store.importDesign(design('teal'))).saved.images, ['logo']);
+  });
 });
 
 test('of two imports at the same moment one is whole after the other, never a mix', async () => {
@@ -388,6 +513,6 @@ test('makes the settings where the site has none, and refuses those it cannot re
   await storeOf(forgejo).importDesign(design('teal'));
   assert.equal(shows(forgejo, 'logo'), mark('teal'));
   const broken = siteWith({ 'settings.json': '{ "title": ' });
-  assert.deepEqual(words(await storeOf(broken).importDesign(design('teal'))), ['the site’s settings cannot be read, so the design’s logo has nowhere to go; save the site settings again from the editing tool']);
+  assert.deepEqual(words(await storeOf(broken).importDesign(design('teal'))), ['the site’s settings cannot be read, and the site’s logo and icon are kept there; save the site settings again from the editing tool']);
   assert.equal(broken.log().length, 1);
 });

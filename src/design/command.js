@@ -13,13 +13,13 @@ import { dockerOf, startOf } from '../archive/compose-project.js';
 import { Refusal } from '../archive/refusal.js';
 import { momentOf } from '../format/moment.js';
 import { reasonIn } from '../refusals.js';
-import { MOST_UNPACKED } from './zip.js';
+import { MOST_UNPACKED, TOO_LARGE } from './zip.js';
 
 // A design that is not taken, given or brought back, said in plain words.
 export class DesignRefusal extends Refusal {}
 
 // The largest file that is read: what a design may unpack to, and a zip's own words about its files.
-const MOST_READ = MOST_UNPACKED + 1024 * 1024;
+const MOST_READ = MOST_UNPACKED + 1_000_000;
 
 // A text that may hold what a file from outside calls itself, without what a terminal acts on.
 const plain = (text) => text.replace(/\p{C}/gu, '');
@@ -28,7 +28,9 @@ const refused = (head, refusals) => new DesignRefusal([`${head}:`, ...refusals.m
 const IMAGES = { logo: 'its logo', 'logo-dark': 'its logo for dark backgrounds', icon: 'its site icon' };
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 const FROM_NOW = 'from its next build, which begins now';
-const withImages = (said, images) => (images.length === 0 ? said : `${said}, and with it ${LIST.format(images.map((name) => IMAGES[name]))}`);
+const imagesIn = (images) => LIST.format(images.map((name) => IMAGES[name]));
+const keptImages = (images) => (images.length === 0 ? '' : `. The site keeps ${imagesIn(images)} as ${images.length === 1 ? 'it is, since the one from before is' : 'they are, since those from before are'} gone, from the site's history too`);
+const withImages = (said, images) => (images.length === 0 ? said : `${said}, and with it ${imagesIn(images)}`);
 
 /**
  * The design of the site in `folder`, as the command asks for it.
@@ -45,8 +47,8 @@ export function designOf({ folder, docker = dockerOf({ folder }), by, cwd = proc
     }
     const { volumes } = docker.project();
     const command = ['node', '/konzilo/src/archive/in-container.js', 'design', name, JSON.stringify(about)];
-    // What tells that a purge, a backup or an update holds the saves (step.js).
-    const marks = ['build-control:/control', 'backup-control:/backup-control'].map((one) => one.split(':')).map(([volume, at]) => `${volumes[volume]}:${at}:ro`);
+    // What tells that a purge, a backup or an update holds the saves, and who pushed what (step.js).
+    const marks = ['build-control:/control', 'backup-control:/backup-control', 'site-work:/work'].map((one) => one.split(':')).map(([volume, at]) => `${volumes[volume]}:${at}:ro`);
     return JSON.parse(docker.runService('seed', command, { input, volumes: marks }).trim().split('\n').at(-1));
   };
 
@@ -75,7 +77,7 @@ export function designOf({ folder, docker = dockerOf({ folder }), by, cwd = proc
         throw unreadable(error);
       });
       if (there.isDirectory()) throw new DesignRefusal(`${plain(file)} is a folder: name the design's zip, or its design.json`);
-      if (there.size > MOST_READ) throw refused(head, [{ name: 'refusal.design-zip-large', values: { most: MOST_UNPACKED / (1024 * 1024) } }]);
+      if (there.size > MOST_READ) throw refused(head, [TOO_LARGE]);
       const bytes = await readFile(at).catch((error) => {
         throw unreadable(error);
       });
@@ -98,7 +100,7 @@ export function designOf({ folder, docker = dockerOf({ folder }), by, cwd = proc
       const { saved, refusals } = step('previous', { by });
       if (refusals) throw refused('no design is brought back, and nothing is changed', refusals);
       const which = saved.standard ? 'Konzilo\'s default design ' : saved.file ? `the design before, ${plain(saved.file)}, ` : 'the design before ';
-      return [withImages(`the site has ${which}${FROM_NOW}`, saved.images)];
+      return [`${withImages(`the site has ${which}${FROM_NOW}`, saved.images)}${keptImages(saved.left ?? [])}`];
     },
   };
 }

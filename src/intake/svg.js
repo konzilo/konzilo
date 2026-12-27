@@ -26,20 +26,41 @@ function isInside(value) {
   return data !== null && still(data[1].toLowerCase(), data[2].replace(/\s/g, ''));
 }
 
+// What each url() in a piece of CSS leads to: as far as its parenthesis, or to the end where nothing
+// closes it, as a browser reads it. The text is gone through once, since a drawing may come from anyone.
+function* addressesIn(css) {
+  const opening = /url\(\s*/gi;
+  while (opening.exec(css) !== null) {
+    const from = opening.lastIndex;
+    const quoted = css[from] === '"' || css[from] === "'" ? css.indexOf(css[from], from + 1) : -1;
+    let after = quoted + 1;
+    while (quoted !== -1 && /\s/.test(css[after] ?? '')) after += 1;
+    if (quoted !== -1 && (after === css.length || css[after] === ')')) {
+      yield css.slice(from + 1, quoted);
+      opening.lastIndex = after;
+    } else {
+      const end = css.indexOf(')', from);
+      yield css.slice(from, end === -1 ? css.length : end);
+      opening.lastIndex = end === -1 ? css.length : end;
+    }
+  }
+}
+
 // A reference outside the file in a piece of CSS, or null.
 function cssReference(css) {
   if (/@import/i.test(css)) return '@import';
   if (/image-set\s*\(/i.test(css)) return 'image-set()';
-  for (const [, quoted, plain] of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi).map((match) => [match[0], match[1] ?? match[2], match[3]])) {
-    if (!isInside(quoted ?? plain ?? '')) return `url(${(quoted ?? plain ?? '').trim()})`;
-  }
+  for (const address of addressesIn(css)) if (!isInside(address)) return `url(${address.trim().slice(0, 60)})`;
   return null;
 }
 
-const proportioned = ({ width, height, viewBox }) => {
-  if (viewBox && /^\s*-?[\d.]+[\s,]+-?[\d.]+[\s,]+[\d.]*[1-9][\d.]*[\s,]+[\d.]*[1-9][\d.]*\s*$/.test(viewBox)) return true;
-  const number = /^\s*[\d.]*[1-9][\d.]*(?:px)?\s*$/;
-  return number.test(width ?? '') && number.test(height ?? '');
+// Whether a drawing says its proportions: by a viewBox of four numbers, or by a width and a height, the
+// size in either more than nothing.
+const isSize = (text) => /^[\d.]+$/.test(text) && /[1-9]/.test(text);
+const proportioned = ({ width = '', height = '', viewBox = '' }) => {
+  const box = viewBox.trim().split(/[\s,]+/);
+  if (box.length === 4 && box.slice(0, 2).every((text) => /^-?[\d.]+$/.test(text)) && box.slice(2).every(isSize)) return true;
+  return [width, height].every((given) => isSize(given.trim().replace(/px$/, '')));
 };
 
 // The drawing's size, from its viewBox, else its width and height: { width, height }.

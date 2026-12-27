@@ -236,8 +236,8 @@ export function sourceHistory({ forgejo, repository, token, pushesToken = token,
     },
 
     // Who pushed each of `commits`, { sha, date }, { [sha]: { moment, account } }, as saved() gives
-    // them, one made lately not waited for.
-    accountsOf: (commits) => saved(commits, { wait: false }),
+    // them, one made lately waited for a moment only where `wait` says so.
+    accountsOf: (commits, { wait = false } = {}) => saved(commits, { wait }),
 
     // The latest save of each file of `paths`, { [path]: { moment, account, settled } }, the moment
     // and the account as saved() gives them, a file no commit of the branch holds left out. A save

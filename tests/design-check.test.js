@@ -150,6 +150,20 @@ test('refuses a file of the design\'s own in the folder of those it takes from t
   assert.deepEqual(refusals({ assets: { logo: 'konzilo-defaults/a.svg' }, ...fill('url(a.svg)') }, files), []);
 });
 
+test('refuses a file of the design\'s own where Konzilo keeps one, in whatever letters, wherever it is named', () => {
+  const taken = ['saved.json', 'Saved.json', 'saved.json/a.svg', 'design.json/a.svg'];
+  for (const path of taken) assert.deepEqual(refusals({ assets: { typefaces: [{ family: 'Own Sans', weight: '400', upright: 'own.woff2', license: path }] } }, ['own.woff2', ...taken]), [`the design names ‘${path}’, where Konzilo keeps a file of its own; give the design’s file another name, and name it by that`]);
+  assert.deepEqual(names({ assets: { logo: 'saved.json/a.svg' } }, taken), ['refusal.design-kept']);
+  assert.deepEqual(names({ values: { '--kz-page-fill-light': 'url(design.json/a.svg)' } }, taken), ['refusal.design-kept']);
+  assert.deepEqual(names({ assets: { logo: 'saved.json.svg', icon: 'marks/saved.svg' } }, ['saved.json.svg', 'marks/saved.svg']), []);
+});
+
+test('refuses a file whose path is longer than a disk takes', () => {
+  const path = (length) => `marks/${'a'.repeat(length - 10)}.svg`;
+  assert.deepEqual(names({ assets: { logo: path(200) } }, [path(200)]), []);
+  assert.deepEqual(refusals({ assets: { logo: path(201) } }, [path(201)]), [`the design names a file by a path of more than 200 characters, ‘${path(201).slice(0, 200)}…’; give the file a shorter name, and name it by that`]);
+});
+
 test('names every fault of a design at once', () => {
   assert.deepEqual(checkDesign({ konzilo: 'x', values: { '--kz-a': 'red', '--kz-page-text-light': 'a;b' }, settings: { tabs: { 'rule-place': 'beside' } }, assets: { icon: 'icon.svg' } }).map(({ name }) => name), [
     'refusal.design-release', 'refusal.design-value-unknown', 'refusal.design-value-mark', 'refusal.design-setting-word', 'refusal.design-asset-missing',

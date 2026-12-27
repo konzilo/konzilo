@@ -45,7 +45,7 @@ function docker(answer, { running = true } = {}) {
   const asked = [];
   return {
     asked,
-    project: () => ({ name: 'harbour', site: 'harbour', volumes: { 'build-control': 'harbour_build-control', 'backup-control': 'harbour_backup-control' } }),
+    project: () => ({ name: 'harbour', site: 'harbour', volumes: { 'build-control': 'harbour_build-control', 'backup-control': 'harbour_backup-control', 'site-work': 'harbour_site-work' } }),
     compose: () => (running ? 'web\nforgejo\n' : 'web\n'),
     runService(service, command, options) {
       asked.push({ service, command, ...options });
@@ -65,7 +65,7 @@ test('an import hands the file on standard input to a container of the seed\'s, 
     service: 'seed',
     command: ['node', '/konzilo/src/archive/in-container.js', 'design', 'import', '{"file":"harbour.zip","by":"Ada Lind"}'],
     input: DESIGN,
-    volumes: ['harbour_build-control:/control:ro', 'harbour_backup-control:/backup-control:ro'],
+    volumes: ['harbour_build-control:/control:ro', 'harbour_backup-control:/backup-control:ro', 'harbour_site-work:/work:ro'],
   }]);
   assert.deepEqual(await asking(docker({ saved: { commit: 'c0ffee', images: [] } })).import('harbour.zip'), ['the site has the design harbour.zip from its next build, which begins now']);
   assert.deepEqual(await asking(docker({ saved: { commit: null, images: [] } })).import('harbour.zip'), ['the site has the design harbour.zip already, so nothing is changed']);
@@ -80,7 +80,7 @@ test('refuses, before anything is asked of the site, a file that is not there, o
   const site = docker({});
   await refused(asking(site).import('none.zip'), /none\.zip cannot be read: there is no such file$/);
   await refused(asking(site).import('.'), '. is a folder: name the design\'s zip, or its design.json');
-  writeFileSync(join(folder, 'large.zip'), Buffer.alloc(52 * 1024 * 1024));
+  writeFileSync(join(folder, 'large.zip'), Buffer.alloc(51_100_000));
   await refused(asking(site).import('large.zip'), /^large\.zip is not imported, and nothing is changed:\n.*50 MB/);
   await refused(asking(docker({}, { running: false })).import('harbour.zip'), 'Forgejo does not run, and it keeps the site\'s design: start the site with konzilo up, and ask again');
   await refused(asking(docker({}, { running: false }), { server: true }).previous(), /start the site with konzilo start, and ask again$/);
@@ -102,6 +102,8 @@ test('an export writes the design\'s zip where it is told, or beside the caller 
 test('the design before says which it is', async () => {
   const back = (saved) => asking(docker({ saved: { commit: 'c0ffee', images: [], ...saved } }), { by: 'Ada Lind' }).previous();
   assert.deepEqual(await back({ file: 'harbour.zip', images: ['logo'] }), ['the site has the design before, harbour.zip, from its next build, which begins now, and with it its logo']);
+  assert.deepEqual(await back({ file: null, left: ['logo', 'logo-dark'] }), ['the site has the design before from its next build, which begins now. The site keeps its logo and its logo for dark backgrounds as they are, since those from before are gone, from the site\'s history too']);
+  assert.deepEqual(await back({ file: null, left: ['icon'] }), ['the site has the design before from its next build, which begins now. The site keeps its site icon as it is, since the one from before is gone, from the site\'s history too']);
   assert.deepEqual(await back({ file: null }), ['the site has the design before from its next build, which begins now']);
   assert.deepEqual(await back({ standard: true }), ['the site has Konzilo\'s default design from its next build, which begins now']);
   await refused(asking(docker({ refusals: [{ name: 'refusal.design-first', values: {} }] })).previous(), 'no design is brought back, and nothing is changed:\n  the site has had no other design to bring back');
@@ -109,7 +111,7 @@ test('the design before says which it is', async () => {
 
 test('the step in the project imports, exports and brings back by the store', async () => {
   const forgejo = sourceForgejo({ 'settings.json': '{}' });
-  const step = (name, about, input) => designStep([name, ...(about ? [JSON.stringify(about)] : [])], { input: async () => input, store: { forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', get: forgejo.get, pause: async () => {} } });
+  const step = (name, about, input) => designStep([name, ...(about ? [JSON.stringify(about)] : [])], { input: async () => input, store: { forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', known: forgejo.known(), get: forgejo.get, pause: async () => {} } });
   const { saved } = await step('import', { file: 'harbour.zip', by: 'Ada Lind' }, DESIGN);
   assert.ok(saved.commit);
   assert.equal(forgejo.log()[0], 'Import the design harbour.zip\n\nImported by Ada Lind');

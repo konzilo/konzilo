@@ -20,8 +20,8 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 
 // The most bytes of a design's file, as it comes and as Konzilo writes it: many times those of a design
 // with all that a design tool keeps in it.
-const MOST_BYTES = 5 * 1024 * 1024;
-const tooLarge = () => refuse('refusal.design-large', { most: MOST_BYTES / 1024 / 1024 });
+export const MOST_BYTES = 5_000_000;
+const tooLarge = () => refuse('refusal.design-large', { most: MOST_BYTES / 1_000_000 });
 
 // The path of the design's file in a zip: the one nearest the top, since a zip may hold the design's
 // folder rather than what is in it.
@@ -69,12 +69,13 @@ function parsed(bytes) {
 }
 
 // Why the site's settings would not take an image as `asset`, or null: by the check they make of an
-// image an Admin chooses. `images`: the widths the site's description asks of one.
-async function imageProblem(asset, bytes, images) {
+// image an Admin chooses. `images`: the widths the site's description asks of one. `served`: that it is
+// served as it came, so that a drawing needs no optimising, which every build would do again.
+async function imageProblem(asset, bytes, images, served = false) {
   // Only where a design brings one, since the checks load the code that draws pictures.
   const { originalFacts } = await import('../intake/images.js');
   const { masterFor } = await import('../intake/hands.js');
-  const facts = await originalFacts(bytes);
+  const facts = await originalFacts(bytes, served && kindOf(bytes) === 'svg' ? bytes : null);
   return masterFor({ images: () => facts, site: { images } }, `/media/${asset}`, '', { icon: asset === 'icon', stem: asset }).reason ?? null;
 }
 
@@ -82,7 +83,7 @@ const ENDINGS = { '.svg': 'svg', '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg',
 
 async function pictureProblem(path, bytes) {
   if (ENDINGS[extname(path)] === undefined || kindOf(bytes) !== ENDINGS[extname(path)]) return refusal('refusal.design-picture', { file: path });
-  const why = await imageProblem('picture', bytes, null);
+  const why = await imageProblem('picture', bytes, null, true);
   return why === null ? null : refusal('refusal.design-image', { file: path, why });
 }
 
@@ -113,6 +114,10 @@ async function fileRefusals({ values = {}, assets = {} }, files, images) {
   return found.filter((one) => one !== null);
 }
 
+// The most faults told of at once: more than anyone puts right in one go, and few enough for a page.
+const MOST_TOLD = 200;
+const told = (refusals) => (refusals.length <= MOST_TOLD ? refusals : [...refusals.slice(0, MOST_TOLD), refusal('refusal.design-more', { more: { number: refusals.length - MOST_TOLD } })]);
+
 /**
  * A design, checked, as the release that runs reads it.
  * @param {Buffer} file The design's file.
@@ -121,7 +126,8 @@ async function fileRefusals({ values = {}, assets = {} }, files, images) {
  *   runs and the steps before it, as steps.js has them; and the widths the site's description asks of
  *   an image, `{ smallestWidth, displayWidth }`.
  * @returns {Promise<{ design: object, files: Map<string, Buffer> } | { refusals: { name: string, values: object }[] }>}
- *   The design and the files it names, or every fault there is.
+ *   The design and the files it names, or every fault there is, the first two hundred of them and how
+ *   many more there are.
  */
 export async function checkedDesign(file, files, { runs = runningRelease(), steps = DESIGN_STEPS, images = null } = {}) {
   try {
@@ -132,7 +138,7 @@ export async function checkedDesign(file, files, { runs = runningRelease(), step
     const faults = checkDesign(design, files.keys());
     // The files of a design whose own file has a fault are looked at as far as it names them.
     const broken = await fileRefusals(readable ? namedOnly(design, files) : {}, files, images);
-    if (faults.length + broken.length > 0) return { refusals: [...faults, ...broken] };
+    if (faults.length + broken.length > 0) return { refusals: told([...faults, ...broken]) };
     // Each part on a line of its own takes many times the room of all on one.
     if (Buffer.byteLength(designText(inOrder(design))) > MOST_BYTES) tooLarge();
     return { design, files: new Map(filesNamed(design).map((path) => [path, files.get(path)])) };

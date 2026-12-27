@@ -13,8 +13,10 @@ const pointer = (bytes) => Buffer.from(`version https://git-lfs.github.com/spec/
  * @param {Record<string, string | Buffer>} files The files of the first commit.
  * @returns A stand-in: `get`, in the place of fetch; `files()`, the branch's files as text;
  *   `bytes(path)`; `push(changes, about)`, a commit of someone else's, `null` for a file removed;
- *   `log()`, the messages, and `commits()`, the commits, newest first; and `before(times, act)`,
- *   which acts just before the next saves are taken, as many as `times`.
+ *   `log()`, the messages, and `commits()`, the commits, newest first; `before(times, act)`, which
+ *   acts just before the next saves are taken, as many as `times`; and `known(more)`, what a design's
+ *   store is told of who pushed what, as Forgejo's feed has it, where Ada and the instance's account
+ *   are the Admins and no build has been made.
  */
 export function sourceForgejo(files = {}) {
   const commits = [];
@@ -100,11 +102,12 @@ export function sourceForgejo(files = {}) {
       return answer(200, commits.slice(not + 1, from + 1).reverse().slice(0, Number(url.searchParams.get('limit'))).map(({ sha }) => ({ sha })));
     }
     if (path === '/commits') {
-      // A file's commits, or every one that changed a file of a folder, as Git lists them by a path.
+      // Every commit, or a file's, or each that changed a file of a folder, as Git lists them by a path.
       const asked = url.searchParams.get('path');
       const below = (tree) => new Map([...tree ?? []].filter(([one]) => one === asked || one.startsWith(`${asked}/`)));
       const alike = (one, other) => one.size === other.size && [...one].every(([at, bytes]) => same(bytes, other.get(at)));
-      const changed = commits.filter((one, index) => !alike(below(one.tree), below(commits[index - 1]?.tree))).reverse();
+      const upTo = commits.findIndex(({ sha }) => sha === url.searchParams.get('sha'));
+      const changed = (upTo === -1 ? commits : commits.slice(0, upTo + 1)).filter((one, index) => asked === null || !alike(below(one.tree), below(commits[index - 1]?.tree))).reverse();
       if (changed.length === 0) return answer(404);
       const [limit, page] = [Number(url.searchParams.get('limit')), Number(url.searchParams.get('page') ?? 1)];
       return answer(200, changed.slice((page - 1) * limit, page * limit).map((one) => ({
@@ -133,6 +136,12 @@ export function sourceForgejo(files = {}) {
     bytes: (path) => head().tree.get(path),
     log: () => commits.map(({ message }) => message).reverse(),
     commits: () => commits.map(({ sha }) => sha).reverse(),
+    known: (more = {}) => ({
+      pushersOf: async (saves) => Object.fromEntries(saves.map(({ sha }) => [sha, commits.find((one) => one.sha === sha)?.login ?? null])),
+      admins: async () => ['konzilo', 'ada'],
+      built: () => null,
+      ...more,
+    }),
     before: (times, act) => {
       between = { times, act };
     },

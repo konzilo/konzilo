@@ -264,7 +264,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
     violationsPage({ store, adminOf }),
     feedsPage({ store, feeds, site, record: () => control.record(), adminOf, now, warn }),
     sourcesPage({ store, sources, site, record: () => control.record(), adminOf, personOf: (credential) => personOf(credential), now, since: started }),
-    designPage({ forgejo, repository, token, site, record: () => control.record(), accountsOf: (commits) => history.accountsOf(commits), adminOf, personOf: (credential) => personOf(credential), purging: () => purge.holds(), get, warn, ...designs }),
+    designPage({ forgejo, repository, token, rolesToken, site, record: () => control.record(), accountsOf: (commits, options) => history.accountsOf(commits, options), adminOf, personOf: (credential) => personOf(credential), purging: () => purge.holds(), get, warn, ...designs }),
     privacyTextsPage({ store, site, forms, releases, notFound: notFound !== null, personalShares: async () => (shareLinksOf ? shareLinksOf.privacyFigures() : null), mailStart: mailbox?.start, adminOf, now, warn }),
   ];
 

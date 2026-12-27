@@ -9,9 +9,10 @@ import { test } from 'node:test';
 
 import { CATALOGUES } from '../src/catalogues.js';
 import { checkDesign } from '../src/design/check.js';
+import { readerApart } from '../src/design/read-apart.js';
 import { checkedDesign, readDesign } from '../src/design/read.js';
 import { designStore } from '../src/design/store.js';
-import { MOST_FILES, MOST_UNPACKED, zipFiles } from '../src/design/zip.js';
+import { MOST_FILES, zipFiles } from '../src/design/zip.js';
 import { reasonIn } from '../src/refusals.js';
 import { sourceForgejo } from './lib/source-forgejo.js';
 
@@ -41,16 +42,21 @@ function altered(bytes, at, ...set) {
 // A site's design in its source, and what is asked of it.
 const site = (files, ask, options = {}) => async () => {
   const forgejo = sourceForgejo(files);
-  return (await ask(designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', get: forgejo.get, pause: async () => {}, ...options }))).refusals;
+  const store = designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', known: forgejo.known(), get: forgejo.get, pause: async () => {}, ...options });
+  return (await ask(store, forgejo)).refusals;
 };
-const withLogo = zip(['design.json', text({ assets: { logo: 'mark.svg' } })], ['mark.svg', MARK]);
+const withLogo = () => zip(['design.json', text({ assets: { logo: 'mark.svg' } })], ['mark.svg', MARK]);
+// A drawing with a style for each of its many parts, which its optimiser takes a while to compare.
+const intricate = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><style>${Array.from({ length: 20_000 }, (_, at) => `.a${at}{fill:red}`).join('')}</style>${Array.from({ length: 20_000 }, (_, at) => `<path class="a${at}" d="M0 0L${at} 1L2 ${at}z"/>`).join('')}</svg>`;
 
 // Each refusal by the words' key in its area: what makes it, and the values it carries.
 const cases = {
   'design-shape': [read('no design'), {}],
   'design-json': [read('{\n"konzilo" 1}'), { line: 2 }],
   'design-release': [checked({ konzilo: '0.45.1' }), {}],
-  'design-large': [read(text({ tool: { kept: 'a'.repeat(5 * 1024 * 1024) } })), { most: 5 }],
+  'design-large': [read(text({ tool: { kept: 'a'.repeat(5_000_000) } })), { most: 5 }],
+  'design-heavy': [async () => (await readerApart({ within: 1_000 }).readDesign(zip(['design.json', text({ assets: { logo: 'mark.svg' } })], ['mark.svg', intricate]), { runs: '0.45' })).refusals, {}],
+  'design-more': [read(text({ values: Object.fromEntries(Array.from({ length: 250 }, (_, at) => [`--kz-nothing-${at}`, 'red'])) })), { more: { number: 50 } }],
   'design-newer': [read(text({ konzilo: '0.46' })), { needs: '0.46', runs: '0.45' }],
   'design-part': [checked({ colours: {} }), { part: 'colours' }],
   'design-object': [checked({ values: [] }), { part: 'values' }],
@@ -79,6 +85,8 @@ const cases = {
   'design-asset-path': [checked({ assets: { logo: '../a.png' } }), { asset: 'logo', given: '../a.png' }],
   'design-asset-missing': [checked({ assets: { logo: 'a.png' } }), { asset: 'logo', given: 'a.png' }],
   'design-folder': [checked({ assets: { logo: 'konzilo-default/a.png' } }, ['konzilo-default/a.png']), { folder: 'konzilo-default' }],
+  'design-kept': [checked({ assets: { logo: 'saved.json/a.png' } }, ['saved.json/a.png']), { file: 'saved.json/a.png' }],
+  'design-path-long': [checked({ assets: { logo: `${'a'.repeat(200)}.png` } }), { file: `${'a'.repeat(200)}…`, most: 200 }],
   'design-typeface-lacks': [checked({ assets: { typefaces: [{ family: 'Quay', weight: '400', upright: 'quay.woff2' }] } }, ['quay.woff2']), { typeface: 'Quay', key: 'license' }],
   'design-typeface-unknown': [face({ source: 'x' }), { typeface: 'Quay', key: 'source' }],
   'design-typeface-value': [face({ weight: 'bold' }), { typeface: 'Quay', key: 'weight', given: 'bold' }],
@@ -88,19 +96,23 @@ const cases = {
   'design-picture': [brought({ values: { [VALUE]: 'url(a.html)' } }, { 'a.html': MARK }), { file: 'a.html' }],
   'design-font': [brought({ assets: { typefaces: [FACE] } }, { 'quay.woff2': 'no font', 'OFL.txt': 'OFL' }), { file: 'quay.woff2' }],
   'design-license': [brought({ assets: { typefaces: [{ ...FACE, license: 'OFL.html' }] } }, { 'quay.woff2': 'no font', 'OFL.html': 'OFL' }), { file: 'OFL.html' }],
-  'design-zip-damaged': [read(withLogo.subarray(0, 100)), {}],
+  'design-zip-damaged': [read(withLogo().subarray(0, 100)), {}],
   'design-zip-locked': [read(altered(zip(['design.json', '{}']), 8, 1)), {}],
   'design-zip-packing': [read(altered(zip(['design.json', '{}']), 10, 14)), { file: 'design.json' }],
   'design-zip-outside': [read(zip(['../design.json', '{}'])), { file: '../design.json' }],
   'design-zip-link': [read(altered(zip(['design.json', '{}']), 40, 0xff, 0xa1)), { file: 'design.json' }],
   'design-zip-twice': [read(zip(['design.json', '{}'], ['design.json', '{}'])), { file: 'design.json' }],
   'design-zip-many': [read(zip(...Array.from({ length: MOST_FILES + 1 }, (_, index) => [`${index}.txt`]))), { most: MOST_FILES }],
-  'design-zip-large': [async () => read(zip(['a.txt', Buffer.alloc(MOST_UNPACKED + 1)]))(), { most: 50 }],
+  'design-zip-large': [async () => read(zip(['a.txt', Buffer.alloc(50_000_001)]))(), { most: 50 }],
   'design-zip-none': [read(zip(['mark.svg', MARK])), { file: 'design.json' }],
   'design-zip-several': [read(zip(['a/design.json', '{}'], ['b/design.json', '{}'])), null],
-  'design-settings': [site({ 'settings.json': '{' }, (store) => store.importDesign(withLogo)), {}],
-  'design-purge': [site({}, (store) => store.importDesign(withLogo), { paused: () => true }), {}],
-  'design-held': [site({}, (store) => store.importDesign(withLogo), { held: () => true }), {}],
+  'design-settings': [site({ 'settings.json': '{' }, (store) => store.importDesign(withLogo())), {}],
+  'design-purge': [site({}, (store) => store.importDesign(withLogo()), { paused: () => true }), {}],
+  'design-held': [site({}, (store) => store.importDesign(withLogo()), { held: () => true }), {}],
+  'design-settings-held': [site({}, (store, forgejo) => {
+    forgejo.push({ 'settings.json': '{}' }, { login: 'ebba' });
+    return store.importDesign(withLogo());
+  }), {}],
   'design-first': [site({ 'settings.json': '{}' }, (store) => store.previousDesign()), {}],
   'design-moved': [site({ 'design/design.json': text({}) }, (store) => store.previousDesign({ from: 'another' })), {}],
 };
@@ -130,6 +142,6 @@ for (const [key, [make, values]] of Object.entries(cases)) {
 }
 
 test('gives no refusal of a design by a name the catalogues lack', () => {
-  const code = ['check', 'read', 'store', 'zip'].map((module) => readFileSync(new URL(`../src/design/${module}.js`, import.meta.url), 'utf8')).join('\n');
+  const code = ['check', 'read', 'read-apart', 'store', 'zip'].map((module) => readFileSync(new URL(`../src/design/${module}.js`, import.meta.url), 'utf8')).join('\n');
   assert.deepEqual([...new Set([...code.matchAll(/'(refusal\.[a-z-]+)'/g)].map(([, name]) => name))].filter((name) => CATALOGUES.en[name] === undefined), []);
 });

@@ -135,13 +135,13 @@ export async function branchHead(ask, branch) {
   return typeof head === 'string' ? head : null;
 }
 
-// The files of a repository as the commit `head` left them, each { path, version }, `version` the
-// ID of its contents, read page after page. `ask(path)` as commitsFrom() has it.
+// The files of a repository as the commit `head` left them, each { path, version, size }, `version` the
+// ID of its contents and `size` how many bytes they are, read page after page. `ask(path)` as commitsFrom() has it.
 export async function filesAt(ask, head) {
   const files = [];
   for (let page = 1; ; page += 1) {
     const { tree, truncated } = await (await ask(`/git/trees/${encodeURIComponent(head)}?recursive=true&per_page=1000&page=${page}`)).json();
-    for (const { path, type, sha } of tree ?? []) if (type === 'blob') files.push({ path, version: sha });
+    for (const { path, type, sha, size } of tree ?? []) if (type === 'blob') files.push({ path, version: sha, size });
     if (!truncated) return files;
   }
 }

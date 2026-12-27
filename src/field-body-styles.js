@@ -32,6 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fileFinder, pageImports, stylesheetsAt } from './astro/body-styles.js';
 import { DRAWING } from './astro/drawn-design.js';
 import { TABLE_CAPTION_ATTRIBUTE, TABLE_NOTE_ATTRIBUTE, TEXT_ROOT } from './cms/body/text-root.js';
+import { withAddresses } from './design/css-value.js';
 
 // The class on the field's text, where the site's selectors match, and a table's caption in it.
 const ROOT = `.${TEXT_ROOT}`;
@@ -271,24 +272,27 @@ const TYPES = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf',
 };
-const URL_IN = /url\(\s*(['"]?)(.*?)\1\s*\)/gi;
+
+// What may name a file, however it is written: a function that leads somewhere, or an escape, which may
+// write one.
+const MAY_LEAD = /(?:url|src|image|image-set)\(|\\/i;
 
 // Each address a declaration names as a file the stylesheet holds: what is already one, and a
 // file of the site's public folder or of its design, which `publicFile(address)` gives the bytes
-// of; false where it names anything else, which the field cannot load.
+// of; null where it names anything else, which the field cannot load.
 function heldValue(value, publicFile) {
   let held = true;
-  const next = value.replace(URL_IN, (whole, quote, address) => {
-    if (/^(?:data|blob):/i.test(address)) return whole;
+  const next = withAddresses(value, (address) => {
+    if (/^(?:data|blob):/i.test(address)) return null;
     const bytes = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(address) ? null : publicFile(address);
     if (bytes === null) {
       held = false;
-      return whole;
+      return null;
     }
     const type = TYPES[extname(address.replace(/[?#].*$/s, '')).toLowerCase()] ?? 'application/octet-stream';
-    return `url("data:${type};base64,${Buffer.from(bytes).toString('base64')}")`;
+    return `data:${type};base64,${Buffer.from(bytes).toString('base64')}`;
   });
-  return held ? next : false;
+  return held ? next : null;
 }
 
 // The stylesheet `css`, as Vite built it, as the field takes it. `postcss` reads it: the site's,
@@ -300,9 +304,9 @@ export function fieldStyles(css, { postcss, publicFile = () => null }) {
     if (['import', 'charset'].includes(rule.name.toLowerCase())) rule.remove();
   });
   root.walkDecls((declaration) => {
-    if (!/url\(/i.test(declaration.value)) return;
+    if (!MAY_LEAD.test(declaration.value)) return;
     const held = heldValue(declaration.value, publicFile);
-    if (held === false) declaration.remove();
+    if (held === null) declaration.remove();
     else declaration.value = held;
   });
   const step = mostIds(root) + 1;

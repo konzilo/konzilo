@@ -773,6 +773,9 @@ function assemble(run, datasets) {
     warnings: run.warnings,
     keep: [...keep].sort(),
     ledger: updated,
+    // What the site has taken of an Admin's, by which its design's store tells a design of the site's
+    // from another's (src/design/store.js): each design's mark, and the hash of the settings.
+    design: { taken: updated.design?.taken ?? [], settings: updated.files['settings.json'] ?? null },
     posts: [...source.posts.filter((post) => !post.gone).map((post) => ({
       file: ownOf(post).path,
       id: post.id,
