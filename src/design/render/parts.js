@@ -374,11 +374,22 @@ function headingBelow(html, ctx, at) {
   return `${html.slice(0, start)}${band}${html.slice(start + inner.length)}`;
 }
 
+// `html` without the breadcrumbs of a hero that has the page's breadcrumbs above it already, in the title band or another
+// hero, or in the article's opening, `above`. Those a body holds anywhere else stand where they are written.
+function heroBreadcrumbs(html, above = false) {
+  if (!html.includes('kz-breadcrumbs') || !html.includes('kz-hero')) return html;
+  const all = allElements(html);
+  const heroes = all.filter(isHero);
+  const again = all.filter((one) => one.name === 'nav' && hasClass(one, 'kz-breadcrumbs'))
+    .filter((nav, index) => (above || index > 0) && heroes.some((hero) => nav.start > hero.start && nav.end <= hero.end));
+  return again.reduceRight((left, { start, end }) => left.slice(0, start) + left.slice(end), html);
+}
+
 /**
  * A body as the design's bands, from what the core drew of it: each hero and section as it is, every run of other
  * blocks at its top in a section of its own; the title band first where the body opens with no hero; and the page's H1
  * under the hero where the design puts it there. The page has one H1: the title band's where there is one, and else the
- * first hero's or the one under it (heroLevels()).
+ * first hero's or the one under it (heroLevels()). No hero shows the breadcrumbs a second time (heroBreadcrumbs()).
  * @param {string} html The body, as `<Body>` drew it.
  * @param {object} ctx The page's context.
  * @param {{ title?: boolean, metaLine?: Array }} [options] `title` false leaves the title band out, for a template that
@@ -407,8 +418,8 @@ export function pageBody(html, ctx, { title = true, metaLine = [] } = {}) {
   if (first && isHero(first)) {
     const line = metaLineHtml(metaLine);
     if (line) out.splice(1, 0, looseSection(line, ctx));
-  } else if (title) return heroLevels([titleBand(ctx, { metaLine }), ...out].join('\n'));
-  const bands = out.join('\n');
+  } else if (title) return heroLevels(heroBreadcrumbs([titleBand(ctx, { metaLine }), ...out].join('\n')));
+  const bands = heroBreadcrumbs(out.join('\n'));
   const at = topElements(bands).findIndex(isHero);
   const below = ctx.design.settings.hero.h1 === 'below';
   // A hero within a part has the H1 only where none stands in a band of its own, and never under it.
@@ -527,7 +538,7 @@ export function articleOpening(ctx, { data = {}, eyebrow, picture, metaLine = []
  */
 export function articleBody(html, ctx, { label = ctx.words.articleMenu, menu = true, aside, loader = '' } = {}) {
   // The headline is the page's H1, which its opening draws.
-  const source = heroLevels(withTableRuns(html));
+  const source = heroLevels(heroBreadcrumbs(withTableRuns(html), true));
   const elements = topElements(source);
   const stops = [];
   let flow = '';

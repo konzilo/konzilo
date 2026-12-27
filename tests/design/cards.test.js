@@ -22,7 +22,7 @@ const cards = (...given) => `<div class="kz-card-grid kz-cards">${given.join('')
 const card = (id, html) => html.replace('<article ', `<article id="${id}" `);
 const markup = `<section class="kz-band kz-section"><div class="kz-band-content"><div class="kz-section-body kz-body-text">
     <p>A paragraph with <a id="body-link" href="#c">a link of its own</a>.</p><div id="loop-rows">${rowsHtml(posts, { dates: [null, null] })}</div><div id="loop-cards">${cards(...posts.map((post) => teaserCard(post)))}</div></div></div></section>
-    <div id="grouped">${titleBand(pageContext({ design: testDesign(), title: 'A walk by the river' }), { eyebrow: 'Field notes', deck: 'Where the path meets the water.', trail: false })}</div>
+    <div id="grouped">${titleBand(pageContext({ design: testDesign(), title: 'A walk by the river' }), { eyebrow: 'Field notes', deck: 'Where the path meets the water.', breadcrumbs: false })}</div>
     <section class="kz-band"><div class="kz-band-content">${cards(
       card('eyebrowed', teaserCard(teaser('A walk by the river', '#d', { label: 'Field notes', text: 'Where the path meets the water.' }))),
       card('linked', teaserCard(teaser('Plans', '#e', { text: 'Where this page leads.' }))),

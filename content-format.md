@@ -885,7 +885,7 @@ Konzilo has components of its own, which every site has without declaring them: 
 
 | Component | Written as | Its settings |
 |---|---|---|
-| An opening, with the page's heading | `:::hero` | `surface`, `height`, `logoColors` |
+| A hero, with the page's heading | `:::hero` | `surface`, `height`, `logoColors` |
 | A section | `:::section` | `surface`, `anchor`, `body`, `align`, `type` |
 | A fact box | `:::aside` | `anchor` |
 | A callout, a message a reader should not miss | `:::callout` | `status`, `style` |
@@ -901,6 +901,8 @@ Konzilo has components of its own, which every site has without declaring them: 
 | Breadcrumbs, the page's place on the site | `::breadcrumbs` | |
 
 The first eleven are containers, which hold blocks: each an element the type takes, images and other components among them, with a blank line after the opening fence and before the closing one, and a fence one colon longer than the longest fence inside it. The last three are leaves, on a line of their own, and the label of `eyebrow` and `small` holds the inline elements of a heading. A setting at its default is left out, and the others are written in the order above. Konzilo's declarations, `src/format/konzilo-components.json`, hold each setting's values and the reasons a component is refused for what it holds, such as cards with no heading to begin a card at.
+
+`::breadcrumbs` in a hero shows nothing where the page has its breadcrumbs above it already, over its title or in a hero before it.
 
 A callout's first heading is its title. Its `status` is `info`, the default, `success`, `warning` or `error`, and its `style` `filled`, the default, or `outlined`; a callout with no heading is titled by its status. A sidenote belongs to the block before it, and holds paragraphs, with a heading first where it has one, and no other block. Any other is refused, naming the block to move out of it.
 

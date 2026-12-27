@@ -118,7 +118,7 @@ export const designStyles = (design) => [designCss(design), fileOf('./css/surfac
  *   - `scripts`, the addresses the page serves the frame's scripts at, `{ footerFit, scrollTimeline, scrollState }`, of
  *     frame/footer-fit.js, frame/scroll-timeline-polyfill.js and frame/scroll-state-polyfill.js. One left out is not
  *     loaded.
- * @param {object} [page] What pageContext() takes besides the design, `title`, which an opening draws as the page's
+ * @param {object} [page] What pageContext() takes besides the design, `title`, which a hero draws as the page's
  *   heading, `breadcrumbs`, `siteName`, `search`, `language`, `timeZone`, `texts` and the rest, and for a body:
  *   - `titleBand`, false for a body with no title over it where it has no opening;
  *   - `picture(address)`, the attributes of a picture of the body's as it is served, such as `{ src, srcset, sizes, width,

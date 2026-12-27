@@ -41,10 +41,10 @@
 // rule concerns: a link's note, a pager or an embed's panel, anywhere on the
 // page. The rule hides the notes, the line and the address an embed's panel
 // keeps for paper once its player is in on screen, and so from assistive
-// technology, and the pager on paper, so that a site without a design
-// system's styles shows none of them on screen and prints no pager. It goes
-// at the end of the head, or, where the page's source has no head, right
-// before the first thing it concerns. The design system draws them on paper.
+// technology, and the pager on paper, so that a page without Konzilo's
+// stylesheets shows none of them on screen and prints no pager. It goes at the
+// end of the head, or, where the page's source has no head, right before the
+// first thing it concerns. Konzilo's stylesheets draw them on paper.
 // A page that holds none of it is given back as it came; and so is a page
 // that already holds what this writes.
 //

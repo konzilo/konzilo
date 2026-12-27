@@ -70,7 +70,7 @@ test('with the text at the bottom of a picture, the overlay is whole from the to
     assert.ok(Math.max(...shot.inside) <= opacity + 0.01, `${label}: nowhere stronger than tested`);
     near(shot.at(shot.heading - reach / 2), opacity / 2, 0.02, `${label}: half of it halfway up the reach`);
     near(shot.at(shot.heading - reach - 3), 0, 0.01, `${label}: and the picture is clear above the reach`);
-    assert.ok(shot.at(shot.textTop + 4) < opacity - 0.01, `${label}: the trail above the heading stands in the fade, at ${shot.at(shot.textTop + 4).toFixed(3)}`);
+    assert.ok(shot.at(shot.textTop + 4) < opacity - 0.01, `${label}: the breadcrumbs above the heading stand in the fade, at ${shot.at(shot.textTop + 4).toFixed(3)}`);
   }
 });
 

@@ -1,4 +1,4 @@
-// Questions and answers a template draws (ADR 0090): a template, or a design's component, hands the
+// Questions and answers a template draws (ADR 0090): a template, or a component of the site's, hands the
 // core the questions it draws outside the body by Questions.astro, and the page's one graph holds
 // them with the body's in one FAQPage, in the page's order: a template's after the body's, unless
 // it says that they stand before the body, and those of several in the order they stand. A
@@ -22,7 +22,7 @@ const integration = join(core, 'src/astro/index.js');
 const site = {
   language: 'en_GB',
   timeZone: 'Europe/Stockholm',
-  // A component that holds questions and answers, as Konzilo Design's accordion does.
+  // A component that holds questions and answers, as Konzilo's accordion does.
   components: { 'site-faq': { label: 'Questions', form: 'container', body: 'blocks', questions: true } },
   types: {
     info: { label: 'Information', plural: 'Information', collection: 'info', address: '/{slug}/', elements: ['paragraph', 'heading', 'site-faq'], structuredDataTypes: ['WebPage'] },
