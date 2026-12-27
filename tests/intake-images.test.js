@@ -386,6 +386,7 @@ describe('an SVG', () => {
     assert.deepEqual(await sizeOf(`<!-- <svg width="5" height="7"> -->${opened} viewBox="0 0 90 40"><rect width="1" height="1"/></svg>`), [90, 40]);
     assert.deepEqual(await sizeOf(`${opened} aria-label="a > b" viewBox="0,0,90.5,40"><rect width="1" height="1"/></svg>`), [90.5, 40]);
     assert.deepEqual(await sizeOf(`${opened} width="30px" height="20"><rect width="1" height="1"/></svg>`), [30, 20]);
+    assert.deepEqual(await sizeOf(`${opened} width="30" height="20" xmlns:tool="https://tool.example/" tool:width="4"><rect width="1" height="1"/></svg>`), [30, 20]);
     assert.deepEqual(await sizeOf(`${opened} viewBox="0 0 none 5" width="30" height="20"><rect width="1" height="1"/></svg>`), [30, 20]);
   });
 

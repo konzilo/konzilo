@@ -174,5 +174,5 @@ function checkedRoot(bytes) {
   }
   parser.close();
   if (root?.local !== 'svg') refuse(part('root'));
-  return Object.fromEntries(Object.values(root.attributes).map((attribute) => [attribute.local, attribute.value]));
+  return Object.fromEntries(Object.values(root.attributes).map(({ name, value }) => [name, value]));
 }
