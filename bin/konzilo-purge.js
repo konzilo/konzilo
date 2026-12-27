@@ -4,7 +4,8 @@
 // but the purge, or the search for a passage, the service asks for in the folder the two of them
 // alone share, and sleeps until one is asked for. It holds the builds back by the folder it shares
 // with the builder, and hands the backup each purge once it is done, in the folder the two of them
-// alone share, for each destination's record of purges (ADR 0099). It finds Forgejo, its credential
+// alone share, for each destination's record of purges (ADR 0099). For its one push that rewrites the
+// source it holds what people save, as a backup does (src/purge/lifted.js). It finds Forgejo, its credential
 // and the folder it works in where the arrangement says (src/arrangement.js).
 //
 // `again`, run by `konzilo restore` in a container of its own once a site is restored from a
@@ -21,7 +22,7 @@ import { purgesRecord } from '../src/backup/purges.js';
 import { buildControl } from '../src/build/record.js';
 import { heldIn, makeAgain, sayMadeAgain } from '../src/purge/again.js';
 import { isPurgeId, purgeControl } from '../src/purge/control.js';
-import { forgejoPurge, forgejoSearch } from '../src/purge/forgejo.js';
+import { forgejoPurge, forgejoSearch, mendAfterStop } from '../src/purge/forgejo.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 
 const { forgejo: FORGEJO, secrets, work } = arrangement();
@@ -38,6 +39,8 @@ if (process.argv[2] === 'again') {
 }
 
 const control = buildControl('/control');
+// Where the web server looks whether to hold what people save (src/purge/hold.js).
+const HOLDS = '/backup-control';
 const token = readFileSync(join(secrets, 'token'), 'utf8').trim();
 
 // Each purge made, handed to the backup as a file of its own, written whole before it is named.
@@ -57,7 +60,8 @@ process.on('SIGTERM', () => {
 await purgeOnRequest({
   control,
   purgeControl: purgeControl('/purge-control'),
-  purge: forgejoPurge({ forgejo: FORGEJO, repository, token, work, control }),
+  purge: forgejoPurge({ forgejo: FORGEJO, repository, token, work, holds: HOLDS, control }),
+  mend: mendAfterStop({ forgejo: FORGEJO, repository, token, work, holds: HOLDS }),
   search: forgejoSearch({ forgejo: FORGEJO, repository, token, work }),
   made: handOver,
   going: () => !stopping,

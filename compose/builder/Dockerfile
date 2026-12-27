@@ -77,8 +77,9 @@ COPY compose/builder/image-packages.js compose/builder/image-packages.js
 COPY compose/builder/site-copy.js compose/builder/site-copy.js
 # A volume takes its first owner from the folder it is mounted on.
 RUN mkdir -p /state /work /public /admin-config /control /thumbnails /preview-secret /builder-secret /editors-secret /typesense-secret /search-route /service-data /not-found /not-found-log /searches /searches-log /purge-secret /purge-control /accounts-secret /accounts-control /sources-control /share-releases /secret && chown 1000:1000 /state /work /public /admin-config /control /thumbnails /preview-secret /builder-secret /editors-secret /typesense-secret /search-route /service-data /not-found /not-found-log /searches /searches-log /purge-secret /purge-control /accounts-secret /accounts-control /sources-control /share-releases /secret
-# Where `purge` hands the backup each purge made (ADR 0099).
-RUN mkdir -p /purges-made && chown 1000:1000 /purges-made
+# Where `purge` hands the backup each purge made (ADR 0099), and where it holds the saves as it pushes
+# (ADR 0078).
+RUN mkdir -p /purges-made /backup-control && chown 1000:1000 /purges-made /backup-control
 # Where `person`, the one container of a local copy on Linux that runs as the developer, copies the
 # site and its passwords for the services (compose/person.yaml). It writes there by the containers'
 # group, 1000, and whatever it makes there is that group's, whichever user it runs as.

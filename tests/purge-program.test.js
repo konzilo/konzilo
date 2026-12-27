@@ -27,13 +27,14 @@ const controlOf = ({ built = true } = {}) => {
 };
 
 // Runs the program until it has looked `looks` times with nothing to do.
-const running = async (control, purge, { looks = 1, during = () => {}, search = async () => ({}), made = () => {} } = {}) => {
+const running = async (control, purge, { looks = 1, during = () => {}, search = async () => ({}), mend, made = () => {} } = {}) => {
   let left = looks;
   await purgeOnRequest({
     control,
     purgeControl: control,
     purge,
     search,
+    mend,
     made,
     now: () => new Date('2026-11-26T10:00:00Z'),
     warn: () => {},
@@ -332,6 +333,26 @@ describe('the purge\'s program', () => {
     });
     assert.deepEqual(seen, [{ mark: '', after: 2 }], 'once the collection let go, under its own mark');
     assert.deepEqual(control.purgeState(), { id: 'p20', state: 'done', at: '2026-11-26T10:00:00.000Z', entry: { path: 'articles/aaaaaaaaaaaa.md' } });
+  });
+
+  test('has what a program stopped before it left put right as it starts, before it takes any purge, and starts where that cannot be done', async () => {
+    const control = controlOf();
+    control.askPurge({ id: 'p22', path: 'articles/aaaaaaaaaaaa.md' });
+    control.takeUpPurge();
+    control.writeProgress({ id: 'p22', request: { id: 'p22', path: 'articles/aaaaaaaaaaaa.md' }, steps: ['planned'], planned: { before: {}, after: {} }, lifting: true });
+    const did = [];
+    await running(control, async (request, progress) => void did.push(['purge', progress.lifting]), { mend: async (progress) => {
+      did.push(['mend', progress.lifting]);
+      return true;
+    } });
+    assert.deepEqual(did, [['mend', true], ['purge', false]]);
+
+    const other = controlOf();
+    other.askPurge({ id: 'p23', path: 'articles/aaaaaaaaaaaa.md' });
+    await running(other, async () => ({}), { mend: async () => {
+      throw new Error('no');
+    } });
+    assert.equal(other.purgeState().state, 'done');
   });
 
   test('takes over the mark of a collection that was stopped, and leaves a running one\'s as it starts', async () => {

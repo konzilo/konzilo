@@ -37,7 +37,7 @@ export const FIXED_FOLDERS = entries([
   { folder: '/not-found', writes: ['editors'], reads: [] },
   { folder: '/searches-log', writes: ['web'], reads: ['editors'], at: { web: '/srv/searches' } },
   { folder: '/searches', writes: ['editors'], reads: [] },
-  { folder: '/backup-control', writes: ['backup', 'collect'], reads: ['editors', 'web'], at: { web: '/srv/backup-control' } },
+  { folder: '/backup-control', writes: ['purge', 'backup', 'collect'], reads: ['editors', 'web'], at: { web: '/srv/backup-control' } },
   { folder: '/backup-work', writes: ['backup', 'collect'], reads: [] },
   { folder: '/purges-made', writes: ['purge', 'backup', 'collect'], reads: [] },
   { folder: '/forgejo-data', writes: ['forgejo-init', 'forgejo-secrets', 'forgejo'], reads: ['backup', 'collect', 'trial-data'], at: { 'forgejo-init': '/var/lib/gitea', forgejo: '/var/lib/gitea' } },

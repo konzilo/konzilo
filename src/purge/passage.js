@@ -218,7 +218,7 @@ function rulesWithout({ matcher, holding }) {
 // every file of the source but an image's that holds it, and every message, and every content file
 // of an old revision and every message of the content repository, since each is built from the
 // source; never a file of either head, as an editor's save changes the published text first. Gives
-// what purgeHistories() gives, which takes `tries`, `sleep` and `noted`, with `changed`, in
+// what purgeHistories() gives, which takes `tries`, `sleep`, `noted` and `rule`, with `changed`, in
 // `outcome` and beside it, { files, revisions, messages }, how many files of the source, revisions
 // of them and saves' messages it was taken from. Throws a PurgeRefusal: `current`, with the `paths`
 // of the files of the source as it stands that hold it, which an Admin saves without it first;
@@ -229,7 +229,7 @@ function rulesWithout({ matcher, holding }) {
 // the published text, may hold the passage still, as the Admin took it out after the backup: it goes
 // then from every version, the current ones and the content repository's head among them, with
 // nothing in its place, as no editor's save can take it out before the site opens.
-export async function purgePassage({ source, content, passage, by, at, pushedBy, tries, sleep, noted, again = false }) {
+export async function purgePassage({ source, content, passage, by, at, pushedBy, tries, sleep, noted, rule, again = false }) {
   const result = await purgeHistories({
     source,
     content,
@@ -239,6 +239,7 @@ export async function purgePassage({ source, content, passage, by, at, pushedBy,
     tries,
     sleep,
     noted,
+    rule,
     plan: async ({ before }) => {
       const found = await passageIn(source.git, passage);
       if (!again && found.current.length > 0) throw new PurgeRefusal('current', { paths: found.current });

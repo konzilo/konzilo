@@ -12,10 +12,12 @@
 
 import { IDENTITY } from '../build/repositories.js';
 import { POST_IDS_FILE } from '../format/write.js';
+import { MAIN } from '../source-branches.js';
+import { NO_RULE, originHead, pushSource } from './lifted.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord, recordFile } from './record.js';
 import { rewriteHistory } from './rewrite.js';
 
-export const BRANCH = 'main';
+export const BRANCH = MAIN;
 // A save that comes while a purge runs makes it start again, this many times at most.
 const TRIES = 4;
 // Blobs are read this many at a time.
@@ -52,7 +54,8 @@ export async function blobsOf(git, shas) {
 
 // What Git wrote, as text, by `git` as gitRunner() gives it.
 export const gitText = async (git, args, options) => (await git(args, options)).toString('utf8');
-const fetchAll = (git) => git(['fetch', '--quiet', '--force', '--prune', 'origin', '+refs/heads/*:refs/heads/*']);
+// No tag comes with the branches, since Git would read one before a branch of the same name.
+const fetchAll = (git) => git(['fetch', '--quiet', '--force', '--prune', '--no-tags', 'origin', '+refs/heads/*:refs/heads/*']);
 const headOf = async (git, ref) => {
   try {
     return (await gitText(git, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`])).trim();
@@ -60,8 +63,6 @@ const headOf = async (git, ref) => {
     return null;
   }
 };
-// A branch's head as `origin` holds it, or null where it holds no such branch.
-const originHead = async (git, ref) => (await gitText(git, ['ls-remote', 'origin', `refs/heads/${ref}`])).split(/\s/)[0] || null;
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
 // The source commit a content commit publishes, by its message, among `commits`, or null.
@@ -192,34 +193,31 @@ export async function pushContent({ content, before, after, tries = TRIES, sleep
 // dropped, renamed, outcome }, the heads each branch had and is to have, `before` and `after`, {
 // source, content, record }, the source commits that held nothing but what went, `dropped`, and
 // each source commit whose identity changed, by its new one, or null where it went, `renamed`; with
-// `source` once the source is pushed, and with `content` once the content is. Gives { source: {
+// `lifting`, `source` and `settled` as pushSource() calls it (lifted.js), and with `content` once the
+// content is pushed. `rule`: what lifts Forgejo's rule of `main` for the push, as ruleOfMain() gives
+// it, or none where the repository has no such rule. Gives { source: {
 // before, after, renamed, gone, dropped }, content: { before, after }, record, outcome }, `gone`
 // the source commits that are no more, and `dropped` those of them that held nothing else.
 // Throws a PurgeRefusal where nothing is to be purged, or where `plan` throws one.
-export async function purgeHistories({ source, content, by, at, pushedBy, plan, tries = TRIES, sleep = wait, noted = async () => {} }) {
+export async function purgeHistories({ source, content, by, at, pushedBy, plan, tries = TRIES, sleep = wait, noted = async () => {}, rule = NO_RULE }) {
   for (let tried = 1; ; tried += 1) {
     await fetchAll(source.git);
     await fetchAll(content.git).catch(() => {});
     const made = await attempt({ source, content, by, at, pushedBy, plan });
     const { before } = made;
+    const after = { source: made.source.head, content: made.contentHead, record: made.noteCommit };
     await noted('planned', {
       before,
-      after: { source: made.source.head, content: made.contentHead, record: made.noteCommit },
+      after,
       dropped: [...made.source.gone],
       renamed: made.renamed,
       outcome: made.outcome,
     });
-    try {
-      await source.git(['push', '--quiet', '--atomic', 'origin',
-        `--force-with-lease=refs/heads/${BRANCH}:${before.source}`,
-        `--force-with-lease=refs/heads/${PURGES_BRANCH}:${before.record ?? ''}`,
-        `refs/heads/${BRANCH}:refs/heads/${BRANCH}`,
-        `${made.noteCommit}:refs/heads/${PURGES_BRANCH}`]);
-    } catch (error) {
-      if (tried >= tries) throw error;
+    const { pushed, failure } = await pushSource({ git: source.git, before, after, rule, noted });
+    if (!pushed) {
+      if (tried >= tries) throw failure ?? new Error('a save came first each time the purge was to be pushed');
       continue;
     }
-    await noted('source');
     await pushContent({ content, before: before.content, after: made.contentHead, tries, sleep });
     await noted('content');
     return {

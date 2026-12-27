@@ -142,23 +142,30 @@ export function purgeControl(folder) {
   };
 }
 
-// A purge's progress, `kept`, { id, request, steps, planned }, as `control` keeps it: { request,
-// planned, has(step), did(step, more) }, `did` writing that a step is taken, with what more it
-// learned, before it gives. The steps, in the order a purge takes them: what it will push,
+// A purge's progress, `kept`, { id, request, steps, planned, lifting }, as `control` keeps it: {
+// request, planned, lifting, has(step), did(step, more), keep(more) }, `did` writing that a step is
+// taken, with what more it learned, before it gives, and `keep` what it learned alone. `lifting`:
+// whether the purge has Forgejo's rule of `main` lifted (lifted.js), or was stopped before it had put
+// all right after it. The steps, in the order a purge takes them: what it will push,
 // `planned`; the source pushed, `source`; the content pushed, `content`; what went let go by
 // Forgejo, `collected`; its archives removed, `archives`; and the build log without what went,
 // `log`. Once the source is pushed, a purge that has not taken the last is unfinished.
 export function progressOf(control, kept) {
   let held = { ...kept, steps: [...kept.steps] };
+  const keep = async (more) => {
+    held = { ...held, ...more };
+    control.writeProgress(held);
+  };
   return {
     request: held.request,
     get planned() {
       return held.planned ?? null;
     },
-    has: (step) => held.steps.includes(step),
-    async did(step, more = {}) {
-      held = { ...held, ...more, steps: held.steps.includes(step) ? held.steps : [...held.steps, step] };
-      control.writeProgress(held);
+    get lifting() {
+      return held.lifting === true;
     },
+    keep,
+    has: (step) => held.steps.includes(step),
+    did: (step, more = {}) => keep({ ...more, steps: held.steps.includes(step) ? held.steps : [...held.steps, step] }),
   };
 }
