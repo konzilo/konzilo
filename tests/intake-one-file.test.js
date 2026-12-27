@@ -117,6 +117,24 @@ describe('a file that holds more than a call may be given', () => {
   };
   const prices = { ...site, datasets: { prices: { label: 'Prices', key: ['name'], columns: [{ name: 'name', label: 'Name', type: 'string', required: true }] } } };
 
+  test('is a dataset of 10 MB of columns nobody declared, refused alone', () => {
+    assert.equal(beside({ 'datasets/prices.csv': ','.repeat(10_000_000) }, prices).refusals[0].name, 'refusal.dataset-column-undeclared');
+  });
+
+  test('is a dataset of 5,000,000 rows, refused alone, saying how many it holds', () => {
+    const { refusals } = beside({ 'datasets/prices.csv': `name\n${'a\n'.repeat(5_000_000)}` }, prices);
+    assert.deepEqual(refusals.map(({ name, values }) => [name, values.rows]), [['refusal.dataset-rows', { number: 5_000_000 }]]);
+  });
+
+  test('is a dataset of 10,000,000 empty lines, taken without them', () => {
+    assert.deepEqual(beside({ 'datasets/prices.csv': `name\n${'\n'.repeat(10_000_000)}Lantern\n` }, prices).refusals, []);
+  });
+
+  test('is a dataset whose file is three times what one takes, refused alone before it is read', () => {
+    const { refusals } = beside({ 'datasets/prices.csv': `name\n"${'a'.repeat(30_000_000)}` }, prices);
+    assert.deepEqual(refusals.map(({ name, values }) => [name, values.bytes]), [['refusal.dataset-bytes', { number: 30_000_006 }]]);
+  });
+
   test('is a dataset of 300,000 columns nobody declared, refused alone', () => {
     const { refusals } = beside({ 'datasets/prices.csv': 'a,'.repeat(300_000) }, prices);
     assert.deepEqual([...new Set(refusals.map(({ file, name }) => `${file} ${name}`))], ['datasets/prices.csv refusal.dataset-column-undeclared']);
@@ -210,6 +228,26 @@ describe('a file of an Admin\'s, or a term', () => {
   ];
   for (const [path, contents, refusal] of cases) test(`${path} is refused alone: ${contents.slice(0, 60)}`, () => assert.deepEqual(refusedFile(path, contents), [{ file: path, ...refusal }]));
   test('a menu of 50 levels is taken', () => assert.deepEqual(refusedFile('menus/main.json', `{"items":[${items(45)}]}`), []));
+  const many = (length, make) => Array.from({ length }, (_, at) => make(at)).join(',');
+  test('80,000 redirects that each lead to the next are taken', () => {
+    assert.deepEqual(refusedFile('redirects.json', `{"rules":[${many(80_000, (at) => `{"from":"/a${at}/","to":"/a${at + 1}/"}`)}]}`), []);
+  });
+  test('80,000 redirects that lead round to the first are each refused', () => {
+    const found = refusedFile('redirects.json', `{"rules":[${many(80_000, (at) => `{"from":"/a${at}/","to":"/a${(at + 1) % 80_000}/"}`)}]}`);
+    assert.deepEqual(found[0], { file: 'redirects.json', name: 'refusal.rule-loop', values: { source: '/a0/' } });
+    assert.equal(found.length, 1000);
+  });
+  for (const [path, name] of [['menus/main.json', 'items'], ['redirects.json', 'rules'], ['redirects.json', 'released'], ['services.json', 'services']]) {
+    test(`3,000,000 ${name} of ${path} with nothing in them are refused`, () => {
+      assert.equal(refusedFile(path, `{"${name}":[${many(3_000_000, () => '{}')}]}`).length, 1000);
+    });
+  }
+  test('a service with 3,000,000 empty rows of what it stores is refused', () => {
+    assert.equal(refusedFile('services.json', `{"services":[{"id":"map","storage":[${many(3_000_000, () => '{}')}]}]}`).length, 1000);
+  });
+  test('a file of more than ten million characters is refused, whatever it holds', () => {
+    assert.deepEqual(refusedFile('settings.json', `{"title":"${'A'.repeat(10_000_000)}"}`), [{ file: 'settings.json', name: 'refusal.file-large', values: { most: 10 } }]);
+  });
   test('a term nobody uses refuses nothing, however deep', () => assert.deepEqual(refusedFile('topics/3c4d5e6f7a8b.json', `{"name":"A","slug":"a","x":${list(20_000)}}`), []));
 });
 

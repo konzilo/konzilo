@@ -352,6 +352,7 @@ const cases = {
   'source-deep': [() => withFiles({ 'menus/main.json': `${'['.repeat(200)}${']'.repeat(200)}` }), { file: 'menus/main.json' }],
   'source-key': [() => withFiles({ 'menus/main.json': '{ "toString": 1 }' }), { file: 'menus/main.json' }],
   'source-large': [() => onePost({}, 'Words. '.repeat(300_000)), { line: 1 }],
+  'file-large': [() => withFiles({ 'menus/main.json': `{"items":[]}${' '.repeat(10_000_000)}` }), { file: 'menus/main.json' }],
   'source-broke': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article({}, 'Words.') }, { reader: { ...reader, tree: () => { throw new Error('broke'); } } }), { file: 'articles/aaaaaaaaaaaa.md' }],
   status: [() => onePost({ status: 'perhaps' }), { field: 'status' }],
   'scheduled-date': [() => onePost({ status: 'scheduled' }), { field: 'status' }],

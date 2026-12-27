@@ -10,9 +10,16 @@
 // browser stops at 512 elements within one another, and a level of a body is up to four of them.
 export const DEEPEST = 100;
 
-// How many bytes a source file of text may have: a post, a term, a menu, the settings. A long novel
-// is one million.
+// How many characters a post's file may have. A long novel is one million.
 export const MOST_TEXT = 2_000_000;
+
+// How many characters a file of JSON may have: a term, a menu, the settings, the redirect rules, of which
+// it holds some 80,000.
+export const MOST_JSON = 10_000_000;
+
+// How many faults of one file are gathered, more than any file has: so that one with a fault at each of
+// its characters takes no more memory than a run has.
+export const MOST_FAULTS = 100_000;
 
 // How many columns a table may have, as many as a browser lets one cell span.
 export const MOST_COLUMNS = 1000;

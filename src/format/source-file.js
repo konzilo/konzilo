@@ -1,14 +1,14 @@
 // What a source file holds, read: the fields at the top of a post, and a file of JSON. Whatever the file
 // is, the answer is what it holds or why the site does not read it, by its name in the core's
 // catalogues and the values that fill it, never a throw: no more levels than DEEPEST, one within
-// another, no more text than MOST_TEXT for a post, no value that is made of itself, and no field by a
+// another, no more text than MOST_TEXT for a post and MOST_JSON for a file of JSON, no value that is made of itself, and no field by a
 // name that JavaScript gives a meaning of its own, by which a value could not be told in words.
 //
 // It runs in the browser too, where the editor reads a post's fields.
 
 import { isAlias, isCollection, isPair, isScalar, LineCounter, parseDocument } from 'yaml';
 
-import { DEEPEST, isTooDeep, MOST_TEXT } from './reading-limits.js';
+import { DEEPEST, isTooDeep, MOST_JSON, MOST_TEXT } from './reading-limits.js';
 
 const UNTELLABLE = ['__proto__', 'toString', 'valueOf'];
 
@@ -33,6 +33,7 @@ function unreadIn(value) {
 
 // What a file of JSON holds: { value } or { reason }.
 export function jsonIn(text) {
+  if (text.length > MOST_JSON) return { reason: { name: 'refusal.file-large', values: { most: MOST_JSON / 1_000_000 } } };
   let value;
   try {
     value = JSON.parse(text);

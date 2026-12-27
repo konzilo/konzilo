@@ -23,12 +23,16 @@
 // (source-accounts.js); and one a source writes whose last change Forgejo has not yet said who made
 // keeps its last file while it waits (unconfirmed.js).
 
-import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, rowKey, rowsOfFile, rowShown, ROW_DATE, ROW_STATUS, sourceRows } from '../format/datasets.js';
+import { datasetFile, datasetNameOf, DATASETS_FOLDER, datasetText, MOST_DATASET_BYTES, rowKey, rowsOfFile, rowShown, ROW_DATE, ROW_STATUS, sourceRows } from '../format/datasets.js';
 import { isAhead } from '../format/moment.js';
 import { DRAFT, SCHEDULED } from '../format/post-status.js';
 import { heldChange, heldReason, sourceDatasetProblem } from './source-accounts.js';
 import { asText, sha256 } from './source.js';
 import { named, say } from './words.js';
+
+// The most bytes a dataset's source file is read at: well above what the largest dataset takes there, with
+// each row's state after it and each value quoted.
+const MOST_SOURCE_BYTES = 3 * MOST_DATASET_BYTES;
 
 // What becomes of the datasets of `site`, a checked description, from the source files `files`, at
 // the moment `now`, a Date: { files, keep, refusals, warnings, next, ledger, datasets }, `files` the
@@ -59,7 +63,6 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
   for (const dataset of Object.values(site.datasets)) {
     const path = datasetFile(dataset.name);
     const source = sources.get(path);
-    const text = source ? asText(source.contents) : '';
     const hash = source ? sha256(source.contents) : null;
     const previous = before[dataset.name];
     const about = { dataset: { name: dataset.name, label: dataset.label }, file: path };
@@ -75,9 +78,14 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
       refuse([held]);
       continue;
     }
+    const bytes = source ? Buffer.byteLength(source.contents) : 0;
+    if (bytes > MOST_SOURCE_BYTES) {
+      refuse([{ reason: say('refusal.dataset-bytes', { bytes: { number: bytes }, most: { number: MOST_DATASET_BYTES } }) }]);
+      continue;
+    }
     let read;
     try {
-      read = sourceRows(text, dataset, site.languages);
+      read = sourceRows(source ? asText(source.contents) : '', dataset, site.languages);
     } catch (error) {
       result.broken.push({ file: path, error });
       refuse([{ reason: say('refusal.source-broke') }]);

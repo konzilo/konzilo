@@ -2375,6 +2375,7 @@
   "refusal.source-json": "the file cannot be read as JSON ({detail}); save it again from the editing tool",
   "refusal.source-deep": "what the file holds goes more than {most} levels deep, deeper than the site reads; save it again from the editing tool",
   "refusal.source-key": "the file has a field named ‘{key}’, a name the site does not read; take it out, or give it another name",
+  "refusal.file-large": "the file is longer than the {most} million characters the site reads in one; take out what the site no longer needs",
   "refusal.source-large": "the post is longer than the {most} million characters the site reads in one; divide it into several",
   "refusal.source-broke": "a fault in the site’s own code or in Konzilo kept the site from reading this file, so nothing in it is published; take back the last change to it, and tell the site’s developer, who finds the fault in the log",
   "refusal.status": "a post is a draft, scheduled or published, not ‘{status}’; choose one",

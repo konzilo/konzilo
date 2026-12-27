@@ -2439,7 +2439,8 @@ A key nothing declares is left out with a warning. A key in a post's frontmatter
 A source file is read alone, and one that is past a limit is refused alone, with what to do. Each limit is far above what anybody writes:
 
 - At most 100 levels one within another: quotes, lists, components and styles of text in a body, the MathML of a formula, a post's fields, and what a file of JSON holds.
-- At most two million characters in a post, and in a file of JSON.
+- At most two million characters in a post, and ten million in a file of JSON, which are some 80,000 redirect rules.
+- At most 30 MB, 30,000,000 bytes, in a dataset's source file, three times what its content file may take ([Datasets](#datasets)).
 - At most 1,000 columns in a table.
 - Not more marks in one text than the reader goes through in a few seconds. A mark is one the reader looks from to the end of its text, for what would end it: a colon above all, and a `$` that opens no formula, a `_`, a bracket or `www.`. A text is a paragraph, a list's item, or a whole table or quote. A table of 3,000 rows with a time in each is taken, and one of 10,000 is not: divide it, or make it a [dataset](#datasets).
 

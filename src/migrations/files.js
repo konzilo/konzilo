@@ -72,7 +72,7 @@ export function valueOf(kind, text) {
   if (kind === 'datasets') {
     const read = recordsOf(text);
     if (read.unclosed) return undefined;
-    const [head, ...rows] = read.records.filter(({ blank }) => !blank);
+    const [head, ...rows] = read.records;
     const columns = head ? head.cells.map((cell) => cell.trim()) : [];
     if (rows.some(({ cells }) => cells.length !== columns.length)) return undefined;
     return { columns, rows: rows.map(({ cells }) => Object.fromEntries(columns.map((column, at) => [column, cells[at].trim()]))) };

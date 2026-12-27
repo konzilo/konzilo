@@ -2375,6 +2375,7 @@
   "refusal.source-json": "filen går inte att läsa som JSON ({detail}); spara den igen från redigeringsverktyget",
   "refusal.source-deep": "det som filen innehåller går mer än {most} nivåer djupt, djupare än webbplatsen läser; spara den igen från redigeringsverktyget",
   "refusal.source-key": "filen har ett fält som heter ”{key}”, ett namn som webbplatsen inte läser; ta bort det eller ge det ett annat namn",
+  "refusal.file-large": "filen är längre än de {most} miljoner tecken som webbplatsen läser i en; ta bort det som webbplatsen inte längre behöver",
   "refusal.source-large": "inlägget är längre än de {most} miljoner tecken som webbplatsen läser i ett; dela upp det i flera",
   "refusal.source-broke": "ett fel i webbplatsens egen kod eller i Konzilo gjorde att filen inte gick att läsa, så inget i den publiceras; ta tillbaka den senaste ändringen i den och berätta det för webbplatsens utvecklare, som hittar felet i loggen",
   "refusal.status": "ett inlägg är ett utkast, schemalagt eller publicerat, inte \"{status}\"; välj ett av dem",

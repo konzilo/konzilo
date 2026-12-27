@@ -149,16 +149,16 @@ export function menuFiles(run, files) {
 export function redirectsFile(run, files) {
   if (run.rulesRefused) return;
   const exact = [];
+  const termAddresses = new Set([...run.termPages.values()].map(({ address }) => keyOf(address)));
   for (const rule of run.held.exact.values()) {
     const key = keyOf(rule.from);
-    if (run.held.byAddress.has(key) || [...run.termPages.values()].some((page) => keyOf(page.address) === key)) {
+    if (run.held.byAddress.has(key) || termAddresses.has(key)) {
       run.warnings.push(named({ file: REDIRECTS_FILE, reason: say('warning.rule-shadowed', { source: rule.from }) }));
     } else exact.push(ruleForFile(rule));
   }
   // A term's page answers its old addresses, the site's rules, with its current address. The
   // report names them beside the page, by `run.termOld`.
   run.termOld = new Map();
-  const termAddresses = new Set([...run.termPages.values()].map(({ address }) => keyOf(address)));
   for (const [key, { term, tag, address }] of run.termPages) {
     for (const from of run.ledger.terms[termLedgerKey(term, tag)]?.addresses ?? []) {
       if (termAddresses.has(keyOf(from)) || run.held.byAddress.has(keyOf(from)) || run.held.exact.has(keyOf(from)) || run.held.others.has(keyOf(from))) continue;
