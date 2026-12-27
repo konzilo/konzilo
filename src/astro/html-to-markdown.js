@@ -123,7 +123,7 @@ function wrapped(mark, text) {
   const inner = text.trim();
   if (inner === '') return text;
   const [before] = /^\s*/.exec(text);
-  const [after] = /\s*$/.exec(text);
+  const after = text.slice(text.trimEnd().length);
   return `${before}${mark}${inner}${mark}${after}`;
 }
 

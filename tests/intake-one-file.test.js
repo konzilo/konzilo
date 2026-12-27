@@ -59,6 +59,20 @@ describe('a body with more of one mark than the site goes through', () => {
     ['as many times in a block of code are taken', `~~~\n${'10:30 11:45\n'.repeat(40_000)}~~~`, []],
     ['50,000 prices in one paragraph are taken', '$5 and '.repeat(50_000), []],
     ['50,000 dollar signs before a link are refused', '$ [a](/b/) '.repeat(50_000), marks('$')],
+    ['colons before the ends of 50,000 lines are refused', 'Words:\n'.repeat(50_000), marks(':')],
+    ['50,000 times and spans of code in one paragraph are refused', '10:30 `a` '.repeat(50_000), marks(':')],
+    ['50,000 headings with a colon, none with an empty line after it, are refused', '# a:b\n'.repeat(50_000), marks(':', '1', 'heading')],
+    ['as many with an empty line after each are taken', '## a:b\n\n'.repeat(5000), []],
+    ['50,000 colons right before a letter beyond ASCII are refused', 'a:å\n\n'.repeat(50_000), marks(':')],
+    ['50,000 footnotes each on the line after a text beyond ASCII are refused', 'å\n[^1]: a\n\n'.repeat(50_000), marks('[^1]:')],
+    ['3,000 footnotes on lines of their own are taken', `${Array.from({ length: 3000 }, (_, at) => `Så[^${at + 1}].`).join('\n\n')}\n\n${Array.from({ length: 3000 }, (_, at) => `[^${at + 1}]: Så här: https://www.example.org/${at}/`).join('\n')}`, []],
+    ['one word of 50,000 www. is refused', 'www._'.repeat(50_000), marks('www.')],
+    ['one word of 200,000 underscores and letters is refused', '_a'.repeat(200_000), marks('_')],
+    ['what costs no more until it is written is refused at its block', `First.\n\n${'a&#95;'.repeat(60_000)}`, [{ ...marks('_', '2')[0], line: 9 }]],
+    ['200,000 brackets and italics in one text beyond ASCII are refused', ']å*a* '.repeat(200_000), marks('*')],
+    ['2,000 rows of links and times in a table are taken', `| A | B |\n| --- | --- |\n${'| [Föreningen](https://www.example.org/a/) | 18:30 |\n'.repeat(2000)}`, []],
+    ['10,000 links in a list are taken', '- [One](https://www.example.org/a/): two\n'.repeat(10_000), []],
+    ['2,000 web addresses in one paragraph are taken', 'See https://www.example.org/a/?b=c now. '.repeat(2000), []],
   ];
   for (const [what, body, refusals] of cases) test(what, () => assert.deepEqual(refusedBody(body), refusals));
 });
@@ -76,6 +90,9 @@ describe('a body that is long, on one line or in many', () => {
     ['blocks each written with a fallback', 'See https<!-- -->://example.com today.\n\n'.repeat(5000)],
     ['blocks each written with the last fallback', 'One <strong>two.</strong>three.\n\n'.repeat(3000)],
     ['paragraphs', 'Words.\n\n'.repeat(40_000)],
+    ['blanks in a line of code', `~~~\na${' '.repeat(500_000)}b\n~~~`],
+    ['formulas of one letter on one line', `${'$x$ '.repeat(60_000)}for $5 or $6.`],
+    ['blanks between two words', `a${' '.repeat(500_000)}b`],
   ];
   for (const [what, body] of taken) test(`${what} are taken in a moment`, () => assert.deepEqual(refusedBody(body), []));
 });

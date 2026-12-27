@@ -215,7 +215,7 @@ function block(node, context, previous) {
       const text = preformattedText(node);
       return text === '' ? [] : [{ text }];
     }
-    const code = rawText(node).replace(/\n$/, '').split('\n').map((line) => line.replace(/\s+$/, '')).join('\n');
+    const code = rawText(node).replace(/\n$/, '').split('\n').map((line) => line.trimEnd()).join('\n');
     if (code.trim() === '') return [];
     const longest = Math.max(0, ...[...code.matchAll(/`+/g)].map(([found]) => found.length));
     const fence = '`'.repeat(Math.max(3, longest + 1));

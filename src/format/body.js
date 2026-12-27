@@ -97,6 +97,8 @@ const inlineLabel = (inline) => said(`about.inline.${inline}`);
 // The constructs Markdown has that the core names a reason for, which the site cannot
 // publish; any other is named by its Markdown name.
 const CONSTRUCTS = ['thematicBreak', 'linkReference', 'imageReference', 'definition'];
+// Those of them that are blocks: no element's, wherever they stand.
+const NOWHERE = new Set(['thematicBreak', 'definition']);
 
 // A value of a list of allowed values, quoted in its language's marks, as refusals.js's quoted()
 // gives it, since this module imports nothing of the refusals.
@@ -389,6 +391,9 @@ function literalDirective(node, scope) {
   return start && end && scope.source !== undefined ? scope.source.slice(start.offset, end.offset) : `:${node.name}`;
 }
 
+// The blanks at the end of each line, each run of them gone over once.
+const LINE_BLANKS = /(?<![ \t])[ \t]+$/gm;
+
 const RAW_MARKS = { strong: 'strong', em: 'em', del: 's', sup: 'sup', sub: 'sub' };
 
 function rawInline(node, { push, open: begin, stack, check, allowed, scope, element, inLink }) {
@@ -575,7 +580,7 @@ function tidy(nodes) {
       const last = node.children.at(-1);
       const lead = first.type === 'text' ? /^[ \t ]*/.exec(first.value)[0] : '';
       if (lead) first.value = first.value.slice(lead.length);
-      const trail = last.type === 'text' ? /[ \t ]*$/.exec(last.value)[0] : '';
+      const trail = last.type === 'text' ? last.value.slice(last.value.replace(/(?<![ \t ])[ \t ]+$/, '').length) : '';
       if (trail) last.value = last.value.slice(0, last.value.length - trail.length);
       node.children = node.children.filter((child) => child.type !== 'text' || child.value !== '');
       if (lead) moved.push({ type: 'text', value: lead });
@@ -610,7 +615,7 @@ function trimmed(nodes) {
     const last = out.at(-1);
     if (last.type === 'break') out.pop();
     else if (last.type === 'text') {
-      const value = last.value.replace(/[ \t]+$/, '');
+      const value = last.value.replace(/(?<![ \t])[ \t]+$/, '');
       if (value === '') out.pop();
       else {
         out[out.length - 1] = { ...last, value };
@@ -919,6 +924,7 @@ function quoteOf(node, scope) {
     const name = { paragraph: 'paragraph', heading: 'heading', list: 'list', blockquote: 'quote' }[child.type];
     if (!name || !rule.inner.includes(name)) {
       if (scope.written) children.push({ type: 'unreadable' });
+      else if (NOWHERE.has(child.type)) inner.problems.push(problemAt(inner, child, element, constructWords(child.type)));
       else refuse(inner, child, element, 'quote-block', { block: labelOfNode(child, scope.rules) });
       return;
     }
@@ -956,7 +962,7 @@ function citationIn(paragraph, last, scope) {
 function codeOf(node, scope) {
   const element = 'code';
   if (!taken(scope, node, element)) return [];
-  const value = node.value.replace(/[ \t]+$/gm, '');
+  const value = node.value.replace(LINE_BLANKS, '');
   if (!scope.written && value.trim() === '') {
     refuse(scope, node, element, 'code-empty');
     return [];
@@ -976,7 +982,7 @@ function blockFormulaOf(node, value, scope) {
     return [];
   }
   if (!taken(scope, node, element)) return [];
-  const latex = value.replace(/[ \t]+$/gm, '').replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '');
+  const latex = value.replace(LINE_BLANKS, '').replace(/^\n+/, '').replace(/(?<!\n)\n+$/, '');
   if (!scope.written) {
     if (latex.trim() === '') {
       refuse(scope, node, element, 'math-empty');
@@ -2199,20 +2205,21 @@ function readWritten(nodes, text, scope) {
 
 const MOST = 3;
 
-// The nodes of the written body's tree by the block each begins in, `lines` the line each block
-// begins on.
+// Which block of the written body a line is in, `lines` the line each block begins on.
+function indexAt(line, lines) {
+  let [low, high] = [0, lines.length - 1];
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (lines[middle] <= line) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
+// The nodes of the written body's tree by the block each begins in.
 function groupsOf(tree, lines) {
   const groups = lines.map(() => []);
-  for (const node of tree.children ?? []) {
-    const start = node.position.start.line;
-    let [low, high] = [0, lines.length - 1];
-    while (low < high) {
-      const middle = (low + high + 1) >> 1;
-      if (lines[middle] <= start) low = middle;
-      else high = middle - 1;
-    }
-    groups[low]?.push(node);
-  }
+  for (const node of tree.children ?? []) groups[indexAt(node.position.start.line, lines)]?.push(node);
   return groups;
 }
 
@@ -2257,7 +2264,16 @@ export function writeBody(model, hands) {
   };
   for (;;) {
     const { lines, text } = bodyText(blocks, levels, scope);
-    const groups = groupsOf(hands.reader.tree(text), lines);
+    let tree;
+    try {
+      tree = hands.reader.tree(text);
+    } catch (error) {
+      if (!(error instanceof BodyBeyondReading)) throw error;
+      // A body within the limits may be past one as it is written.
+      const { path, name, line } = blocks[indexAt(lineOf(error.block) ?? 1, lines)];
+      return { body: null, problems: sorted([...scope.problems, entryAt(hands.rules, path, name, line, error.reason)]), warnings: sorted(scope.warnings), embeds: [] };
+    }
+    const groups = groupsOf(tree, lines);
     const wrong = blocks.flatMap((_, index) => (!failed.has(index) && JSON.stringify(readWritten(groups[index], text, scope)) !== expected[index] ? [index] : []));
     if (wrong.length === 0 || (again > MOST_READ_AGAIN && failed.size > 0)) {
       const body = failed.size > 0 ? null : text;

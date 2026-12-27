@@ -469,6 +469,9 @@ test('a type that takes block formulas alone reads $…$ as text', () => {
 
 test('a block formula stands at the top of a body', () => {
   assert.deepEqual(refusalsOf('> $$\n> x\n> $$').map(({ name, block }) => [name, block]), [['refusal.quote-block', 'quote']]);
+  // What no body takes is told as it is outside a quotation.
+  assert.deepEqual(refusalsOf('> ---').map(({ name, block }) => [name, block]), [['refusal.constructs.thematicBreak', 'quote']]);
+  assert.deepEqual(refusalsOf('> [a]: /b').map(({ name, block }) => [name, block]), [['refusal.constructs.definition', 'quote']]);
   assert.deepEqual(refusalsOf('- $$x$$').map(({ name, block }) => [name, block]), [['refusal.math-block-place', 'list']]);
 });
 

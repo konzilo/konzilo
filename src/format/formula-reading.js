@@ -67,24 +67,27 @@ const HOLDS_BLOCKS = new Set(['root', 'blockquote', 'list', 'listItem', 'footnot
 // The texts a block holds, or itself, in the body's order.
 const textsIn = (block) => (HOLDS_BLOCKS.has(block.type) ? (block.children ?? []).flatMap(textsIn) : [block]);
 
+// How many of `offsets`, in order, stand before `offset`.
+function countBefore(offsets, offset) {
+  let [low, high] = [0, offsets.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (offsets[middle] < offset) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 // The places of `tree`, read from a text with a backslash at each offset of `added`, in order, as the
 // places of `markdown`, which has none of them.
 function placedIn(tree, added, markdown) {
-  // How many of `added` stand before `offset`.
-  const before = (offset) => {
-    let [low, high] = [0, added.length];
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (added[middle] < offset) low = middle + 1;
-      else high = middle;
-    }
-    return low;
-  };
+  const before = (offset) => countBefore(added, offset);
+  const lineEnds = [...markdown.matchAll(/\n/g)].map(({ index }) => index);
   const at = (point) => {
     if (point?.offset === undefined) return;
     const offset = point.offset - before(point.offset);
     point.offset = offset;
-    point.column = offset - markdown.lastIndexOf('\n', offset - 1);
+    point.column = offset - (lineEnds[countBefore(lineEnds, offset) - 1] ?? -1);
   };
   const walk = (node) => {
     at(node.position?.start);
@@ -121,23 +124,23 @@ function addedWith(added, places) {
 // `markdown` as the rule reads it, by `parse(text)`, which gives a reader's tree with its places:
 // { tree, text, added }, `text` the Markdown with a backslash before each `$` the rule reads as a
 // dollar sign where the reader did not, at the offsets `added`, and `tree` the reader's of it. The
-// blocks are gone through together, since a `$` in one opens nothing in another.
-function ruled(markdown, parse) {
+// blocks are gone through together, since a `$` in one opens nothing in another. `spent` holds how many
+// characters have been read for it, to which `parse` adds what it looks through besides.
+function ruled(markdown, parse, spent = { characters: 0 }) {
   let text = markdown;
   let added = [];
-  let read = 0;
   for (;;) {
     const tree = parse(text);
     const failing = [];
     if (text.includes('$')) {
       for (const block of tree.children ?? []) {
         const fallen = textsIn(block).flatMap((node) => fallenIn(node, text));
-        if (fallen.length > 0 && read > MOST_READ_AGAIN) throw tooManyMarks('$', { block, blocks: tree.children });
+        if (fallen.length > 0 && spent.characters > MOST_READ_AGAIN) throw tooManyMarks('$', { block, blocks: tree.children });
         for (const place of fallen) failing.push(place);
       }
     }
     if (failing.length === 0) return { tree, text, added };
-    read += text.length;
+    spent.characters += text.length;
     added = addedWith(added, failing);
     text = escapedAt(text, failing);
   }
@@ -145,8 +148,8 @@ function ruled(markdown, parse) {
 
 // `markdown` read by the rule: { tree, changed }, `changed` where the rule read a `$` otherwise
 // than the reader did. The tree's places are in `markdown`.
-export function readFormulas(markdown, parse) {
-  const { tree, added } = ruled(markdown, parse);
+export function readFormulas(markdown, parse, spent) {
+  const { tree, added } = ruled(markdown, parse, spent);
   return added.length === 0 ? { tree, changed: false } : { tree: placedIn(tree, added, markdown), changed: true };
 }
 
@@ -169,8 +172,9 @@ export function formulaReader(markdownToMdast, features) {
   };
   return Object.freeze({
     tree(markdown, { math = true } = {}) {
-      const parse = (text) => readWithin(text, (given) => markdownToMdast(given, { features: read[String(math)], position: true }));
-      return math === true ? readFormulas(markdown, parse).tree : parse(markdown);
+      const spent = { characters: 0 };
+      const parse = (text) => readWithin(text, (given) => markdownToMdast(given, { features: read[String(math)], position: true }), spent);
+      return math === true ? readFormulas(markdown, parse, spent).tree : parse(markdown);
     },
   });
 }
