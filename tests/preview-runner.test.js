@@ -683,18 +683,45 @@ describe('the runs', () => {
       assert.match(read('pages/ahead.md'), /Good words\./);
     });
 
-    test('takes its address from no other post, which goes out there by itself', async () => {
+    // Two forms may be open with one address and one moment, as where one post is given what another
+    // has just let go of, whose last good page stays there. The address of the one that comes to it
+    // names its own post's file, as a coming version's does.
+    test('is each form\'s own where another has a page at its address and moment, whichever was answered last', async () => {
       const preview = runner();
       const other = (more = {}) => ({ path: 'pages/other.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS, body: 'Other words.', ...more } });
+      const NAMED = '/pages/ahead/?konzilo-version=pages%2Fother';
+      const shownIn = async (file) => {
+        await showInFrame(preview, '/pages/ahead/', CHRISTMAS, file);
+        return read('pages/ahead.md').trim().split('\n').at(-1);
+      };
+      const both = async () => [await shownIn(null), await shownIn('pages/other.md')];
       await preview.take(ahead({ body: 'Good words.' }));
       await preview.take(ahead({ date: undefined }));
-      assert.deepEqual(await preview.take(other()), { address: '/pages/ahead/', refusals: [], moment: CHRISTMAS });
-      await showInFrame(preview, '/pages/ahead/', CHRISTMAS);
-      assert.match(read('pages/ahead.md'), /Other words\./);
+      assert.deepEqual(await preview.take(other()), { address: NAMED, refusals: [], moment: CHRISTMAS });
+      assert.deepEqual(await both(), ['Good words.', 'Other words.']);
+
       const again = await preview.take(ahead({ date: undefined, body: 'Later words.' }));
       assert.deepEqual([again.address, again.moment], ['/pages/ahead/', CHRISTMAS]);
-      await showInFrame(preview, '/pages/ahead/', CHRISTMAS);
-      assert.match(read('pages/ahead.md'), /Good words\./);
+      assert.deepEqual(await both(), ['Good words.', 'Other words.']);
+
+      // Its own last good page stays at its own address in turn.
+      const cleared = await preview.take(other({ date: undefined, body: 'Unseen words.' }));
+      assert.deepEqual([cleared.address, cleared.moment], [NAMED, CHRISTMAS]);
+      assert.deepEqual(await both(), ['Good words.', 'Other words.']);
+
+      // The one that had it first goes elsewhere, and the other has the address to itself.
+      await preview.take(ahead({ date: LATER }));
+      assert.equal((await preview.take(other({ body: 'Last words.' }))).address, '/pages/ahead/');
+      assert.equal(await shownIn(null), 'Last words.');
+    });
+
+    test('has its address to itself again once the other form\'s draft is no longer kept', async () => {
+      const preview = runner();
+      await preview.take(ahead());
+      await preview.take(ahead({ date: undefined }));
+      moment = new Date(new Date(moment).getTime() + 16 * 60 * 1000).toISOString();
+      const { address } = await preview.take({ path: 'pages/other.md', fields: { title: 'Ahead', status: 'scheduled', date: CHRISTMAS } });
+      assert.equal(address, '/pages/ahead/');
     });
 
     test('stays while its draft is refused at the same moment, whatever moment is shown in between', async () => {

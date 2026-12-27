@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - The live preview beside the form shows the last thing you wrote on a slow connection too. A page still on its way when you wrote on could stay one change behind until you wrote again. (ADR 0032)
+- Two open forms whose posts have the same address and go out at the same time each show their own page in the live preview. Where one of them could not be published as it stood, both showed the post you had last written in. (ADR 0032)
 
 ## [0.45.0] – 2026-12-27
 

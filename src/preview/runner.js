@@ -246,16 +246,24 @@ export function previewRunner({ site: described, source, content, adminHost = nu
   let swept = false;
   // The post each pane's page is of, { address, file }, its address as pageKeys() knows it and its
   // source file, by that address and the moment it was given with, since two posts out at different
-  // moments may have one address: the post whose own draft was last answered with both. A coming
-  // version's page names its file itself. The latest used last.
+  // moments may have one address: the post whose own draft was last answered with both, but for one
+  // that comes to a page another form has (hasAnother()). A page whose address names its file,
+  // `named`, as a coming version's does, needs none of this. The latest used last.
   const inPanes = new Map();
   const paneKey = (address, moment) => `${momentKey(moment)} ${address}`;
-  const givenToPane = (file, address, moment) => {
+  const givenToPane = (file, address, moment, named) => {
     for (const [key, one] of inPanes) if (one.file === file && one.address !== address) inPanes.delete(key);
-    if (address === null) return;
+    if (address === null || named) return;
     inPanes.delete(paneKey(address, moment));
     inPanes.set(paneKey(address, moment), { address, file });
     if (inPanes.size > PANES_KEPT) inPanes.delete(inPanes.keys().next().value);
+  };
+  // Whether another form has its page at an address and a moment: another post, whose draft is still
+  // kept, was last answered with them.
+  const hasAnother = (file, address, moment) => {
+    const key = paneKey(address, moment);
+    const other = inPanes.get(key)?.file ?? file;
+    return other !== file && drafts.has(other) && [...inPanes].findLast(([, one]) => one.file === other)[0] === key;
   };
   // Every image the content folder has held since the preview began.
   const shownImages = new Set();
@@ -647,7 +655,7 @@ export function previewRunner({ site: described, source, content, adminHost = nu
       const { result } = await prepared(null);
       const draft = drafts.get(file);
       const scene = draft?.stays ? draft.lastGood : sceneOf(file, result);
-      return scene === null ? null : { moment: scene.moment, coming: scene.coming, staying: draft?.stays ? file : null };
+      return scene === null ? null : { moment: scene.moment, coming: scene.coming ?? coming, staying: draft?.stays ? file : null };
     }),
 
     // What the 404 page at `path` is built from at `moment`, a page that nothing else answers: the
@@ -744,7 +752,14 @@ export function previewRunner({ site: described, source, content, adminHost = nu
             if (draft.stays) at = last;
           }
           const address = addressAt(at);
-          givenToPane(path, address === null || at.post !== path ? null : pageKeys(address)[0], at.moment);
+          const own = address === null || at.post !== path ? null : pageKeys(address)[0];
+          // A page another form has already is the other form's by its address, so this one's names
+          // its own file, asked for as its post there, and so does its last good page from then on.
+          if (own !== null && at.coming === null && hasAnother(path, own, at.moment)) {
+            at = { ...at, coming: path };
+            if (draft.lastGood !== null) draft.lastGood.coming = path;
+          }
+          givenToPane(path, own, at.moment, at.coming !== null);
           return { address: shownWith(address, at.coming), refusals, moment: at.moment, ...(draft.stays ? { due: scene.moment } : {}) };
         };
         const asWritten = await answered(body);
