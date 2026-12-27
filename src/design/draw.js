@@ -86,13 +86,13 @@ function drawnFrame(frame, design, main, { language, texts }) {
 const flat = (name) => fileOf(`./css/${name}`).replace(/^@import "\.\/([\w-]+\.css)";$/gm, (_, imported) => flat(imported).trimEnd());
 
 /**
- * The stylesheet a page drawn in a design needs: the design's own and the fixed ones, in one text. Its addresses, the
- * typefaces' and any a value holds, are paths from the design's file, so whoever serves it puts the design's assets
- * beside it.
+ * The stylesheet a page drawn in a design needs: the design's own, the fixed ones and the lightbox's, which a site's page
+ * has from <Body>, in one text. Its addresses, the typefaces' and any a value holds, are paths from the design's file, so
+ * whoever serves it puts the design's assets beside it.
  * @param {object} design The design, whole, as wholeDesign() gives it.
  * @returns {string}
  */
-export const designStyles = (design) => [designCss(design), fileOf('./css/surfaces.css'), flat('index.css')].join('\n');
+export const designStyles = (design) => [designCss(design), fileOf('./css/surfaces.css'), flat('index.css'), fileOf('../astro/modal.css')].join('\n');
 
 /**
  * A body, a post list or a page's frame drawn in a design, as a site draws it.
