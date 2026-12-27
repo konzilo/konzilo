@@ -92,6 +92,8 @@
   /* An address breaks after its `@` and before each full stop, where the renderer writes <wbr>, and in the middle of a word
      only where a piece between them is longer than its line. */
   a[data-konzilo-contact="email"] { overflow-wrap: anywhere; }
+  /* Both are read from the left on a page written right to left too, as on a card of a person's (card.css). */
+  a[data-konzilo-contact]:dir(rtl) { direction: ltr; text-align: right; }
 
   /* Cards that lead on, under their label. */
   .kz-cards-nav { display: grid; gap: var(--kz-space-component-gap); }

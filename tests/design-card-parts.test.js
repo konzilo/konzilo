@@ -33,6 +33,7 @@ test('a card\'s contacts are the list a person\'s card has: a number, an address
   assert.ok(people.includes(own), own);
   assert.equal(await contactsOf([{ address: ['12 Canal Street', 'Leeds LS1 4AP'] }]), `<li><span class="kz-card-contact">${icon('map-pin')}<span>12 Canal Street<br>Leeds LS1 4AP</span></span></li>`);
   assert.equal(await contactsOf([{ address: '12 Canal Street\nLeeds LS1 4AP', href: 'https://maps.example/leeds' }]), `<li><a class="kz-card-contact" href="https://maps.example/leeds">${icon('map-pin')}<span>12 Canal Street<br>Leeds LS1 4AP</span></a></li>`);
+  assert.equal(await contactsOf([{ telephone: '+44 113 496 0000', href: 'https://chat.example/leeds' }]), `<li><a class="kz-card-contact" href="https://chat.example/leeds">${icon('phone')}<span>+44 113 496 0000</span></a></li>`);
 });
 
 test('a contact\'s number is called as it is dialled from abroad where it says how, a template may say where it leads, and what is no number is no link', async () => {

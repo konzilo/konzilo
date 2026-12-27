@@ -398,7 +398,8 @@ function contactGiven(contact) {
   const itself = address && words.length === 1 && contactOf(address(text), text) === kind ? address(text) : undefined;
   const href = to || itself;
   return {
-    kind, lines: !itself, link: href ? { href } : undefined,
+    // Words that lead to no number or address for mail stand as lines do, a number among them in its own order (card.css).
+    kind, lines: !itself || contactOf(href, text) !== kind, link: href ? { href } : undefined,
     html: kind === 'email' && itself ? breakable(text) : words.map(escapeText).join('<br>'),
     note: note ? escapeText(note) : undefined,
   };

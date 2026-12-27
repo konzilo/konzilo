@@ -16,7 +16,7 @@ const browsers = inEngines();
 // A site's offices, as its own type holds them: one with a note beside its number, and one with long words.
 const OFFICES = [
   { eyebrow: 'Head office', heading: 'Leeds', contacts: [{ address: ['12 Canal Street', 'Leeds LS1 4AP, United Kingdom'] }, { telephone: '+44 113 496 0000' }, { email: 'leeds@gardens.example' }] },
-  { heading: 'Rotterdam', contacts: [{ address: ['Havenstraat 4', '3011 AB Rotterdam, Netherlands'] }, { telephone: '+31 10 123 45 67', note: 'Calls go through our switchboard in Gothenburg' }, { email: 'the.whole.rotterdam.office@gardens-and-harbours.example' }] },
+  { heading: 'Rotterdam', contacts: [{ address: ['Havenstraat 4', '3011 AB Rotterdam, Netherlands'] }, { telephone: '+31 10 123 45 67', note: 'Calls go through our switchboard in Gothenburg' }, { email: 'the.whole.rotterdam.office@gardens-and-harbours.example' }, { telephone: '+31 10 123 45 68', href: 'https://chat.example/rotterdam' }] },
 ];
 const LEADS = { eyebrow: 'Guides', heading: 'Know your soil', href: '/soil/', text: 'Clay, sand or silt.' };
 const PICTURE = { src: picture(1600, 900), alt: '' };
@@ -28,10 +28,12 @@ async function pageIn(design, { dir = 'ltr' } = {}) {
   const own = [await draw('Card', { ...LEADS, headingId: '' }), await draw('Card', { ...LEADS, headingId: '', image: PICTURE })];
   const core = [null, { ...PICTURE }].map((image) => teaserCard({ href: LEADS.href, label: LEADS.eyebrow, headline: LEADS.heading, text: LEADS.text, picture: image, terms: {} }));
   const people = renderMarkdown(':::cards{type="people"}\n\n### Ada\n\n[+44 113 496 0000](tel:+441134960000)\n\n[leeds@gardens.example](mailto:leeds@gardens.example)\n\n:::');
+  const facts = renderMarkdown(':::cards\n\n### Call us\n\n[+44 113 496 0000](tel:+441134960000)\n\n### Write to us\n\n[leeds@gardens.example](mailto:leeds@gardens.example)\n\n:::');
   const main = [
     `<div id="leads">${await draw('CardGrid', {}, own.concat(core).join(''))}</div>`,
     `<div id="offices">${await draw('CardGrid', {}, (await Promise.all(OFFICES.map((office) => draw('Card', office)))).join(''))}</div>`,
     `<div id="people">${people}</div>`,
+    `<div id="facts">${facts}</div>`,
   ].join('');
   return `<!doctype html><html lang="en" dir="${dir}" data-konzilo-mode="light"><head><meta charset="utf-8"><style>${designStyles(design)}</style></head><body data-konzilo-surface="page"><div class="kz-page"><main><div class="kz-band"><div class="kz-band-content"><div class="kz-body-text">${main}</div></div></div></main></div></body></html>`;
 }
@@ -97,7 +99,7 @@ test('a card\'s contacts stand in line, an address\'s icon on its first line and
     for (const dir of ['ltr', 'rtl']) {
       for (const width of [320, 1440]) {
         const tab = await open(browser, designWith(), { width, dir });
-        const { wide, contacts } = await tab.evaluate(() => {
+        const { wide, core, contacts } = await tab.evaluate(() => {
           // The rectangles of an element's words, as they stand on their lines.
           const words = (node) => {
             const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
@@ -105,20 +107,30 @@ test('a card\'s contacts stand in line, an address\'s icon on its first line and
             while (walker.nextNode()) { const range = document.createRange(); range.selectNodeContents(walker.currentNode); rects.push(...range.getClientRects()); }
             return rects.filter((rect) => rect.width > 0);
           };
+          // Whether each line's signs stand next to each other in the order they are written, from the left.
+          const inOrder = (node) => {
+            const signs = [];
+            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) for (let at = 0; at < walker.currentNode.length; at += 1) { const range = document.createRange(); range.setStart(walker.currentNode, at); range.setEnd(walker.currentNode, at + 1); signs.push(range.getBoundingClientRect()); }
+            return signs.filter((sign) => sign.width > 0).every((sign, at, drawn) => at === 0 || Math.abs(sign.top - drawn[at - 1].top) > 2 || Math.abs(sign.left - drawn[at - 1].right) < 2);
+          };
           const rtl = document.documentElement.dir === 'rtl';
           const start = (rect) => (rtl ? -rect.right : rect.left);
           const card = document.querySelector('#offices .kz-card:last-child').getBoundingClientRect();
           return {
             wide: document.documentElement.scrollWidth,
+            core: [...document.querySelectorAll('#people .kz-card-contacts a, #facts a[data-konzilo-contact]')].map((link) => `${link.textContent.trim()}: ${inOrder(link)}`),
             contacts: [...document.querySelectorAll('#offices .kz-card:last-child li')].map((item) => {
               const icon = item.querySelector('svg').getBoundingClientRect();
               const text = words(item.firstElementChild);
               const note = item.querySelector('.kz-card-contact-note');
               // Where each line begins, whatever pieces its words are in.
-              const lines = text.filter((rect, at) => text.findIndex((other) => Math.abs(other.top - rect.top) < 2) === at);
+              const tops = text.map((rect) => rect.top).filter((top, at, all) => all.findIndex((other) => Math.abs(other - top) < 2) === at);
+              const lines = tops.map((top) => Math.min(...text.filter((rect) => Math.abs(rect.top - top) < 2).map(start)));
               return {
                 inside: words(item).every((rect) => rect.left >= card.left - 0.5 && rect.right <= card.right + 0.5),
-                starts: lines.map((rect) => Math.round(start(rect) - start(icon))),
+                starts: lines.map((line) => Math.round(line - start(icon))),
+                inOrder: inOrder(item.firstElementChild),
                 firstLine: Math.abs((icon.top + icon.bottom) / 2 - (text[0].top + text[0].bottom) / 2),
                 note: note ? { start: Math.round(start(words(note)[0]) - start(icon)), under: words(note)[0].top >= text.at(-1).bottom - 1 } : null,
               };
@@ -126,12 +138,16 @@ test('a card\'s contacts stand in line, an address\'s icon on its first line and
           };
         });
         const where = `${name}, ${dir}, ${width} px: ${JSON.stringify(contacts)}`;
-        const [address, telephone, email] = contacts;
+        const [address, telephone] = contacts;
+        assert.equal(contacts.length, 4, where);
         assert.ok(wide <= width, `${where}: the page is ${wide} px wide`);
         for (const contact of contacts) assert.ok(contact.inside, where);
         assert.ok(address.starts.length >= 2 && address.firstLine < 2 && telephone.firstLine < 2, where);
-        for (const start of [...address.starts, ...telephone.starts, ...email.starts, telephone.note.start]) assert.ok(Math.abs(start - address.starts[0]) <= 1, where);
+        for (const start of [...contacts.flatMap((contact) => contact.starts), telephone.note.start]) assert.ok(Math.abs(start - address.starts[0]) <= 1, where);
         assert.ok(telephone.note.under, where);
+        // A number and an address for mail are read from the left in every script, as words in Latin letters are.
+        for (const contact of contacts) assert.ok(contact.inOrder, where);
+        assert.deepEqual(core, ['+44 113 496 0000: true', 'leeds@gardens.example: true', '+44 113 496 0000: true', 'leeds@gardens.example: true'], `${name}, ${dir}, ${width} px: the core's own`);
         await tab.close();
       }
     }
