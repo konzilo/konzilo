@@ -4,9 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { breadcrumbProps, footerBrand, headerProps, identityProps, languageProps, menuProps, pageProps } from '../src/design/frame/design-props.js';
+import { footerHtml } from '../src/design/frame/footer-html.js';
 import { headerHtml } from '../src/design/frame/header-html.js';
 import { pageHtml } from '../src/design/frame/page-html.js';
 import { designPage } from '../src/design/render/context.js';
+import { followingMenuLoader } from '../src/design/render/table-of-contents.js';
 import { render } from './lib/astro-component.js';
 import { renderMarkdown, testDesign } from './lib/design.js';
 
@@ -251,4 +253,22 @@ test('a video is the browser\'s own player in a figure, which does not play by i
   assert.equal(page.querySelector('figcaption').textContent.trim(), 'At the garden.');
   assert.equal(page.querySelector('script'), null);
   await assert.rejects(render('components/VideoPlayer', { title: '' }), /title/);
+});
+
+// A page left while a polyfill is on its way ends the import, which Firefox then tells as an error of
+// the page's unless something holds it. Node's test runner fails a test that leaves one unhandled.
+test('a polyfill that never comes is no error of the page\'s', async () => {
+  const nowhere = 'data:text/javascript,throw new Error("cut off")';
+  const given = { scrollTimeline: nowhere, scrollState: nowhere };
+  const drawn = [
+    headerHtml(headerProps(header({ sticky: true }), SITE, { menu: menuProps(MENU) }), given),
+    footerHtml({ attachment: 'reveal', upper: { cells: { a1: { text: 'Address' } } } }, given),
+    followingMenuLoader(nowhere),
+  ];
+  const loaders = drawn.flatMap((html) => [...read(html).querySelectorAll('script[data-konzilo-polyfill]')]);
+  assert.deepEqual([...new Set(loaders.map((one) => one.dataset.konziloPolyfill))].sort(), ['scroll-markers', 'scroll-state', 'scroll-timeline']);
+  assert.equal(loaders.length, 4, 'two of the header\'s, the footer\'s and a following menu\'s');
+  const lacksAll = { supports: () => false };
+  for (const { textContent } of loaders) new Function('CSS', textContent)(lacksAll);
+  await new Promise((go) => setTimeout(go, 200));
 });
