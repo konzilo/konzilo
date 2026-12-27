@@ -59,6 +59,7 @@ An update that meets a site where one of these still has to be done leaves it ru
 - After a change of the image widths, sizes or ratios in `konzilo({ images })`, a build draws the images of every post by the new ones. It kept the old in each post that had not itself been changed. (ADR 0022)
 - A line of code longer than the sheet is wide prints whole, on as many lines as it takes. It was cut off at the edge. (ADR 0085)
 - The button that adds a caption to a table can be clicked wherever it stands over the table. In a table with a narrow column, the handle that moves the column could cover it.
+- A question in the editor that comes at once after another was answered with *Cancel* stays until it is answered. It could close by itself, as if it too had been answered with *Cancel*.
 
 ## [0.44.1] – 2026-12-26
 
