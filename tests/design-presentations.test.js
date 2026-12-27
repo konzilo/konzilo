@@ -182,6 +182,19 @@ test('a filtered list without the core\'s list does the best its page\'s posts a
   assert.match(await presentationHtml('filtered', { posts: POSTS.slice(0, 1), options: {} }, context(), { getEntry }), /Showing 1 post<\/p>/);
 });
 
+test('a filtered list has the type the core says, and none where the core says none or its posts are of several', async () => {
+  const types = { articles: { name: 'article', label: 'Article', plural: 'Articles' }, notes: { name: 'note', label: 'Note', plural: 'Notes' } };
+  const note = { ...POSTS[2], entry: { ...POSTS[2].entry, collection: 'notes' } };
+  const drawn = async (posts, list) => {
+    const html = await presentationHtml('filtered', { posts, options: { filters: 'topics search' }, list }, context({ search: '/search/', types }), { getEntry, getImage });
+    return [/kz-visitor-filter-count"[^>]*>([^<]*)/.exec(html)[1], /name="type" value="([^"]*)"/.exec(html)?.[1]];
+  };
+  assert.deepEqual(await drawn(POSTS, { type: types.articles, total: 9 }), ['Showing 3 of 9 articles', 'article']);
+  assert.deepEqual(await drawn(POSTS, { type: null, total: 9 }), ['Showing 3 of 9 posts', undefined], 'a term several types take, whatever the posts shown');
+  assert.deepEqual(await drawn(POSTS), ['Showing 3 articles', 'article'], 'posts alone, all of one type');
+  assert.deepEqual(await drawn([...POSTS.slice(0, 2), note]), ['Showing 3 posts', undefined], 'posts alone, of two');
+});
+
 test('a list that asked for one post, or found one, draws its teaser across its row in cards and featured, its picture as wide as that', async () => {
   const ctx = context();
   const r = ctx.design;
