@@ -390,6 +390,15 @@
     :root:has(.kz-page > .kz-header[data-konzilo-attachment="sticky"]) { scroll-padding-block-start: 0; }
     .kz-header[data-konzilo-attachment][data-konzilo-start] { position: static; margin-block-end: 0; translate: none; }
     .kz-header[data-konzilo-attachment] > .kz-header-bar { background: var(--kz-background); box-shadow: none; backdrop-filter: none; }
+    /* The bar holds the identity alone, so the name has not given way to the links beside it, nor has the identity
+       scaled down, whatever step a window as wide as the sheet takes. A name too long for the sheet wraps, beside the
+       whole logo. */
+    .kz-header[data-konzilo-attachment][data-konzilo-start] { --kz-header-gone-name: 0; --kz-header-identity-scale: 1; }
+    .kz-header[data-konzilo-attachment][data-konzilo-start] .kz-header-identity .kz-brand-logo { flex: none; }
+    .kz-header .kz-header-row > .kz-header-group[data-konzilo-group="start"],
+    .kz-header .kz-header-row > .kz-header-group[data-konzilo-group="start"] > .kz-header-identity,
+    .kz-header .kz-header-identity > .kz-brand { flex: 0 1 auto; min-inline-size: 0; }
+    .kz-header .kz-header-identity .kz-brand-name > span { white-space: normal; text-wrap: balance; overflow-wrap: break-word; }
     /* Whatever has given way in the bar, and so shows the menu button there. */
     .kz-header :is(.kz-header-panel, .kz-header-control, .kz-header-link-menu, .kz-header-cta), .kz-skip-link { display: none !important; }
     .kz-page:has(> .kz-header[data-konzilo-attachment="sticky"][data-konzilo-start="under"]) > .kz-page-main > .kz-band:first-child { padding-block-start: var(--kz-space-band); }

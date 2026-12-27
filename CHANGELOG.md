@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A site's own template can draw its fields as cards, in the design's one look of a card, with no stylesheet of its own. The parts `page-parts/CardGrid.astro` and `page-parts/Card.astro` in `@konzilo/core/astro/` take a picture or none, an eyebrow, a heading with its level, lines of text, contacts, each a telephone number, an email address or a postal address, and actions. A card of the site's and one of a post stand side by side in one grid, and both change when an Admin imports another design. [How they are used](docs/site-design.md#cards-of-a-templates-own).
 
+### Fixed
+
+- A page with many tables opens without a wait in Chrome and Edge. Tables that stand after one another and have the same headings line up their columns, and working that out took time by the square of how many tables the page has: two seconds for 200 tables, now two tenths of a second.
+- A printed page has the site's name beside its logo at the top, also where the header has so many links that the name gives way to them on a screen as wide as the paper. A long name goes on in a second line, beside the whole logo.
+
 ## [0.45.0] – 2026-12-27
 
 ### Before you update from 0.44.1
