@@ -284,8 +284,13 @@ body:has(.milkdown-link-edit[data-show="true"]) [aria-keyshortcuts~="Escape"] {
   pointer-events: none;
 }
 
+/* The table's column handle stands 8 px above and 8 px below the table's top: its top before this
+   control pushed it down, until the pointer moves, and its top as it is after. The room is
+   padding, which no margin of the design's takes. */
 .milkdown .ProseMirror .kz-table-caption-add {
-  margin: 8px 0 -8px;
+  display: flex;
+  margin: 4px 0 0;
+  padding: 10px 0 6px;
 }
 
 .milkdown .ProseMirror .kz-table-note-add {

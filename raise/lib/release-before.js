@@ -104,12 +104,12 @@ export async function takeRelease({ release: { version, files }, listed, say = (
 }
 
 // Checks the release `version` in the folder `listed` against `key`, in PEM, and unpacks it into the
-// folder `into`: { version, name, package, core, line, timer }, `name` the name of its package, which a
-// site's code imports; `package` its package, whose src/launcher/ is the command a person's computer
-// has from that release; `core` its Compose files; `line` a folder
-// with its line at compose/konzilo-install.sh, as a checkout has it; and `timer`, whether that line
-// sets up an update timer, by which a server takes a release by itself. A SignatureRefusal where a
-// file does not check, and nothing is unpacked.
+// folder `into`: { version, name, package, templates, core, line, timer }, `name` the name of its
+// package, which a site's code imports; `package` its package, whose src/launcher/ is the command a
+// person's computer has from that release, and `templates` the built-in templates' files in it; `core`
+// its Compose files; `line` a folder with its line at compose/konzilo-install.sh, as a checkout has it;
+// and `timer`, whether that line sets up an update timer, by which a server takes a release by itself.
+// A SignatureRefusal where a file does not check, and nothing is unpacked.
 export function unpackRelease({ version, listed, into, key }) {
   const at = join(listed, `v${version}`);
   const { name: called, pack, compose } = filesTaken(readdirSync(at), version);
@@ -124,7 +124,8 @@ export function unpackRelease({ version, listed, into, key }) {
   mkdirSync(join(line, 'compose'), { recursive: true });
   copyFileSync(join(at, LINE), join(line, 'compose', LINE));
   const timer = readFileSync(join(at, LINE), 'utf8').includes('/konzilo-auto-update.timer"');
-  return { version, name: called, line, timer, package: unpacked(pack, join(into, 'package'), '--strip-components=1'), core: unpacked(compose, join(into, 'core')) };
+  const packed = unpacked(pack, join(into, 'package'), '--strip-components=1');
+  return { version, name: called, line, timer, package: packed, templates: join(packed, 'site-template/files'), core: unpacked(compose, join(into, 'core')) };
 }
 
 // The image of each service the release's Compose files in `core` have, by its name, each by its

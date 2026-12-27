@@ -13,11 +13,13 @@
 //                  to read, for this alone, at /live/forgejo; `bytes` is what the copies of the
 //                  site's files take
 //   build [bytes]  the trial build, `bytes` what is written beside it on the same disk meanwhile, as
-//                  a line of JSON for each thing it has to say: { copied: true }
-//                  once the live site's builds are let go, { waits } for each thing that holds them
-//                  that it waits for first, said, and last { result }, as trialBuild() of
-//                  src/trial/build.js gives it with `refused`, why there was none though nothing is
-//                  wrong with the new version, else null, and `what`, which refusal it is
+//                  a line of JSON for each thing it has to say: { copied: true } once the live
+//                  site's builds are let go; { waits }, said, for each thing that holds them that it
+//                  waits for first, and for each thing whoever updates the site is to know, since
+//                  that is what every release shows them as the trial goes; and last { result }, as
+//                  trialBuild() of src/trial/build.js gives it with `refused`, why there was none
+//                  though nothing is wrong with the new version, else null, and `what`, which
+//                  refusal it is
 //   hand-over      the pages of the trial that passed put in the live builder's work folder, which
 //                  the container is given to write, for this alone, at /into
 //   loads          the data sources whose modules cannot be loaded from the live site's own prepared
@@ -161,6 +163,7 @@ const COMMANDS = {
           since = Date.now();
           say({ copied: true });
         },
+        tell: (waits) => say({ waits }),
         log: (words) => {
           said.push(words);
           console.error(words);

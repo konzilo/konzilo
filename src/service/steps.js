@@ -5,6 +5,7 @@
 // the site's folder as it stands at each call, and run in a process of their own that reads a copy
 // of them alone (migrations/).
 
+import { holdsOwnTemplates } from '../built-in-templates.js';
 import { isObject } from '../checks.js';
 import { coreSteps } from '../migrations/core-steps.js';
 import { placeOf, textOf, valueOf } from '../migrations/files.js';
@@ -26,7 +27,7 @@ export function siteSteps({ siteFolder, site }) {
     highest: () => runner.highest(),
     place: (path) => placeOf(path, site()),
     forward: (files) => runner.forward(files, site()),
-    core: (files) => coreSteps(files, site()),
+    core: (files) => coreSteps(files, site(), { builtIn: !holdsOwnTemplates(siteFolder) }),
   };
 }
 

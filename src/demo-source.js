@@ -18,6 +18,7 @@ import { join, relative } from 'node:path';
 import { inCatalogue } from './catalogues.js';
 import { isObject } from './checks.js';
 import { isDraft, isScheduled, readPost } from './demo-content.js';
+import { fittedTo } from './demo-content-fit.js';
 import { addressTemplate, contentValues, publicAddress, publishedTermPath } from './format/addresses.js';
 import { pageTypeOf } from './format/built-in-types.js';
 import { comingFolder, DATE_BY_MOMENT, VERSION_MOMENT, VERSION_OF } from './format/coming-version.js';
@@ -585,10 +586,12 @@ function settingsAsSource(description, published, chosen, files = []) {
 }
 
 // The published demo content in the folder `demo`, each file { path, content }, by its path
-// there, an image's and a document's content as bytes and every other's as text.
-function publishedIn(demo) {
-  return walk(demo).map((path) => {
+// there, an image's and a document's content as bytes and every other's as text; without what `fit`,
+// as fittedTo() gives it, leaves out of the core's.
+function publishedIn(demo, fit = { without: [], texts: new Map() }) {
+  return walk(demo).filter((path) => !fit.without.includes(relative(demo, path))).map((path) => {
     const inner = relative(demo, path);
+    if (fit.texts.has(inner)) return { path: inner, content: fit.texts.get(inner) };
     const original = inner.startsWith('media/') || documentOfAddress(inner) !== null;
     return { path: inner, content: original ? readFileSync(path) : readFileSync(path, 'utf8') };
   });
@@ -597,12 +600,14 @@ function publishedIn(demo) {
 /**
  * @param {object} description the form siteDescription() returns
  * @param {string} demo the folder of published demo content
- * @param {{ now?: Date, warn?: (line: string) => void }} [options] `now`, the moment of seeding, after which a post's date makes it scheduled, and from whose minute a coming version's span of time is counted; `warn`, told each mark of a publishing set read as none
+ * @param {{ now?: Date, warn?: (line: string) => void }} [options] `now`, the moment of seeding, after which a post's date makes it scheduled, and from whose minute a coming version's span of time is counted; `warn`, told each mark of a publishing set read as none, and what of the core's demo content the site does not declare
  * @returns {{ path: string, content: string|Buffer }[]} every source file, a draft's, a coming version's and the file of publishing sets among them, sorted by path
  * @throws {DemoContentError} where a coming version names no post of the demo content, or one that has none, or is neither a draft nor given a moment, naming its file
  */
 export function demoSource(description, demo, { now = new Date(), warn = () => {} } = {}) {
-  return sourceFrom(description, publishedIn(demo), { now, warn });
+  const fit = fittedTo(description, demo);
+  if (fit.said !== null) warn(fit.said);
+  return sourceFrom(description, publishedIn(demo, fit), { now, warn });
 }
 
 /**

@@ -46,11 +46,12 @@ const messageOf = (core, own, notes) => {
 };
 
 // The source's files in `folder` the steps run over, each { path, text, from }, `from` the step
-// `reached`: every current file where the site's steps have something to run, `own`, else the
-// settings alone, beside the site's design, which the core's steps alone change.
-function filesIn(folder, own, reached) {
+// `reached`: every current file where the site's steps have something to run, `own`, or the site runs
+// the built-in templates, `builtIn`, whose posts the core's steps read too, else the settings alone,
+// beside the site's design, which the core's steps alone change.
+function filesIn(folder, { own, builtIn, reached }) {
   const alone = (path) => (existsSync(join(folder, path)) ? [{ path, text: readFileSync(join(folder, path), 'utf8'), from: reached }] : []);
-  const files = own ? sourceFilesIn(folder).map(({ path, contents }) => ({ path, text: contents, from: reached })) : alone(SETTINGS);
+  const files = own || builtIn ? sourceFilesIn(folder).map(({ path, contents }) => ({ path, text: contents, from: reached })) : alone(SETTINGS);
   return [...files, ...alone(DESIGN_PATH)];
 }
 
@@ -58,8 +59,8 @@ function filesIn(folder, own, reached) {
 // { files, changed, notes }, `files` as given, each with the text the core's steps left it, which
 // the site's steps are given, `changed` each file they changed, { path, text, by }, and `notes`
 // what they could not bring forward.
-function corePass(files, site, designSteps) {
-  const { changed, notes } = coreSteps(files, site, { designSteps });
+function corePass(files, site, options) {
+  const { changed, notes } = coreSteps(files, site, options);
   const texts = new Map(changed.map(({ at, text }) => [at, text]));
   return {
     files: files.map((file, at) => (texts.has(at) ? { ...file, text: texts.get(at) } : file)),
@@ -72,20 +73,22 @@ function corePass(files, site, designSteps) {
 // in use, as checked. `check(changed)`: what the intake refuses with `changed`, each { path, text },
 // in place of the files at those paths, as intakeCheck() gives it. `save({ files, message })`: one
 // commit of `files`, each { path, text, sha }, `sha` the version it was read at, null for a file to
-// make, giving { saved: true }, or { conflict: true } where another save came first. `designSteps`: the
-// core's steps for a design, else its own (src/design/steps.js).
+// make, giving { saved: true }, or { conflict: true } where another save came first. `builtIn`: whether
+// the site runs Konzilo's built-in templates. `designSteps`: the core's steps for a design, else its own
+// (src/design/steps.js).
 //
 // The core's own steps run first, at every build, over the settings and the design alone where the
-// site's steps have nothing to run, and their changes go in the same save; the record of the step reached is the
-// site's steps' alone. What the core's steps could not bring forward the save's message names; the
-// intake warns of what it leaves at every build until an Admin puts it right.
+// site's steps have nothing to run, and over the posts too on the built-in templates, and their
+// changes go in the same save; the record of the step reached is the site's steps' alone. What the
+// core's steps could not bring forward the save's message names; the intake warns of what it leaves at
+// every build until an Admin puts it right.
 //
 // Gives a function of { folder, versions, previous }, the source's checkout, each file's version in
 // it and the last build's record, which gives { ran: false } where there is no step to run,
 // { saved: true } once the steps' save is made, { conflict: true } where another save came first,
 // which a build meets by running the steps again over the source as it then stands, or { failure },
 // why the build makes no release.
-export function contentSteps({ runner, site, check, save, designSteps }) {
+export function contentSteps({ runner, site, check, save, builtIn = false, designSteps }) {
   return async ({ folder, versions, previous }) => {
     let steps;
     let reached;
@@ -99,7 +102,7 @@ export function contentSteps({ runner, site, check, save, designSteps }) {
     const highest = lastStep(steps);
     if (reached > highest) return { failure: stepsAhead(reached, highest) };
     const own = reached < highest;
-    const core = corePass(filesIn(folder, own, reached), site(), designSteps);
+    const core = corePass(filesIn(folder, { own, builtIn, reached }), site(), { builtIn, designSteps });
     if (!own && core.changed.length === 0) return { ran: false };
     let forwarded = { changed: [] };
     if (own) {

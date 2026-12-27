@@ -11,10 +11,10 @@ import { readSiteDescription, SITE_DESCRIPTION_FILE } from './site-description.j
 /**
  * @param {string} site the folder of the site's code, whose site description names its menus
  * @param {string} content the content folder filled
- * @param {{ from: string, scheduled: string[], drafts: string[], versions: string[], unmarked: string[] }} copied what copyDemoContent() gave
+ * @param {{ from: string, scheduled: string[], drafts: string[], versions: string[], unmarked: string[], fitted: string|null }} copied what copyDemoContent() gave
  * @returns {string[]} the lines, in the order they are said
  */
-export function saidOfDemoContent(site, content, { from, scheduled, drafts, versions, unmarked }) {
+export function saidOfDemoContent(site, content, { from, scheduled, drafts, versions, unmarked, fitted }) {
   const left = [...scheduled, ...drafts];
   // A site description that cannot be read is Astro's to report, at its start.
   let description = null;
@@ -27,6 +27,7 @@ export function saidOfDemoContent(site, content, { from, scheduled, drafts, vers
   }
   return [
     `copied the demo content in ${from} into ${content}`,
+    ...(fitted === null ? [] : [fitted]),
     ...scheduled.map((path) => `left out ${path}, a post dated ahead, which only Compose schedules`),
     ...drafts.map((path) => `left out ${path}, a draft, which only the live preview in Compose shows`),
     ...versions.map((path) => `left out ${path}, a coming version, which only the editor in Compose holds`),
