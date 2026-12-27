@@ -385,12 +385,12 @@ describe('a refused block in the structure field\'s tree', () => {
         await selected(kidOf(callout, 1));
         await frameOf(page).locator('.kz-callout').click({ position: { x: 8, y: 6 } });
         await selected(callout);
-        assert.equal(await nameOf(callout).textContent(), 'Callout');
+        assert.equal(await nameOf(callout).locator('.kz-tree-type').textContent(), 'Callout');
         await frameOf(page).getByText('A week outdoors.', { exact: true }).click();
         await selected(kidOf(sidenote, 1));
         await frameOf(page).locator('.kz-sidenote').click({ position: { x: 8, y: 6 } });
         await selected(sidenote);
-        assert.equal(await nameOf(sidenote).textContent(), 'Sidenote');
+        assert.equal(await nameOf(sidenote).locator('.kz-tree-type').textContent(), 'Sidenote');
 
         // A status it does not take, and a list in a note.
         await change('{status="warning"}', '{status="danger"}');
