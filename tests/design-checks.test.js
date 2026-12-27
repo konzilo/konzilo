@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { check } from '../src/format/konzilo-components/checks.js';
-import { a, cell, directive, footnote, h, image, inline, item, leaf, list, p, quote, strong, table } from './lib/body-model.js';
+import { a, bare, cell, directive, footnote, h, image, inline, item, leaf, list, p, quote, strong, table } from './lib/body-model.js';
 import { BLOCK_TYPES, cardBlocks, cardsOf } from './lib/card-blocks.js';
 import { renderMarkdown } from './lib/design.js';
 import { label } from '../src/checks.js';
@@ -319,6 +319,22 @@ test('a table of contents refuses what it cannot draw before its first heading, 
   refused('toc', {}, [p('In depth'), p('More words'), list(item('One')), h(3, 'One')], [{ name: 'before-first-heading', block: '2' }, { name: 'before-first-heading', block: '3' }]);
   refused('toc', {}, [list(item('One')), h(3, 'One')], [{ name: 'label-not-paragraph', block: '1' }]);
   refused('toc', {}, [image('A picture'), p('In depth'), h(3, 'One')], [{ name: 'label-not-paragraph', block: '1' }, { name: 'before-first-heading', block: '2' }]);
+});
+
+// A callout takes any block, as a fact box does.
+test('a callout has no reason, whatever it holds', () => {
+  none('callout', { status: 'warning' }, [h(3, 'Save first'), p('Words.'), list(item('One')), image('A bed'), bare('form', { name: 'contact' }), h(4, 'More'), table([cell('One')])]);
+  none('callout', {}, []);
+});
+
+test('a sidenote holds paragraphs, under a heading where it begins with one: any other block is refused by its place', () => {
+  none('sidenote', {}, [p('Words, ', a('/hardening/', 'a link'), ' and ', strong('bold'), '.'), p('More.')]);
+  none('sidenote', {}, [h(3, 'Hardening off'), p('Words.')]);
+  refused('sidenote', {}, [p('Words.'), h(3, 'Hardening off'), p('More.')], [{ name: 'beyond-text', block: '2' }]);
+  refused('sidenote', {}, [h(3, 'One'), h(4, 'Two')], [{ name: 'beyond-text', block: '2' }]);
+  for (const block of [list(item('One')), image('A bed'), gallery(), table([cell('One')]), quote(), bare('form', { name: 'contact' }), bare('post-list'), leaf('eyebrow', 'Before'), leaf('small', 'Terms'), directive('aside', {}, [p('Words.')]), directive('sidenote', {}, [p('Words.')])]) {
+    refused('sidenote', {}, [h(3, 'One'), p('Words.'), block], [{ name: 'beyond-text', block: '3' }]);
+  }
 });
 
 // Cards that lead on are link cards: each is a link as a whole, by the one link in its heading, with an arrow and no
@@ -680,6 +696,7 @@ test('each reason about one setting names it, and each about one block names tha
   // What each reason is about: a setting of the component's, a block within it, or the component as a whole.
   const ABOUT = {
     section: { 'columns-blocks': 'body', 'centered-picture': 'align', 'centered-columns': 'align', 'centered-form': 'align', 'centered-accordion': 'align', 'centered-paragraphs': 'align', 'cta-columns': 'body', 'cta-centered': 'align', 'cta-after-actions': 'block' },
+    sidenote: { 'beyond-text': 'block' },
     list: { 'colors-without-logos': 'colors', 'no-list': 'component', 'further-list': 'block', 'action-more-than-link': 'block', 'logo-more-than-picture': 'block', 'note-list': 'block' },
     cards: { 'no-headings': 'component', 'navigation-markers': 'markers', 'steps-picture': 'picture', 'steps-symbol': 'symbol', 'navigation-no-link': 'block', 'navigation-heading-links': 'block', 'navigation-further-link': 'block', 'people-markers': 'markers', 'people-picture': 'picture', 'people-symbol': 'symbol' },
     accordion: { 'no-headings': 'component' },

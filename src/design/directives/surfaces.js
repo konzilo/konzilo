@@ -14,6 +14,7 @@ const PART_SURFACES = Object.freeze({
   'action-card': ['tint', 'raised', []],
   'behind-card': ['picture-dark', 'picture-dark', []],
   'fact-box': ['tint', 'raised', []],
+  sidenote: ['tint', 'raised', []],
   'choice-answer': ['raised', 'page', COLOURED_GROUNDS],
   'choice-panel': ['raised', 'page', COLOURED_GROUNDS],
 });

@@ -57,7 +57,7 @@ const withKonzilos = (extra = {}) => ({
 describe("Konzilo's own components", () => {
   test('are every site\'s, each by its name, with its label in both languages and its check\'s texts', () => {
     const { components: had } = siteDescription(everyElement);
-    assert.deepEqual(Object.keys(had), ['hero', 'section', 'aside', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
+    assert.deepEqual(Object.keys(had), ['hero', 'section', 'aside', 'callout', 'sidenote', 'list', 'cards', 'accordion', 'tabs', 'toc', 'choice', 'eyebrow', 'small', 'breadcrumbs']);
     assert.deepEqual(had.section.label, { en: 'Section', sv: 'Sektion' });
     assert.equal(had.list.element, 'list-directive');
     assert.ok(Object.keys(had.cards.reasons).length > 0);
@@ -156,7 +156,8 @@ describe('the site description', () => {
     const swedish = editor({ ...everyElement, language: 'sv_SE' });
     assert.equal(swedish.hero.label, 'Inledning');
     assert.equal(swedish.hero.attributes.height.label, 'Höjd');
-    assert.equal(Object.keys(swedish).length, 12);
+    assert.deepEqual([swedish.callout.label, swedish.callout.attributes.style.label, swedish.sidenote.label], ['Meddelanderuta', 'Stil', 'Marginalnot']);
+    assert.equal(Object.keys(swedish).length, 14);
   });
 
   test('reads the texts of a component\'s reasons, each a short name, what is wrong and what to do, one text or one by language', () => {

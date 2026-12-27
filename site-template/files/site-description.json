@@ -6,28 +6,28 @@
       "collection": "articles",
       "address": "/{slug}/",
       "feed": "/feed/",
-      "elements": ["paragraph", "heading", "list", "quote", "code", "table", "footnotes", "embed", "image", "gallery", "aside", "eyebrow", "list-directive"]
+      "elements": ["paragraph", "heading", "list", "quote", "code", "table", "footnotes", "embed", "image", "gallery", "aside", "callout", "sidenote", "eyebrow", "list-directive"]
     },
     "page": {
       "collection": "pages",
       "hierarchical": true,
       "address": "/pages/{path}/",
       "elements": ["paragraph", "heading", "list", "quote", "code", "table", "embed", "image", "gallery", "post-list", "form", "consent-objection",
-        "hero", "section", "aside", "list-directive", "cards", "accordion", "tabs", "toc", "choice", "eyebrow", "small", "breadcrumbs"]
+        "hero", "section", "aside", "callout", "sidenote", "list-directive", "cards", "accordion", "tabs", "toc", "choice", "eyebrow", "small", "breadcrumbs"]
     },
     "canvas": {
       "collection": "canvases",
       "address": "/landing/{slug}/",
       "editor": "structure",
       "elements": ["paragraph", "heading", "list", "embed", "image", "gallery", "post-list", "form",
-        "hero", "section", "aside", "list-directive", "cards", "accordion", "tabs", "toc", "choice", "eyebrow", "small", "breadcrumbs"]
+        "hero", "section", "aside", "callout", "sidenote", "list-directive", "cards", "accordion", "tabs", "toc", "choice", "eyebrow", "small", "breadcrumbs"]
     },
     "report": {
       "label": { "en": "Report", "sv": "Rapport" },
       "plural": { "en": "Reports", "sv": "Rapporter" },
       "collection": "reports",
       "address": "/reports/{slug}/",
-      "elements": ["paragraph", "heading", "list", "table", "image", "aside", "eyebrow", "list-directive"],
+      "elements": ["paragraph", "heading", "list", "table", "image", "aside", "callout", "sidenote", "eyebrow", "list-directive"],
       "fields": {
         "date": {},
         "excerpt": {},

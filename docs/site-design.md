@@ -290,11 +290,13 @@ These stand on elements of every kind:
 | `.kz-portrait` | A person's round portrait | `portrait`: `term` on a term's page, `byline` before a name |
 | `.kz-body-text` | What holds running text: a post's body, in the editor's field too |  |
 | `.kz-fact-box`, `.kz-fact-box-label`, `.kz-fact-box-heading` | An `:::aside`, its eyebrow and its heading |  |
-| `.kz-callout`, `.kz-callout-icon`, `.kz-callout-content`, `.kz-callout-title`, `.kz-callout-heading` | A notice, its icon, its words, and its title or heading | `surface`: a `status-` |
-| `.kz-sidenote` | A note beside the text |  |
+| `.kz-callout`, `.kz-callout-heading`, `.kz-callout-icon`, `.kz-callout-title`, `.kz-callout-content` | A `:::callout`, `[role=note]`; what holds its icon and its title, and an eyebrow over the title in a `.kz-heading-group`; its icon, `[role=img]` named by the status where the callout begins with a heading, and else decoration; its title, the heading it begins with at the level it is written on, or else a `p` with the status in the page's language; and its other blocks, left out where there are none | `variant`: its status, `info`, `success`, `warning` or `error`; `style`: `filled` or `outlined`; `surface`: a `status-` where it is filled |
+| `.kz-sidenote`, `.kz-sidenote-heading` | A `:::sidenote`, `[role=note]`, and the heading it begins with, at the level it is written on | `surface`: its plate, where it stands in the text |
 | `.kz-figure`, `.kz-figure-media`, `.kz-figure-caption` | A figure of a template's own, its picture and its caption |  |
 | `.kz-video`, `.kz-video-poster`, `.kz-video-address` | A film, its picture and its address |  |
 | `.kz-fine-print` | A `::small` |  |
+
+A sidenote stands beside the text only in the reading area `ArticleBody` draws, `@konzilo/core/astro/page-parts/ArticleBody.astro`, as on the template's articles and reports: there it leaves the text's flow, from the block before it, where the reading column lies to one side and the window has room for two columns, and has no plate. Everywhere else it stands in the text on its plate, so a template with another layout for its articles needs to do nothing for it. In an article that holds a sidenote, the contents list beside the text stands at the top and does not follow the reader, since the two share a column ([ADR 0100](adr/0100-draw-every-sites-components-in-konzilo-and-take-its-look-from-a-design-an-admin-imports.md)).
 
 ### Lists drawn in another form
 

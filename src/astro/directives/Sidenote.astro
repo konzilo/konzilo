@@ -1,0 +1,10 @@
+---
+// The component `sidenote`: a short note after the block before it, drawn from its tree with the page's context.
+import { contextOf, renderedSlots } from '../../design/render/context.js';
+import { blockSlots, renderDirective } from '../../design/render/render.js';
+
+const { content, place, 'data-konzilo-block': block, ...attributes } = Astro.props;
+const ctx = contextOf(Astro);
+const slots = await renderedSlots(Astro, blockSlots('sidenote', attributes, content, ctx, { place }));
+---
+<Fragment set:html={renderDirective('sidenote', attributes, content, ctx, { block, slots, place })} />

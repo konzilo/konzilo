@@ -12,9 +12,9 @@
       "body": "none"
     }
   },
-  "konzilo-test/callout": {
+  "konzilo-test/tip": {
     "directive": {
-      "name": "callout",
+      "name": "tip",
       "form": "leaf",
       "attributes": {
         "tone": { "type": "string", "values": ["info", "warning"], "default": "info" }
