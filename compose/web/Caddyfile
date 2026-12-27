@@ -272,6 +272,11 @@ http://:2082 {
 		# they go with first (src/build/release.js): the pages and the rules of one release go live
 		# together, as this server takes the rules, never one release's rules with another's pages.
 		import /srv/site/current/web-rules*.caddy /srv/site
+		# No address of a site's holds a control character, a part that is `.` or `..`, or a `\` first, each of
+		# which a browser reads as something else than what the file server would find there. None is found, but
+		# where a rule of the release's, above, answers an old address that holds one.
+		@konzilo_no_address expression `{http.request.orig_uri.path}.matches('[\\x00-\\x1f\\x7f]|^/+\\\\|(?:^|/)[.][.]?(?:/|$)')`
+		error @konzilo_no_address 404
 		# A search the log of searches without results takes, before the route answers it, which
 		# writes its words and its language alone; a search Typesense does not answer is an error,
 		# which is logged by nothing. Its first page, however the number is written, as Typesense
@@ -400,15 +405,20 @@ http://:2082 {
 				path /_konzilo/forms/*
 				expression `{err.status_code} >= 500`
 			}
+			# Each page here is the answer at whatever address was asked for, and leads on to no other.
 			handle @form_down {
 				method GET
 				rewrite * /_konzilo/form-not-sent.html
 				header Cache-Control no-store
-				file_server
+				file_server {
+					disable_canonical_uris
+				}
 			}
 			handle {
 				rewrite * /404.html
-				file_server
+				file_server {
+					disable_canonical_uris
+				}
 			}
 		}
 	}
@@ -541,10 +551,13 @@ http://:2082 {
 			header Cache-Control "no-store"
 			respond 404
 		}
+		# The editor's page is the answer at whatever address no file of its own is at, and leads on to no other.
 		handle {
 			root * /srv/admin
 			try_files {path} /index.html
-			file_server
+			file_server {
+				disable_canonical_uris
+			}
 		}
 	}
 	# What the status address answers while the service that answers there does not, in its words, its
