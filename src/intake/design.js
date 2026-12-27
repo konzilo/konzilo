@@ -57,8 +57,9 @@ export function designFiles(run, files, problem) {
     run.refusals.push(named({ file: path, ...held }));
     return kept;
   }
-  // A design that is as it was last accepted is the one already taken, whoever touched it last.
-  const by = savedBy(paths.map((one) => run.changes?.[one]));
+  // Whose it is, as the store tells it too (src/design/whose.js).
+  const same = paths.length === Math.max(1, Object.keys(before.hashes).length) && paths.every((one) => given?.hashes.get(one) === before.hashes[one]);
+  const by = savedBy(paths.map((one) => run.changes?.[one]), same);
   const mark = by === null ? null : given === null ? savedMark(by, null, new Map()) : given.markOf(by);
   const taken = mark === null ? before.taken : [...before.taken.filter((one) => one !== mark), mark];
   if (given === null) return { keep: [], ledger: { files: [], hashes: {}, taken } };

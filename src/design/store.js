@@ -384,6 +384,12 @@ export function designStore({ forgejo, repository, token, known, images: widths 
     return { status: cameFirst ? 409 : answer.status };
   };
 
+  // Whether the commit holds each of `files` as it is here.
+  const holdsAll = async (commit, files) => {
+    const { versions } = await standing(commit);
+    return [...files].every(([path, bytes]) => versions.get(path) === versionOf(bytes));
+  };
+
   // Saves what `plan(source)` makes of the source as it stands, `{ files, images, originals, about,
   // before, even }`, and makes it again where another save came first. Each is marked in the folder as a
   // design of its own. Gives `{ commit, images }`, the images it changed in the settings.
@@ -413,9 +419,12 @@ export function designStore({ forgejo, repository, token, known, images: widths 
         }
       }
       const { commit, status } = await save(wanted, versions, about, { marks, even });
-      if (status === undefined) return { commit, images: changed };
-      // A file gone since it was read is another save that came first, as a version out of date is.
-      if (!await saveAgain(status === 404 ? 409 : status, tried, pause)) throw new Error(`Forgejo answered ${status} to the save of the design`);
+      if (status === undefined && (commit === null || await holdsAll(commit, files))) return { commit, images: changed };
+      // A file gone since it was read is another save that came first, as a version out of date is, and so is
+      // one that was as the design has it and is no more, though Forgejo then takes the save beside it.
+      if (!await saveAgain([undefined, 404].includes(status) ? 409 : status, tried, pause)) {
+        throw new Error(status === undefined ? 'Somebody else changed the design at each save of it' : `Forgejo answered ${status} to the save of the design`);
+      }
     }
   };
 

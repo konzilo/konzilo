@@ -260,12 +260,17 @@ function fileAt(commit, path, most = 1024 * 1024 * 64) {
 // What the store of the site's design is told of its history up to now (src/design/whose.js), by what the
 // run took of it, `result`, of the design `design` that the source holds.
 const historyOfDesign = ({ history, by, admin, waits, reading }, design, result) => knownHistory(history, {
+  from: history.commits[0].sha,
   by,
   admin,
   waits,
   reading,
   taken: result.design.taken,
-  accepts: (commit, path) => commit === history.commits[0].sha && design?.hashes.get(path) === result.ledger.design?.hashes[path],
+  // The design's own file is so where there is none and was none; another where the design has it.
+  accepts: (path) => {
+    const here = design?.hashes.get(path);
+    return here === result.ledger.design?.hashes[path] && (here !== undefined || path === DESIGN_PATH);
+  },
   versionsAt: async (commit) => {
     const listed = execFileSync('git', ['ls-tree', '-r', '-z', commit, '--', `${DESIGN_FOLDER}/`], { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
     return new Map(listed.split('\0').filter(Boolean).map((entry) => {

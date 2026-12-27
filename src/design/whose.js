@@ -8,8 +8,9 @@
 //   with the commit it was made on, `on`, whose folder it read. An Admin's save that changed the mark
 //   counts for every file of the folder, but only where nothing in the folder was changed between that
 //   commit and the save: what somebody pushed meanwhile no Admin has read.
-// - A design is the site's where each file it has is from an Admin, or the site has taken it. It is from
-//   the newest of the commits its files are from.
+// - A design is the site's where each file it has is from an Admin, or is as the site last took it, or
+//   where the site has taken it whole. It is from the newest of the commits its files are from, but for
+//   those that only put a file back as the site had taken it.
 
 import { DESIGN_FOLDER, DESIGN_PATH, filesNamed, SAVED_PATH, savedMark } from './files.js';
 
@@ -112,12 +113,16 @@ export async function designSaves(history, { from, most, by, admin, reading, ver
     // The folder has never held a design, or holds the one it held at `known.at`.
     if (all.length === 0) continue;
     if (all[0] === known?.at) return before();
-    const from = all.find((sha) => admin(by(sha))) ?? all[0];
     const theirs = [...origins].every(([path, shas]) => shas.every((sha) => (sha === known?.at ? known.takes(path) : admin(by(sha)))));
-    const beside = () => new Map([...versions].map(([path, version]) => [path.slice(DESIGN_FOLDER.length + 1), version]));
-    const counts = theirs || (by(from) !== null && taken.includes(savedMark(by(from), text, beside())));
-    stands ??= counts;
-    if (counts && !saves.some((save) => save.commit === from)) saves.push({ commit: from, ref: commit.sha });
+    const beside = new Map([...versions].map(([path, version]) => [path.slice(DESIGN_FOLDER.length + 1), version]));
+    const markBy = (sha) => (sha === undefined || by(sha) === null ? null : savedMark(by(sha), text, beside));
+    const inUse = (sha) => taken.length > 0 && markBy(sha) === taken.at(-1);
+    // The one the site is drawn in is the last it took. An older one it took stands only behind a newer.
+    let from;
+    if (theirs || inUse(all[0]) || (saves.length > 0 && taken.includes(markBy(all[0])))) [from] = all;
+    else from = [all.find((sha) => admin(by(sha)))].find(inUse);
+    stands ??= from !== undefined;
+    if (from !== undefined && !saves.some((save) => save.commit === from)) saves.push({ commit: from, ref: commit.sha });
     if (saves.length === most) break;
   }
   return { stands: stands ?? true, saves };
@@ -158,30 +163,37 @@ function settledAt(history, waits) {
 
 /**
  * What a build says of the design's and the settings' history, so that the store need not look at what is
- * older: as the source stood before the first change nobody is known to have pushed yet.
+ * older: as the source stood before the first change nobody is known to have pushed that the host may still
+ * name somebody for, or that the site refuses for want of a name, since the store may know who made it.
  * @param {object} history
- * @param {object} options As designSaves() and settingsSave() have them, with `waits(sha)`, whether the host may still
- *   name who pushed a commit, and `accepts(sha, path)`, whether a file of the folder is there as the site last
- *   took it, whoever changed it.
+ * @param {object} options As designSaves() and settingsSave() have them, with `from`, the source the build read,
+ *   `waits(sha)`, whether the host may still name who pushed a commit, and `accepts(path)`, whether a file of
+ *   the folder is there as the site last took it, whoever changed it.
  * @returns {Promise<object | null>} `{ at, design, settings, files }`: the commit, what the two give for it, and the
  *   files of the folder that the site takes as they are there, the design's own though it is not there.
  */
 export async function knownHistory(history, { waits, accepts, ...options }) {
-  const at = settledAt(history, waits);
+  const { from, by, admin, reading, versionsAt, takenAt } = options;
+  const originsAt = async (sha, more = []) => history.from(sha, new Set([DESIGN_PATH, ...(await versionsAt(sha)).keys(), ...more]), reading);
+  const settled = await takenAt(from);
+  const refused = [...await originsAt(from, [SETTINGS_PATH])].filter(([path]) => (path === SETTINGS_PATH ? !settled : !accepts(path)));
+  const unnamed = new Set(refused.flatMap(([, shas]) => shas).filter((sha) => by(sha) === null));
+  const at = settledAt(history, (sha) => waits(sha) || unnamed.has(sha));
   if (at === null) return null;
-  const { by, admin, reading, versionsAt } = options;
-  const origins = history.from(at, new Set([DESIGN_PATH, ...(await versionsAt(at)).keys()]), reading);
-  const files = [...origins].filter(([path, shas]) => shas.every((sha) => admin(by(sha))) || accepts(at, path)).map(([path]) => path);
+  const files = [...await originsAt(at)].filter(([path, shas]) => shas.every((sha) => admin(by(sha))) || (at === from && accepts(path))).map(([path]) => path);
   return { at, design: await designSaves(history, { ...options, from: at, most: 2 }), settings: await settingsSave(history, { ...options, from: at }), files };
 }
 
 /**
- * The account a design is from, by whom each of its files is from: that of the newest of the Admins'
- * changes, or null where none is one, as where the design is as the site last took it.
+ * The account a design the site takes is from, by the last change of each of its files: that of the newest
+ * of the Admins' changes, or null where it is from none, since it is as the site last took it, `same`, and
+ * somebody else put it back so.
  * @param {({ by: string | null, admin: boolean, age?: number } | undefined)[]} changes
+ * @param {boolean} same
  * @returns {string | null}
  */
-export function savedBy(changes) {
+export function savedBy(changes, same) {
+  if (same && changes.some((change) => change?.admin === false)) return null;
   const [newest] = changes.filter((change) => change?.admin === true && typeof change.by === 'string').sort((a, b) => (a.age ?? 0) - (b.age ?? 0));
   return newest?.by ?? null;
 }
