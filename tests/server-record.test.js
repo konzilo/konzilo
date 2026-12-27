@@ -174,7 +174,7 @@ test('keeps what it counted where a later look at the log fails, is made of no s
 
 // A file that is stopped looks once more before its server goes, as each that counts does.
 test('has in the record the certificates a file obtained before a signal stopped it', async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-record-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-server-record-${process.pid}-`));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const href = (path) => JSON.stringify(new URL(`../server/lib/${path}`, import.meta.url).href);
   const run = spawn(process.execPath, ['--input-type=module', '--eval', `import { appendFileSync } from 'node:fs';

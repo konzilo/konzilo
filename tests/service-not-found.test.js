@@ -69,7 +69,7 @@ describe('the addresses not found, for Admins', () => {
   const addresses = (body) => body.addresses.map(({ address, count }) => [address, count]);
 
   beforeEach(async () => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-service-not-found-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-service-not-found-${process.pid}-`));
     log = join(folder, 'log');
     mkdirSync(log);
     mkdirSync(join(folder, 'public/current/pages'), { recursive: true });

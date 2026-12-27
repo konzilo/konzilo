@@ -25,7 +25,7 @@ const runner = new URL('../server/lib/files.js', import.meta.url).href;
 // waits for them; the run is stopped once either has written `$FOLDER/stop`; and `limits` are the
 // files' own, and `removal` the time one that is stopped has to end, where given. `left` is what the site's file left of `$FOLDER/server` and `$FOLDER/record`.
 function ran(site, { production, raise = null, waits = false, limits, removal }) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-server-files-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-server-files-${process.pid}-`));
   try {
     const made = join(folder, 'server-made');
     writeFileSync(join(folder, 'site.test.mjs'), `import { after, before, describe, test } from 'node:test';\n${site.replaceAll('$FOLDER', folder)}\n`);

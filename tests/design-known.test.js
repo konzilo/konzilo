@@ -16,7 +16,7 @@ const OLD = '2026-01-01T08:00:00Z';
 
 let folder;
 before(() => {
-  folder = mkdtempSync(join(tmpdir(), 'konzilo-design-known-'));
+  folder = mkdtempSync(join(tmpdir(), `konzilo-design-known-${process.pid}-`));
 });
 after(() => rmSync(folder, { recursive: true, force: true }));
 

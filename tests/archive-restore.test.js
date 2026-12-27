@@ -145,7 +145,7 @@ test('stops the purge\'s program, reads the purges not yet noted at the destinat
   const asked = [];
   await restoreSite({ folder: '/srv/acme', replace: true, docker, importArchive: async (given) => asked.push(given) && imported() });
   assert.deepEqual(order(docker.calls).filter((call) => IN_ORDER.test(call)), ['backup snapshots', 'compose stop purge', 'collect unsent', 'backup purges', 'backup dump', 'release taken away', 'compose up --detach --wait forgejo', 'purge again'], 'no purge made between the reading and the import, which removes the purge\'s program');
-  assert.deepEqual(asked.map(({ replace, keep }) => ({ replace, keep })), [{ replace: true, keep: ['purges-made'] }], 'the purges not yet sent kept on disk, for the backup to send');
+  assert.deepEqual(asked.map(({ replace, keep }) => ({ replace, keep })), [{ replace: true, keep: ['purges-made', 'purge-control'] }], 'the purges not yet sent kept on disk, for the backup to send, and the one asked for, for the purge\'s program to make');
   assert.deepEqual(docker.calls.find((call) => call.runService).input.purges.map(({ id }) => id), ['p-3'], 'made again');
 });
 

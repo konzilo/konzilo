@@ -21,6 +21,17 @@ export function grantedOf(value) {
   return { posts: [...new Set(posts)], dated: [...new Set(dated)], rows: Object.fromEntries(Object.entries(rows).map(([dataset, keys]) => [dataset, [...new Set(keys)]])) };
 }
 
+// `value` as a list of yeses, each with the source commit it was written for, null where that is not
+// known yet: { commit, posts, dated, rows }; or null where it is of no such shape.
+export function yesesOf(value) {
+  if (!Array.isArray(value)) return null;
+  const yeses = value.map((one) => {
+    const granted = grantedOf(one);
+    return granted && { commit: typeof one.commit === 'string' ? one.commit : null, ...granted };
+  });
+  return yeses.includes(null) ? null : yeses;
+}
+
 // What the yeses of `list` say together, each as grantedOf() gives one: each post and each row any
 // of them names, once.
 export function mergedGranted(list) {

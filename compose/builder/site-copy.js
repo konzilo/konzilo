@@ -8,6 +8,8 @@
 // - what the program that has the copy leaves out of it, its content, which it writes there itself;
 // - the demo content laid in a developer's copy of a site with no content of its own, whose files whoever
 //   lays it in notes, and brings up to date itself (src/developer/demo-in-copy.js);
+// - Konzilo's built-in templates, for a site with none of its own, which whoever has the copy made brings
+//   up to date itself (src/built-in-templates.js);
 // - what an install made among the code, wherever it made it: the lock npm writes for a site that has
 //   none, and what the install scripts of the site, of its workspaces and of its packages wrote.
 //
@@ -38,12 +40,17 @@
 //   place.
 // - `clear`, before the site's code is copied into a copy that is kept, takes away what is no longer
 //   to be there; from a copy without a note, nothing. It adds what of the site's code is not to be
-//   copied over what the copy holds to <work>/left-out.
+//   copied over what the copy holds to <work>/left-out: what an install made anew, and every file the
+//   copy holds already as the site's folder has it, since Astro's dev server, which may run in a
+//   developer's copy meanwhile, starts again for a configuration written anew, though it says the same,
+//   and gives no answer until it has.
 
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { holdsOwnTemplates, templateFiles } from '../../src/built-in-templates.js';
 import { demoIn, hasContent } from '../../src/developer/demo-laid.js';
+import { alike } from '../../src/files-alike.js';
 import { openFolder, openFolders } from '../../src/open-folders.js';
 import { ANYWHERE, AT_TOP } from '../../src/site-left-out.js';
 import { workspacesOf } from '../../src/site-workspaces.js';
@@ -221,17 +228,34 @@ function take() {
   put('node_modules');
 }
 
+// Whether the copy holds what the site's folder does at `path`, of the kind `kind` in both: a link that
+// leads to the same, or a file that says the same and that its owner may do the same with. Not where
+// either is gone as it is looked at.
+function asInSite(path, kind) {
+  const [one, other] = [join(site, path), join(copy, path)];
+  try {
+    if (kind === 'link') return readlinkSync(one) === readlinkSync(other);
+    const modes = [one, other].map((file) => lstatSync(file).mode & 0o700);
+    return kind === 'file' && modes[0] === modes[1] && alike(one, other);
+  } catch {
+    return false;
+  }
+}
+
 function clear() {
   const note = noted();
-  const keeps = Object.entries(note?.stood ?? {}).filter(([path, stood]) => stood !== null && stood === stands(path) && there(join(copy, path)));
-  leavesOut(keeps.map(([path]) => path));
-  if (note === null) return;
-  const laid = new Set(hasContent(site) ? [] : demoIn(work));
+  const keeps = Object.entries(note?.stood ?? {}).filter(([path, stood]) => stood !== null && stood === stands(path) && there(join(copy, path))).map(([path]) => path);
+  if (note === null) {
+    leavesOut(keeps);
+    return;
+  }
+  const laid = new Set([...(hasContent(site) ? [] : demoIn(work)), ...(holdsOwnTemplates(site) ? [] : templateFiles())]);
   const files = new Set(note.files);
   const written = new Set(note.written);
   walk(copy, (path, kind, given) => {
     if (given === kind) {
       if (files.delete(path)) written.add(path);
+      if (kind !== 'folder' && asInSite(path, kind)) keeps.push(path);
     } else if (given === undefined && (files.has(path) || written.has(path) || (kind === 'file' && laid.has(path)))) {
       return;
     } else if (kind !== 'folder' || given !== undefined) {
@@ -246,6 +270,7 @@ function clear() {
       }
     }
   });
+  leavesOut(keeps);
   if (written.size > note.written.length) writeFileSync(join(copy, NOTE), JSON.stringify({ ...note, files: [...files], written: [...written].sort() }));
 }
 

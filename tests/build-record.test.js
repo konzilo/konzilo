@@ -12,7 +12,7 @@ import { ARRANGEMENT, commandTimeLimit } from '../src/arrangement.js';
 import { buildControl } from '../src/build/record.js';
 
 const withControl = (work) => () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-build-record-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-build-record-${process.pid}-`));
   try {
     // A mark as it would stand had it been made at `at`, in ms.
     work(buildControl(folder), { folder, madeAt: (name, at) => utimesSync(join(folder, name), new Date(at), new Date(at)) });

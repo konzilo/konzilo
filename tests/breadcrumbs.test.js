@@ -173,7 +173,7 @@ function breadcrumbList(path, levels) {
 
 describe('a site built with astro build for https://www.example.com', () => {
   before(() => {
-    repository = mkdtempSync(join(tmpdir(), 'konzilo-breadcrumbs-'));
+    repository = mkdtempSync(join(tmpdir(), `konzilo-breadcrumbs-${process.pid}-`));
     // The core's dependencies, and the core itself as a site installs it.
     mkdirSync(join(repository, 'node_modules/@konzilo'), { recursive: true });
     for (const entry of readdirSync(join(core, 'node_modules'))) {

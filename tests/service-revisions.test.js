@@ -46,7 +46,7 @@ describe('a form\'s revisions', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-revisions-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-revisions-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

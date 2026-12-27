@@ -247,7 +247,7 @@ function* bundleObjects(bytes, work) {
 export function secretsIn(bytes, secrets, { where = '' } = {}) {
   const needles = Object.entries(secrets).flatMap(([name, value]) => formsOf(value).map((form) => ({ name, ...form })));
   const found = [];
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-secrets-'));
+  const work = mkdtempSync(join(tmpdir(), `konzilo-secrets-${process.pid}-`));
   const scan = (layer, at, { guessed = false } = {}) => {
     for (const needle of needles) if (layer.includes(needle.bytes)) found.push({ name: needle.name, how: needle.how, where: at });
     if (isTar(layer)) {

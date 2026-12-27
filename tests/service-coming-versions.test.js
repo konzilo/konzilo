@@ -48,7 +48,7 @@ describe('the service\'s answers of coming versions', () => {
   let count = 0;
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-coming-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-coming-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

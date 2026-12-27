@@ -94,7 +94,7 @@ describe('the mail settings, for Admins', () => {
   };
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-mail-settings-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-mail-settings-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
   beforeEach(async () => {

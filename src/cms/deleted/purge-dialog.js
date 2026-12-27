@@ -88,10 +88,13 @@ function entrySubject(row, service) {
 // what it is the service does not tell.
 const unfinishedSubject = () => ({ heading: say('deleted.purgeFinishTitle'), during: say('deleted.purgeFinishTitle'), failed: (purge) => failedWords(purge?.reason), doneWords: say('deleted.purgeDone') });
 
+// What a purge waits for, as the service names it (purge/waits.js), in words; one that names nothing
+// waits for the forms that are open.
+const WAITS_FOR = { update: 'deleted.purgeWaitsForUpdate', backup: 'deleted.purgeWaitsForBackup', export: 'deleted.purgeWaitsForExport', build: 'deleted.purgeWaitsForBuild' };
+
 // How the purge `purge` stands, as the service tells it, in words, `subject` what is purged, as below.
-// One that waits does so for the forms that are open, or for an update of the site (service/purge.js).
 export const standingWords = (purge, subject) => ({
-  waiting: () => say(purge.waitsFor === 'update' ? 'deleted.purgeWaitsForUpdate' : 'deleted.purgeWaiting'),
+  waiting: () => say(WAITS_FOR[purge.waitsFor] ?? 'deleted.purgeWaiting'),
   warning: () => say('deleted.purgeWarning'),
   running: () => say('deleted.purgeRunning'),
   done: () => subject.doneWords,
@@ -99,6 +102,14 @@ export const standingWords = (purge, subject) => ({
   failed: () => subject.failed(purge),
   unfinished: () => say('deleted.purgeUnfinished'),
 }[purge.state]());
+
+// How the purge `id` stands, by what the service says, `now`, as purge.js gives it: as it is told, or
+// as it ended, where another has been asked for since; one the service knows nothing of, as where it
+// has started again meanwhile, was never made. Null where `id` is.
+export function standsNow(id, { purge, ended }) {
+  if (id === null) return null;
+  return [purge, ...ended].find((one) => one?.id === id) ?? { id, state: 'stopped' };
+}
 
 // Whether a purge has ended, so that the dialog that shows it may be closed.
 const hasEnded = (purge) => ['done', 'failed', 'stopped', 'unfinished'].includes(purge?.state);
@@ -185,11 +196,8 @@ export function PurgeDialog({ row = null, subject: given = null, started = null,
     const look = async () => {
       const now = await service.status();
       if (gone || !now?.admin) return;
-      const shown = now.purge;
-      if (shown?.id !== ours.current) {
-        if (shown === null) setPurge({ id: ours.current, state: 'stopped' });
-        return;
-      }
+      const shown = standsNow(ours.current, now);
+      if (shown === null) return;
       setPurge(shown);
       if (shown.state === 'done') setTimeout(() => globalThis.location.reload(), LOOK);
     };

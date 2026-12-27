@@ -18,7 +18,7 @@ import { repeatFile } from '../scripts/repeat.js';
 // A repository whose acceptance runner runs the file given by node --test, and whose one file
 // notes where it ran, in `notes`, and fails at the run `failAt`, if any.
 const repository = (notes) => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-repeat-repo-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-repeat-repo-${process.pid}-`));
   const files = {
     'package.json': '{ "name": "stand-in", "version": "1.0.0", "private": true, "type": "module", "dependencies": { "helper": "file:helper" } }\n',
     'helper/package.json': '{ "name": "helper", "version": "1.0.0" }\n',
@@ -63,9 +63,9 @@ const docker = (added = () => []) => {
 };
 
 const setUp = () => {
-  const notes = mkdtempSync(join(tmpdir(), 'konzilo-repeat-notes-'));
+  const notes = mkdtempSync(join(tmpdir(), `konzilo-repeat-notes-${process.pid}-`));
   const root = repository(notes);
-  const work = mkdtempSync(join(tmpdir(), 'konzilo-repeat-work-'));
+  const work = mkdtempSync(join(tmpdir(), `konzilo-repeat-work-${process.pid}-`));
   const { KONZILO_GATE_RUN, ...env } = process.env;
   return { notes, root, work, env: { ...env, REPEAT_NOTES: notes }, done: () => [notes, root, work].forEach((path) => rmSync(path, { recursive: true, force: true })) };
 };
@@ -108,7 +108,7 @@ test('without the reach recorded, each run loads no recorder and is given no rec
     assert.deepEqual(runs.map(({ reach }) => reach), [null, null]);
     assert.deepEqual(readdirSync(work).sort(), ['base']);
     // With it, as by default, the result says that the reach was recorded.
-    const other = mkdtempSync(join(tmpdir(), 'konzilo-repeat-work-'));
+    const other = mkdtempSync(join(tmpdir(), `konzilo-repeat-work-${process.pid}-`));
     try {
       assert.equal((await repeatFile({ root, file: 'acceptance/one.test.js', times: 1, work: other, env, docker: docker(), say: () => {}, quiet: true })).reach, true);
     } finally {
@@ -212,7 +212,7 @@ const checkoutIn = (folder) => {
 };
 
 test('ten clean runs alone settle a red gate, by the entry the command itself writes and what a gate reads of the machine', () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-repeat-settles-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-repeat-settles-${process.pid}-`)));
   try {
     const root = join(folder, 'checkout');
     const commit = checkoutIn(root);

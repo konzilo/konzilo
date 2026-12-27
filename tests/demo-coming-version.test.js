@@ -35,7 +35,7 @@ const file = (fields, body) => `---\n${Object.entries(fields).map(([key, value])
 
 // A site's own demo content in a fresh folder: `files`, each by its path in demo-content/.
 const demoWith = (files) => {
-  const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-version-'));
+  const site = mkdtempSync(join(tmpdir(), `konzilo-demo-version-${process.pid}-`));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(site, 'demo-content', path, '..'), { recursive: true });
     writeFileSync(join(site, 'demo-content', path), text);
@@ -397,7 +397,7 @@ describe('a coming version in demo content in two languages', () => {
   let site;
   let source;
   before(() => {
-    site = mkdtempSync(join(tmpdir(), 'konzilo-demo-version-languages-'));
+    site = mkdtempSync(join(tmpdir(), `konzilo-demo-version-languages-${process.pid}-`));
     cpSync(TWO_LANGUAGES_DEMO, join(site, 'demo-content'), { recursive: true });
     for (const [path, text] of Object.entries({
       'pages-coming/en-GB/the-guild-today.md': file({ title: '"About us"', versionOf: english.file, moment: MOMENT }, 'The guild keeps forty lamps today.'),
@@ -561,7 +561,7 @@ describe('the core\'s demo content', () => {
   });
 
   test('is copied without them, each named', () => {
-    const site = mkdtempSync(join(tmpdir(), 'konzilo-demo-core-versions-'));
+    const site = mkdtempSync(join(tmpdir(), `konzilo-demo-core-versions-${process.pid}-`));
     try {
       const copied = copyDemoContent(site, join(site, 'content'), { now: new Date('2026-12-15T09:30:10Z') });
       assert.equal(copied.versions.length, 2);

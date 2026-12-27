@@ -21,7 +21,7 @@ import { namedImages, NOW } from './lib/intake.js';
 const site = fileURLToPath(new URL('../site-template/files', import.meta.url));
 const folders = [];
 const folder = () => {
-  const made = mkdtempSync(join(tmpdir(), 'konzilo-budget-content-'));
+  const made = mkdtempSync(join(tmpdir(), `konzilo-budget-content-${process.pid}-`));
   folders.push(made);
   return made;
 };

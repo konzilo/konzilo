@@ -48,7 +48,7 @@ describe('several commands in the one copy of a site\'s code', () => {
   };
 
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-one-copy-')));
+    root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-one-copy-${process.pid}-`)));
     site = join(root, 'lantern');
     work = join(root, 'work');
     bin = flockIn(join(root, 'bin'));
@@ -286,6 +286,27 @@ describe('several commands in the one copy of a site\'s code', () => {
     assert.equal(text('content/notes/n3.md'), null);
     assert.equal(text('one-late.txt'), 'one');
     assert.match(one.said(), /did not give back what edits changed or removed of these, .* changed there while edits ran; run it again: content\/notes\/n1\.md, content\/notes\/n2\.md/);
+  });
+
+  // Astro's dev server reads there what it has made of the content, such as its list of images.
+  test('a run and a build beside a konzilo dev leave what Astro made for it in the copy, which the next command without one makes anew', async () => {
+    const made = join(work, 'site/.astro/content-assets.mjs');
+    const server = dev();
+    await server.says('the dev server is ready');
+    mkdirSync(dirname(made), { recursive: true });
+    writeFileSync(made, 'export default new Map();\n');
+    const beside = run(['quick']);
+    assert.equal(await beside.ended, 0, beside.said());
+    assert.ok(existsSync(made));
+    writeFileSync(join(root, 'go'), '');
+    const pages = build(join(root, 'go'));
+    assert.equal(await pages.ended, 0, pages.said());
+    assert.ok(existsSync(made));
+    endGroup(server.child);
+    await server.ended;
+    const alone = run(['quick']);
+    assert.equal(await alone.ended, 0, alone.said());
+    assert.equal(existsSync(made), false);
   });
 
   test('a run beside a konzilo dev begun before it gives back what it wrote, names what it removed, and a save meanwhile stays', async () => {
@@ -596,7 +617,7 @@ describe('several commands in the one copy of a site\'s code', () => {
 // A command looks at another's file by locking it for an instant, which may be the one in which the other
 // locks its own; and may find it before a word is written there.
 test('a command that has just begun is taken for one that lives, and whose script writes', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-begun-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-begun-${process.pid}-`)));
   const { PATH } = process.env;
   const bin = flockIn(join(root, 'bin'));
   try {

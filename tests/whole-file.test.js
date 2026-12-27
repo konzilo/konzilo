@@ -16,7 +16,7 @@ import { setMode } from '../src/update/timer-settings.js';
 import { ownArchive } from '../src/update/update-archive.js';
 import { markUpdate } from '../src/update/update-mark.js';
 
-const root = mkdtempSync(join(tmpdir(), 'konzilo-whole-file-'));
+const root = mkdtempSync(join(tmpdir(), `konzilo-whole-file-${process.pid}-`));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 // What a power cut leaves cannot be tried, so this follows what the disk is asked: the names whose

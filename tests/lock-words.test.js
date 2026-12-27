@@ -76,6 +76,19 @@ test('says of a form a purge shuts while it waits for an update that it does (AD
   assert.equal(lineWords({ mode: 'shut', purge: 'waitingForUpdate' }), 'En Admin väntar på att rensa bort något ur historiken för gott, när Konzilo har uppdaterats. Formulären går att öppna igen när rensningen är klar.');
 });
 
+test('says of a form a purge shuts while it waits for a backup, an export or a build that it does (ADR 0078)', () => {
+  const said = { waitingForBackup: 'once a backup of the site has been taken', waitingForExport: 'once the site has been exported', waitingForBuild: 'once the site has been built' };
+  const swedish = { waitingForBackup: 'när webbplatsen har säkerhetskopierats', waitingForExport: 'när webbplatsen har exporterats', waitingForBuild: 'när webbplatsen har byggts' };
+  for (const [purge, until] of Object.entries(said)) {
+    useInterfaceLanguage('en');
+    assert.equal(shutTitle({ mode: 'shut', purge }), 'A purge is waiting');
+    assert.equal(lineWords({ mode: 'shut', purge }), `An Admin is waiting to purge something from the history for good, ${until}. Forms open again once the purge is done.`);
+    useInterfaceLanguage('sv');
+    assert.equal(shutTitle({ mode: 'shut', purge }), 'En rensning väntar');
+    assert.equal(lineWords({ mode: 'shut', purge }), `En Admin väntar på att rensa bort något ur historiken för gott, ${swedish[purge]}. Formulären går att öppna igen när rensningen är klar.`);
+  }
+});
+
 test('says of a form a purge shuts that it waits, that it is under way, or that it is unfinished (ADR 0078)', () => {
   useInterfaceLanguage('en');
   assert.match(lineWords({ mode: 'shut', purge: 'waiting' }), /waiting/);

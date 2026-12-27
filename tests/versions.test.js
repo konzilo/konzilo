@@ -19,7 +19,7 @@ test('prints every pin, one pin by its key, and refuses an unknown key', () => {
 });
 
 test('refuses a file with a malformed line or a key twice', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-versions-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-versions-${process.pid}-`));
   const file = join(folder, 'versions.env');
   try {
     writeFileSync(file, 'NOT A PIN\n');

@@ -1,4 +1,4 @@
-// An Admin's purge as the service keeps it (ADR 0078), in its memory beside the locks, since what
+// An Admin's purge as the service keeps it (ADR 0078), beside the locks, since what
 // it waits for is the tabs that hold them: from the moment it is asked for, no form may be opened;
 // it waits for the forms open to close, or, run anyway, tells their tabs to reload, waits a moment
 // for them, and lets go what they still hold; it then asks the purge's own program, in the folder
@@ -7,7 +7,9 @@
 // program pushed the source and then stopped or broke is unfinished: the forms stay shut, also
 // where the service starts again, until an Admin asks the program to finish it and it is done. A
 // purge is of a deleted entry or of a passage; a passage is kept only until the program is asked,
-// and no one is told it. What a purge that is done leaves to forget, whichever it was and whenever
+// and no one is told it. One that waits for forms is written down with the locks it waits on, in the
+// folder the two share, so that a service that starts again, as an update has it do, goes on waiting.
+// What a purge that is done leaves to forget, whichever it was and whenever
 // it ended, is handed to `onDone` once: the addresses a deleted entry had, which its program names
 // and which are then kept no longer, the saves it gave new identities, which its program names
 // too, and the rest, which a passage's purge leaves too. The search
@@ -19,11 +21,10 @@
 //   warning     the tabs that held a form, `tabs`, are told to reload, and are waited for a moment
 //   running     the purge's program is asked, and is waited for
 //   unfinished  its program pushed the source, and then stopped or broke
-// and then done, or failed, with its `reason`, which is kept to tell until the next. One the program is
-// asked for may wait for an update first, whose new version is up once it has built the site, which a
-// purge holds back (ADR 0013): the program takes it up once the update's claim on the builds has ended,
-// and until then everyone is told that it waits, for `update`. An Admin may stop a purge until the
-// program has taken it up.
+// and then done, or failed, with its `reason`, or stopped, which is kept to tell until the next. One the
+// program is asked for may have to wait first, for an update, a backup, an export or a build
+// (purge/waits.js), and until the program has taken it up everyone is told that it waits, and for which.
+// An Admin may stop a purge until then.
 
 import { randomUUID } from 'node:crypto';
 
@@ -34,18 +35,31 @@ const RELOAD_WITHIN = 20_000;
 const ANSWERED_WITHIN = 30 * 60_000;
 const SEARCH_WITHIN = 60_000;
 const LOOK_EVERY = 250;
+// How many purges that have ended are told of.
+const ENDED = 10;
+// How long after it was asked for a purge that waits for forms is taken up by a service that starts
+// again: nobody expects one from longer ago to begin, as one a release that takes none up left.
+const TAKEN_UP_WITHIN = 24 * 60 * 60_000;
 
 // `table`: the locks, as locks.js gives them. `control`: what the service shares with the purge's
-// program, as purge/control.js gives it. `updating()`: whether an update has a claim on the builds, as
-// build/record.js knows it.
+// program, as purge/control.js gives it. `heldUpBy()`: what a purge the program is asked for has to wait
+// for, as purge/waits.js says it, or null.
 // `onDone(addresses, renamed, entry)`: what else is to forget once a purge is done, `addresses`
 // those the entry had, and `renamed` the new identity of each save the purge rewrote, { [old]: new,
 // or null where it went }, as its program names them, and `entry` the deleted entry, { path,
 // collection, kind }, where the purge was of one and is still known here, else null; should it
 // break, it is said and leaves the purge done.
-export function purgeKeeper({ table, control, updating = () => false, now = () => new Date(), reloadWithin = RELOAD_WITHIN, answeredWithin = ANSWERED_WITHIN, searchWithin = SEARCH_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), onDone = () => {}, warn = console.error }) {
+export function purgeKeeper({ table, control, heldUpBy = () => null, now = () => new Date(), reloadWithin = RELOAD_WITHIN, answeredWithin = ANSWERED_WITHIN, searchWithin = SEARCH_WITHIN, lookEvery = LOOK_EVERY, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), onDone = () => {}, warn = console.error }) {
   let current = null;
-  let last = null;
+  // The last purges that have ended, the newest last, each as ended() gives it, or { id, state:
+  // 'stopped' }.
+  const over = [];
+  const last = () => over.at(-1) ?? null;
+  const hasEnded = (one) => {
+    const known = over.findIndex(({ id }) => id === one.id);
+    if (known !== -1) over[known] = one;
+    else if (over.push(one) > ENDED) over.shift();
+  };
   // The search that waits for the program's answer, and those after it.
   let searching = Promise.resolve();
   let awaited = null;
@@ -62,18 +76,23 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
   };
   // Whether the program has taken the purge `id` up, or had, where it says how it stands.
   const takenUp = (id) => control.purgeTakenUp(id) || control.purgeState()?.id === id;
-  // Whether the purge the program is asked for has not begun, and waits for an update, which one the
-  // program has taken up does not, as it then holds the builds and the update waits for it; and
-  // whether that was so when the tabs were last told.
-  const waitsForUpdate = () => current?.state === 'running' && !takenUp(current.id) && updating();
-  let toldToWait = false;
-  const standing = () => (waitsForUpdate() ? { state: 'waiting', waitsFor: 'update' } : { state: current.state });
-  // What a request of the program's names: the deleted entry, or null for a passage.
+  // What the purge the program is asked for waits for, or null where it has begun, or waits for
+  // nothing but the program's next look; and what it was when the tabs were last told.
+  const waitsFor = () => (current?.state === 'running' && !takenUp(current.id) ? heldUpBy() : null);
+  let toldToWait = null;
+  const standing = () => {
+    const held = waitsFor();
+    return held === null ? { state: current.state } : { state: 'waiting', waitsFor: held };
+  };
+  // What a request of the program's says is to be purged, and the other way about: the deleted entry, or
+  // null for a passage.
+  const subjectOf = ({ entry, passage }) => (entry ? { path: entry.path, collection: entry.collection, kind: entry.kind } : { passage });
   const entryOf = (request) => (typeof request?.passage === 'string' ? null : { path: request?.path, collection: request?.collection, kind: request?.kind });
   const run = () => {
     const { id, entry, passage, by, at } = current;
     table.clear();
-    control.askPurge(entry ? { id, path: entry.path, collection: entry.collection, kind: entry.kind, by, at } : { id, passage, by, at });
+    control.askPurge({ id, ...subjectOf({ entry, passage }), by, at });
+    control.takeWaiting(id);
     become({ ...current, passage: null, state: 'running', since: now().getTime() });
   };
   // What a purge that is done, as its program said it, `said`, leaves to forget, once: the state it
@@ -97,16 +116,21 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
     ? { id, state: 'failed', reason: state.reason ?? 'broke', ...(Array.isArray(state.paths) ? { paths: state.paths } : {}) }
     : { id, state: 'done', ...(state.changed ? { changed: state.changed } : {}) });
   const finish = (state) => {
-    last = ended(current.id, state);
+    hasEnded(ended(current.id, state));
     current = null;
     table.open();
   };
+  // How a purge begins to wait, by its course, for the tabs that hold `held`, the locks.
+  const waitingBy = (course, held) => ({ state: course === 'wait' ? 'waiting' : 'warning', tabs: new Set(held.map(({ tab }) => tab)), since: now().getTime() });
   const what = ({ entry }) => (entry ? { path: entry.path } : { passage: true });
 
   // A purge asked for before the service last started, which its program may be making still, or
   // one left unfinished, its request from what the program keeps of it.
   const pending = control.purgeRequest();
   const kept = control.progress();
+  // One that ended before then is told of too, as while the service was stopped, to whoever saw it.
+  const before = control.purgeState();
+  if (['done', 'failed'].includes(before?.state)) hasEnded(ended(before.id, before));
   if (pending !== null) {
     const entry = entryOf(pending.finish === true && kept?.id === pending.id ? kept.request : pending);
     current = { id: pending.id, entry, passage: null, by: pending.by, at: pending.at, state: 'running', since: now().getTime() };
@@ -114,6 +138,17 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
   } else if (kept !== null && pushed(kept.id) && !(control.purgeState()?.id === kept.id && control.purgeState().state === 'done')) {
     current = { id: kept.id, entry: entryOf(kept.request), passage: null, state: 'unfinished' };
     table.shut();
+  }
+  // One that waited for the forms open then, which their tabs hold still, or let go in a while where
+  // they have gone meanwhile.
+  const waited = control.waitingPurge();
+  if (waited !== null && current === null && now().getTime() - Date.parse(waited.at) < TAKEN_UP_WITHIN) {
+    const { id, by, at, course, held } = waited;
+    current = { id, entry: entryOf(waited), passage: waited.passage ?? null, by, at, ...waitingBy(course, held) };
+    table.restore(held);
+    table.shut();
+  } else if (waited !== null) {
+    control.takeWaiting(waited.id);
   }
 
   // One search, asked of the program, and waited for: { found }, { failed } where it broke, or
@@ -148,18 +183,21 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
     // Whether a purge waits, runs or is unfinished, while which nothing else may save.
     holds: () => current !== null,
     // What an Admin is told of the purge that runs, `path` its entry's, or `passage` where it is
-    // of one, which is not told, and `waitsFor`, `update`, where it waits for that and for no form;
+    // of one, which is not told, and `waitsFor`, where it waits for that and for no form;
     // or of the last that ended, with what it `changed`, or why it failed and, where a
-    // current file holds its passage, which `paths` do; or null.
+    // current file holds its passage, which `paths` do, or that it was stopped; or null.
     forAdmin() {
-      if (current === null) return last;
+      if (current === null) return last();
       return { id: current.id, ...standing(), ...what(current), forms: ['waiting', 'warning'].includes(current.state) ? formsOpen() : [] };
     },
+    // The last purges that have ended, the newest last, as an Admin is told of the last: a dialog
+    // that shows one hears how it ended by its ID, though another has been asked for since.
+    ended: () => [...over],
     // What a tab is told: { id, state, waitsFor, reload } of a purge that runs, `waitsFor` as an
     // Admin is, and `reload` where the tab is one told to reload before it runs, or { id, state } of
     // the last that ended.
     forTab(tab) {
-      if (current === null) return last && { id: last.id, state: last.state };
+      if (current === null) return last() && { id: last().id, state: last().state };
       return { id: current.id, ...standing(), reload: current.state === 'warning' && current.tabs.has(tab) };
     },
 
@@ -172,16 +210,8 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
       if (current !== null) return { busy: true };
       table.shut();
       const held = table.list();
-      current = {
-        id: randomUUID(),
-        entry,
-        passage,
-        by,
-        at: now().toISOString(),
-        state: course === 'wait' ? 'waiting' : 'warning',
-        tabs: new Set(held.map(({ tab }) => tab)),
-        since: now().getTime(),
-      };
+      current = { id: randomUUID(), entry, passage, by, at: now().toISOString(), ...waitingBy(course, held) };
+      if (held.length > 0) control.keepWaiting({ id: current.id, ...subjectOf(current), by, at: current.at, course, held });
       table.changed();
       this.step();
       return { purge: this.forAdmin() };
@@ -193,6 +223,8 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
     cancel() {
       if (current === null || current.state === 'unfinished') return false;
       if (current.state === 'running' && (takenUp(current.id) || !control.takePurgeBack(current.id))) return false;
+      control.takeWaiting(current.id);
+      hasEnded({ id: current.id, state: 'stopped' });
       current = null;
       table.open();
       return true;
@@ -219,7 +251,7 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
     // have, or after a while; and once its program says it has ended, or is unfinished. What a
     // purge that is done leaves to forget is forgotten, whenever it ended: one the service gave up
     // on is told an Admin, as done after all. A purge whose program says nothing in time, counted
-    // from the end of an update it waits for, is given up on, and its request taken back, so that the
+    // from the end of what it waits for, is given up on, and its request taken back, so that the
     // program does not make it with the forms open; unless it pushed the source, which leaves it
     // unfinished. An answer to a search no one waits for any more is taken, as it holds the text
     // around the passage.
@@ -227,11 +259,11 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
       const said = control.purgeState();
       if (said?.state === 'done' && said.forgotten !== true) {
         forget(said);
-        if (current === null && last?.id === said.id) last = ended(said.id, said);
+        if (current === null && last()?.id === said.id) hasEnded(ended(said.id, said));
       }
       const stale = control.searchAnswer();
       if (stale !== null && stale.id !== awaited) control.takeSearchAnswer();
-      const waits = waitsForUpdate();
+      const waits = waitsFor();
       if (waits !== toldToWait) {
         toldToWait = waits;
         table.changed();
@@ -246,7 +278,7 @@ export function purgeKeeper({ table, control, updating = () => false, now = () =
         finish(said);
       } else if (state === 'running' && said?.id === id && said.state === 'unfinished') {
         become({ ...current, state: 'unfinished' });
-      } else if (waits) {
+      } else if (waits !== null) {
         current = { ...current, since: now().getTime() };
       } else if (state === 'running' && now().getTime() - since >= answeredWithin) {
         control.takePurgeRequest(id);

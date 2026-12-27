@@ -16,7 +16,7 @@ import { handedReleases, handOver, inputOf, refusalsOf, unlikeMade, versionsAfte
 import { BROKEN_EDITORS, breakEditors, pack, rewriteCompose } from '../server/lib/release.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
-const work = mkdtempSync(join(tmpdir(), 'konzilo-candidate-test-'));
+const work = mkdtempSync(join(tmpdir(), `konzilo-candidate-test-${process.pid}-`));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');

@@ -115,8 +115,8 @@ export function buildControl(folder) {
     // hand ever rewrites a file the other may be reading or removing. The service writes a yes
     // before the commit it is for, and takes it back where that commit fails or changes nothing;
     // it leaves it once the commit is known, and a build that has read that commit spends the yes,
-    // or writes what is left of it, `grantLeft`, where some of the removal is still to be made (ADR
-    // 0028). `grant` gives the yes's ID.
+    // or writes what is left of it, `grantLeft`, with the commit it has read, where some of the removal
+    // is still to be made (ADR 0028). `grant` gives the yes's ID.
     grant: (name, granted) => {
       const id = randomBytes(8).toString('hex');
       whole(join(GRANTED, `${name}.${id}.json`), `${JSON.stringify({ ...granted, commit: null })}\n`);

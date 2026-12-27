@@ -43,12 +43,17 @@ const PURGING = new Set(['waiting', 'warning', 'running', 'unfinished']);
 
 // The refusal of a change while an Admin's purge waits, is under way, or is unfinished, by how it
 // stands, `purge`, which the service may not say.
-const PURGE_REFUSALS = { waiting: 'lock.refusedPurgeWaiting', waitingForUpdate: 'lock.refusedPurgeWaiting', unfinished: 'lock.refusedPurgeUnfinished' };
-const purgeRefused = (purge) => ({ name: PURGE_REFUSALS[purge] ?? 'lock.refusedPurge' });
+const purgeRefused = (purge) => {
+  if (purge?.startsWith('waiting')) return { name: 'lock.refusedPurgeWaiting' };
+  return { name: purge === 'unfinished' ? 'lock.refusedPurgeUnfinished' : 'lock.refusedPurge' };
+};
+
+// What a purge waits for but the forms that are open, as the service names it (purge/waits.js).
+const WAITING_FOR = { update: 'waitingForUpdate', backup: 'waitingForBackup', export: 'waitingForExport', build: 'waitingForBuild' };
 
 // How an Admin's purge stands, `purge` as the service tells a tab, in one word: its state, or
-// `waitingForUpdate` where it waits for an update of the site; null where the service does not say.
-export const purgeStands = (purge) => (purge?.state === 'waiting' && purge.waitsFor === 'update' ? 'waitingForUpdate' : purge?.state ?? null);
+// one of WAITING_FOR where it waits for one of those; null where the service does not say.
+export const purgeStands = (purge) => (purge?.state === 'waiting' ? WAITING_FOR[purge.waitsFor] : null) ?? purge?.state ?? null;
 
 // What the locks say of an Admin's purge to a tab, which keeps the purges it saw before they ended
 // in `seen`: `warn`, the tab is to reload before it runs, as it has a form open; `shut`, it waits,

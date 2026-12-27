@@ -6,8 +6,9 @@
 // page says how new the rows are; the History, as the service gives it at `/_konzilo/revisions` and
 // not as the History screen shows it, names `source-distributor`; the post opens read-only to an
 // Editor; a run that would withdraw most of its posts and remove most of its dataset's rows, which
-// alone would stop the build (ADR 0028), is held until the Admin confirms it, and the build then
-// takes them off without stopping; and a run that throws shows on the *Publishing* page to an Editor.
+// alone would stop the build (ADR 0028), is held until the Admin confirms it, is held again where the
+// source has given the rows back meanwhile and removes them anew before a build has read any of it, and
+// the build then takes them off without stopping; and a run that throws shows on the *Publishing* page to an Editor.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -256,9 +257,25 @@ describe('a data source from its settings to a published page', () => {
     await held.getByText('Share price: it would remove 2 of the dataset’s 3 rows.').waitFor();
     assert.ok(await sourceFileOf('r2'), 'nothing of it is written');
 
+    // No build reads any of this until all of it is written.
+    site.compose('stop', 'builder');
     await held.getByRole('button', { name: 'Confirm and write it' }).click();
     await anna.page.getByText('Written. The next build publishes it.').waitFor({ timeout: 60_000 });
     assert.match(anna.dialogs.at(-1), /^Write the held run of Distributor\?/);
+    const pricesHeld = async () => Buffer.from((await api(`${repository()}/contents/datasets/share-price.csv?ref=main`)).content, 'base64').toString().trim().split('\n').length - 1;
+    assert.equal(await pricesHeld(), 1);
+    // The Admin's yes was to that removal alone.
+    const left = RELEASES.filter(({ id }) => id === 'r1');
+    releasesAre(left);
+    await distributor.getByRole('button', { name: 'Run now' }).click();
+    await until('the rows given back', async () => await pricesHeld() === 3, 60_000);
+    releasesAre(left, { prices: [kept], removed: PRICES.slice(0, -1).map(({ date }) => ({ date })) });
+    await distributor.getByRole('button', { name: 'Run now' }).click();
+    await held.getByText('Share price: it would remove 2 of the dataset’s 3 rows.').waitFor({ timeout: 180_000 });
+    assert.equal(await pricesHeld(), 3, 'nothing of it is written');
+    await held.getByRole('button', { name: 'Confirm and write it' }).click();
+    await until('the rows removed again', async () => await pricesHeld() === 1, 60_000);
+    site.compose('start', 'builder');
     await until('the withdrawn posts gone from the source', async () => (await sourceFileOf('r2')) === null && (await sourceFileOf('r3')) === null, 60_000);
 
     const built = await builtFromHead();

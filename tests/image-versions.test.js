@@ -164,7 +164,7 @@ function write(repository, path, contents) {
 // A site repository with Astro and Konzilo's package installed, Konzilo's integration given
 // `options`, its post written as a build writes it, and the masters it names.
 async function siteRepository(options) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-image-versions-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-image-versions-${process.pid}-`));
   mkdirSync(join(repository, 'node_modules'));
   for (const name of readdirSync(join(core, 'node_modules'))) {
     if (name !== '@konzilo' && !name.startsWith('.')) symlinkSync(join(core, 'node_modules', name), join(repository, 'node_modules', name));

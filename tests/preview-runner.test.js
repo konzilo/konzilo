@@ -37,7 +37,7 @@ const several = {
 
 const folders = [];
 const makeFolder = () => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-preview-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-preview-${process.pid}-`)));
   folders.push(folder);
   return folder;
 };

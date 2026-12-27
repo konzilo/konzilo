@@ -26,7 +26,7 @@ describe('what is kept of a data source', () => {
   let folder;
   let store;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-source-records-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-source-records-${process.pid}-`));
     store = openStore(join(folder, 'service.sqlite'));
   });
   after(() => {

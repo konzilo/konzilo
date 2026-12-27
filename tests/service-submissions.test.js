@@ -46,7 +46,7 @@ describe('the submissions, for editors', () => {
   const get = (path, headers = MAY_WRITE) => fetch(`${origin}${path}`, { headers });
 
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-submissions-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-submissions-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

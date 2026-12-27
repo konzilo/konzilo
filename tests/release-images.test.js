@@ -322,7 +322,7 @@ describe('a release\'s steps', () => {
   };
   let out;
   before(() => {
-    out = mkdtempSync(join(tmpdir(), 'konzilo-release-steps-'));
+    out = mkdtempSync(join(tmpdir(), `konzilo-release-steps-${process.pid}-`));
   });
   after(() => rmSync(out, { recursive: true, force: true }));
 

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { purgeService } from '../src/cms/deleted/purge.js';
-import { PurgeStanding, standingWords } from '../src/cms/deleted/purge-dialog.js';
+import { PurgeStanding, standingWords, standsNow } from '../src/cms/deleted/purge-dialog.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { aReact, find, textOf } from './lib/react.js';
 
@@ -26,7 +26,7 @@ test('tells an Admin how a purge stands, and an Editor nothing but that it is fo
     asked.push({ address, method: init.method ?? 'GET', authorization: init.headers.authorization, cache: init.cache });
     return answers.shift();
   } });
-  assert.deepEqual(await service.status(), { admin: true, purge: null, purges: [{ at: '2026-11-26T10:00:00Z', by: { login: 'anna', name: 'Anna' } }], open: [] });
+  assert.deepEqual(await service.status(), { admin: true, purge: null, purges: [{ at: '2026-11-26T10:00:00Z', by: { login: 'anna', name: 'Anna' } }], open: [], ended: [] });
   assert.deepEqual(await service.status(), { admin: false });
   assert.equal(await service.status(), null);
   assert.equal(await service.status(), null, 'what is not the service\'s answer makes no one an Admin');
@@ -105,6 +105,36 @@ test('says how a purge stands, and of one that waits for an update that it does,
   } finally {
     useInterfaceLanguage('en');
   }
+});
+
+test('says of a purge that waits for a backup, an export or a build that it does, with a way to stop it, in English and in Swedish', async () => {
+  const words = {
+    backup: ['A backup of the site is being taken. The purge runs once it is done. Nobody may open a form meanwhile.', 'Webbplatsen säkerhetskopieras. Rensningen körs när det är klart. Ingen får öppna ett formulär under tiden.'],
+    export: ['The site is being exported. The purge runs once it is done. Nobody may open a form meanwhile.', 'Webbplatsen exporteras. Rensningen körs när det är klart. Ingen får öppna ett formulär under tiden.'],
+    build: ['The site is being built. The purge runs once it is done. Nobody may open a form meanwhile.', 'Webbplatsen byggs. Rensningen körs när det är klart. Ingen får öppna ett formulär under tiden.'],
+  };
+  try {
+    for (const [waitsFor, [english, swedish]] of Object.entries(words)) {
+      const purge = { id: 'p1', state: 'waiting', waitsFor, forms: [] };
+      assert.deepEqual(await standing(purge, true), { says: [english], buttons: ['Stop waiting'], then: [], closed: 1 });
+      useInterfaceLanguage('sv');
+      assert.equal(standingWords(purge, {}), swedish);
+      useInterfaceLanguage('en');
+    }
+  } finally {
+    useInterfaceLanguage('en');
+  }
+});
+
+// Another Admin's dialog looks every two seconds, and may next see how a later purge stands.
+test('tells a dialog that the purge it shows was stopped or done, whatever has been asked for since', () => {
+  const waiting = { id: 'p1', state: 'waiting', forms: [] };
+  assert.deepEqual(standsNow('p1', { purge: waiting, ended: [] }), waiting);
+  assert.deepEqual(standsNow('p1', { purge: { id: 'p1', state: 'stopped' }, ended: [{ id: 'p1', state: 'stopped' }] }), { id: 'p1', state: 'stopped' });
+  assert.deepEqual(standsNow('p1', { purge: { id: 'p2', state: 'running' }, ended: [{ id: 'p0', state: 'done' }, { id: 'p1', state: 'stopped' }] }), { id: 'p1', state: 'stopped' });
+  assert.deepEqual(standsNow('p1', { purge: { id: 'p2', state: 'waiting' }, ended: [{ id: 'p1', state: 'done' }] }), { id: 'p1', state: 'done' });
+  assert.deepEqual(standsNow('p1', { purge: null, ended: [] }), { id: 'p1', state: 'stopped' }, 'one the service, started again since, knows nothing of was never made');
+  assert.equal(standsNow(null, { purge: { id: 'p2', state: 'running' }, ended: [] }), null, 'no purge is this dialog\'s yet');
 });
 
 test('says what this tab purged once the page loads again, by the purge it asked for, and once that is done', async () => {

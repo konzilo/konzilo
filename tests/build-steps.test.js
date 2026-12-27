@@ -62,7 +62,7 @@ describe('a build with migration steps', () => {
   let folder;
   let count = 0;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-build-steps-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-build-steps-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -472,7 +472,7 @@ describe('a build with migration steps', () => {
 describe('the steps\' failures as a build names them', () => {
   let folder;
   before(() => {
-    folder = mkdtempSync(join(tmpdir(), 'konzilo-steps-named-'));
+    folder = mkdtempSync(join(tmpdir(), `konzilo-steps-named-${process.pid}-`));
   });
   after(() => rmSync(folder, { recursive: true, force: true }));
 

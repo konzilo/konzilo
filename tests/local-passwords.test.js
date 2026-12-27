@@ -26,7 +26,7 @@ test('knows the files the release\'s Compose file takes from the folder, and the
 
 const compose = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 test('names what is missing as Compose resolves the project, with the site\'s own Compose files and a folder of the home folder', { skip: !compose && 'Docker\'s Compose is not here' }, () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'konzilo-local-passwords-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), `konzilo-local-passwords-${process.pid}-`)));
   const site = join(root, 'lantern');
   const env = { ...process.env, KONZILO_CORE: core };
   for (const name of Object.keys(env)) if (/^COMPOSE_|^KONZILO_/.test(name) && name !== 'KONZILO_CORE') delete env[name];

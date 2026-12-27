@@ -15,7 +15,7 @@ import { worseSaid } from '../src/trial/verdict.js';
 
 let site;
 beforeEach(() => {
-  site = mkdtempSync(join(tmpdir(), 'konzilo-former-name-'));
+  site = mkdtempSync(join(tmpdir(), `konzilo-former-name-${process.pid}-`));
 });
 afterEach(() => rmSync(site, { recursive: true, force: true }));
 

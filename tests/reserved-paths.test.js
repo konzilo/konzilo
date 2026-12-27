@@ -46,7 +46,7 @@ function pagesAt(paths) {
 // files given. The core's own file below the prefix, the page that says a form's
 // message was not sent, is in every build.
 function siteRepository(files) {
-  const repository = mkdtempSync(join(tmpdir(), 'konzilo-reserved-'));
+  const repository = mkdtempSync(join(tmpdir(), `konzilo-reserved-${process.pid}-`));
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
   const sources = {
     'astro.config.mjs': astroConfig(join(core, 'src/astro/index.js'), { bodyStyles: ['./src/styles/body.css'] }),

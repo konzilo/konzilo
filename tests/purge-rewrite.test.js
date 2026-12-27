@@ -20,7 +20,7 @@ after(() => {
 // A repository whose commits are made one by one: each { files, message }, a file's text, or null
 // for a file removed, at a moment a minute after the last, by one author.
 function repository(commits) {
-  const folder = mkdtempSync(join(tmpdir(), 'konzilo-rewrite-'));
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-rewrite-${process.pid}-`));
   folders.push(folder);
   const environment = { PATH: process.env.PATH, HOME: folder, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
   const git = (...args) => execFileSync('git', args, { cwd: folder, env: environment, encoding: 'utf8' }).trim();

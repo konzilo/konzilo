@@ -12,7 +12,7 @@ import { filesOf, followSite, partOf } from '../src/developer/follow.js';
 
 let root;
 before(() => {
-  root = mkdtempSync(join(tmpdir(), 'konzilo-follow-'));
+  root = mkdtempSync(join(tmpdir(), `konzilo-follow-${process.pid}-`));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 
