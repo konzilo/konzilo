@@ -69,7 +69,7 @@ import { Refusal } from '../src/archive/refusal.js';
 import { coreVersion } from '../src/archive/version.js';
 import { noteCollection, writeArchiveBeyond } from '../src/backup/beyond.js';
 import { archivesInHandSince, collectParts, FOLDERS, holdArchive, letArchiveGo, partsMissing, runFolder, sweepLeft } from '../src/backup/collect.js';
-import { backupDestinations } from '../src/backup/destinations.js';
+import { backupDestinations, shownOf } from '../src/backup/destinations.js';
 import { ARCHIVE_WITHOUT_RELEASE, diagnostic, Unreadable, WITHOUT_RELEASE } from '../src/backup/diagnostics.js';
 import { RENEW } from '../src/backup/limits.js';
 import { backupMarks, collectionFor, markOfCollection } from '../src/backup/marks.js';
@@ -161,10 +161,10 @@ async function ready() {
 
 // What this run knows of each destination's keys, by its number, so that it looks at a key once.
 const known = new Map();
-const resticFor = (destination, { onKeys } = {}) => {
-  const named = `${destination.setting}, ${destination.repository}`;
+const resticFor = (destination, { onKeys, written } = {}) => {
+  const named = `${destination.setting}, ${shownOf(destination.repository)}`;
   if (!known.has(destination.number)) known.set(destination.number, {});
-  return resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls, known: known.get(destination.number), onKeys, onWait: ({ making, ...wait }) => say(waitSaid({ ...wait, what: making ? `whoever makes ${named}, to be done` : `the lock another program holds on ${named}, to go` })) });
+  return resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls, known: known.get(destination.number), onKeys, written, onWait: ({ making, ...wait }) => say(waitSaid({ ...wait, what: making ? `whoever makes ${named}, to be done` : `the lock another program holds on ${named}, to go` })) });
 };
 const numbered = (number) => {
   const destination = destinations.find((one) => String(one.number) === String(number));
@@ -314,7 +314,7 @@ try {
   } else if (command === 'snapshots') {
     const destination = numbered(rest[0]);
     const restic = resticFor(destination);
-    process.stdout.write(`${JSON.stringify({ destination: destination.repository, snapshots: await restic.snapshots({ everySite: rest.includes('--every-site') }) })}\n`);
+    process.stdout.write(`${JSON.stringify({ destination: shownOf(destination.repository), snapshots: await restic.snapshots({ everySite: rest.includes('--every-site') }) })}\n`);
   } else if (command === 'dump') {
     const restic = resticFor(numbered(rest[0]));
     if (!/^[0-9a-f]{8,64}$/.test(rest[1] ?? '')) refused(`${JSON.stringify(rest[1] ?? '')} names no snapshot: give its ID, as snapshots lists it`);

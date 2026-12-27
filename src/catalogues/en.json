@@ -975,6 +975,7 @@
   "publishing.backupRefused": "The backup setting {setting} is not accepted, so nothing is backed up there. The backup’s log says why.",
   "backup.reasonKey": "the backup’s key did not open it",
   "backup.reasonDamaged": "what is there is damaged and could not be opened, so whoever runs the server needs to name a new, empty place in the server’s settings",
+  "backup.reasonForeign": "it holds backups that cannot be read with the key that opens it, so nothing there was changed, and the backup’s log tells whoever runs the server what to do",
   "backup.reasonUnreachable": "it could not be reached",
   "backup.reasonCut": "it was cut off as it was sent, and what had arrived was thrown away",
   "backup.reasonHeld": "copying the site took longer than a save may wait, so the backup stopped and let the saves through, and it will be tried again in a few minutes",

@@ -4,7 +4,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,12 +43,14 @@ async function backedUp(repository, own, { hint = [] } = {}) {
   const check = restic(repository, [...hint, 'check', '--read-data']);
   return { read: await read === words, check: check.status === 0 ? 'whole' : `${check.stdout}${check.stderr}`, keys: held(repository, 'keys') };
 }
+// Sets back when the file `path` of the destination's was written by `ms`.
+const setBackFile = (repository, path, ms) => utimesSync(join(repository, path), new Date(Date.now() - ms), new Date(Date.now() - ms));
 const failed = (work) => work.then(() => null, ({ reason, message }) => ({ reason, message }));
 const place = (name) => join(folder, name);
 
 const STATES = {
   // The wrong key tried first, so that nothing opens it, with an archive and a purge's note the wrong
-  // key wrote, and the lock of a restic that was killed as it wrote by it.
+  // key wrote, and the lock of a restic that was killed as it wrote by it, most of an hour ago.
   async 'wrong first'() {
     const repository = place('repository');
     const keys = anHourOld(repository, await madeTwice(repository, async () => {
@@ -60,6 +62,7 @@ const STATES = {
       await new Promise((go) => killed.on('close', go));
     }), { wrongFirst: true });
     const lost = held(repository, 'snapshots');
+    for (const id of held(repository, 'locks')) setBackFile(repository, `locks/${id}`, HOUR - 60_000);
     const before = restic(repository, ['snapshots']).stderr;
     const told = [];
     const after = await backedUp(repository, ownOf(repository, { told }));
@@ -91,6 +94,57 @@ const STATES = {
     const later = [];
     const after = await backedUp(repository, ownOf(repository, { told: later }));
     return { keys: { ...keys, owners }, copied: { restored, guessed, keys: held(copy, 'keys').length, wrong: other.wrong }, told, opened, snapshots, later, after, ownersOpens: restic(repository, ['snapshots'], { key: OTHER_KEY }).status };
+  },
+  // A destination a year old, whose configuration and key another restic then wrote over a storage that
+  // showed itself empty, and backed up to; and what of it reads again once its own configuration is put
+  // back in a copy, and what is newer than the other's is moved away there, as the guide says.
+  async 'replaced'() {
+    const YEAR = 360 * 24 * HOUR;
+    const [repository, meanwhile, copy] = ['repository', 'meanwhile', 'copy'].map(place);
+    must(repository, ['init', '--quiet']);
+    for (const day of ['2026-01-01', '2026-06-01', '2026-12-01']) archived(repository, `the archive of ${day}`, { time: `${day} 03:00:00` });
+    const old = setBack(repository, held(repository, 'keys')[0], YEAR);
+    for (const type of ['index', 'snapshots']) for (const id of held(repository, type)) setBackFile(repository, `${type}/${id}`, YEAR);
+    const configuration = readFileSync(join(repository, 'config'));
+    must(meanwhile, ['init', '--quiet']);
+    archived(meanwhile, 'an archive of the time between');
+    setBack(meanwhile, held(meanwhile, 'keys')[0], HOUR);
+    rmSync(join(repository, 'config'), { force: true });
+    cpSync(meanwhile, repository, { recursive: true, preserveTimestamps: true });
+    const untouched = contentsOf(repository);
+    const told = [];
+    const own = ownOf(repository, { told });
+    const refused = [await failed(own.look()), await failed(own.ready())];
+    const same = JSON.stringify(contentsOf(repository)) === JSON.stringify(untouched);
+    cpSync(repository, copy, { recursive: true, preserveTimestamps: true });
+    const replaced = statSync(join(copy, 'config')).mtimeMs;
+    rmSync(join(copy, 'config'), { force: true });
+    writeFileSync(join(copy, 'config'), configuration);
+    for (const type of ['index', 'snapshots']) for (const id of held(copy, type)) if (statSync(join(copy, type, id)).mtimeMs >= replaced) rmSync(join(copy, type, id), { force: true });
+    const again = (await ownOf(copy).snapshots()).map(({ time }) => time.slice(0, 10));
+    return { old, refused, told, same, again };
+  },
+  // Two sites that made it at once, one of which goes on with a long backup by the wrong key as the
+  // other looks at it.
+  async 'still written to'() {
+    const repository = place('repository');
+    let long;
+    let over;
+    const keys = anHourOld(repository, await madeTwice(repository, async () => {
+      long = spawn('restic', ['backup', '--quiet', '--stdin', '--stdin-filename', 'one.konzilo', '--host', 'one', '--tag', 'konzilo-archive'], { env: environmentOf(repository), stdio: ['pipe', 'ignore', 'ignore'] });
+      over = new Promise((go) => long.on('close', go));
+      long.stdin.write('the first part');
+      while (held(repository, 'locks').length === 0) await wait(20);
+    }), { wrongFirst: false });
+    const known = {};
+    const refused = await failed(ownOf(repository, { known }).ready());
+    const kept = held(repository, 'keys').length;
+    long.stdin.end(' and the last');
+    await over;
+    const lost = held(repository, 'snapshots');
+    const told = [];
+    const after = await backedUp(repository, ownOf(repository, { known, told }));
+    return { keys, refused, kept, lost, told, after };
   },
   // No key opens the configuration, which is damaged, whatever its keys.
   async 'none opens'() {
@@ -186,6 +240,13 @@ const STATES = {
     for (const name of ['host', 'client']) spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', place(`ssh-${name}`)]);
     writeFileSync(place('known-hosts'), `[127.0.0.1]:8103 ${readFileSync(place('ssh-host.pub'), 'utf8')}`);
     await readySsh({ home: folder, sshKey: place('ssh-client'), knownHosts: place('known-hosts') });
+    // One for each kind that two made at once, with a snapshot nothing reads: made before the servers
+    // start, since rclone's keep what a folder held as they first listed it.
+    const twice = {};
+    for (const path of ['rest', 'bucket/site', 'sftp', 'rclone', 'own-remote']) {
+      const root = join(served, `${path}-twice`);
+      twice[path] = anHourOld(root, await madeTwice(root, () => archived(root, 'the first archive')), { wrongFirst: false }).wrong;
+    }
     const serve = (...args) => spawn('rclone', ['serve', ...args, served], { stdio: 'ignore', env: { PATH: process.env.PATH, HOME: folder, RCLONE_CONFIG: '/dev/null' } });
     const servers = [
       serve('restic', '--addr', '127.0.0.1:8101'),
@@ -222,6 +283,14 @@ const STATES = {
         const { read, check, keys } = await backedUp(root, own);
         made[kind] = { read, check, keys: keys.length, anew: !keys.includes(left) };
       }
+      // A REST server's protocol says of no snapshot when it was written.
+      const mended = {};
+      for (const [kind, [repository, path, variables]] of Object.entries(kinds)) {
+        const at = repository.replace(/\/$/, '');
+        const told = [];
+        const refused = await failed(ownOf(`${at}-twice`, { variables, told }).ready());
+        mended[kind] = { refused: refused?.reason ?? null, why: /cannot be told from here/.test(refused?.message), wrong: held(join(served, `${path}-twice`), 'keys').includes(twice[path]), lost: told.filter((one) => one.lost).length };
+      }
       const file = place('archive');
       const [repository] = kinds.rest;
       const calls = place('calls');
@@ -232,7 +301,7 @@ const STATES = {
       await own.send(file, { time: new Date() });
       await own.forget({ last: 1 });
       await own.forgetPurges();
-      return { made, calls: readFileSync(calls, 'utf8').trim().split('\n'), keysListed: asked.filter((one) => one === 'GET /rest/keys/').length, requests: asked.length };
+      return { made, mended, calls: readFileSync(calls, 'utf8').trim().split('\n'), keysListed: asked.filter((one) => one === 'GET /rest/keys/').length, requests: asked.length };
     } finally {
       counted.close();
       for (const server of servers) server.kill();
