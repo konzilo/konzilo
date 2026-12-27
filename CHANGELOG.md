@@ -49,9 +49,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - What only an Admin may change, such as the site's settings, menus, redirects, services and design, stays as it was whichever way an Editor pushes a change of it by Git. In some cases such a change was taken as an Admin's. An Editor who works in the editor alone could not make one. (ADR 0008, ADR 0100)
 - The account a data source saves by changes nothing but what the source writes, also where a file's name has other letters than a to z. (ADR 0008)
-
-### Security
-
 - One file can no longer keep a whole site from being built. Whatever a post, a term, a menu, the settings or a dataset holds, however deep, long or broken it is, the site takes it or refuses that file alone, says what to do, and keeps what it last published of it, in the build, in the live preview and in the editor's lists. Quotes, lists, components, formats and a formula's parts may go 100 levels deep inside one another, a post may hold two million characters, and a table 1,000 columns, and a file with very much wrong in it is told of its first 1,000 faults. Where a fault in Konzilo or in the site's own code keeps a file from being read, that file alone is refused, and the log names it. (ADR 0027)
 - One item of an incoming feed can no longer keep the feed's other items from being read. What an item nests very deep is taken as its text. (ADR 0079)
 - A redirect pattern leads nobody to another website by what a visitor asks for, on the web server as in the local copy. Such an address is answered as one the site does not have. (ADR 0036)
