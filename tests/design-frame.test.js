@@ -241,10 +241,11 @@ test('a style a template gives as an object is written as CSS, as Astro writes o
   assert.deepEqual([outlined.dataset.konziloStyle, outlined.getAttribute('style')], ['outlined', null], 'the callout\'s own setting');
 });
 
-test('a heading a template gives a level HTML has none of is the nearest it has', async () => {
-  for (const component of ['Sidenote', 'AsideBlock', 'Callout']) {
+test('a heading a template gives a level HTML has none of is the nearest it has, and one of a level that is no number is of the part\'s own', async () => {
+  for (const [component, own] of [['Sidenote', 'h3'], ['AsideBlock', 'h2'], ['Callout', 'h3']]) {
     const headingOf = async (level) => read(await render(`components/${component}`, { heading: 'Soil', level }, { default: '<p>Words.</p>' })).querySelector('h1, h2, h3, h4, h5, h6, h9, h0')?.localName;
     assert.deepEqual([await headingOf(9), await headingOf(0), await headingOf('4'), await headingOf(5)], ['h6', 'h1', 'h4', 'h5'], component);
+    for (const none of [undefined, null, '', 'x']) assert.equal(await headingOf(none), own, `${component}, ${none}`);
   }
 });
 
@@ -273,6 +274,47 @@ test('a video is the browser\'s own player in a figure, which does not play by i
   assert.equal(page.querySelector('figcaption').textContent.trim(), 'At the garden.');
   assert.equal(page.querySelector('script'), null);
   await assert.rejects(render('components/VideoPlayer', { title: '' }), /title/);
+});
+
+// A template may hand a part an address from a post's field, which the intake has not read as one. A browser would run a
+// `javascript:` address, which no Content Security Policy can allow, so one in a page ends the build of the whole site.
+test('the header, the footer and a film take an address a browser would run as code as none, and name the page', async () => {
+  const code = 'javascript:alert(1)';
+  const drawnOn = async (component, props) => {
+    const warned = [];
+    const locals = {};
+    designPage({ locals, url: new URL('https://example.com/contact/') }, { design: testDesign(), title: 'Contact', warn: (message) => warned.push(message) });
+    const html = await render(`components/${component}`, props, undefined, { locals });
+    assert.doesNotMatch(html, /javascript:/);
+    return { page: read(html), warned };
+  };
+  const frame = headerProps(header({}), SITE, { menu: menuProps(MENU) });
+  const plain = read(await render('components/Header', frame)).querySelector('header').outerHTML;
+  const { page, warned } = await drawnOn('Header', { ...frame, cta: { label: 'Book a visit', href: code } });
+  assert.equal(page.querySelector('header').outerHTML, plain, 'as with no button');
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /^on the page \/contact\/, .*"Book a visit".*"javascript:alert\(1\)"/);
+
+  const { page: menu, warned: ofMenu } = await drawnOn('Header', { ...frame, menu: [{ label: 'Us', href: '/us/', children: [{ label: 'Maps', href: code }] }] });
+  assert.ok(menu.querySelector('.kz-megamenu-columns a[href="/us/"]'));
+  assert.equal(ofMenu.length, 1);
+
+  const footer = (links) => ({ lower: { surface: 'inverse', cells: { a1: { links } } } });
+  const { page: foot, warned: ofFoot } = await drawnOn('Footer', footer([{ label: 'Book', href: code }, { label: 'Us', href: '/us/' }]));
+  assert.deepEqual([...foot.querySelectorAll('.kz-footer-links a')].map((link) => link.getAttribute('href')), ['/us/']);
+  assert.match(ofFoot.join(), /"Book"/);
+
+  const film = { title: 'Garden walk', sources: [{ src: code, type: 'video/webm' }, { src: '/walk.mp4', type: 'video/mp4' }], poster: code };
+  const { page: video, warned: ofFilm } = await drawnOn('VideoPlayer', film);
+  assert.deepEqual([...video.querySelectorAll('[src], a')].map((one) => one.getAttribute('src') ?? one.getAttribute('href')), ['/walk.mp4', '/walk.mp4', '/walk.mp4']);
+  assert.equal(ofFilm.length, 2);
+});
+
+test('a part on a page whose template called no designPage() warns in the console, with the page\'s name', async (t) => {
+  const said = t.mock.method(console, 'warn', () => {});
+  await render('page-parts/Actions', { links: [{ label: 'Book a visit', href: 'javascript:alert(1)' }] });
+  assert.equal(said.mock.callCount(), 1);
+  assert.match(said.mock.calls[0].arguments[0], /^Konzilo: on the page \/.*, .*"Book a visit"/);
 });
 
 // A page left while a polyfill is on its way ends the import, which Firefox then tells as an error of

@@ -153,6 +153,8 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
     const foreseen = posts.filter((post) => (post.status === 'scheduled' || post.status === 'held-back') && post.foreseen?.length > 0);
     return h('div', { style: { padding: 16, overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
       status.reason ? h('p', { role: 'alert', style: { ...LINE, color: TONES.bad } }, wordsShown(status.reason)) : null,
+      // That the source's main was moved back in Forgejo, for a week (ADR 0008).
+      status.movedBack ? h('p', { 'data-moved-back': '', style: { ...LINE, color: TONES.bad } }, say('publishing.movedBack', { at: momentShown(status.movedBack.at) })) : null,
       backupTold ? h('section', { 'data-backup': '' },
         h('h3', { style: HEADING }, say('publishing.backup')),
         h('ul', { style: LIST }, [

@@ -36,9 +36,9 @@ import { MIGRATOR } from '../../src/migrations/migrator.js';
 import { lastStep, recordText, STEPS_RECORD, stepsIn } from '../../src/migrations/steps.js';
 import { ACCOUNT_NAME, CORE_ACCOUNTS, passwordFilesOf, peopleOf, seedPeople, sourceTokenFile } from '../../src/people.js';
 import { keepMachineAccount } from '../../src/machine-account.js';
-import { keepPurgesProtected } from '../../src/purge/record.js';
 import { keepClient, keepHook } from '../../src/seed-addresses.js';
 import { GIT_ATTRIBUTES, keepLfsAttributes } from '../../src/source-attributes.js';
+import { keepSource } from '../../src/source-branches.js';
 import { siteDescriptionFileOf } from '../../src/built-in-templates.js';
 import { readSiteDescription } from '../../src/site-description.js';
 import { totp } from '../../src/totp.js';
@@ -301,12 +301,11 @@ async function publishing(call, instancePassword, instanceKey) {
     const { sha1 } = must('making the token that reads who pushed what', await request('/users/konzilo/tokens', { name: `service-pushes-${randomBytes(4).toString('hex')}`, scopes: ['read:repository'] }, basic('konzilo', instancePassword), totp(instanceKey)), 201);
     writeFileSync(SERVICE_PUSHES_TOKEN, `${sha1}\n`, { mode: 0o600 });
   }
-  // The purge's credential, and its record's branch kept to the instance's account (ADR 0078).
+  // The purge's credential (ADR 0078).
   if (!existsSync(PURGE_TOKEN)) {
     const { sha1 } = must('making the purge\'s token', await request('/users/konzilo/tokens', { name: `purge-${randomBytes(4).toString('hex')}`, scopes: ['write:admin', 'write:repository'] }, basic('konzilo', instancePassword), totp(instanceKey)), 201);
     writeFileSync(PURGE_TOKEN, `${sha1}\n`, { mode: 0o600 });
   }
-  await keepPurgesProtected(call, `${site}/${REPOSITORY}`);
   // The accounts' credential, which the *Users* page asks to add a colleague (ADR 0008): Forgejo
   // tells even an admin token of an account by its name only with `read:user`.
   if (!existsSync(ACCOUNTS_TOKEN)) {
@@ -452,6 +451,8 @@ async function main() {
       else await pushSource(token, [], 'Start the site');
     }
   }
+  // What nobody may do to the source's branches and tags, before anything else is read of them.
+  await keepSource(call, `${site}/${REPOSITORY}`);
   // Every original in LFS, which a source seeded before a folder of them was added lacks.
   await keepLfsAttributes(call, `${site}/${REPOSITORY}`);
 

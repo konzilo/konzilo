@@ -612,9 +612,13 @@ test('begins with the page\'s heading, the one of the first level it has, whatev
   assert.equal(page('Words.'), `${heading}\n\nWords.`);
   // An article whose main headline has other words than its working name.
   assert.equal(markdown(articleOpening(ctx, { data: { title, headline: 'The *last* lantern' }, eyebrow: 'News' }) + articleBody('<h2>At dusk</h2>', ctx)), '# The \\*last\\* lantern\n\nNews\n\n## At dusk');
-  // A page of a site's own templates: its own H1, with other words than the title, is its heading, and another the one below it.
+  // A page of a site's own templates: its own H1, with other words than the title, is its heading.
   assert.equal(markdown('<h1>At the harbour</h1><p>Harbour *lights* &amp; the keeper</p>'), '# At the harbour\n\nHarbour \\*lights\\* & the keeper');
-  assert.equal(markdown('<p>First.</p><h1>At the harbour</h1><h1>At sea</h1><h2>At dusk</h2>'), '# At the harbour\n\nFirst.\n\n## At sea\n\n## At dusk');
+  // Of several, as in a list of articles, the one with the title's words, wherever it stands; with none of them the title, and each is one below it.
+  assert.equal(markdown(`<h1>At the harbour</h1><h1>Harbour <em>*lights*</em><br>&amp; the keeper</h1><p>Words.</p>`), '# Harbour *\\*lights\\** & the keeper\n\n## At the harbour\n\nWords.');
+  assert.equal(markdown('<p>First.</p><h1>At the harbour</h1><h1>At sea</h1><h2>At dusk</h2>'), `${heading}\n\nFirst.\n\n## At the harbour\n\n## At sea\n\n## At dusk`);
+  // A heading is one line, however its template breaks it.
+  assert.equal(markdown('<h1>Harbour<br>lights</h1><h2>At<br>\n dusk</h2>'), '# Harbour lights\n\n## At dusk');
   // One with no words in its H1, a logo, or that no reader sees, has its title.
   assert.equal(markdown('<h1><img src="/logo.svg" alt="The harbour"></h1><p>Words.</p>'), `${heading}\n\n## ![The harbour](https://example.com/logo.svg)\n\nWords.`);
   assert.equal(markdown('<nav data-konzilo-print="x"><h1>Printed</h1></nav><p>Words.</p>'), `${heading}\n\nWords.`);

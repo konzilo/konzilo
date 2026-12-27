@@ -184,16 +184,19 @@ function rowsAt(html, element) {
   return { list: 'rows', behind: false, person: false, pictures, covers };
 }
 
-// The sizes of each picture of a series in `place`: a card's by its series' number of cards, behind the text or not, a
-// person's portrait cropped to a square, and a teaser's by its presentation and the number its list asked for, a row's
-// cover whole, as the presentation works them out, each by its own proportions, from its width and height; none for a
-// picture with no versions, which keeps what it has.
-function seriesSizes({ list, number, behind, person, pictures, covers }, r, place) {
+// The sizes of each picture of a series where it `stands`, in `place` or within the parts of `within`: a card's by its
+// series' number of cards, behind the text or not, a person's portrait cropped to a square, and a teaser's by its
+// presentation and the number its list asked for, a row's cover whole, as the presentation works them out, each by its
+// own proportions, from its width and height; none for a picture with no versions, which keeps what it has.
+function seriesSizes({ list, number, behind, person, pictures, covers }, r, stands) {
   const count = pictures.length;
-  if (!list) return pictures.map((image) => (image ? imageSizes(image.attributes, r, 'series', { count, behind, person, place }).sizes : undefined));
-  const drawn = teaserPictures(r, list, count, pictures.map((image) => ratioFrom(image?.attributes.width, image?.attributes.height)), { place, number, covers });
+  if (!list) return pictures.map((image) => (image ? imageSizes(image.attributes, r, 'series', { count, behind, person, ...stands }).sizes : undefined));
+  const drawn = teaserPictures(r, list, count, pictures.map((image) => ratioFrom(image?.attributes.width, image?.attributes.height)), { ...stands, number, covers });
   return pictures.map((image, at) => (image?.attributes.srcset && drawn[at] ? drawn[at].sizes : undefined));
 }
+
+// A series' pictures, each with its sizes, as withImageSizes() takes them; none for no series.
+const seriesEdits = (found, r, stands) => (found ? seriesSizes(found, r, stands).flatMap((sizes, at) => (sizes === undefined ? [] : [{ image: found.pictures[at], sizes }])) : []);
 
 /**
  * HTML of a body with the pictures of each series at its top, and in an accordion at its top, given the sizes of the
@@ -207,9 +210,7 @@ function seriesSizes({ list, number, behind, person, pictures, covers }, r, plac
 export function withSeriesSizes(html, ctx, { series, accordion } = {}) {
   const { design } = ctx;
   const edits = [];
-  const write = (found, place) => {
-    if (found) seriesSizes(found, design, place).forEach((sizes, at) => sizes !== undefined && edits.push({ image: found.pictures[at], sizes }));
-  };
+  const write = (found, place) => { edits.push(...seriesEdits(found, design, { place })); };
   for (const element of topElements(html)) {
     if (series !== undefined) write(seriesAt(html, element), series);
     if (accordion === undefined || element.name !== 'div' || !hasClass(element, ACCORDION_MARKUP.accordion)) continue;
@@ -230,12 +231,7 @@ export function withSeriesSizes(html, ctx, { series, accordion } = {}) {
  */
 export function withCardSizes(html, ctx, place) {
   const [element] = topElements(html);
-  const { behind, person, pictures } = seriesAt(html, element);
-  const stands = place?.within ? { within: place.within } : { place };
-  return withImageSizes(html, pictures.filter(Boolean).flatMap((image) => {
-    const { sizes } = imageSizes(image.attributes, ctx.design, 'series', { count: pictures.length, behind, person, ...stands });
-    return sizes === undefined ? [] : [{ image, sizes }];
-  }));
+  return withImageSizes(html, seriesEdits(seriesAt(html, element), ctx.design, place?.within ? { within: place.within } : { place }));
 }
 
 // A block's picture as an <img> of the design's: the core's attributes, a class of the design's first, and the block's

@@ -609,7 +609,7 @@ test('lets a write to Forgejo go on its own question about the hold alone, and o
   const seconds = /^\t\t\tlb_try_duration (\d+)s$/m.exec(asks)[1];
   assert.match(asks, new RegExp(`^\\t\\t\\tlb_retry_match expression \`\\{rp\\.status_code\\} != 200 && int\\(\\{time\\.now\\.unix\\}\\) - int\\(\\{vars\\.konzilo_since\\}\\) < ${seconds}\`$`, 'm'));
   const question = /^http:\/\/127\.0\.0\.1:2081 \{\n([\s\S]*?)\n\}$/m.exec(caddyfile)[1];
-  assert.match(question, /^\t\ttry_files \/saves-held-\{time\.now\.unix\} \/update-held-\{time\.now\.unix\}$/m);
+  assert.match(question, /^\t\ttry_files \/saves-held-\{time\.now\.unix\} \/update-held-\{time\.now\.unix\} \/purge-held-\{time\.now\.unix\}$/m, 'the backup, an update and a purge');
   assert.match(question, /^\t\trespond @konzilo_saves_held 503\n\t\trespond 200\n\t\}$/m, 'the hold is the last it looks at');
 
   // A write that waits as the settings are read again is handed on to the server itself.

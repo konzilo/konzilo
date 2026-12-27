@@ -18,8 +18,11 @@ import { accountName, gitEnvironment, INSTANCE_ACCOUNT } from '../forgejo.js';
 import { isPurgeId } from './control.js';
 import { purgeEntry } from './entry.js';
 import { pushContent, pushedAlready } from './histories.js';
+import { bringBack, ruleOfMain } from './lifted.js';
 import { findPassage, headHolding, passageMatcher, purgePassage } from './passage.js';
 import { gitRunner } from './rewrite.js';
+
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 
 const PAGE = 50;
 // How long Forgejo is given to let go of what a purge made unreachable, and how often it is asked
@@ -31,14 +34,33 @@ const LOOK = 2000;
 // Of the commits that went, Forgejo is asked about this many at most each time.
 const MOST_LOOKED_AT = 20;
 
+// Where a purge keeps its clone of `source` or `content`, in its own folder.
+const cloneIn = (folder, name) => join(folder, `${name}.git`);
+
+// Forgejo's rule of the source's `main`, as lifted.js lifts it and puts it back, by its API.
+const ruleOf = ({ forgejo, repository, token, holds, get, sleep, warn }) => ruleOfMain({
+  repository,
+  holds,
+  sleep,
+  warn,
+  async call(method, path, body) {
+    const answer = await get(`${forgejo}/api/v1${path}`, { method, headers: { authorization: `token ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const text = await answer.text();
+    return { status: answer.status, body: text === '' ? null : JSON.parse(text) };
+  },
+});
+
 // `forgejo`: its peer address. `repository`: the source's, `<organisation>/source`. `token`: the
 // instance's account's, which may write every repository and run Forgejo's own tasks. `work`: a
 // folder of the program's own. `control`: as build/record.js gives it, whose build log loses each
-// line that names what went. `again`: whether each purge is made again in a site restored from a
-// backup made before it (ADR 0099), from the current versions too.
-export function forgejoPurge({ forgejo, repository, token, work, control = null, again = false, user = INSTANCE_ACCOUNT, get = fetch, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), now = Date.now }) {
+// line that names what went. `holds`: the folder it holds what people save in, `backup-control`, as
+// it lifts the rule of `main` (hold.js), or null where the site is not open. `again`: whether each
+// purge is made again in a site restored from a backup made before it (ADR 0099), from the current
+// versions too.
+export function forgejoPurge({ forgejo, repository, token, work, holds: heldIn = null, control = null, again = false, user = INSTANCE_ACCOUNT, get = fetch, sleep = wait, now = Date.now, warn = console.error }) {
   const organisation = repository.split('/')[0];
   const contentRepository = `${organisation}/content`;
+  const rule = ruleOf({ forgejo, repository, token, holds: heldIn, get, sleep, warn });
   const api = async (method, path, { allow = [] } = {}) => {
     const answer = await get(`${forgejo}/api/v1${path}`, { method, headers: { authorization: `token ${token}` } });
     if (!answer.ok && !allow.includes(answer.status)) throw new Error(`Forgejo answered ${answer.status} to ${method} ${path.split('?')[0]}`);
@@ -92,7 +114,7 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
     mkdirSync(home, { recursive: true });
     const environment = gitEnvironment({ user, token, home });
     const cloneOf = async (name, of) => {
-      const at = join(folder, `${name}.git`);
+      const at = cloneIn(folder, name);
       const git = gitRunner(at, environment);
       if (!existsSync(at)) {
         mkdirSync(at);
@@ -106,6 +128,10 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
     try {
       const source = await cloneOf('source', repository);
       const content = await cloneOf('content', contentRepository);
+      if (progress.lifting) {
+        await settle({ git: source.git, planned: progress.planned, rule });
+        await progress.keep({ lifting: false });
+      }
       if (!progress.has('source') && await pushedAlready(source, progress.planned)) await progress.did('source');
       if (!progress.has('source')) {
         // Who pushed each commit, as the feed recorded it, read with the source as it was.
@@ -122,8 +148,11 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
           await addPushers(known, events, commitsOf, ({ act_user: account, created }) => ({ login: account.login, name: accountName(account), at: created }));
           return Object.fromEntries(commits.filter((commit) => Object.hasOwn(known, commit)).map((commit) => [commit, known[commit]]));
         };
-        const noted = (step, more) => progress.did(step, step === 'planned' ? { planned: more } : {});
-        const given = { source, content, by: request.by, at: request.at, pushedBy, sleep, noted };
+        const noted = (step, more) => {
+          if (step === 'lifting' || step === 'settled') return progress.keep({ lifting: step === 'lifting' });
+          return progress.did(step, step === 'planned' ? { planned: more } : {});
+        };
+        const given = { source, content, by: request.by, at: request.at, pushedBy, sleep, noted, rule };
         if (passage === null) await purgeEntry({ ...given, entry: request, again });
         else await purgePassage({ ...given, passage, again });
       } else if (!progress.has('content')) {
@@ -167,6 +196,33 @@ export function forgejoPurge({ forgejo, repository, token, work, control = null,
   };
 }
 
+// Puts right what a program stopped while it had the rule of `main` lifted left, `planned` what its
+// purge was to push: the rule put back, and `main` brought back to where the purge had put it, or, where
+// it had not pushed, to where it read it, if something was pushed over it by force meanwhile.
+async function settle({ git, planned, rule }) {
+  await rule.keep();
+  const commit = await pushedAlready({ git }, planned) ? planned.after.source : planned.before.source;
+  await rule.lifted((open) => bringBack({ git, commit, open }));
+}
+
+// What the purge's program does as it starts, before anything else, `progress` being what
+// control.js keeps of a purge under way, or null: whatever became of the program before it, the rule of
+// `main` is there, and what a purge stopped while it was lifted left is put right. It waits for a
+// Forgejo that does not answer yet, as where the machine has just started. The options are
+// forgejoPurge()'s.
+export function mendAfterStop({ forgejo, repository, token, work, holds = null, user = INSTANCE_ACCOUNT, get = fetch, sleep = wait, warn = console.error }) {
+  const rule = ruleOf({ forgejo, repository, token, holds, get, sleep, warn });
+  return async (progress) => {
+    await rule.keep();
+    if (!progress?.lifting || !progress.planned) return false;
+    const folder = join(work, progress.id);
+    const at = cloneIn(folder, 'source');
+    if (!existsSync(at)) return false;
+    await settle({ git: gitRunner(at, gitEnvironment({ user, token, home: join(folder, 'home') })), planned: progress.planned, rule });
+    return true;
+  };
+}
+
 // The search for a passage in the site's Forgejo (ADR 0078): the source cloned anew, by the
 // instance's account, and every file and revision that holds the passage found in it
 // (passage.js), with the files of the content repository's head that hold it, `published`, which
@@ -184,7 +240,7 @@ export function forgejoSearch({ forgejo, repository, token, work, user = INSTANC
       const git = gitRunner(join(folder, name), environment);
       mkdirSync(join(folder, name));
       await git(['init', '--quiet', '--bare', '--initial-branch=main']);
-      await git(['fetch', '--quiet', ...depth, `${forgejo}/${of}.git`, '+refs/heads/main:refs/heads/main']);
+      await git(['fetch', '--quiet', '--no-tags', ...depth, `${forgejo}/${of}.git`, '+refs/heads/main:refs/heads/main']);
       return git;
     };
     try {

@@ -598,6 +598,9 @@ services:
       - purge-control:/purge-control
       # Where it hands the backup each purge made, for each destination's record of purges (ADR 0099).
       - purges-made:/purges-made
+      # Where the web server looks whether to hold every save, which the purge has it do as it pushes
+      # the source, the one time Forgejo lets `main` be pushed to by force.
+      - backup-control:/backup-control
 
   # The accounts (ADR 0008): it sleeps until the service asks for a colleague an Admin adds on the
   # Users page, or a new link for one, in a folder only the two of them share, makes the account,
@@ -944,8 +947,8 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: "size=64m,uid=${KONZILO_CONTAINER_UID:-1000},gid=${KONZILO_CONTAINER_UID:-1000},mode=0700"
-  # What the backup shares: with the web server and `editors`, the mark that holds the saves and how
-  # each destination stands; with the purge's program, each purge made, until the backup has sent it
+  # What the backup shares: with the web server and `editors`, the mark that holds the saves, which
+  # the purge's program writes too as it pushes, and how each destination stands; with the purge's program, each purge made, until the backup has sent it
   # to each destination; and its own work, the archive it sends and restic's cache (ADR 0099).
   backup-control:
   backup-work:

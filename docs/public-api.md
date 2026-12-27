@@ -183,7 +183,7 @@ What a site's templates and code import from `@konzilo/core`, by the package's `
 | `@konzilo/core/astro/chosen-posts` | The posts a field of the type `post` chooses | [chosen-posts.js](../src/astro/chosen-posts.js) |
 | `@konzilo/core/astro/documents` | A document's facts, a post's documents and a document's size | [documents.js](../src/astro/documents.js) |
 | `@konzilo/core/astro/design` | `designPage()`, what a page is, told to the components that draw it; `designedPage()`, the same where a component may stand in a page that has not said it; and `siteFrame()`, the frame every page stands in | [How a page is drawn](site-design.md#how-a-page-is-drawn), [design-page.js](../src/astro/design-page.js) |
-| `@konzilo/core/astro/helpers` | The common ways a template works on its data: dates, terms, addresses, summaries, the meta line | [helpers.js](../src/astro/helpers.js) |
+| `@konzilo/core/astro/helpers` | The common ways a template works on its data: dates, terms, addresses, links to an address from a field, summaries, the meta line | [helpers.js](../src/astro/helpers.js) |
 | `@konzilo/core/astro/images` | The widths and sizes of each image context, for Astro's `<Image>` | [images.js](../src/astro/images.js) |
 | `@konzilo/core/astro/post-lists` | A list's posts, a post's related posts, a term's pages and a pager | [post-lists.js](../src/astro/post-lists.js) |
 | `@konzilo/core/astro/site-settings` | The site settings and the menus a page shows, in its language | [site-settings.js](../src/astro/site-settings.js) |
@@ -429,7 +429,7 @@ The editor's pages of its own, each in its group of the page switcher, and what 
 
 | Page | What is done there | Detail |
 |---|---|---|
-| *Publishing*, *Publicering* (`publishing`) | Sees each build, each post being published, failed or foreseen to be refused, each deleted post that waits to leave the site or stays on it, each backup that failed, and each backup destination Konzilo mended | [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
+| *Publishing*, *Publicering* (`publishing`) | Sees each build, each post being published, failed or foreseen to be refused, each deleted post that waits to leave the site or stays on it, each backup that failed, each backup destination Konzilo mended, and, for a week, that whoever runs the server moved the site's content back to an earlier save | [ADR 0031](adr/0031-show-a-publish-within-a-minute-with-its-status-and-any-refusal.md), [ADR 0099](adr/0099-back-up-a-site-from-within-its-project-to-restic-destinations-at-a-levels-times-and-make-every-later-purge-again-at-a-restore.md) |
 | *Share links*, *Delningslänkar* (`shares`) | Lists the share links, copies one and revokes one | [ADR 0032](adr/0032-preview-live-beside-the-form-and-share-a-draft-through-a-secret-link.md) |
 | *Deleted*, *Raderat* (`deleted`) | Finds and reads a deleted post, term or library entry, restores it, or purges it for good | [ADR 0077](adr/0077-find-read-and-restore-a-deleted-post-term-or-image-library-entry-from-the-source-history.md), [ADR 0078](adr/0078-purge-a-deleted-entry-from-both-repositories-histories-and-carry-over-each-rewritten-saves-identity.md) |
 | *Submissions*, *Inskick* (`submissions`) | Reads each form's submissions and downloads them as CSV | [ADR 0045](adr/0045-let-a-developer-make-each-form-and-an-editor-choose-among-them.md) |

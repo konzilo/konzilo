@@ -23,9 +23,10 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 import { ADMINS_TEAM } from '../build/roles.js';
-import { publishStatus, wentOutAs } from '../build/status.js';
+import { movedBackLately, publishStatus, wentOutAs } from '../build/status.js';
 import { accountsControl } from '../accounts/control.js';
 import { localeTextIn } from '../catalogues.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
@@ -798,8 +799,9 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
       outgoing.writeHead(304, about);
       return outgoing.end();
     }
-    outgoing.writeHead(200, { ...about, 'content-type': picture.type, 'content-length': picture.bytes.length });
-    return outgoing.end(picture.bytes);
+    outgoing.writeHead(200, { ...about, 'content-type': picture.type, 'content-length': picture.size });
+    // A browser that goes away takes no more, and a picture forgotten since is asked for again.
+    return pipeline(picture.read(), outgoing).catch(() => {});
   };
 
   // A form's submissions (ADR 0045), to Admins and Editors alone: each form with how many it holds,
@@ -912,7 +914,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
         // tells of: a file's that is no post's, a dataset's with `dataset`, and a post's deletion,
         // with the post it took, `gone`; with `from` where it is to be another's than an Admin's.
         const unconfirmed = (record?.unconfirmed ?? []).filter(({ post, gone }) => !post || gone).map(({ file, gone, dataset, from }) => ({ file, ...(gone ? { gone } : {}), ...(dataset ? { dataset } : {}), ...(from ? { from } : {}) }));
-        return answerJson(outgoing, 200, { posts, coming: listed, wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [], unconfirmed }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], backup: backedUp, reason: record?.reason ?? null, at: record?.at ?? null });
+        return answerJson(outgoing, 200, { posts, coming: listed, wentOut: coming.out(standing), others: { refusals: record?.refusals ?? [], warnings: record?.warnings ?? [], unconfirmed }, feeds: failing, sources: failingSources, steps: [...stepFailures.values()], backup: backedUp, movedBack: movedBackLately(record, now()), reason: record?.reason ?? null, at: record?.at ?? null });
       }
       if (pathname === '/_konzilo/thumbnail') return answerPicture(incoming, outgoing, searchParams.get('of'));
       if (pathname === SUBMISSIONS || pathname.startsWith(`${SUBMISSIONS}/`)) return answerSubmissions(incoming, outgoing, pathname.slice(SUBMISSIONS.length), searchParams);
