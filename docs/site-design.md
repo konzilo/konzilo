@@ -623,6 +623,8 @@ A pager that does not say its page, or its first page, has no line, and nor does
 
 Each carries `data-konzilo-print`, but for the list's heading, items and numbers inside it, and the Markdown alternate and `llms-full.txt` leave out whatever carries it. The core's own rule hides the numbers, the list, the line and an embed's kept address on screen, and so from assistive technology, and the pager on paper, so a site without a design's styles shows none of them on screen and prints no pager. It is a `<style>` at the end of the head of each page that holds a link's note, a `.kz-pager` or an embed's panel, anywhere on the page, or, where the page's source has no `<head>`, right before the first of them. A page Konzilo does not build hides an embed's kept address with the consent's stylesheet, `consent.css`, or one of its own. How they look on paper is the design's: without its styles they print in the page's text.
 
+A `pre` in a body scrolls on screen, and on paper a line longer than its box goes on in the next line, by the design's stylesheet. A site that gives `pre` a `white-space` or an `overflow` of its own gives it one for paper too.
+
 ### Breadcrumbs
 
 They have no class of their own: `nav[aria-label] > ol > li`, the last with `[aria-current=page]`. A design can style them through its own wrapper, or use its own component with `breadcrumbs()`. The first level is the start page, named by the name in breadcrumbs of the page an Admin chose for it where it has one, and the start page has none. Every other level is named by its post's name in breadcrumbs, else by the label of the menu entry that leads to it, else by its title, so a level's text may be a menu's word rather than the heading its page shows.
