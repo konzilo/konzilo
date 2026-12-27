@@ -3,7 +3,8 @@
 // files hold no Compose file. `konzilo up` is `docker compose up --wait`, which returns once the
 // copy's hosts answer, and then says the copy's addresses, as its settings and the shell give them.
 // Every command refuses a folder that is no site's, and a site that lists the core or Astro, before
-// Compose runs.
+// Compose runs. Those that make the site's pages name what of Konzilo's the site's own styles call by a
+// former name, which stops none of them.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
+import { formerStyles } from '../former-styles.js';
 import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
 import { packagesRefusal, siteRefusal } from '../site-packages.js';
 import { composeTooOld, hasOverlay, letContainersRead, passwordElsewhere } from './person-overlay.js';
@@ -84,8 +86,9 @@ export function composeOn(site, args, env, { person = thisPerson(), user = userO
 }
 
 // `konzilo up [<Compose's options>]`: starts the copy and waits for it, then says its addresses, for
-// `person`. Where the services read a copy of the person's files, it refuses, with nothing started,
-// a Compose too old for that and a password the copy would not take. Gives the exit status.
+// `person`, last, below what the site's own styles call by a former name. Where the services read a
+// copy of the person's files, it refuses, with nothing started, a Compose too old for that and a
+// password the copy would not take. Gives the exit status.
 export function up(site, args, { env, log, say, person = thisPerson() }) {
   const user = userOn({ site: checkedSite(site, 'up'), env, person });
   const settings = settingsIn(site, env);
@@ -96,6 +99,7 @@ export function up(site, args, { env, log, say, person = thisPerson() }) {
     log(`the local copy did not come up: docker compose up --wait exited ${status}; konzilo compose logs <service> says why`);
     return status;
   }
+  formerStyles(site).forEach(log);
   say(`${addressesOf(settings).join('\n')}\n`);
   return 0;
 }

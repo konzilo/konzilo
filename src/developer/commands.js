@@ -167,7 +167,7 @@ export async function developerCommand(command, args, { folder, site = folder, r
     if (rest.length > 1) throw new UsageError(`code takes one name at most, and was given ${rest.join(', ')}`);
     return composeOn(checkedSite(site, command), ['run', '--rm', 'code', ...rest], env);
   } else if (command === 'dev' || command === 'build' || command === 'run') {
-    return develop(command, args, { folder, site, env, say });
+    return develop(command, args, { folder, site, env, say, log });
   } else if (command === 'compose') {
     if (args.length === 0) throw new UsageError('compose takes a command of docker compose, such as ps');
     return composeOn(checkedSite(site, command), args, env);

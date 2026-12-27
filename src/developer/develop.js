@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { UsageError } from '../archive/command.js';
+import { formerStyles } from '../former-styles.js';
 import { siteComposeEnvironment } from '../site-compose.js';
 import { astroIn, scriptIn, takesThisCore } from './in-image.js';
 import { checkedSite, LocalCopyRefusal, settingsOf } from './local-copy.js';
@@ -46,8 +47,9 @@ async function inImage(site, options, args, env, person) {
 }
 
 // Runs `command` with `args` in the working folder `folder`, of the site at `site`, in the
-// environment `env`, for `person`; `say(text)` writes the command's own output. Gives its exit status.
-export async function develop(command, args, { folder, site, env, say, person = thisPerson() }) {
+// environment `env`, for `person`; `say(text)` writes the command's own output, and `log(line)` what the
+// site's own styles call by a former name. Gives its exit status.
+export async function develop(command, args, { folder, site, env, say, log = () => {}, person = thisPerson() }) {
   if (takesThisCore(folder)) {
     if (command !== 'run') return astroIn(folder, command, args, env);
     const { script, rest } = runRequest(args, folder);
@@ -60,6 +62,7 @@ export async function develop(command, args, { folder, site, env, say, person = 
     if (!scripts.includes(script)) throw new LocalCopyRefusal(`the site's package.json has no script ${script}: ${scripts.length > 0 ? `its scripts are ${scripts.join(', ')}` : 'it has none'}`);
     return inImage(site, [], ['run', script, ...rest], env, person);
   }
+  formerStyles(site).forEach(log);
   if (command === 'dev') {
     const settings = settingsOf(site, siteComposeEnvironment({ site, env, user: null }));
     say(`The dev server: http://${settings.KONZILO_LOCAL_HOST || 'localhost'}:${settings.KONZILO_PORT_DEV || DEV_PORT}, reloading as the site's files change\n`);
