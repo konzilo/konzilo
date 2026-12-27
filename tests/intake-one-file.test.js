@@ -107,6 +107,26 @@ describe('a table whose cells span more than a table is wide', () => {
   });
 });
 
+describe('a file with more wrong in it than anyone reads', () => {
+  const refusals = (body) => refusedBody(body).map(({ name, block, line }) => [name, block.path, line]);
+
+  test('is told of its first 1,000 reasons, in the order they stand', () => {
+    const told = refusals('---\n\n'.repeat(5000));
+    assert.equal(told.length, 1000);
+    assert.deepEqual(told.at(-1), ['refusal.constructs.thematicBreak', '1000', 7 + 999 * 2]);
+  });
+
+  test('is warned of its first 1,000 fields nobody declared', () => {
+    const { warnings } = run({ [HEAVY]: head(Array.from({ length: 5000 }, (_, at) => `k${at}: 1`).join('\n')) }, site);
+    assert.equal(warnings.filter(({ file }) => file === HEAVY).length, 1000);
+  });
+
+  test('leaves every reason of another file told', () => {
+    const { refusals: found } = run({ [HEAVY]: pageSource('---\n\n'.repeat(5000)), [OTHER]: sourcePost({ title: 'Another page', slug: 'another-page', status: 'published' }, '---') }, site);
+    assert.equal(found.filter(({ file }) => file === OTHER).length, 1);
+  });
+});
+
 const head = (more) => `---\ntitle: A page\nslug: a-page\nstatus: published\n${more}\n---\n\nWords.\n`;
 const list = (depth) => `${'['.repeat(depth)}${']'.repeat(depth)}`;
 

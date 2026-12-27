@@ -731,6 +731,18 @@ function settle(run) {
 // the file's last change names while it is as that save wrote it.
 const fromVersionOf = (post, run) => (post.written && !run.refused.has(post.key) ? post.version?.path ?? run.changes?.[post.path]?.versionFile ?? null : null);
 
+// Of `said`, refusals or warnings, the first MOST_TOLD of each file and each dataset, more than anyone
+// reads: the rest are told once those are mended.
+const MOST_TOLD = 1000;
+function firstOfEach(said) {
+  const told = new Map();
+  return said.filter(({ file, dataset }) => {
+    const about = file ?? dataset;
+    told.set(about, (told.get(about) ?? 0) + 1);
+    return about === undefined || told.get(about) <= MOST_TOLD;
+  });
+}
+
 function assemble(run, datasets) {
   const { source, ledger } = run;
   run.warnings.push(...run.roundWarnings);
@@ -779,13 +791,13 @@ function assemble(run, datasets) {
   for (const [path, contents] of masters) if (contents !== undefined) files.set(path, contents);
   for (const [path, file] of documents) files.set(path, file);
   files.set(POST_IDS_FILE, ledgerFile(updated));
-  const refusals = [...run.refusals, ...source.posts.flatMap((post) => run.refused.get(post.key) ?? []), ...versionRefusals(run)];
+  const refusals = firstOfEach([...run.refusals, ...source.posts.flatMap((post) => run.refused.get(post.key) ?? []), ...versionRefusals(run)]);
   return {
     // A document's file comes as the seam gives it, its contents a function that reads them, with
     // its hash, by which the content folder's writer leaves the same bytes alone.
     files: [...files].map(([path, contents]) => (documents.get(path) === contents ? contents : { path, contents })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
     refusals,
-    warnings: run.warnings,
+    warnings: firstOfEach(run.warnings),
     keep: [...keep].sort(),
     ledger: updated,
     // What the site has taken of an Admin's, by which its design's store tells a design of the site's

@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-- One file can no longer keep a whole site from being built. Whatever a post, a term, a menu, the settings or a dataset holds, however deep, long or broken it is, the site takes it or refuses that file alone, says what to do, and keeps what it last published of it, in the build, in the live preview and in the editor's lists. Quotes, lists, components and formats may go 100 levels deep inside one another, a post may hold two million characters, and a table 1,000 columns. Where a fault in Konzilo or in the site's own code keeps a file from being read, that file alone is refused, and the log names it. (ADR 0027)
+- One file can no longer keep a whole site from being built. Whatever a post, a term, a menu, the settings or a dataset holds, however deep, long or broken it is, the site takes it or refuses that file alone, says what to do, and keeps what it last published of it, in the build, in the live preview and in the editor's lists. Quotes, lists, components and formats may go 100 levels deep inside one another, a post may hold two million characters, and a table 1,000 columns, and a file with very much wrong in it is told of its first 1,000 faults. Where a fault in Konzilo or in the site's own code keeps a file from being read, that file alone is refused, and the log names it. (ADR 0027)
 
 ## [0.45.0] – 2026-12-27
 

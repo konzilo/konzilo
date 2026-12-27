@@ -100,8 +100,10 @@ const TARGET = String.raw`\]\((?:<[^<>\n]{0,2000}>|[^\s()<]{0,2000})(?:[ \t]+"[^
 const LOOKED_FROM = new RegExp(String.raw`\\\$+|\\[^\n]|${ADDRESS}|${TARGET}|https?(?=:\/\/)|www\.|!?\[|[\]<]|\*+|~+|:+|_+|\x60+|[\n{@$]|[^\x00-\x7f]+`, 'gu');
 const TAKES = { word: 4, underscore: 0.5, www: 1.5, stray: 0.15 };
 const HEAVY = { '\n': 5, '[': 3, '{': 3, beyond: 3, code: 3 };
-// A body no longer than this costs less than the most, whatever it holds.
+// A body no longer than this costs less than the most, whatever it holds, and so do all of a body's texts
+// no longer than the other.
 const NEVER_LONG = 10_000;
+const NEVER_LONG_TEXT = 50;
 
 // How much the reader looks through in one of a body's texts: { cost, mark }, the mark most of it is for.
 function costOf(text) {
@@ -126,8 +128,8 @@ function costOf(text) {
     }
     words.set(mark, (words.get(mark) ?? 0) + times * (wordEnd - index));
   };
-  const marks = new RegExp(LOOKED_FROM);
-  for (let found = marks.exec(text); found !== null; found = marks.exec(text)) {
+  LOOKED_FROM.lastIndex = 0;
+  for (let found = LOOKED_FROM.exec(text); found !== null; found = LOOKED_FROM.exec(text)) {
     const { 0: mark, index } = found;
     const [first] = mark;
     if (/^!?\[|^[<`$]/.test(mark)) plain = false;
@@ -141,7 +143,7 @@ function costOf(text) {
       const link = (brackets.pop()?.link ?? false) && code === null;
       if (!link && brackets.length > 0) brackets.at(-1).link = false;
       // What is no link's address is gone through as any text.
-      if (!link && mark.length > 1) marks.lastIndex = index + 1;
+      if (!link && mark.length > 1) LOOKED_FROM.lastIndex = index + 1;
       if (mark.length === 1) look('[', index, TAKES.stray);
     } else if (first === 'h' || first === 'w') {
       const within = brackets.length > 0;
@@ -196,6 +198,7 @@ function lookedThrough(markdown) {
   if (markdown.length <= NEVER_LONG) return { cost: 0, at: {} };
   let { cost, at } = lookedFar(markdown);
   for (const { from, to } of textsOf(markdown)) {
+    if (to - from <= NEVER_LONG_TEXT) continue;
     const own = costOf(markdown.slice(from, to));
     if (own.cost > at.cost) at = { ...own, index: from + /^\s*/.exec(markdown.slice(from, to))[0].length };
     cost += own.cost;

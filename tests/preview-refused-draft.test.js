@@ -282,3 +282,26 @@ describe('a refused draft, drawn', () => {
     assert.equal(shown.refusals.length, 1);
   });
 });
+
+describe('a draft longer than anyone writes', () => {
+  // Longer than either takes on a slow machine, and shorter than each took that went over every block for each.
+  const within = async (work) => {
+    const from = performance.now();
+    const shown = await work();
+    assert.ok(performance.now() - from < 8000, `it took ${Math.round(performance.now() - from)} ms`);
+    return shown;
+  };
+
+  test('of 40,000 equal paragraphs is known again in a moment', async () => {
+    const body = 'Words.\n\n'.repeat(40_000);
+    const shown = await within(() => drawn(`${body}One more.`, body));
+    assert.equal(shown.remembered.blocks.length, 40_001);
+    assert.equal(shown.remembered.blocks[39_999].id, 40_000);
+  });
+
+  test('of 40,000 paragraphs, each changed, is new in a moment', async () => {
+    const paragraphs = (word) => Array.from({ length: 40_000 }, (_, at) => `${word} ${at}.`).join('\n\n');
+    const shown = await within(() => drawn(paragraphs('More'), paragraphs('Words')));
+    assert.equal(shown.remembered.blocks[0].id, 40_001);
+  });
+});
