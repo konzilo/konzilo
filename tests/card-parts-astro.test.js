@@ -12,7 +12,7 @@ import { unprinted } from './lib/html.js';
 
 const core = fileURLToPath(new URL('../', import.meta.url));
 const from = (path) => JSON.stringify(join(core, 'src/astro', path));
-const repository = mkdtempSync(join(tmpdir(), 'konzilo-card-parts-'));
+const repository = mkdtempSync(join(tmpdir(), `konzilo-card-parts-${process.pid}-`));
 after(() => rmSync(repository, { recursive: true, force: true }));
 
 const text = (label) => ({ label, type: 'string', control: 'text' });
