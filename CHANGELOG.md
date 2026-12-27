@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Before you update from 0.44.1
 
-Which of these is yours goes by who made the site's templates. Where nobody has, the site is on the built-in ones.
+No server takes this version by itself: it waits until you ask for it. What to do goes by whether the site has templates of its own. One that no developer has made templates for is on Konzilo's built-in ones.
 
 - **A site on the built-in templates looks different from this version on.** Its texts, pictures, menus and settings are as they were, but the site is drawn in Konzilo's default design, with another header and footer. To take it, run `konzilo update --major 0.45` on the server when it suits you, or, where the site's files come from a repository, have its developer name `"0.45"` there, as `engines.konzilo` in `package.json`. Nothing else is needed: the post lists in your pages are brought along. A list an editor had shown as *List* is shown as *Rows*, always with each post's date and summary, and *Cards* no longer has a number of columns to choose. An Admin can then give the site another look, on the *Design* page.
 - **To keep the look such a site has, you need a developer.** Run `konzilo eject` before the update, which writes the templates out as the site's own. From then on the next point is the site's.
