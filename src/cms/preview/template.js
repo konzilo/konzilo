@@ -19,7 +19,7 @@ import { refusalShown } from '../refusals.js';
 import { atMoment, previewClient } from './client.js';
 import { draftOf } from './draft.js';
 import { marksOnPage } from './marked-blocks.js';
-import { DRAWN_MESSAGE, MARKED_MESSAGE, PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
+import { DRAWN_MESSAGE, LEAVING_MESSAGE, MARKED_MESSAGE, PLACE_EVENT, PLACE_MESSAGE, READY_MESSAGE, SELECTED_EVENT, SELECTED_MESSAGE, SHOW_EVENT, SHOW_MESSAGE, STOPPED_MESSAGE } from './paths.js';
 import { previewWindow } from '../preview-window/window.js';
 import { formOf } from '../lock/keeper.js';
 import { interfaceLanguage } from '../interface-language.js';
@@ -250,6 +250,13 @@ export function previewTemplate({ origin, several, structured = new Set(), crede
     // now; from then on, it goes from page to page in place, with no empty frame between.
     const src = state.address === null ? null : `${origin}${atMoment(state.address, state.moment)}`;
     if (!state.drawn) frameMadeFor.current = src;
+    // The page the frame is sent away from is told so, in the pane and in a window of its own alike,
+    // so that it lets the dev server's reloads be until it has gone (preview-redraw.js): the frame is
+    // sent to an address once, and a page drawn again on its way out would keep the frame.
+    React.useEffect(() => {
+      const page = framed()?.contentWindow;
+      if (src !== null && spokenFrom.has(page)) page.postMessage({ type: LEAVING_MESSAGE, to: src }, origin);
+    }, [src, away]);
     // White behind the page, so that a page being drawn again never shows the editor's colours.
     // A page drawn says so (preview-drawn.js), and one that says nothing, as an error's, has drawn
     // once it has loaded.
