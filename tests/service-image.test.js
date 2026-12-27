@@ -30,6 +30,7 @@ test('holds what a module names by its own address, as a migration step\'s child
   assert.ok(files.includes('src/migrations/child.js'));
   assert.ok(files.includes('src/node-exit.js'));
   assert.ok(files.includes('src/sources/child.js'));
+  assert.ok(files.includes('src/design/read-worker.js'), 'the thread a design is read in');
 });
 
 // A folder a module names by its own address, as the design's store does the default design's, whose

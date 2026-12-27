@@ -2587,6 +2587,8 @@
   "refusal.design-zip-several": "zip-filen innehåller flera designer, {files}; packa en enda",
   "refusal.design-json": "designens fil går inte att läsa som JSON från och med rad {line}; rätta den där",
   "refusal.design-large": "designens fil blir större än {most} MB; ta bort det som ett designverktyg har lagt under ”tool”, som Konzilo inte läser",
+  "refusal.design-heavy": "det tog för mycket tid eller minne att gå igenom designen, som det gör när en teckning bland dess bilder är mycket detaljerad; spara teckningarna på nytt med färre delar, eller som PNG, och importera den igen",
+  "refusal.design-more": "designen har {more} fel till, som visas när de här är rättade",
   "refusal.design-newer": "designen är gjord för Konzilo {needs}, och den här webbplatsen kör {runs}; uppdatera Konzilo först",
   "refusal.design-image": "designens ”{file}”: {why}",
   "refusal.design-picture": "designens ”{file}” är ingen bild att döma av namnet och innehållet; ange en SVG-, PNG-, JPEG- eller WebP-fil med den ändelse som dess format har",

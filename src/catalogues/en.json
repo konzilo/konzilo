@@ -2587,6 +2587,8 @@
   "refusal.design-zip-several": "the zip holds several designs, {files}; pack one alone",
   "refusal.design-json": "the design’s file cannot be read as JSON from line {line} on; correct it there",
   "refusal.design-large": "the design’s file comes to more than {most} MB; take out what a design tool keeps under ‘tool’, which Konzilo does not read",
+  "refusal.design-heavy": "looking through the design took too much time or memory, as an intricate drawing among its pictures does; save its drawings again with fewer parts, or as PNG, and import it again",
+  "refusal.design-more": "the design has {more} more faults, which are told once these are put right",
   "refusal.design-newer": "the design is made for Konzilo {needs}, and this site runs {runs}; update Konzilo first",
   "refusal.design-image": "the design’s ‘{file}’: {why}",
   "refusal.design-picture": "the design’s ‘{file}’ is no picture by its name and its contents; name an SVG, PNG, JPEG or WebP file, with the ending its kind has",

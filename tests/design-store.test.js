@@ -112,7 +112,7 @@ test('an export imported into another site leaves it the same files, byte for by
   other.push({ 'pages/b2.md': null }, { message: 'Another history' });
   await storeOf(one).importDesign(design('teal', { ...typeface, assets: { ...typeface.assets, 'logo-dark': 'dark.svg', icon: 'logo.svg' }, files: { ...typeface.files, 'dark.svg': mark('white'), 'logo.svg': mark('gold') } }));
   const exported = (await storeOf(one).exportDesign()).bytes;
-  await storeOf(other).importDesign(exported);
+  await storeOf(other).importDesign(Buffer.from(exported));
   // But what marks the import in the site's own history, which no export holds.
   const kept = ({ 'design/saved.json': _, ...files }) => files;
   assert.deepEqual(kept(other.files()), kept(one.files()));

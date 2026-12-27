@@ -21,10 +21,10 @@ import { MEDIA_FOLDER, mediaOriginal, uploadedName } from '../format/masters.js'
 import { kindOf } from '../format/originals.js';
 import { MIGRATOR } from '../migrations/migrator.js';
 import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, designText, filesNamed, inOrder, keptDesign, SAVED_PATH, SITE_IMAGES, storedFiles } from './files.js';
-import { checkedDesign, readDesign } from './read.js';
+import { readerApart } from './read-apart.js';
 import { Refused, refuse } from './refused.js';
 import { savedCommit } from './saved-commit.js';
-import { broughtForward, DESIGN_STEPS, runningRelease } from './steps.js';
+import { broughtForward, runningRelease } from './steps.js';
 import { DEFAULT_DESIGN } from './whole.js';
 import { zipFiles } from './zip.js';
 
@@ -147,13 +147,13 @@ async function* savedAs(files, about) {
  * @param {() => boolean} [options.held] Whether a backup or an update holds the saves just now, which
  *   a save waits for, two minutes at most (ADR 0099).
  * @param {string} [options.runs] The release that runs, as a design names it.
- * @param {object[]} [options.steps] The steps that bring a design forward, as steps.js has them.
  * @param {typeof fetch} [options.get] What reaches Forgejo.
  * @param {(ms: number) => Promise<void>} [options.pause] A wait before a save is made again.
  */
-export function designStore({ forgejo, repository, token, images: widths = null, paused = () => false, held = () => false, runs = runningRelease(), steps = DESIGN_STEPS, get = fetch, pause = wait }) {
+export function designStore({ forgejo, repository, token, images: widths = null, paused = () => false, held = () => false, runs = runningRelease(), get = fetch, pause = wait }) {
   const asked = (path, init = {}) => get(`${forgejo}/api/v1/repos/${repository}${path}`, { ...init, headers: { ...init.headers, authorization: `token ${token}` } });
-  const reading = { runs, steps, images: widths };
+  const { readDesign, checkedDesign } = readerApart();
+  const reading = { runs, images: widths };
 
   // Forgejo's answer, or null where it has nothing there; else throws.
   const found = async (path) => {
@@ -296,7 +296,8 @@ export function designStore({ forgejo, repository, token, images: widths = null,
   return {
     /**
      * Takes a design in, in the place of the one that stands.
-     * @param {Buffer} bytes A zip of a design's file and its files, or the design's file alone.
+     * @param {Buffer} bytes A zip of a design's file and its files, or the design's file alone, gone once
+     *   this is called.
      * @param {{ by?: string, file?: string }} [about] Who asked for it, where the credential is not
      *   theirs, and the name of the file it came in, both for the save's message.
      * @returns {Promise<{ saved: { commit: string | null, images: string[] } } | { refusals: { name: string, values: object }[] }>}
@@ -305,8 +306,6 @@ export function designStore({ forgejo, repository, token, images: widths = null,
      */
     importDesign: (bytes, { by, file } = {}) => answered(async () => {
       const read = await readDesign(bytes, reading);
-      // Let go of before the save, which has the files: both together are twice a large design.
-      bytes = null;
       if (read.refusals) return { refusals: read.refusals };
       const files = storedFiles(read.design, read.files);
       const { images, originals } = await imagesOf(read.design, read.files);
@@ -341,7 +340,7 @@ export function designStore({ forgejo, repository, token, images: widths = null,
         originals.set(called, bytes);
       }
       const assets = { ...images, ...own.assets };
-      const design = inOrder({ ...broughtForward(own, { runs, steps }), assets: Object.keys(assets).length === 0 ? undefined : assets });
+      const design = inOrder({ ...broughtForward(own, { runs }), assets: Object.keys(assets).length === 0 ? undefined : assets });
       const content = [[DESIGN_FILE, designText(design)], ...originals, ...files].map(([name, held]) => ({ name, content: held }));
       return { file: `${repository.split('/')[0]}-design.zip`, bytes: zipFiles(content) };
     }),

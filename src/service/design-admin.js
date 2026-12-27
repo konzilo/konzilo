@@ -15,7 +15,8 @@
 // as it stood before any import, else { file, at, by, commit }, with `standard` where the save brought
 // the default design back; `before` is null where there was no other.
 //
-// A design is unpacked, checked and saved in memory, so one is saved at a time: another meanwhile is
+// A design is unpacked and checked in a thread of its own (src/design/read-apart.js), so that the service
+// answers others meanwhile, and saved from memory, so one is saved at a time: another meanwhile is
 // answered 409 `{ busy: true }`, once its file has been sent and thrown away, since a browser still
 // sending reads no answer. An export waits for its turn.
 

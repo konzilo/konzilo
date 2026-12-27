@@ -91,12 +91,14 @@ test('refuses a design\'s file nested without end, or larger than a design is, a
   assert.deepEqual(await refusals(json({ tool: { a: 'a'.repeat(5 * 1024 * 1024) } })), large);
   // A small file that is a large one as Konzilo writes it, each part on a line of its own.
   assert.deepEqual(await refusals(`{"konzilo":"0.45","tool":{"a":${nested(40, `1${',1'.repeat(200_000)}`)}}}`), large);
-  // Many faults are as many refusals.
+  // Of many faults the first are told of, and how many more there are.
   const values = Object.fromEntries(Array.from({ length: 200_000 }, (_, index) => [`--kz-none-${index}`, '']));
-  assert.equal((await read(json({ values }))).refusals.length, 200_000);
+  const { refusals: many } = await read(json({ values }));
+  assert.equal(many.length, 201);
+  assert.deepEqual(many.at(-1), { name: 'refusal.design-more', values: { more: { number: 199_800 } } });
 });
 
-// A design comes from whoever has the file, and is read while nobody else is answered.
+// A design comes from whoever has the file, and is read while the one who imports it waits.
 test('reads a design four times as large in no more than its share of the time, whatever it holds', async () => {
   const nested = (depth) => json({ values: { '--kz-page-fill-light': `${'var(--kz-type-base,'.repeat(depth)}1px${')'.repeat(depth)}` } });
   // Many faults, and as many of the one that is told once.
