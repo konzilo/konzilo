@@ -80,7 +80,7 @@ import { updateHeldIn } from '../src/backup/update-hold.js';
 import { waitSaid } from '../src/backup/waiting.js';
 import { buildControl } from '../src/build/record.js';
 import { siteDescriptionFileOf } from '../src/built-in-templates.js';
-import { readSiteDescriptionWithoutTakenComponents } from '../src/site-description.js';
+import { readSiteDescription } from '../src/site-description.js';
 
 const WORK = FOLDERS.work;
 // Where the purge's program hands each purge made over, a file each.
@@ -212,7 +212,7 @@ async function archive() {
 // The site's time zone, which the levels' times are in.
 function timeZone() {
   try {
-    return readSiteDescriptionWithoutTakenComponents(siteDescriptionFileOf(FOLDERS.site)).timeZone;
+    return readSiteDescription(siteDescriptionFileOf(FOLDERS.site)).timeZone;
   } catch {
     return 'UTC';
   }

@@ -13,21 +13,21 @@ import { siteDescription } from '../src/site-description.js';
 const site = siteDescription({
   language: 'en_GB',
   images: { smallestWidth: 400, displayWidth: 1280 },
-  components: { section: { label: 'Section', form: 'container', body: 'blocks' } },
-  types: { page: { label: 'Page', plural: 'Pages', collection: 'pages', address: '/{slug}/', elements: ['paragraph', 'heading', 'list', 'section'] } },
+  components: { 'site-section': { label: 'Section', form: 'container', body: 'blocks' } },
+  types: { page: { label: 'Page', plural: 'Pages', collection: 'pages', address: '/{slug}/', elements: ['paragraph', 'heading', 'list', 'site-section'] } },
 });
 const marked = (body) => markdownToHtml(body, { features: markdownFeatures, mdastPlugins: [directiveReader(() => {}, { known: registryOf(site) })], hastPlugins: [...markdownHastPlugins, blockMarks] }).html;
 const marks = (html) => [...html.matchAll(/<(\w+)[^>]*data-konzilo-block="([^"]+)"/g)].map(([, tag, path]) => `${tag} ${path}`);
 
 test('marks each block by its place, and each block within a directive and each list item by its path', () => {
-  const html = marked('Before\n\n:::section\n\n## Inside\n\n- One\n- Two\n  - Deeper\n\n:::\n\nAfter');
+  const html = marked('Before\n\n:::site-section\n\n## Inside\n\n- One\n- Two\n  - Deeper\n\n:::\n\nAfter');
   assert.deepEqual(marks(html), ['p 0', 'div 1', 'h2 1.0', 'ul 1.1', 'li 1.1.0', 'li 1.1.1', 'li 1.1.1.0', 'p 2']);
 });
 
 test("marks a table's box, which is the block, simple or structured, at the top of a body and within a directive's", () => {
   const pipe = '| A | B |\n| --- | ---: |\n| 1 | 2 |';
   const structured = '<table>\n<caption>Packed</caption>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n<tbody>\n<tr><td>Tent</td></tr>\n</tbody>\n</table>';
-  const html = marked(`${pipe}\n\n:::section\n\n${structured}\n\n${pipe}\n\n:::\n\n${structured}`);
+  const html = marked(`${pipe}\n\n:::site-section\n\n${structured}\n\n${pipe}\n\n:::\n\n${structured}`);
   assert.deepEqual(marks(html), ['div 0', 'div 1', 'div 1.0', 'div 1.1', 'div 2']);
   assert.equal((html.match(/<div (?=[^>]*\bclass="kz-table")(?=[^>]*\bdata-konzilo-block=)[^>]*><table>/g) ?? []).length, 4, html);
   assert.doesNotMatch(html, /<table [^>]*data-konzilo-block/);
@@ -35,7 +35,7 @@ test("marks a table's box, which is the block, simple or structured, at the top 
 
 test("marks the figure of a table with a note, which is then the block, at the top of a body and within a directive's", () => {
   const noted = '<figure>\n<table>\n<thead>\n<tr><th>Item</th></tr>\n</thead>\n</table>\n<figcaption>Source: us</figcaption>\n</figure>';
-  const html = marked(`${noted}\n\n:::section\n\n${noted}\n\n:::\n\nAfter`);
+  const html = marked(`${noted}\n\n:::site-section\n\n${noted}\n\n:::\n\nAfter`);
   assert.deepEqual(marks(html), ['figure 0', 'div 1', 'figure 1.0', 'p 2']);
   assert.equal((html.match(/<figure (?=[^>]*\bclass="kz-table-figure")(?=[^>]*\bdata-konzilo-block=)[^>]*><div class="kz-table"><table>/g) ?? []).length, 2, html);
 });

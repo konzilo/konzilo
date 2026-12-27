@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { check } from '../src/format/konzilo-components/checks.js';
-import { a, cell, directive, footnote, h, image, inline, item, leaf, list, p, quote, strong, table } from './lib/body-model.js';
+import { a, bare, cell, directive, footnote, h, image, inline, item, leaf, list, p, quote, strong, table } from './lib/body-model.js';
 import { BLOCK_TYPES, cardBlocks, cardsOf } from './lib/card-blocks.js';
 import { renderMarkdown } from './lib/design.js';
 import { label } from '../src/checks.js';
@@ -321,6 +321,22 @@ test('a table of contents refuses what it cannot draw before its first heading, 
   refused('toc', {}, [image('A picture'), p('In depth'), h(3, 'One')], [{ name: 'label-not-paragraph', block: '1' }, { name: 'before-first-heading', block: '2' }]);
 });
 
+// A callout takes any block, as a fact box does.
+test('a callout has no reason, whatever it holds', () => {
+  none('callout', { status: 'warning' }, [h(3, 'Save first'), p('Words.'), list(item('One')), image('A bed'), bare('form', { name: 'contact' }), h(4, 'More'), table([cell('One')])]);
+  none('callout', {}, []);
+});
+
+test('a sidenote holds paragraphs, under a heading where it begins with one: any other block is refused by its place', () => {
+  none('sidenote', {}, [p('Words, ', a('/hardening/', 'a link'), ' and ', strong('bold'), '.'), p('More.')]);
+  none('sidenote', {}, [h(3, 'Hardening off'), p('Words.')]);
+  refused('sidenote', {}, [p('Words.'), h(3, 'Hardening off'), p('More.')], [{ name: 'beyond-text', block: '2' }]);
+  refused('sidenote', {}, [h(3, 'One'), h(4, 'Two')], [{ name: 'beyond-text', block: '2' }]);
+  for (const block of [list(item('One')), image('A bed'), gallery(), table([cell('One')]), quote(), bare('form', { name: 'contact' }), bare('post-list'), leaf('eyebrow', 'Before'), leaf('small', 'Terms'), directive('aside', {}, [p('Words.')]), directive('sidenote', {}, [p('Words.')])]) {
+    refused('sidenote', {}, [h(3, 'One'), p('Words.'), block], [{ name: 'beyond-text', block: '3' }]);
+  }
+});
+
 // Cards that lead on are link cards: each is a link as a whole, by the one link in its heading, with an arrow and no
 // number, sign or mark. So markers would be dropped, a card whose heading holds no link would lead nowhere, a further
 // link in the heading would lie under the card's own, and with a link among its blocks the card would be no link.
@@ -344,7 +360,7 @@ test('cards that lead on: markers are refused at the setting, and a heading with
   refused('cards', type, [h(3, a('/a/', 'A page')), directive('aside', {}, [p('Plain.'), p('See ', a('/b/', 'also')), list(item(a('/c/', 'One')))])], [further('2.2'), further('2.3.1')]);
   refused('cards', type, [h(3, a('/a/', 'A page')), { type: 'quote', children: [p('Plain.'), p('See ', a('/b/', 'also'))] }], [further('2.2', null)]);
   // A leaf of a site's own, whose body Konzilo does not know, is told with nothing to do.
-  refused('cards', type, [h(3, a('/a/', 'A page')), leaf('note', 'See ', a('/b/', 'also'))], [further('2', null)]);
+  refused('cards', type, [h(3, a('/a/', 'A page')), leaf('site-note', 'See ', a('/b/', 'also'))], [further('2', null)]);
   // Any markers are refused once, and not as steps', which cards that lead on are never drawn as.
   const markers = (...acts) => [{ name: 'navigation-markers', attribute: 'markers', acts: [unset('markers'), ...acts] }];
   for (const value of ['heading', '1.', 'v']) refused('cards', { ...type, markers: value }, [h(3, a('/a/', 'A page')), p('Its text.'), h(3, a('/b/', 'Another'))], markers(unset('type')));
@@ -429,7 +445,7 @@ test('cards that lead on: for every kind of block, the check gives a further lin
 
 test('the reader of a body hands the check each kind of block a card can hold in the shape the check is tried on', () => {
   const note = { label: 'Note', form: 'leaf', body: 'text' };
-  const known = withComponents(rules, readComponents({ ...KONZILO_COMPONENTS, note }, rules, 'components', [], label));
+  const known = withComponents(rules, readComponents({ ...KONZILO_COMPONENTS, 'site-note': note }, rules, 'components', [], label, { konzilos: true }));
   for (const one of cardBlocks()) {
     const handed = [];
     const { problems } = readBody(cardsOf([one]), {
@@ -680,6 +696,7 @@ test('each reason about one setting names it, and each about one block names tha
   // What each reason is about: a setting of the component's, a block within it, or the component as a whole.
   const ABOUT = {
     section: { 'columns-blocks': 'body', 'centered-picture': 'align', 'centered-columns': 'align', 'centered-form': 'align', 'centered-accordion': 'align', 'centered-paragraphs': 'align', 'cta-columns': 'body', 'cta-centered': 'align', 'cta-after-actions': 'block' },
+    sidenote: { 'beyond-text': 'block' },
     list: { 'colors-without-logos': 'colors', 'no-list': 'component', 'further-list': 'block', 'action-more-than-link': 'block', 'logo-more-than-picture': 'block', 'note-list': 'block' },
     cards: { 'no-headings': 'component', 'navigation-markers': 'markers', 'steps-picture': 'picture', 'steps-symbol': 'symbol', 'navigation-no-link': 'block', 'navigation-heading-links': 'block', 'navigation-further-link': 'block', 'people-markers': 'markers', 'people-picture': 'picture', 'people-symbol': 'symbol' },
     accordion: { 'no-headings': 'component' },

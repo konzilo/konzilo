@@ -222,8 +222,8 @@ const chart = { label: 'Chart', form: 'leaf', body: 'none', attributes: { datase
 const figure = { label: 'Figure', form: 'container', body: 'blocks', attributes: { source: { type: 'dataset', label: 'Source' } } };
 const charted = {
   ...everyElement,
-  components: { chart, figure },
-  types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'chart', 'figure'] } },
+  components: { 'site-chart': chart, 'site-figure': figure },
+  types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'site-chart', 'site-figure'] } },
   datasets: { 'share-price': prices, calendar: { label: 'Financial calendar', columns: [{ name: 'at', type: 'moment', required: true, label: 'Date and time' }], key: 'at' } },
 };
 const placed = (body, declared = charted) => {
@@ -233,32 +233,32 @@ const placed = (body, declared = charted) => {
 
 describe('a component\'s attribute of the type dataset', () => {
   test('is read from the site description as declared', () => {
-    assert.deepEqual(siteDescription(charted).components.chart.attributes.dataset, { type: 'dataset', label: 'Dataset', required: true });
+    assert.deepEqual(siteDescription(charted).components['site-chart'].attributes.dataset, { type: 'dataset', label: 'Dataset', required: true });
   });
 
   test('takes no values, pattern, default or refusal of its own, since its values are the datasets the site declares', () => {
     for (const key of ['values', 'pattern', 'default', 'refusal']) {
       const given = { type: 'dataset', label: 'Dataset', [key]: key === 'values' ? ['share-price'] : 'share-price' };
-      assert.throws(() => siteDescription({ ...charted, components: { chart: { ...chart, attributes: { dataset: given } } } }), new RegExp(`components\\.chart\\.attributes\\.dataset\\.${key}: an attribute of the type dataset takes the datasets the site declares`));
+      assert.throws(() => siteDescription({ ...charted, components: { 'site-chart': { ...chart, attributes: { dataset: given } } } }), new RegExp(`components\\.site-chart\\.attributes\\.dataset\\.${key}: an attribute of the type dataset takes the datasets the site declares`));
     }
   });
 
   test('builds a post that places a component naming a dataset the site declares', () => {
-    const { refusals, text } = placed('::chart{dataset="share-price" caption="Closing prices"}\n\n:::figure{source="calendar"}\n\nDates to come.\n\n:::');
+    const { refusals, text } = placed('::site-chart{dataset="share-price" caption="Closing prices"}\n\n:::site-figure{source="calendar"}\n\nDates to come.\n\n:::');
     assert.deepEqual(refusals, []);
-    assert.equal(text, pageFile('::chart{dataset="share-price" caption="Closing prices"}\n\n:::figure{source="calendar"}\n\nDates to come.\n\n:::'));
+    assert.equal(text, pageFile('::site-chart{dataset="share-price" caption="Closing prices"}\n\n:::site-figure{source="calendar"}\n\nDates to come.\n\n:::'));
   });
 
   test('refuses a post whose component names a dataset the site does not declare, naming the post, the component and the datasets it declares', () => {
-    const { refusals } = placed('::chart{dataset="share-prices"}');
+    const { refusals } = placed('::site-chart{dataset="share-prices"}');
     assert.equal(refusals.length, 1);
     assert.match(refusals[0], /Hello world/);
-    assert.match(refusals[0], /block 1 \(chart\)/);
+    assert.match(refusals[0], /block 1 \(site-chart\)/);
     assert.match(refusals[0], /the site declares no dataset ‘share-prices’; it declares ‘share-price’ and ‘calendar’/);
   });
 
   test('refuses a dataset by none on a site that declares none', () => {
-    const { refusals } = placed('::chart{dataset="share-price"}', { ...charted, datasets: undefined });
+    const { refusals } = placed('::site-chart{dataset="share-price"}', { ...charted, datasets: undefined });
     assert.match(refusals[0], /the site declares no dataset ‘share-price’; it declares none/);
   });
 });
@@ -268,10 +268,10 @@ describe('the editor', () => {
 
   test('offers the datasets the site declares as an attribute\'s values, each by its label in the interface language', () => {
     const english = cmsConfig(siteDescription(charted), place).konzilo.components;
-    assert.deepEqual(english.chart.attributes.dataset, { type: 'dataset', label: 'Dataset', required: true, values: ['share-price', 'calendar'], valueLabels: { 'share-price': 'Share prices', calendar: 'Financial calendar' } });
+    assert.deepEqual(english['site-chart'].attributes.dataset, { type: 'dataset', label: 'Dataset', required: true, values: ['share-price', 'calendar'], valueLabels: { 'share-price': 'Share prices', calendar: 'Financial calendar' } });
     const swedish = cmsConfig(siteDescription(charted), { ...place, language: 'sv' }).konzilo.components;
-    assert.deepEqual(swedish.figure.attributes.source.valueLabels, { 'share-price': 'Aktiekurser', calendar: 'Financial calendar' });
-    assert.deepEqual(english.chart.attributes.caption, { type: 'string', label: 'Caption' }, 'another attribute as declared');
+    assert.deepEqual(swedish['site-figure'].attributes.source.valueLabels, { 'share-price': 'Aktiekurser', calendar: 'Financial calendar' });
+    assert.deepEqual(english['site-chart'].attributes.caption, { type: 'string', label: 'Caption' }, 'another attribute as declared');
   });
 
   test('shows the datasets in the attribute\'s menu by their labels, a required one with none chosen yet', () => {
@@ -279,7 +279,7 @@ describe('the editor', () => {
     const before = globalThis.document;
     globalThis.document = window.document;
     try {
-      const setting = cmsConfig(siteDescription(charted), place).konzilo.components.chart.attributes.dataset;
+      const setting = cmsConfig(siteDescription(charted), place).konzilo.components['site-chart'].attributes.dataset;
       const changes = [];
       const control = controlFor(window.document.body, 'dataset', setting, (name, value) => changes.push([name, value]));
       control.show(undefined);
@@ -299,8 +299,8 @@ describe('the editor', () => {
     const { elements } = siteDescription(charted).types.page;
     useComponents(cmsConfig(siteDescription(charted), place).konzilo.components);
     try {
-      assert.deepEqual(refusalsOf('::chart{dataset="calendar"}', handsFor(reader, { elements })), []);
-      const refusals = refusalsOf('::chart{dataset="prices"}', handsFor(reader, { elements }));
+      assert.deepEqual(refusalsOf('::site-chart{dataset="calendar"}', handsFor(reader, { elements })), []);
+      const refusals = refusalsOf('::site-chart{dataset="prices"}', handsFor(reader, { elements }));
       assert.equal(refusals.length, 1);
       assert.equal(refusals[0].reason.name, 'refusal.dataset-name');
     } finally {
@@ -314,7 +314,7 @@ describe('search', () => {
     const searched = { ...charted, search: { address: '/search/' } };
     const content = folderWith({
       [SOURCE]: csv(HEADER, '2026-11-03,98765.25,,,,'),
-      'pages/prices.md': '---\ntitle: "Prices"\n---\n\nThe closing prices.\n\n::chart{dataset="share-price"}\n',
+      'pages/prices.md': '---\ntitle: "Prices"\n---\n\nThe closing prices.\n\n::site-chart{dataset="share-price"}\n',
     });
     try {
       const { documents } = searchDocuments({ site: searched, content });

@@ -23,7 +23,7 @@ export const cardBlocks = (picture = '../media/example.webp') => [
   { kind: 'a heading', markdown: '#### See [also](/b/)', blocks: [h(4, 'See ', also)], reasons: [at('2', true)] },
   { kind: 'an eyebrow', markdown: '::eyebrow[See [also](/b/)]', blocks: [leaf('eyebrow', 'See ', also)], reasons: [at('2', true)] },
   { kind: 'small print', markdown: '::small[See [also](/b/)]', blocks: [leaf('small', 'See ', also)], reasons: [at('2', true)] },
-  { kind: 'a leaf of the site', markdown: '::note[See [also](/b/)]', blocks: [leaf('note', 'See ', also)], reasons: [at('2')] },
+  { kind: 'a leaf of the site', markdown: '::site-note[See [also](/b/)]', blocks: [leaf('site-note', 'See ', also)], reasons: [at('2')] },
   { kind: 'a list', markdown: '- Plain\n- See [also](/b/)', blocks: [list(item('Plain'), item(['See ', also]))], reasons: [at('2.2', true)] },
   { kind: 'a list with a footnote', markdown: '- Its text.[^li]', after: '[^li]: A note.', blocks: [list(item(['Its text.', footnote()]))], reasons: [at('2.1')] },
   { kind: 'a quotation', markdown: '> See [also](/b/).', blocks: [quote([p('See ', also, '.')])], reasons: [at('2.1')] },

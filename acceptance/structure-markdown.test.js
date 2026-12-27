@@ -516,10 +516,10 @@ describe('the structure field\'s Markdown', () => {
       const declared = {
         ...everyElement,
         components: {
-          section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'] } } },
-          note: { label: 'Note', form: 'leaf', body: 'text', attributes: { tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'] } } },
+          'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'] } } },
+          'site-note': { label: 'Note', form: 'leaf', body: 'text', attributes: { tone: { type: 'string', label: 'Tone', values: ['calm', 'loud'] } } },
         },
-        types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'section', 'note'] } },
+        types: { page: { ...everyElement.types.page, elements: [...everyElement.types.page.elements, 'site-section', 'site-note'] } },
       };
       const { components } = cmsConfig(siteDescription(declared), { forgejo: 'http://localhost:1', repository: 'a/b', clientId: 'c', site: 'http://localhost:2' }).konzilo;
       const { elements } = declared.types.page;
@@ -567,15 +567,15 @@ describe('the structure field\'s Markdown', () => {
       // paragraph; a refused leaf directive and one that is not; and a refused block at the top of
       // the body, wrapped too.
       const MARKED = [
-        `:::section{surface="loud" note="${words(30, 'note')}"}`, //  0
+        `:::site-section{surface="loud" note="${words(30, 'note')}"}`, //  0
         '',
         'First words.', //                                            2
         '',
         ':::', //                                                     4
         '',
-        '::::section', //                                             6
+        '::::site-section', //                                        6
         '',
-        ':::section', //                                              8
+        ':::site-section', //                                         8
         '',
         '# A title', //                                              10
         '',
@@ -585,9 +585,9 @@ describe('the structure field\'s Markdown', () => {
         '',
         '::::', //                                                   16
         '',
-        '::note[Words]{tone="odd"}', //                              18
+        '::site-note[Words]{tone="odd"}', //                         18
         '',
-        '::note[Fine]', //                                           20
+        '::site-note[Fine]', //                                      20
         '',
         `# ${words(40, 'top')}`, //                                  22
         '',
@@ -668,9 +668,9 @@ describe('the structure field\'s Markdown', () => {
       });
 
       // A section refused twice, a paragraph with no refusal, and a heading on the first level.
-      const TOLD = ':::section{surface="loud" colour="red"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
+      const TOLD = ':::site-section{surface="loud" colour="red"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
       const VALUE_REFUSAL = { parts: ['The setting ‘surface’ cannot be ‘loud’', 'The site cannot publish the setting ‘surface’ with the value ‘loud’.', 'What to do: Choose another value for the setting.'], buttons: ['Change Surface to page', 'Change Surface to raised', 'Remove the setting Surface'] };
-      const SETTING_REFUSAL = { parts: ['No setting ‘colour’', 'The directive section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Remove the setting colour'] };
+      const SETTING_REFUSAL = { parts: ['No setting ‘colour’', 'The directive site-section takes no setting ‘colour’.', 'What to do: Take the setting out.'], buttons: ['Remove the setting colour'] };
 
       test('tells the refusals of the block the caret is in under the text, with their buttons, and in a block with none says so and leads to those the page has', async () => {
         await withPage(async (page) => {
@@ -735,7 +735,7 @@ describe('the structure field\'s Markdown', () => {
           await caretOn(page, 2);
           const asked = await page.evaluate(() => globalThis.structurePage.asked());
           await act(page, 'Remove the setting colour').click();
-          const mended = ':::section{surface="loud"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
+          const mended = ':::site-section{surface="loud"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
           assert.equal(await source.inputValue(), mended, 'the text holds the change');
           assert.equal(await value(page), mended, 'and the field\'s owner is told it');
           assert.equal(await page.evaluate(() => globalThis.structurePage.asked()), asked + 1, 'the refusals are asked for anew');
@@ -748,7 +748,7 @@ describe('the structure field\'s Markdown', () => {
           // The last of the block's put right: its line is the caret's blue, and the way to what the
           // page still has stands under the text.
           await act(page, 'Change Surface to raised').click();
-          const right = ':::section{surface="raised"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
+          const right = ':::site-section{surface="raised"}\n\nFirst words.\n\n:::\n\nBetween.\n\n# A title';
           assert.equal(await source.inputValue(), right);
           assert.equal(await caretLine(page), 0);
           await until(async () => assert.deepEqual(await under(page), { where: null, told: [], none: 'The line you are on has no problem. Problems on the page:', leads: ['line 9 (paragraph)'] }));
@@ -757,7 +757,7 @@ describe('the structure field\'s Markdown', () => {
           // The heading put on a level a heading takes: nothing is left to tell but the field's hint.
           await page.locator('.kz-tree-told-leads button').click();
           await act(page, 'Put the heading on level 2').click();
-          assert.equal(await value(page), ':::section{surface="raised"}\n\nFirst words.\n\n:::\n\nBetween.\n\n## A title');
+          assert.equal(await value(page), ':::site-section{surface="raised"}\n\nFirst words.\n\n:::\n\nBetween.\n\n## A title');
           assert.equal(await caretLine(page), 8);
           await until(async () => assert.deepEqual(await under(page), { where: null, told: [], none: null, leads: [] }));
           assert.equal(await page.locator('.kz-tree-band[data-refused], .kz-tree-rule[data-refused]').count(), 0);
@@ -771,7 +771,7 @@ describe('the structure field\'s Markdown', () => {
 
       // A heading with a line of words straight under it, which the field reads as one block and
       // the site as two, above two sections, the first with a setting the site does not take.
-      const COUNTED = '## Title\nWords under it.\n\n:::section{surface="loud"}\n\nFirst.\n\n:::\n\n:::section\n\nSecond.\n\n:::';
+      const COUNTED = '## Title\nWords under it.\n\n:::site-section{surface="loud"}\n\nFirst.\n\n:::\n\n:::site-section\n\nSecond.\n\n:::';
 
       test('marks and puts right the block the site refused where the field counts blocks otherwise than the site, in the tree and in the Markdown', async () => {
         await withPage(async (page) => {
@@ -818,7 +818,7 @@ describe('the structure field\'s Markdown', () => {
 
       test('has its buttons for a setting in whichever spelling it is written, and leaves the rest of the line as it is written', async () => {
         await withPage(async (page) => {
-          const spelt = (braces) => `:::section${braces}\n\nWords.\n\n:::`;
+          const spelt = (braces) => `:::site-section${braces}\n\nWords.\n\n:::`;
           await checked(page, spelt('{.wide surface=\'loud\'}'));
           await page.locator('.kz-tree-mark').waitFor();
           assert.equal(await page.locator('.kz-tree-problem').count(), 0, 'the tree writes the line as it is written');
@@ -834,10 +834,10 @@ describe('the structure field\'s Markdown', () => {
 
       test('does an act once: its button does nothing more, and says so, until the refusals have been answered anew', async () => {
         await withPage(async (page) => {
-          const BARE = ':::section\n\nWords.\n\n:::';
+          const BARE = ':::site-section\n\nWords.\n\n:::';
           // A site's own reason, with the act that adds a heading, as a live preview answers.
           const answer = () => page.evaluate(() => globalThis.structurePage.answer({
-            refusals: [{ field: null, block: { path: '1', name: 'section' }, line: 1, acts: [{ act: 'add', path: '1', block: 'heading', at: 1 }], name: 'few-headings', values: {}, texts: { short: { en: 'Too few headings' }, what: { en: 'The section holds too few headings.' }, how: { en: 'Add a heading.' } }, reason: 'The section holds too few headings. Add a heading.' }],
+            refusals: [{ field: null, block: { path: '1', name: 'site-section' }, line: 1, acts: [{ act: 'add', path: '1', block: 'heading', at: 1 }], name: 'few-headings', values: {}, texts: { short: { en: 'Too few headings' }, what: { en: 'The section holds too few headings.' }, how: { en: 'Add a heading.' } }, reason: 'The section holds too few headings. Add a heading.' }],
             marked: [{ path: '1', count: 1, before: true }],
           }));
           await checked(page, BARE);
@@ -847,7 +847,7 @@ describe('the structure field\'s Markdown', () => {
           await button.waitFor();
           assert.equal(await button.getAttribute('aria-disabled'), null);
           await button.click();
-          const once = ':::section\n\n### New heading\n\nWords.\n\n:::';
+          const once = ':::site-section\n\n### New heading\n\nWords.\n\n:::';
           assert.equal(await value(page), once);
           // The preview has not answered the body as it now stands: the button is told still, and
           // waits. It takes the focus, as one that is off does not, and a press does nothing.
@@ -874,14 +874,14 @@ describe('the structure field\'s Markdown', () => {
           await until(async () => assert.equal(await button.getAttribute('aria-disabled'), null));
           assert.equal(await button.evaluate((one) => document.activeElement === one), true, 'the button of the same act of the same refusal keeps the focus');
           await button.click();
-          assert.equal(await value(page), ':::section\n\n### New heading\n\n### New heading\n\nMore Words.\n\n:::');
+          assert.equal(await value(page), ':::site-section\n\n### New heading\n\n### New heading\n\nMore Words.\n\n:::');
         });
       });
 
       test('stays as it is at a click on a block of the page that the body does not hold, and leaves a tree row\'s long text cut short with an ellipsis', async () => {
         await withPage(async (page) => {
           const long = `Long ${words(80)}`;
-          await open(page, `:::section\n\n## ${long}\n\n${long}\n\n:::`, { components, elements, pane: { width: 520, height: 600 } });
+          await open(page, `:::site-section\n\n## ${long}\n\n${long}\n\n:::`, { components, elements, pane: { width: 520, height: 600 } });
           // Each row's text is cut where its row ends, with an ellipsis, on one line.
           const cut = () => page.locator('.kz-tree-row .kz-tree-text').evaluateAll((texts) => texts.map((text) => {
             const styles = getComputedStyle(text);

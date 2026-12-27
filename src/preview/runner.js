@@ -206,8 +206,7 @@ const decoded = (name) => {
 };
 
 // Why a draft cannot be looked at on a site, `site` as siteDescription() gives it, or null: it
-// asks only where the draft's file lies and what it is given, so a description read without the
-// components it takes answers it too.
+// asks only where the draft's file lies and what it is given.
 export function draftProblem(site, { path, fields, images: given = [] } = {}) {
   const about = pathProblem(path, site);
   if (about) return about;
@@ -804,13 +803,11 @@ export async function firstRun(runner, { told = console.log, warn = console.erro
 
 // The runs of a preview whose gate stands before the site's code is prepared, as the preview's
 // container does (bin/konzilo-preview.js). `described`: the site description as read at once, in
-// the site's folder, without the components it takes, which that folder need not have installed
-// (site-description.js, readSiteDescriptionWithoutTakenComponents()). `prepared`: settles once the
-// site's code is in `folder`, with its packages installed, from where its description is read
-// again, with the components it takes, and the check of what they hold, as the builder reads them,
-// and the runs begin. The rest as previewRunner() takes it. Until then a draft's problem is
-// answered by `described`, take(), refresh() and postPage() wait, at() and notFoundAt() know no
-// page, and coming() no file.
+// the site's folder. `prepared`: settles once the site's code is in `folder`, with its packages
+// installed, from where its description is read again, and its check of what its components hold,
+// which may import a package, as the builder reads them, and the runs begin. The rest as
+// previewRunner() takes it. Until then a draft's problem is answered by `described`, take(),
+// refresh() and postPage() wait, at() and notFoundAt() know no page, and coming() no file.
 // `ready` gives the runs, or why there are none.
 export function runnerOncePrepared({ described, prepared, folder, ...options }) {
   let runner = null;

@@ -1,9 +1,12 @@
-// A site's own components: the directives its site description declares under
-// `components`, beside the core's own, the post list, the form and the right to
-// object. Each is read against the shape the rule data gives a directive, and the
-// rule data with them added is what a site's bodies are read against, by the
+// Components: Konzilo's own, which every site has (konzilo-components.js), and a site's own, the
+// directives its site description declares under `components`, beside the core's other directives, the
+// post list, the form and the right to object. Each is read against the shape the rule data gives a
+// directive, and the rule data with them added is what a site's bodies are read against, by the
 // intake, the site's reader and the editor alike. It imports nothing but the parts a
 // refusal is told in (refusals.js), so that the editor runs it in the browser.
+//
+// The name of a site's own begins with `site-`, which no name of Konzilo's does, so that no
+// component a later release of Konzilo brings meets one of a site's (ADR 0100).
 //
 // A component as declared:
 //
@@ -29,6 +32,8 @@
 import { PARTS } from '../refusals.js';
 
 const NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+// What the name of a component of a site's own begins with.
+export const SITE_PREFIX = 'site-';
 const ATTRIBUTE = /^[a-z][a-zA-Z0-9]*$/;
 // What an attribute may not be called: the names the reader gives `#x` and `.x`, the prop that
 // holds a component's body as a tree, and the prop that holds the place it is rendered in.
@@ -46,7 +51,7 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 
 // The element a component is in the rule data: its own name, or `<name>-directive`
 // where the core has an element of that name that is no directive, as Markdown's list
-// is `list`. The directive keeps the component's name.
+// is `list`, and Konzilo's styled list `list-directive`. The directive keeps the component's name.
 export function componentElement(name, rules) {
   const core = rules.elements[name];
   return core && !core.directive ? `${name}-directive` : name;
@@ -54,7 +59,7 @@ export function componentElement(name, rules) {
 
 const fitsType = (type, value) => (type === 'string' || type === DATASET_ATTRIBUTE ? typeof value === 'string' : type === 'integer' ? Number.isInteger(value) : typeof value === 'boolean');
 
-function readAttribute(name, setting, path, problems, readLabel) {
+function readAttribute(name, setting, path, problems, readLabel, konzilos) {
   if (!ATTRIBUTE.test(name) || RESERVED.has(name)) problems.push(`${path}: an attribute's name is in camelCase, and not id, class, content or place`);
   if (!isObject(setting)) {
     problems.push(`${path}: must be an object`);
@@ -92,7 +97,8 @@ function readAttribute(name, setting, path, problems, readLabel) {
     else read.pattern = setting.pattern;
   }
   if (setting.refusal !== undefined) {
-    if (typeof setting.refusal !== 'string' || setting.refusal.trim() === '') problems.push(`${path}.refusal: must be a text`);
+    const named = konzilos && typeof setting.refusal?.name === 'string';
+    if (!named && (typeof setting.refusal !== 'string' || setting.refusal.trim() === '')) problems.push(`${path}.refusal: must be a text`);
     else read.refusal = setting.refusal;
   }
   if (setting.required !== undefined) {
@@ -138,17 +144,33 @@ function readReasons(declared, path, problems, readLabel) {
   return read;
 }
 
+// Why a component of a site's own may not be named so, or null: its name begins with `site-`, and one
+// that does not is Konzilo's or would meet a later one of Konzilo's. `rules` holds the directives
+// Konzilo has.
+export function siteNameProblem(name, rules) {
+  if (name.startsWith(SITE_PREFIX)) return null;
+  if (Object.values(rules.elements).some((rule) => rule.directive?.name === name)) return `${name} is Konzilo's own, which every site has: leave it out, or name a component of the site's own ${SITE_PREFIX}${name}`;
+  return `the name of a component of the site's own begins with ${SITE_PREFIX}, which no name of Konzilo's does: name it ${SITE_PREFIX}${name}, here, in elements, in konzilo({ directives }) and, by a migration step, in the posts that hold it`;
+}
+
+// Why a site description that names a file of components to take is refused, and one that names a
+// package's module to check them: Konzilo has the components and their check itself.
+export const COMPONENTS_FROM_REFUSED = `Konzilo has the components itself, hero, section and the rest, on every site: leave componentsFrom out, and declare a component of the site's own under components, by a name that begins with ${SITE_PREFIX}`;
+export const packageChecksRefused = (given) => `${given} is a package's module, and Konzilo checks its own components itself: name a module of the site's own files, such as component-checks.js, which checks the site's own, or leave componentChecks out`;
+
 // The components a site declares, as read: { <name>: { name, element, label, form, body,
 // attributes, questions, reasons } } in the order declared, each attribute as declared, its keys
 // checked, `questions` true where a container holds questions and answers and left out otherwise,
 // and `reasons` the texts of the reasons its check gives by name, none where it declares none.
-// `rules` is the core's rule data, whose directives no component may be named as. `path` names
-// where they are declared, each problem's path beginning with it, or with the component's name
-// where it is empty.
+// `rules` is the core's rule data with Konzilo's components, whose directives no component of a
+// site's may be named as; `konzilos` true where the components are Konzilo's own, whose names are its to
+// choose, and whose attributes' refusals are texts of the catalogues, each `{ name }`, so that an
+// editor reads them in the interface language, where a site's is one text. `path` names where they are
+// declared, each problem's path beginning with it.
 // `readLabel` checks a label, a component's and an attribute's, as the site
 // description's checker checks every label of the site's own (checks.js, label()):
 // one text for every language, or one by interface language.
-export function readComponents(declared, rules, path, problems, readLabel) {
+export function readComponents(declared, rules, path, problems, readLabel, { konzilos = false } = {}) {
   if (declared === undefined) return {};
   if (!isObject(declared)) {
     problems.push(`${path}: must be an object of the site's components, by name`);
@@ -156,13 +178,14 @@ export function readComponents(declared, rules, path, problems, readLabel) {
   }
   const read = {};
   for (const [name, component] of Object.entries(declared)) {
-    const at = path === '' ? name : `${path}.${name}`;
+    const at = `${path}.${name}`;
     if (!NAME.test(name)) {
       problems.push(`${at}: a component's name is lowercase letters, digits and hyphens, starting with a letter`);
       continue;
     }
-    if (Object.values(rules.elements).some((rule) => rule.directive?.name === name)) {
-      problems.push(`${at}: ${name} is the core's own directive`);
+    const misnamed = konzilos ? null : siteNameProblem(name, rules);
+    if (misnamed !== null) {
+      problems.push(`${at}: ${misnamed}`);
       continue;
     }
     if (!isObject(component)) {
@@ -178,7 +201,7 @@ export function readComponents(declared, rules, path, problems, readLabel) {
     if (component.attributes !== undefined && !isObject(component.attributes)) problems.push(`${at}.attributes: must be an object of attributes, by name`);
     else {
       for (const [attribute, setting] of Object.entries(component.attributes ?? {})) {
-        const one = readAttribute(attribute, setting, `${at}.attributes.${attribute}`, problems, readLabel);
+        const one = readAttribute(attribute, setting, `${at}.attributes.${attribute}`, problems, readLabel, konzilos);
         if (one) attributes[attribute] = one;
       }
     }
@@ -202,8 +225,8 @@ function ruleOf(setting) {
   return { type: 'string', ...(setting.required ? { required: true } : {}), declared: 'datasets', refusal: { name: 'refusal.dataset-name' } };
 }
 
-// The rule data with a site's components added, each as an element whose rule has its
-// directive: a container may hold any block a body may, the site's components among
+// The rule data with components added, Konzilo's and a site's in one, each as an element whose rule has its
+// directive: a container may hold any block a body may, the components among
 // them, and a leaf's text takes what a heading's does. `components` as readComponents()
 // gives them. The core's rule data is left as it is.
 export function withComponents(rules, components) {

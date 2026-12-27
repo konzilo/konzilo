@@ -7,7 +7,6 @@
 // file; a description with any problem is refused whole.
 
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { catalogueFor, INTERFACE_LANGUAGES, labelIn, localeTextIn, SOURCE_LANGUAGE } from './catalogues.js';
 import { freeze, interfaceLanguagesNamed, isLinkAddress, isObject, label, onlyKeys as checkedKeys, SERVICE_ID, text } from './checks.js';
 import { addressSteps, DATE_TOKENS, feedAt, feedName, searchPages, stepsGive, takesSteps } from './format/addresses.js';
@@ -22,7 +21,7 @@ import { DOCUMENT, DOCUMENT_LIBRARY_FOLDER, DOCUMENTS_FOLDER } from './format/do
 import { isOwnField, MOMENT, POST } from './format/field-kinds.js';
 import { IMAGE_LIBRARY_FOLDER, MEDIA_FOLDER } from './format/masters.js';
 import { suffixTakenIn } from './format/public-suffixes.js';
-import { readComponents, withComponents } from './format/components.js';
+import { COMPONENTS_FROM_REFUSED, packageChecksRefused, readComponents, withComponents } from './format/components.js';
 import { KONZILO_COMPONENTS, KONZILO_PRESENTATIONS } from './format/konzilo-components.js';
 import rules from './format/rules.json' with { type: 'json' };
 import { resolvedZone, UTC } from './format/time-zone.js';
@@ -34,14 +33,14 @@ import { SOURCE_ITEM } from './format/source-post.js';
 import { COMING_SUFFIX, DATE_BY_MOMENT, isComingFolder, VERSION_MOMENT, VERSION_OF } from './format/coming-version.js';
 import { PARTS } from './refusals.js';
 import { coreSettingsGroups, groupsFor, settingsGroups } from './settings-groups.js';
-import { isSiteFile, siteJson } from './site-repository.js';
+import { isPackageSpecifier, isSiteFile } from './site-repository.js';
 
 // Where a site keeps its description, relative to the site repository's root.
 export const SITE_DESCRIPTION_FILE = 'site-description.json';
 
 // The keys a site description takes at its top, each part of Konzilo's public API
 // (docs/public-api.md), which a test holds to this list.
-export const SITE_DESCRIPTION_KEYS = Object.freeze(['language', 'languages', 'interfaceLanguage', 'timeZone', 'adminPath', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'datasets', 'sources', 'search', 'components', 'componentsFrom', 'componentLabels', 'componentChecks']);
+export const SITE_DESCRIPTION_KEYS = Object.freeze(['language', 'languages', 'interfaceLanguage', 'timeZone', 'adminPath', 'images', 'types', 'taxonomies', 'presentations', 'menus', 'settings', 'consent', 'security', 'forms', 'datasets', 'sources', 'search', 'components', 'componentLabels', 'componentChecks']);
 
 // The reserved paths: everything below this prefix, on the site's own host
 // and its pre-launch address, belongs to the site's services, its public
@@ -192,15 +191,14 @@ export const IDENTITY = Object.freeze(['title', 'logo', 'logoDark', 'icon']);
 export const EDITORS = Object.freeze(['text', 'structure']);
 
 // The elements a type's posts may hold in their bodies, by the names in the rule data
-// with the site's components (`known`), or any name where `known` is null, the description read
-// without the components it takes.
+// with the components (`known`).
 function elementsOf(elements, path, known, problems) {
   if (!Array.isArray(elements) || !elements.every((element) => typeof element === 'string')) {
     problems.push(`${path}: must list the elements the type takes, by name`);
     return [];
   }
   for (const element of elements) {
-    if (known !== null && !Object.hasOwn(known.elements, element)) problems.push(`${path}: the core cannot publish the element ${JSON.stringify(element)}`);
+    if (!Object.hasOwn(known.elements, element)) problems.push(`${path}: the core cannot publish the element ${JSON.stringify(element)}`);
   }
   if (new Set(elements).size !== elements.length) problems.push(`${path}: names an element twice`);
   return [...elements];
@@ -209,7 +207,7 @@ function elementsOf(elements, path, known, problems) {
 // Konzilo's own components, which every site has (ADR 0100), as readComponents() reads them, each
 // marked `builtIn`; and the rule data with them, which a body is read against where there is no site
 // description.
-const KONZILO = freeze(Object.fromEntries(Object.entries(readComponents(KONZILO_COMPONENTS, rules, 'components', [], label)).map(([name, component]) => [name, { ...component, builtIn: true }])));
+const KONZILO = freeze(Object.fromEntries(Object.entries(readComponents(KONZILO_COMPONENTS, rules, 'components', [], label, { konzilos: true })).map(([name, component]) => [name, { ...component, builtIn: true }])));
 const KONZILO_RULES = withComponents(rules, KONZILO);
 
 // The structured data types a post may be given in place of its type's
@@ -239,9 +237,8 @@ const results = new WeakSet();
 //     datasets: { <dataset>: { name, label, columns: [ { name, type, required, label, translated } ], key: [ <column> ], source } },
 //     sources: { <source>: { name, label, module, types: [ <type> ], datasets: [ <dataset> ], every, staleAfter, settings: [ { name, label, secret } ] } },
 //     search: { address } or null,
-//     components: { <component>: { name, element, label, form, body, attributes, reasons } } or null,
-//     componentsFrom: <path or package specifier> or null,
-//     componentChecks: <path or package specifier> or null,
+//     components: { <component>: { name, element, builtIn, label, form, body, attributes, reasons } },
+//     componentChecks: <path> or null,
 //     groups: [ { name, label, description, settings, types, each } ] }
 //
 // The language is the one the site's content is written in, a locale, or null for a
@@ -290,16 +287,14 @@ const results = new WeakSet();
 // its terms' pages, as a type's is, with `{slug}`, or `{path}` in a
 // hierarchical taxonomy, the slugs of the term's parents and its own; null for
 // a taxonomy whose terms have no page, which no taxonomy has unless it
-// declares one. `components` are the directives the site declares of its
-// own, as format/components.js reads them, each an element of the rule data
-// that siteRules() gives: those it takes whole from the JSON file
-// `componentsFrom` names in the site repository, a package's or its own
-// (site-repository.js), with the labels it gives them under `componentLabels`,
-// and the texts it gives over those of their reasons there, and its own after
-// them; null where the description is read without what it takes. A component's
-// `reasons` are the texts of the reasons its check gives by name, each
-// { short, what, how }, none where it declares none. `componentChecks` is the module that checks what they hold, a
-// package's or the site's own. Each field is { name, kind, required } and what its kind
+// declares one. `components` are Konzilo's own components, which every site has, each marked
+// `builtIn`, with the labels the site gives it under `componentLabels` and the texts it gives over
+// those of its reasons there, and after them the directives the site declares of its own, as
+// format/components.js reads them, each an element of the rule data that siteRules() gives. A
+// component's `reasons` are the texts of the reasons its check gives by name, each
+// { short, what, how }, none where it declares none. `componentChecks` is the module of the site's own
+// files that checks what the site's own hold. `presentations` are Konzilo's of a post list, each marked
+// `builtIn`, and then the site's own, one declared by the name of one of Konzilo's in its place. Each field is { name, kind, required } and what its kind
 // needs: `date`, `modified`, `excerpt` and `image`, the core's own; `seo` ({ keys },
 // SEO_KEYS), Konzilo's own; `terms` ({ taxonomy }), `meta` ({ label, type, control,
 // options, optionLabels, translated }), `document` ({ label, type, control, most,
@@ -341,24 +336,17 @@ const results = new WeakSet();
 // Konzilo's own settings groups as settingsGroups() reads them, by default the
 // core's (settings-groups.js): no setting of the site's own takes the name of
 // any of them, and the result's `groups` are those that apply to the site, as
-// groupsFor() gives them. `fromSite` gives the JSON of a file of the site
-// repository that the description names, the components it takes
-// (`componentsFrom`), by its path or its package specifier, and throws where it
-// cannot (site-repository.js, siteJson()); readSiteDescription() gives it.
-// Without it, the description is read without the components it takes: its
-// `components` are null, a type may name any element beside the core's and the
-// site's own, and siteRules() refuses it, so that no body is read against it.
+// groupsFor() gives them.
 // Throws an Error naming every problem. What it returns it takes back as it is.
-export function siteDescription(declared, groups = coreSettingsGroups(), fromSite = null) {
+export function siteDescription(declared, groups = coreSettingsGroups()) {
   if (results.has(declared)) return declared;
   const read = settingsGroups(groups);
   if (!checked.has(read)) checked.set(read, new WeakMap());
   const known = checked.get(read);
-  // What a description takes from the site repository may differ by where it is read.
-  const kept = isObject(declared) && declared.componentsFrom === undefined;
+  const kept = isObject(declared);
   if (kept && known.has(declared)) return known.get(declared);
   const problems = [];
-  const result = description(declared, read, fromSite, problems);
+  const result = description(declared, read, problems);
   if (problems.length > 0) {
     throw new Error(`the site description is not valid:\n${problems.map((problem) => `  ${problem}`).join('\n')}`);
   }
@@ -427,19 +415,8 @@ export function declaredNames({ forms, datasets }) {
   };
 }
 
-// The site description in a file, checked with `groups` as siteDescription()
-// checks it, with what it names in the site repository, the folder that holds
-// it.
+// The site description in a file, checked with `groups` as siteDescription() checks it.
 export function readSiteDescription(file, groups) {
-  return siteDescription(declaredIn(file), groups, (value) => siteJson(value, resolve(dirname(file))));
-}
-
-// The site description in a file, checked as readSiteDescription() checks it,
-// but without the components it takes (`componentsFrom`), for a reader that
-// reads no body, such as the service, the seed and the live preview's gate: the
-// folder that holds it need not have installed the packages they come from.
-// Its `components` are null, and siteRules() refuses it.
-export function readSiteDescriptionWithoutTakenComponents(file, groups) {
   return siteDescription(declaredIn(file), groups);
 }
 
@@ -460,14 +437,16 @@ function declaredIn(file) {
   return declared;
 }
 
-function description(declared, groups, fromSite, problems) {
+function description(declared, groups, problems) {
   if (!isObject(declared)) {
     problems.push('the site description must be a JSON object');
     return null;
   }
-  onlyKeys(declared, SITE_DESCRIPTION_KEYS, '', problems);
-  const { components, componentsFrom } = componentsOf(declared, fromSite, problems);
-  const known = components === null ? null : withComponents(rules, components);
+  const { componentsFrom, ...taken } = declared;
+  onlyKeys(taken, SITE_DESCRIPTION_KEYS, '', problems);
+  if (componentsFrom !== undefined) problems.push(`componentsFrom: ${COMPONENTS_FROM_REFUSED}`);
+  const components = componentsOf(declared, problems);
+  const known = withComponents(rules, components);
   const componentChecks = componentChecksOf(declared.componentChecks, components, problems);
   const languages = languagesOf(declared, problems);
   const language = languages.length > 0 ? languages[0].locale : null;
@@ -525,90 +504,39 @@ function description(declared, groups, fromSite, problems) {
   }
   const datasets = datasetsOf(declared.datasets, { sources: isObject(declared.sources) ? Object.keys(declared.sources) : [] }, problems);
   const sources = sourcesOf(declared.sources, { types, datasets }, problems);
-  return freeze({ language, languages, interfaceLanguage, timeZone, adminPath, types, taxonomies, presentations, images, menus, settings, consent, security, forms, datasets, sources, search, components, componentsFrom, componentChecks, groups: groupsFor(declared, types, groups, language, forms) });
+  return freeze({ language, languages, interfaceLanguage, timeZone, adminPath, types, taxonomies, presentations, images, menus, settings, consent, security, forms, datasets, sources, search, components, componentChecks, groups: groupsFor(declared, types, groups, language, forms) });
 }
 
-// The site's components: those it takes from a package or a file of its repository, named by
-// `componentsFrom`, whole, each with the labels the site gives it under `componentLabels`, and
-// the texts it gives over those of its reasons, and its own, under `components`, after them; null where it takes some and there is no `fromSite`
-// to take them by.
-function componentsOf(declared, fromSite, problems) {
-  const own = readComponents(declared.components, rules, 'components', problems, label);
-  const componentsFrom = siteFileOf(declared.componentsFrom, 'componentsFrom', JSON_FILE, problems);
-  const labels = componentLabelsOf(declared.componentLabels, problems);
-  if (componentsFrom !== null && fromSite === null) return { components: null, componentsFrom };
-  const taken = componentsFrom === null ? {} : takenComponents(componentsFrom, fromSite, problems);
-  if (taken === null) return { components: { ...KONZILO, ...own }, componentsFrom };
-  for (const name of Object.keys(own)) {
-    if (Object.hasOwn(taken, name)) problems.push(`components.${name}: ${componentsFrom} declares ${name} too, and a site gives a component it takes its labels alone, under componentLabels`);
+// The site's components: Konzilo's own, each with the labels the site gives it under `componentLabels`
+// and the texts it gives over those of its reasons, and after them the site's own, under `components`.
+function componentsOf(declared, problems) {
+  const own = readComponents(declared.components, KONZILO_RULES, 'components', problems, label);
+  const konzilos = { ...KONZILO };
+  for (const [name, given] of Object.entries(componentLabelsOf(declared.componentLabels, problems))) {
+    if (Object.hasOwn(KONZILO, name)) konzilos[name] = labelled(KONZILO[name], given, problems);
+    else problems.push(`componentLabels.${name}: Konzilo has no component ${name}; a component of the site's own has its labels where it is declared, under components`);
   }
-  const had = { ...KONZILO, ...taken };
-  for (const [name, given] of Object.entries(labels)) {
-    const from = Object.hasOwn(taken, name) ? componentsFrom : 'Konzilo';
-    if (Object.hasOwn(had, name)) had[name] = labelled(had[name], given, from, problems);
-    else problems.push(`componentLabels.${name}: ${componentsFrom ?? 'Konzilo'} declares no component ${name}`);
-  }
-  return { components: { ...had, ...own }, componentsFrom };
+  return { ...konzilos, ...own };
 }
 
-// A component with the labels the site gives it under `componentLabels`, `given`, over those it has from
-// `from`, its own, its attributes' and the texts of its reasons.
-function labelled(component, given, from, problems) {
-  const { name } = component;
-  const at = `componentLabels.${name}`;
-  const result = { ...component, attributes: { ...component.attributes }, reasons: { ...component.reasons } };
-  if (given.label !== undefined) result.label = labelOver(component.label, given.label, `${at}.label`, problems);
-  for (const [attribute, { label: one }] of Object.entries(given.attributes)) {
-    const setting = component.attributes[attribute];
-    if (setting) result.attributes[attribute] = { ...setting, label: labelOver(setting.label, one, `${at}.attributes.${attribute}.label`, problems) };
-    else problems.push(`${at}.attributes.${attribute}: ${name}, as ${from} declares it, has no attribute ${attribute}`);
+// One of Konzilo's components with the labels the site gives it under `componentLabels`, `given`, over its
+// own: its label, its attributes' and the texts of its reasons.
+function labelled(component, given, problems) {
+  const at = `componentLabels.${component.name}`;
+  const attributes = { ...component.attributes };
+  for (const [name, { label: over }] of Object.entries(given.attributes)) {
+    if (Object.hasOwn(attributes, name)) attributes[name] = { ...attributes[name], label: labelOver(attributes[name].label, over) };
+    else problems.push(`${at}.attributes.${name}: Konzilo's ${component.name} has no attribute ${name}`);
   }
-  for (const [reason, texts] of Object.entries(given.reasons)) {
-    const under = component.reasons[reason];
-    if (under) result.reasons[reason] = { ...under, ...Object.fromEntries(Object.entries(texts).map(([part, one]) => [part, labelOver(under[part], one, `${at}.reasons.${reason}.${part}`, problems)])) };
-    else problems.push(`${at}.reasons.${reason}: ${name}, as ${from} declares it, has no reason ${reason}`);
+  const reasons = { ...component.reasons };
+  for (const [name, texts] of Object.entries(given.reasons)) {
+    if (Object.hasOwn(reasons, name)) reasons[name] = { ...reasons[name], ...Object.fromEntries(Object.entries(texts).map(([part, over]) => [part, labelOver(reasons[name][part], over)])) };
+    else problems.push(`${at}.reasons.${name}: Konzilo's ${component.name} has no reason ${name}`);
   }
-  return result;
+  return { ...component, label: given.label === undefined ? component.label : labelOver(component.label, given.label), attributes, reasons };
 }
 
-// The components a site takes from the file `componentsFrom` names, as readComponents() reads
-// them, each problem named by the file, or null where the file cannot be had.
-function takenComponents(componentsFrom, fromSite, problems) {
-  let declared;
-  try {
-    declared = fromSite(componentsFrom);
-  } catch (error) {
-    problems.push(`componentsFrom: ${error.message}`);
-    return null;
-  }
-  if (!isObject(declared)) {
-    problems.push(`componentsFrom: ${componentsFrom}: must be an object of components, by name`);
-    return null;
-  }
-  const inFile = [];
-  const taken = readComponents(declared, rules, '', inFile, label);
-  problems.push(...inFile.map((problem) => `componentsFrom: ${componentsFrom}: ${problem}`));
-  return taken;
-}
-
-// The files a site description may name in the site repository, each by what it is, `kind`,
-// the `extensions` its path ends with, and what the description's checker gives as examples
-// where it refuses a value, a path, `pathExample`, and a package specifier, `specifierExample`.
-const JSON_FILE = { kind: 'a JSON file', extensions: ['.json'], pathExample: 'components.json', specifierExample: '@example/design/directives/components.json' };
-const MODULE = { kind: 'a JavaScript module', extensions: ['.js', '.mjs'], pathExample: 'component-checks.js', specifierExample: '@example/design/directives/checks' };
-
-// A file of the site repository a key names, of a kind above, a path from its root or a package
-// specifier (site-repository.js), or null where the key is left out.
-function siteFileOf(given, key, { kind, extensions, pathExample, specifierExample }, problems) {
-  if (given === undefined) return null;
-  if (!isSiteFile(given, extensions)) {
-    problems.push(`${key}: must be the path of ${kind} in the site repository, from its root, such as ${pathExample}, or a package specifier, a scoped package's name and the path of a file it exports, such as ${specifierExample}`);
-    return null;
-  }
-  return given;
-}
-
-// The labels a site gives the components it takes, as declared: { <component>: { label,
+// The labels a site gives Konzilo's components, as declared: { <component>: { label,
 // attributes: { <attribute>: { label } }, reasons: { <reason>: { short, what, how } } } }, each
 // label, and each text of a reason the component's check gives by name, as overLabel() takes it.
 function componentLabelsOf(declared, problems) {
@@ -620,7 +548,7 @@ function componentLabelsOf(declared, problems) {
       problems.push(`${at}: must be an object of the component's label and its attributes'`);
       continue;
     }
-    onlyKeys(given, ['label', 'attributes', 'reasons'], at, problems, 'the labels of a component the site takes');
+    onlyKeys(given, ['label', 'attributes', 'reasons'], at, problems, 'the labels of one of Konzilo\'s components');
     if (given.label !== undefined) overLabel(given.label, `${at}.label`, problems);
     const attributes = {};
     for (const [attribute, setting] of entries(given.attributes ?? {}, `${at}.attributes`, problems, false)) {
@@ -628,7 +556,7 @@ function componentLabelsOf(declared, problems) {
         problems.push(`${at}.attributes.${attribute}: must be an object of the attribute's label`);
         continue;
       }
-      onlyKeys(setting, ['label'], `${at}.attributes.${attribute}`, problems, 'the label of an attribute of a component the site takes');
+      onlyKeys(setting, ['label'], `${at}.attributes.${attribute}`, problems, 'the label of an attribute of one of Konzilo\'s components');
       if (setting.label !== undefined) attributes[attribute] = { label: overLabel(setting.label, `${at}.attributes.${attribute}.label`, problems) };
     }
     const reasons = {};
@@ -637,7 +565,7 @@ function componentLabelsOf(declared, problems) {
         problems.push(`${at}.reasons.${reason}: must be an object of the reason's texts, ${PARTS.join(', ')}`);
         continue;
       }
-      onlyKeys(texts, PARTS, `${at}.reasons.${reason}`, problems, `the texts of a reason of a component the site takes; it takes ${PARTS.join(', ')}`);
+      onlyKeys(texts, PARTS, `${at}.reasons.${reason}`, problems, `the texts of a reason of one of Konzilo's components; it takes ${PARTS.join(', ')}`);
       reasons[reason] = Object.fromEntries(PARTS.filter((part) => texts[part] !== undefined).map((part) => [part, overLabel(texts[part], `${at}.reasons.${reason}.${part}`, problems)]));
     }
     read[name] = { label: given.label, attributes, reasons };
@@ -660,35 +588,30 @@ function overLabel(value, path, problems) {
   return value;
 }
 
-// A label given over another, by language: a text for every language takes its place, and one by
-// language takes the place of the other's in its languages, the other's one text its British
-// English.
-function labelOver(under, over, path, problems) {
-  if (typeof over === 'string') return over;
-  const merged = { ...(typeof under === 'string' ? { [SOURCE_LANGUAGE]: under } : under ?? {}), ...over };
-  if (!Object.hasOwn(merged, SOURCE_LANGUAGE)) problems.push(`${path}: gives no ${SOURCE_LANGUAGE}, the British English a label by language needs, which the component it takes gives none of`);
-  return merged;
-}
+// A label given over one of Konzilo's, which has a text in each interface language: a text for every
+// language takes its place, and one by language takes its place in its languages.
+const labelOver = (under, over) => (typeof over === 'string' ? over : { ...under, ...over });
 
-// The rule data a site's bodies are read against: the core's, with the components the
-// site declares (format/components.js), for a description as siteDescription() gives it.
-// Throws for one read without the components it takes.
+// The rule data a site's bodies are read against: the core's, with Konzilo's components and those the
+// site declares (format/components.js), for a description as siteDescription() gives it; with
+// Konzilo's alone where there is none.
 const ruled = new WeakMap();
 export function siteRules(site) {
-  if (site?.components === null) throw new Error('the site description was read without the components it takes (componentsFrom), so no body can be read against it');
   if (!site?.components) return KONZILO_RULES;
   if (!ruled.has(site)) ruled.set(site, withComponents(rules, site.components));
   return ruled.get(site);
 }
 
-// The module that checks what the site's components hold, a path from the site
-// repository's root or a package specifier (site-repository.js), or null for a site that has
-// none. Its `componentProblems(name, attributes, blocks)` gives the reasons the site cannot
-// publish what a component holds.
+// The module that checks what the site's own components hold, a path from the site
+// repository's root (site-repository.js), or null for a site that has none. Its
+// `componentProblems(name, attributes, blocks)` gives the reasons the site cannot publish what a
+// component holds.
 function componentChecksOf(given, components, problems) {
-  const checks = siteFileOf(given, 'componentChecks', MODULE, problems);
-  if (checks !== null && components !== null && Object.values(components).every((component) => component.builtIn)) problems.push('componentChecks: checks what the site\'s components hold, and the site declares none');
-  return checks;
+  if (given === undefined) return null;
+  if (isPackageSpecifier(given)) problems.push(`componentChecks: ${packageChecksRefused(given)}`);
+  else if (!isSiteFile(given, ['.js', '.mjs'])) problems.push('componentChecks: must be the path of a JavaScript module in the site repository, from its root, such as component-checks.js');
+  else if (Object.values(components).every((component) => component.builtIn)) problems.push('componentChecks: checks what the site\'s own components hold, and the site declares none under components');
+  return given;
 }
 
 // An origin that may frame the site's pages: `https://` and a host, in
@@ -1390,7 +1313,7 @@ function typeOf(name, type, path, site, problems) {
     feed: feedAddressOf(type.feed, `${path}.feed`, false, site.addresses.languages, problems),
     hierarchical,
     search: false,
-    elements: elementsOf(type.elements, `${path}.elements`, site.rules, problems),
+    elements: elementsOf(builtIn && type.elements === undefined ? builtIn.elements : type.elements, `${path}.elements`, site.rules, problems),
     editor: EDITORS.includes(type.editor) ? type.editor : 'text',
     structuredDataTypes: structuredDataTypesOf(name, type.structuredDataTypes, builtIn, `${path}.structuredDataTypes`, problems),
     // The mapping, read once every type is (structuredDataOf()).

@@ -23,15 +23,15 @@ const site = {
   language: 'en_GB',
   timeZone: 'Europe/Stockholm',
   // A component that holds questions and answers, as Konzilo Design's accordion does.
-  components: { faq: { label: 'Questions', form: 'container', body: 'blocks', questions: true } },
+  components: { 'site-faq': { label: 'Questions', form: 'container', body: 'blocks', questions: true } },
   types: {
-    info: { label: 'Information', plural: 'Information', collection: 'info', address: '/{slug}/', elements: ['paragraph', 'heading', 'faq'], structuredDataTypes: ['WebPage'] },
+    info: { label: 'Information', plural: 'Information', collection: 'info', address: '/{slug}/', elements: ['paragraph', 'heading', 'site-faq'], structuredDataTypes: ['WebPage'] },
   },
 };
 
 // A content file of a post, and a body of one questions component of one item.
 const post = (title, body = 'Text.', fields = {}) => ['---', `title: ${JSON.stringify(title)}`, ...Object.entries(fields).map(([name, value]) => `${name}: ${JSON.stringify(value)}`), '---', '', body, ''].join('\n');
-const faq = (question, answer) => [':::faq', `## ${question}`, '', answer, ':::'].join('\n');
+const faq = (question, answer) => [':::site-faq', `## ${question}`, '', answer, ':::'].join('\n');
 
 // What the template draws on each page, by the post's slug: its questions after the body, before
 // it, or both, each a list of { question, answer } as a design's accordion holds them, its answer
@@ -70,7 +70,7 @@ const design = {
 };
 
 const files = {
-  'astro.config.mjs': astroConfig(integration, { directives: { faq: './src/components/Faq.astro' } }),
+  'astro.config.mjs': astroConfig(integration, { directives: { 'site-faq': './src/components/Faq.astro' } }),
   'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
   'site-description.json': JSON.stringify(site),
   ...design,
