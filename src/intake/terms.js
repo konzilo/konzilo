@@ -8,6 +8,7 @@ import { MARKUP } from '../checks.js';
 import { addressTemplate, madeSlug, termChain, termSlug } from '../format/addresses.js';
 import { adminPathAt, adminPaths } from '../format/admin-path.js';
 import { focalPointOf } from '../format/focal-point.js';
+import { LONGEST_ADDRESS, LONGEST_SLUG } from '../format/slug.js';
 import { climb, masterFor } from './hands.js';
 import { imageGiven, readImage } from './post-file.js';
 import { aboutEach, groupBy } from './run.js';
@@ -71,7 +72,8 @@ export function readTerms(run) {
     if (run.several) languagesOf(term, main);
     const slug = termSlug(value);
     term.slug = typeof slug === 'string' ? slug : '';
-    if (!TERM_SLUG.test(term.slug) && name !== '') term.problems.push(say('refusal.term-slug', { term: term.label, slug: String(slug) }));
+    const problem = slugProblem(term, slug);
+    if (problem !== null && name !== '') term.problems.push(problem);
     if (run.several) slugsOf(run, term);
     if (first.taxonomy.hierarchical && typeof value?.parent === 'string' && value.parent !== '') term.parent = value.parent;
     for (const one of group) {
@@ -89,7 +91,13 @@ export function readTerms(run) {
     if (missing !== undefined) term.problems.push(say('refusal.term-parent', { term: term.label, parent: missing }));
     if (loop) term.problems.push(say('refusal.term-loop', { term: term.label }));
   }
-  adminPagesHeld(run);
+  pagesHeld(run);
+}
+
+// What is wrong with a term's slug, or null: one that is no slug, or that is longer than a file's name may be (slug.js).
+function slugProblem(term, slug) {
+  if (typeof slug !== 'string' || !TERM_SLUG.test(slug)) return say('refusal.term-slug', { term: term.label, slug: String(slug) });
+  return slug.length <= LONGEST_SLUG ? null : say('refusal.term-slug-long', { term: term.label, count: slug.length, most: LONGEST_SLUG });
 }
 
 // A term's slug in each of the site's languages, `term.slugs` by tag: the one its file in the
@@ -104,7 +112,8 @@ function slugsOf(run, term) {
     const own = value?.slug;
     const name = typeof value?.name === 'string' ? value.name.trim() : '';
     if (own !== undefined && own !== null && own !== '') {
-      if (String(own) !== term.slug && (typeof own !== 'string' || !TERM_SLUG.test(own))) term.problems.push(say('refusal.term-slug', { term: term.label, slug: String(own) }));
+      const problem = String(own) === term.slug ? null : slugProblem(term, own);
+      if (problem !== null) term.problems.push(problem);
       term.slugs.set(tag, String(own));
     } else term.slugs.set(tag, madeSlug(name) || term.slug);
   }
@@ -132,10 +141,10 @@ function slugsHeld(run) {
 }
 
 // A term whose page would be at the site's admin path in a language refuses the posts in that
-// language that use it, naming the address (ADR 0093).
-function adminPagesHeld(run) {
+// language that use it, naming the address (ADR 0093), and so does one whose page's address there
+// would be too long, but where the page is online at it.
+function pagesHeld(run) {
   const paths = adminPaths(run.site);
-  if (paths.length === 0) return;
   const languages = run.several ? run.site.languages : [null];
   for (const term of run.terms.values()) {
     if (!term.taxonomy.address || term.name === '') continue;
@@ -144,6 +153,9 @@ function adminPagesHeld(run) {
       if (term.slugProblems.has(tag)) continue;
       const address = addressTemplate(term.taxonomy, language).replace('{slug}', slugIn(term, tag)).replace('{path}', pathIn(term, tag));
       if (adminPathAt(address, paths) !== null) term.slugProblems.set(tag, say('refusal.term-admin', { term: term.label, address }));
+      else if (address.length > LONGEST_ADDRESS && run.ledger.terms?.[termLedgerKey(term, tag)]?.address !== address) {
+        term.slugProblems.set(tag, say('refusal.term-address-long', { term: term.label, count: address.length, most: LONGEST_ADDRESS }));
+      }
     }
   }
 }

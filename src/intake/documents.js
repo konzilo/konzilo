@@ -5,6 +5,7 @@
 // only for a document a published post names, and for the whole only when the file is written.
 
 import { DOCUMENT_LIBRARY_FOLDER, documentAddress, documentFile, documentName, documentOfAddress, DOCUMENTS_FOLDER, documentTypeOf, factsFile, factsText, MOST_DOCUMENT_BYTES, originalType, PDF, readDocumentEntry } from '../format/documents.js';
+import { LONGEST_SLUG } from '../format/slug.js';
 import { masterFor } from './hands.js';
 import { sourceEntryProblem } from './source-accounts.js';
 import { fieldValued, say } from './words.js';
@@ -28,6 +29,7 @@ function readDocument(run, id) {
   if (source.held) return { reason: source.held };
   const locales = run.site.languages.map(({ locale }) => locale);
   const entry = readDocumentEntry(source.value, locales);
+  if (entry.problem === 'slug-long') return { reason: say('refusal.document-slug-long', { title: entry.titleText, count: source.value.slug.length, most: LONGEST_SLUG }) };
   if (entry.problem) return { reason: say('refusal.document-entry', { id, key: entry.problem }) };
   const title = entry.titleText;
   // An entry holds one original for every language until a file per language can be published.

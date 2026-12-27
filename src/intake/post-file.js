@@ -5,6 +5,7 @@
 import { isObject, MARKUP } from '../checks.js';
 import { checkBody, readBody } from '../format/body.js';
 import { canonicalAddress, madeSlug } from '../format/addresses.js';
+import { LONGEST_SLUG } from '../format/slug.js';
 import { embedOf } from '../format/embeds.js';
 import { focalPointOf } from '../format/focal-point.js';
 import { structuredDataProblems } from '../format/mapped-types.js';
@@ -23,7 +24,7 @@ import { sha256 } from './source.js';
 import { fieldValued, notOffered, say, undeclaredIn } from './words.js';
 
 // A slug: its own, or made from the title (madeSlug()), in lowercase letters, digits, hyphens
-// and underscores; anything else given is refused.
+// and underscores, at most LONGEST_SLUG of them; anything else given is refused.
 const SLUG = /^[a-z0-9_-]+$/;
 
 // A post's slug, or { reason }.
@@ -33,7 +34,8 @@ export function slugOf(post) {
     const made = madeSlug(post.title ?? '');
     return made === '' ? { reason: say('refusal.slug-empty') } : { slug: made };
   }
-  return typeof slug === 'string' && SLUG.test(slug) ? { slug } : { reason: say('refusal.slug', { slug: String(slug) }) };
+  if (typeof slug !== 'string' || !SLUG.test(slug)) return { reason: say('refusal.slug', { slug: String(slug) }) };
+  return slug.length <= LONGEST_SLUG ? { slug } : { reason: say('refusal.slug-long', { count: slug.length, most: LONGEST_SLUG }) };
 }
 
 // A moment as a file writes it, to the second in UTC, or null for what is none.
