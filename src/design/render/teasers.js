@@ -315,11 +315,13 @@ async function rowTerms(taxonomy, posts, { list, getEntry }) {
   return [...terms].sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || String(a.name).localeCompare(String(b.name))).slice(0, FILTER_VALUES);
 }
 
-// The list's type: `list`, else the site's `types` in the page's context, by the posts' collection.
+// The one type a list is of, or null: what the core says of the list, which is none where its posts may be of several, as
+// on the page of a term several types take. Posts a template hands with no `list` go by their collection, where they all
+// have the same, and the site's `types` in the page's context.
 function typeOf(posts, list, ctx) {
-  if (list?.type?.name) return list.type;
-  const collection = posts[0]?.entry?.collection;
-  return collection ? ctx.types?.[collection] ?? null : null;
+  if (list) return list.type?.name ? list.type : null;
+  const collections = new Set(posts.map(({ entry }) => entry?.collection));
+  return collections.size === 1 ? ctx.types?.[[...collections][0]] ?? null : null;
 }
 
 async function filtered(posts, teasers, { ctx, options, list, settled }) {

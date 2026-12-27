@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, test } from 'node:test';
-import { imagesFrom, isWholeMaster, mastersAtOnce, namedOriginals, originalFacts, svgMaster } from '../src/intake/images.js';
+import { imagesFrom, isWholeMaster, mastersAtOnce, namedOriginals, originalFacts, rasterLook, svgMaster } from '../src/intake/images.js';
 import { svgProblem } from '../src/intake/svg.js';
 import { isLosslessWebp } from '../src/format/originals.js';
 import { CATALOGUES } from '../src/catalogues.js';
@@ -45,6 +45,16 @@ describe('a raster original', () => {
     assert.deepEqual([large.width, large.height], [2520, 1260]);
     const small = await originalFacts(await picture({ width: 300, height: 200 }).toBuffer());
     assert.deepEqual([small.width, small.height], [300, 200]);
+  });
+
+  test('is looked at without its master, with the same said of it', async () => {
+    const turned = await sharp({ create: { width: 4001, height: 2667, channels: 3, background: '#a33' } }).jpeg().withMetadata({ orientation: 6 }).toBuffer();
+    const sizes = [[3000, 1500], [2999, 1777], [7, 5000], [2520, 2520], [300, 200]];
+    const moving = await sharp([png, await picture({ format: 'png' }).negate().toBuffer()], { join: { animated: true } }).webp().toBuffer();
+    for (const bytes of [turned, ...await Promise.all(sizes.map(([width, height]) => picture({ width, height }).toBuffer())), moving, Buffer.from('no picture')]) {
+      const { contents, ...said } = await originalFacts(bytes);
+      assert.deepEqual(await rasterLook(bytes), said);
+    }
   });
 
   test('is turned upright, and keeps no metadata', async () => {

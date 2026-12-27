@@ -29,6 +29,7 @@ import { publicSite } from './public-site.js';
 import { searchPage } from './search.js';
 import { languageSwitcher, pageLanguage, pageTexts, startPage } from './site-languages.js';
 import { siteMenu, siteSettings } from './site-settings.js';
+import { taxonomyLabels } from './taxonomy-labels.js';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 const based = (address) => (address.startsWith('/') && !address.startsWith('//') ? `${BASE}${address}` : address);
@@ -58,7 +59,7 @@ export async function designPage(Astro, { entry = null, title = entry?.data?.tit
     siteName: settings?.title,
     search: search ? based(search.address) : undefined,
     types: Object.fromEntries(Object.values(site.types).map((type) => [type.collection, { name: type.name, label: labelIn(type.label, locale), plural: labelIn(type.plural, locale) }])),
-    taxonomies: Object.fromEntries(Object.values(site.taxonomies).filter((taxonomy) => taxonomy?.builtIn === undefined && taxonomy?.label !== undefined).map((taxonomy) => [taxonomy.name, labelIn(taxonomy.label, locale)])),
+    taxonomies: taxonomyLabels(site, locale),
     language: languageTag,
     timeZone,
     texts: pageTexts(Astro.url),

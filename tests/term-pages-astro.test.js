@@ -28,7 +28,7 @@ after(() => {
   for (const repository of repositories) rmSync(repository, { recursive: true, force: true });
 });
 
-const site = {
+const described = {
   language: 'en_GB',
   types: {
     post: {
@@ -135,8 +135,8 @@ const content = {
   'content/notes/n2.md': note(2, 21, ['events']),
 };
 
-// A site repository with `files`, built; { status, output, main(path), head(path), has(path), text(path) }.
-function build(files, given = options) {
+// A site repository with `files`, built, of the site `site` describes, with `common` in it; { status, output, main(path), head(path), has(path), text(path) }.
+function build(files, given = options, { site = described, common = { ...components, ...content } } = {}) {
   const repository = mkdtempSync(join(tmpdir(), 'konzilo-term-pages-'));
   repositories.push(repository);
   symlinkSync(join(core, 'node_modules'), join(repository, 'node_modules'));
@@ -147,7 +147,7 @@ function build(files, given = options) {
   write('astro.config.mjs', `import konzilo from ${JSON.stringify(integration)};\n\nexport default { cacheDir: './${CACHE_DIR}', vite: { cacheDir: './${CACHE_DIR}/vite' }, integrations: [konzilo(${JSON.stringify(given)})] };\n`);
   write('src/content.config.mjs', `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`);
   write('site-description.json', JSON.stringify(site));
-  for (const [path, contents] of Object.entries({ ...components, ...content, ...files })) write(path, contents);
+  for (const [path, contents] of Object.entries({ ...common, ...files })) write(path, contents);
   const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
   const file = (path) => join(repository, 'dist', path);
   const part = (tag) => (path) => new RegExp(`<${tag}>(.*)</${tag}>`, 's').exec(unprinted(readFileSync(file(join(path, 'index.html')), 'utf8')))?.[1].replaceAll('\n', '');
@@ -225,5 +225,134 @@ describe('a site whose categories have pages', () => {
     const failed = build({}, { presentations: options.presentations });
     assert.notEqual(failed.status, 0);
     assert.match(failed.output, /the site description gives the terms of category pages at \/category\/\{slug\}\/, which the site's design does not give in konzilo\(\{ termPage \}\)/);
+  });
+});
+
+// A term's page drawn with Konzilo's own parts, as the built-in templates draw one, on a site whose
+// taxonomies are its own, one taken by two types, in two languages.
+describe('a term\'s page of a site\'s own taxonomy, in Konzilo\'s own parts', () => {
+  const both = (en, sv) => ({ en, sv });
+  const taking = { date: {}, answers: { taxonomy: 'solution' }, trades: { taxonomy: 'trade' } };
+  const part = (name) => JSON.stringify(join(core, 'src/astro', name));
+  const page = (kind, title, answers, trades, language) => `---\ntitle: "${title}"\ndate: 2026-01-0${kind === 'story' ? 2 : 1}T08:00:00Z\nanswers: ["${language}/${answers}"]\ntrades: ["${language}/${trades}"]\n---\n\nText.\n`;
+  const built = build({}, { termPage: './src/components/TermPage.astro', searchPage: './src/components/SearchPage.astro' }, {
+    site: {
+      languages: ['en_GB', 'sv_SE'],
+      search: { address: '/search/' },
+      types: {
+        story: { label: both('Story', 'Berättelse'), plural: both('Stories', 'Berättelser'), collection: 'stories', address: '/stories/{slug}/', elements: ['paragraph'], fields: taking },
+        guide: { label: both('Guide', 'Guide'), plural: both('Guides', 'Guider'), collection: 'guides', address: '/guides/{slug}/', elements: ['paragraph'], fields: taking },
+      },
+      taxonomies: {
+        solution: { label: both('Solution', 'Lösning'), plural: both('Solutions', 'Lösningar'), collection: 'answers', address: '/solutions/{slug}/' },
+        trade: { label: both('Line of business', 'Bransch'), plural: both('Lines of business', 'Branscher'), collection: 'trades' },
+      },
+    },
+    common: {
+      'src/components/SearchPage.astro': '<p>Search</p>\n',
+      'src/components/TermPage.astro': [
+        '---',
+        `import { designPage } from ${part('design-page.js')};`,
+        `import { termPages } from ${part('post-lists.js')};`,
+        `import Head from ${part('Head.astro')};`,
+        `import TermOpening from ${part('page-parts/TermOpening.astro')};`,
+        `import Filtered from ${part('presentations/Filtered.astro')};`,
+        'export async function getStaticPaths({ routePattern }) {',
+        '  return termPages(routePattern, { number: 2 });',
+        '}',
+        'const { term, page, posts, pager, empty, list, settled } = Astro.props;',
+        'await designPage(Astro, { entry: term });',
+        '---',
+        '<html><head><Head entry={term} page={page} /></head><body><main>',
+        "<TermOpening term={term} /><Filtered posts={posts} pager={pager} empty={empty} list={list} settled={settled} options={{ filters: 'solution trade search' }} />",
+        '</main></body></html>',
+        '',
+      ].join('\n'),
+      ...Object.fromEntries([['en-GB', 'Heating', 'Farming'], ['sv-SE', 'Värme', 'Jordbruk']].flatMap(([language, heating, farming]) => [
+        [`content/answers/${language}/heating.json`, term({ name: heating })],
+        [`content/trades/${language}/farming.json`, term({ name: farming })],
+        [`content/stories/${language}/barn.md`, page('story', 'Barn', 'heating', 'farming', language)],
+        [`content/stories/${language}/stable.md`, page('story', 'Stable', 'heating', 'farming', language)],
+        [`content/guides/${language}/boiler.md`, page('guide', 'Boiler', 'heating', 'farming', language)],
+      ])),
+    },
+  });
+  const texts = (html, tag) => [...html.matchAll(new RegExp(`<${tag}[ >][^<]*`, 'g'))].map(([found]) => found.slice(found.indexOf('>') + 1).trim());
+
+  test('calls each row of terms, and the page\'s own term, by the taxonomy\'s label in the page\'s language', () => {
+    assert.equal(built.status, 0, built.output);
+    for (const [language, solution, trade] of [['en', 'Solution', 'Line of business'], ['sv', 'Lösning', 'Bransch']]) {
+      const main = built.main(`${language}/solutions/heating`);
+      assert.deepEqual(texts(main, 'legend'), [trade], language);
+      assert.equal(/<p class="[^"]*eyebrow[^"]*"[^>]*>([^<]*)/.exec(main)?.[1], solution, language);
+    }
+  });
+
+  test('speaks of posts where several types take the taxonomy, and searches them all', () => {
+    assert.equal(built.status, 0, built.output);
+    for (const [language, count] of [['en', 'Showing 2 of 3 posts'], ['sv', 'Visar 2 av 3 inlägg']]) {
+      const main = built.main(`${language}/solutions/heating`);
+      assert.equal(/<p class="kz-visitor-filter-count"[^>]*>([^<]*)/.exec(main)?.[1], count);
+      assert.deepEqual([...main.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)].map(([, name, value]) => [name, value]), [['solution', 'heating']]);
+    }
+  });
+});
+
+// The same page on a site that takes Konzilo's article with its taxonomies, and gives the type and one
+// of the taxonomies a label of its own.
+describe('a term\'s page of a built-in taxonomy, in Konzilo\'s own parts', () => {
+  const part = (name) => JSON.stringify(join(core, 'src/astro', name));
+  const languages = [['en-GB', 'en'], ['sv-SE', 'sv']];
+  const built = build({}, { termPage: './src/components/TermPage.astro', searchPage: './src/components/SearchPage.astro' }, {
+    site: {
+      languages: ['en_GB', 'sv_SE'],
+      search: { address: '/search/' },
+      images: { smallestWidth: 1200, displayWidth: 1200 },
+      types: { article: { label: { en: 'Story', sv: 'Berättelse' }, plural: { en: 'Stories', sv: 'Berättelser' }, collection: 'articles', address: '/stories/{slug}/' } },
+      taxonomies: {
+        category: { label: { en: 'Section', sv: 'Avdelning' }, plural: { en: 'Sections', sv: 'Avdelningar' }, address: '/section/{slug}/' },
+        topics: { address: '/topics/{slug}/' },
+      },
+    },
+    common: {
+      'src/components/SearchPage.astro': '<p>Search</p>\n',
+      'src/components/TermPage.astro': [
+        '---',
+        `import { designPage } from ${part('design-page.js')};`,
+        `import { termPages } from ${part('post-lists.js')};`,
+        `import TermOpening from ${part('page-parts/TermOpening.astro')};`,
+        `import Filtered from ${part('presentations/Filtered.astro')};`,
+        'export async function getStaticPaths({ routePattern }) {',
+        '  return termPages(routePattern);',
+        '}',
+        'const { term, posts, pager, empty, list, settled } = Astro.props;',
+        'await designPage(Astro, { entry: term });',
+        '---',
+        '<html><body><main>',
+        "<TermOpening term={term} /><Filtered posts={posts} pager={pager} empty={empty} list={list} settled={settled} options={{ filters: 'category topics search' }} />",
+        '</main></body></html>',
+        '',
+      ].join('\n'),
+      ...Object.fromEntries(languages.flatMap(([language]) => [
+        [`content/categories/${language}/harbours.json`, term({ name: 'Harbours' })],
+        [`content/topics/${language}/lanterns.json`, term({ name: 'Lanterns' })],
+        ...['one', 'two'].map((name) => [`content/articles/${language}/${name}.md`, `---\ntitle: "${name}"\ndate: 2026-01-01T08:00:00Z\nmodified: 2026-01-01T08:00:00Z\nheadline: "${name}"\nauthors: []\ncategory: ["${language}/harbours"]\ntopics: ["${language}/lanterns"]\n---\n\nText.\n`]),
+      ])),
+    },
+  });
+  const said = (path) => {
+    const main = built.main(path);
+    const one = (pattern) => pattern.exec(main)?.[1];
+    return { eyebrow: one(/<p class="[^"]*eyebrow[^"]*"[^>]*>([^<]*)/), legend: one(/<legend>([^<]*)/), count: one(/<p class="kz-visitor-filter-count"[^>]*>([^<]*)/) };
+  };
+
+  test('says the label the site gives the taxonomy, and Konzilo\'s word for one it gives none, in each language', () => {
+    assert.equal(built.status, 0, built.output);
+    assert.deepEqual(languages.map(([, prefix]) => said(`${prefix}/topics/lanterns`)), [
+      { eyebrow: 'Topic', legend: 'Section', count: 'Showing 2 stories' }, { eyebrow: 'Ämne', legend: 'Avdelning', count: 'Visar 2 berättelser' },
+    ]);
+    assert.deepEqual(languages.map(([, prefix]) => said(`${prefix}/section/harbours`)), [
+      { eyebrow: 'Section', legend: 'Topic', count: 'Showing 2 stories' }, { eyebrow: 'Avdelning', legend: 'Ämne', count: 'Visar 2 berättelser' },
+    ]);
   });
 });

@@ -141,6 +141,14 @@ test('what cannot be drawn is refused in words that say what to give', async () 
   await assert.rejects(draw(design, { list: { presentation: 'carousel', posts: [] } }), /no presentation/);
 });
 
+test('a picture in a body comes with the styles of the lightbox it is drawn in', async () => {
+  const { html, css } = await draw(design, { body: 'Words.\n\n![A quay](/media/quay.jpg)\n\nMore.' }, { title: 'A page' });
+  const names = [...new Set([...read(html).querySelectorAll('[class*="kz-lightbox"], [class*="kz-modal"]')].flatMap((element) => [...element.classList]))];
+  assert.ok(names.includes('kz-lightbox-open') && names.includes('kz-modal'), names.join());
+  assert.match(css, /^button\.kz-lightbox-open \{/m);
+  assert.match(css, /dialog\.kz-modal/);
+});
+
 // Whatever shows a design with no site, as a tool that makes one, has none of Astro, a site's builder.
 test('a body is drawn where there is no Astro', async () => {
   const without = `import { registerHooks } from 'node:module';

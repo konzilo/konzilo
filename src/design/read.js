@@ -23,6 +23,11 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 export const MOST_BYTES = 5_000_000;
 const tooLarge = () => refuse('refusal.design-large', { most: MOST_BYTES / 1_000_000 });
 
+// The most pixels a design's picture has, and the most bytes a drawing, an SVG: each more than a page has
+// use for, and about what can be looked through in the time and the memory there is (read-apart.js).
+const MOST_PIXELS = 50_000_000;
+const MOST_DRAWN = 2_000_000;
+
 // The path of the design's file in a zip: the one nearest the top, since a zip may hold the design's
 // folder rather than what is in it.
 function designIn(names) {
@@ -73,18 +78,33 @@ function parsed(bytes) {
 // served as it came, so that a drawing needs no optimising, which every build would do again.
 async function imageProblem(asset, bytes, images, served = false) {
   // Only where a design brings one, since the checks load the code that draws pictures.
-  const { originalFacts } = await import('../intake/images.js');
+  const { originalFacts, rasterLook } = await import('../intake/images.js');
   const { masterFor } = await import('../intake/hands.js');
-  const facts = await originalFacts(bytes, served && kindOf(bytes) === 'svg' ? bytes : null);
+  const facts = kindOf(bytes) === 'svg' ? await originalFacts(bytes, served ? bytes : null) : await rasterLook(bytes);
   return masterFor({ images: () => facts, site: { images } }, `/media/${asset}`, '', { icon: asset === 'icon', stem: asset }).reason ?? null;
 }
 
 const ENDINGS = { '.svg': 'svg', '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.webp': 'webp' };
 
+// What refuses a file as a picture too large to open, or null.
+async function sizeRefusal(file, bytes) {
+  if (kindOf(bytes) === 'svg') return bytes.length > MOST_DRAWN ? refusal('refusal.design-drawing', { file, most: MOST_DRAWN / 1_000_000 }) : null;
+  const { pixelsOf } = await import('../intake/images.js');
+  const pixels = await pixelsOf(bytes);
+  return pixels > MOST_PIXELS ? refusal('refusal.design-pixels', { file, pixels: { number: Math.ceil(pixels / 1_000_000) }, most: MOST_PIXELS / 1_000_000 }) : null;
+}
+
+// What refuses the file `path` as the image `asset`, as imageProblem() has it, or null.
+async function imageRefusal(path, asset, bytes, images, served) {
+  const large = await sizeRefusal(path, bytes);
+  if (large !== null) return large;
+  const why = await imageProblem(asset, bytes, images, served);
+  return why === null ? null : refusal('refusal.design-image', { file: path, why });
+}
+
 async function pictureProblem(path, bytes) {
   if (ENDINGS[extname(path)] === undefined || kindOf(bytes) !== ENDINGS[extname(path)]) return refusal('refusal.design-picture', { file: path });
-  const why = await imageProblem('picture', bytes, null, true);
-  return why === null ? null : refusal('refusal.design-image', { file: path, why });
+  return imageRefusal(path, 'picture', bytes, null, true);
 }
 
 // A WOFF2 says its own length, so that one cut short is told from one that is whole.
@@ -103,8 +123,7 @@ function isLicense(path, bytes) {
 async function fileRefusals({ values = {}, assets = {} }, files, images) {
   const found = [];
   for (const asset of SITE_IMAGES.filter((one) => assets[one] !== undefined)) {
-    const why = await imageProblem(asset, files.get(assets[asset]), images);
-    if (why !== null) found.push(refusal('refusal.design-image', { file: assets[asset], why }));
+    found.push(await imageRefusal(assets[asset], asset, files.get(assets[asset]), images));
   }
   const { typefaces = [] } = assets;
   const fonts = new Set(typefaces.flatMap(({ upright, italic }) => [upright, ...(italic === undefined ? [] : [italic])]));
@@ -116,7 +135,11 @@ async function fileRefusals({ values = {}, assets = {} }, files, images) {
 
 // The most faults told of at once: more than anyone puts right in one go, and few enough for a page.
 const MOST_TOLD = 200;
-const told = (refusals) => (refusals.length <= MOST_TOLD ? refusals : [...refusals.slice(0, MOST_TOLD), refusal('refusal.design-more', { more: { number: refusals.length - MOST_TOLD } })]);
+function told(refusals) {
+  const more = refusals.length - MOST_TOLD;
+  if (more <= 0) return refusals;
+  return [...refusals.slice(0, MOST_TOLD), more === 1 ? refusal('refusal.design-more-one') : refusal('refusal.design-more', { more: { number: more } })];
+}
 
 /**
  * A design, checked, as the release that runs reads it.

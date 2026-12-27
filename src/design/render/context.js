@@ -26,8 +26,9 @@ const KEY = Symbol.for('konzilo-page');
  * @param {Record<string, { name: string, label: string, plural: string }>} [options.types] Each post type by its
  *   collection, for a filtered list where the core does not say what type it lists: its name, which a search sends, and
  *   its label and plural, which its count takes.
- * @param {Record<string, string>} [options.taxonomies] The label of each taxonomy of the site's own, by its name, which a
- *   filtered list's row of its terms is called by.
+ * @param {Record<string, string>} [options.taxonomies] The label the site gives each taxonomy, by its name, which a
+ *   filtered list's row of its terms is called by, and by its terms' collection, which a term's opening goes by where it
+ *   is not told the taxonomy. A built-in taxonomy left out is called by the components' own word.
  * @param {string} [options.language] The page's language as a language tag, `sv-SE`, as the core's
  *   publicSite(Astro.url).languageTag gives it. British English where it is left out.
  * @param {string} [options.timeZone] The site's time zone by its IANA name, `Europe/Stockholm`, as the core's
@@ -65,7 +66,7 @@ export function pageContext({ design, title, breadcrumbs = [], siteName, search,
     language,
     // The zone a row's date and its year are reckoned in.
     timeZone,
-    words: { ...words, taxonomies: { ...taxonomies, ...words.taxonomies } },
+    words: { ...words, taxonomies: { ...words.taxonomies, ...taxonomies } },
     // A date as a visitor reads it, as the core writes every long date.
     date,
     // The Surface of the band around a part, for a part drawn from a tree within it; the page's at the top.
