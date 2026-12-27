@@ -104,15 +104,18 @@ export function purgeControl(folder) {
 
     // What stands in the folder where a backup takes the place of the site's data: the purge asked for
     // that is not done, as it was asked for first, which the program then makes over the histories the
-    // backup holds, and which this gives, or null; and one that waits for forms. What else is said there
-    // is of the data that went, how far a purge under way had come above all. The same again where it
-    // was stopped, as what it goes by goes last.
+    // backup holds, and which this gives, or null; and one that waits for forms. One that was refused is
+    // not kept, nor one the service gave up on, whose request it took back and which nobody waits for any
+    // more, unless that one has pushed the source since, which leaves it unfinished.
+    // What else is said there is of the data that went, how far a purge under way had come above all. The
+    // same again where it was stopped, as what it goes by goes last.
     keepAsked() {
       const request = named(REQUEST) ?? named(TAKEN_UP);
       const progress = named(PROGRESS);
       const state = named(STATE);
-      const first = request === null || request.finish === true ? progress?.request : request;
-      const asked = isPurgeId(first?.id) && !(state?.state === 'done' && state.id === first.id) ? first : null;
+      const unfinished = progress?.steps?.includes('source') ? progress.request : null;
+      const first = request === null || request.finish === true ? unfinished : request;
+      const asked = isPurgeId(first?.id) && !(['done', 'failed'].includes(state?.state) && state.id === first.id) ? first : null;
       if (asked === null) take(REQUEST);
       else write(REQUEST, asked);
       for (const name of [TAKEN_UP, PROGRESS, STATE, SEARCH_REQUEST, SEARCH_ANSWER]) take(name);
