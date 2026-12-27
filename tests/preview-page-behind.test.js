@@ -113,6 +113,14 @@ describe('a page in the pane', () => {
     assert.equal(page.loads, 1);
   });
 
+  test('told so before it has been read, and then sent to another address, lets that word go', () => {
+    const page = pageInPane();
+    page.told(LATER);
+    page.told({ version: 'last', turn: 30 }, THERE);
+    page.drawn();
+    assert.equal(page.loads, 0);
+  });
+
   test('knows its own address however the pane writes it', () => {
     const page = pageInPane({ address: 'https://preview.example.com/caf%C3%A9/' }).drawn();
     page.told(LATER, 'https://preview.example.com/café/');

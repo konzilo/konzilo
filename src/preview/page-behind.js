@@ -78,8 +78,8 @@ export function pageBehind({ of, latest }) {
   };
   window.addEventListener('message', ({ source, data }) => {
     if (!fromEditor(source) || data?.type !== latest || !Number.isFinite(data.turn) || !URL.canParse(data.to)) return;
-    if (without(new URL(data.to).href) !== address) return;
-    told = { version: data.version, turn: data.turn };
+    // A word for another address says that the frame is sent there, and none before it counts.
+    told = without(new URL(data.to).href) === address ? { version: data.version, turn: data.turn } : null;
     catchUp();
   });
 
