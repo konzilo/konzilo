@@ -3,7 +3,7 @@
 // in the site's build, as the site's user. The checks are one function with no input or
 // output of its own (src/intake/index.js); this is what reads and writes for it.
 //
-//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> [--unconfirmed <file>] | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--now <moment>] [--share <path> | --foresee]
+//   konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> [--unconfirmed <file>] | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--heavy <file>] [--now <moment>] [--share <path> | --foresee]
 //
 // --admins    a JSON list of the accounts that are Admins
 // --reviewers a JSON list of the accounts that are Reviewers, who change nothing
@@ -24,6 +24,9 @@
 //             again since that commit is left out (src/still-granted.js); the rest the guard neither
 //             counts nor puts in the code (src/intake/guard.js), and a deletion of one of its `posts`
 //             stands, whoever pushed it (src/intake/index.js)
+// --heavy     a file of its own, outside the content folder, that keeps from run to run which images
+//             took more memory or time than there is for one (src/intake/heavy-originals.js), so
+//             that none is tried again; without it, each run tries them all
 // --now       the moment it runs at, an ISO 8601 date and time with its offset or Z, as
 //             2026-11-03T12:00:00Z; the clock's by default. What it writes follows the
 //             moment, which posts are published and the service registry's `revised`
@@ -80,7 +83,8 @@ import { MOST_BYTES } from '../src/design/read.js';
 import { inDesign, knownHistory, savedWhole, SETTINGS_PATH } from '../src/design/whose.js';
 import { checkoutHistory } from '../src/intake/checkout-history.js';
 import { designIn } from '../src/intake/design.js';
-import { documentsIn } from '../src/source-checkout.js';
+import { documentsIn, imageOriginalsIn } from '../src/source-checkout.js';
+import { heavyOriginals } from '../src/intake/heavy-originals.js';
 import { imagesFrom, mastersAtOnce, namedOriginals } from '../src/intake/images.js';
 import { foresee } from '../src/intake/foresee.js';
 import { deletion, intake } from '../src/intake/index.js';
@@ -97,13 +101,13 @@ import { stillGranted } from '../src/still-granted.js';
 import { readSiteDescription, SITE_DESCRIPTION_FILE } from '../src/site-description.js';
 
 const usage = () => {
-  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> [--unconfirmed <file>] | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--now <moment>] [--share <path> | --foresee]');
+  console.error('usage: konzilo-intake <checkout> (--admins <file> --reviewers <file> --pushers <file> [--unconfirmed <file>] | --no-roles) [--site <folder>] [--content <folder>] [--confirm <code>] [--granted <file>] [--heavy <file>] [--now <moment>] [--share <path> | --foresee]');
   process.exit(2);
 };
 
 let parsed;
 try {
-  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, granted: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, foresee: { type: 'boolean' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, unconfirmed: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
+  parsed = parseArgs({ allowPositionals: true, options: { site: { type: 'string' }, content: { type: 'string' }, confirm: { type: 'string' }, granted: { type: 'string' }, heavy: { type: 'string' }, now: { type: 'string' }, share: { type: 'string' }, foresee: { type: 'boolean' }, admins: { type: 'string' }, reviewers: { type: 'string' }, pushers: { type: 'string' }, unconfirmed: { type: 'string' }, 'no-roles': { type: 'boolean' } } });
 } catch {
   usage();
 }
@@ -363,9 +367,8 @@ try {
   const files = sourceFilesIn(checkout);
   const media = join(content, MEDIA_FOLDER);
   const masters = new Map(walk(media).map((path) => [relative(media, path), () => readFileSync(path)]));
-  const originals = walk(join(checkout, MEDIA_FOLDER)).map((path) => ({ path: relative(checkout, path), contents: () => readFileSync(path) }));
   // As many masters at once as the container has processors (ADR 0005).
-  const images = await imagesFrom(namedOriginals(originals, files), masters, { atOnce: mastersAtOnce() });
+  const images = await imagesFrom(namedOriginals(imageOriginalsIn(checkout), files), masters, { atOnce: mastersAtOnce(), heavy: parsed.values.heavy === undefined ? null : heavyOriginals(parsed.values.heavy) });
   const ledgerFile = join(content, POST_IDS_FILE);
   const ledger = existsSync(ledgerFile) ? JSON.parse(readFileSync(ledgerFile, 'utf8')) : null;
   const pushers = parsed.values.pushers ? readJson(parsed.values.pushers) : {};

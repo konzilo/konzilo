@@ -781,6 +781,20 @@ textarea.kz-formula-latex {
   object-fit: cover;
 }
 
+.kz-chooser-item .kz-chooser-sign {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 110px;
+  padding: 0 8px;
+  border-radius: 2px;
+  background: #f0f0f0;
+  color: #595959;
+  font-size: 12px;
+  text-align: center;
+  white-space: normal;
+}
+
 .kz-chooser-item span {
   overflow: hidden;
   font-size: 12px;

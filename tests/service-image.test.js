@@ -30,7 +30,7 @@ test('holds what a module names by its own address, as a migration step\'s child
   assert.ok(files.includes('src/migrations/child.js'));
   assert.ok(files.includes('src/node-exit.js'));
   assert.ok(files.includes('src/sources/child.js'));
-  for (const file of ['read-child.js', 'read-watch.js']) assert.ok(files.includes(`src/design/${file}`), `${file}, for the process a design is read in`);
+  for (const file of ['src/apart/child.js', 'src/apart/watch.js', 'src/design/read.js', 'src/service/small-picture.js']) assert.ok(files.includes(file), `${file}, for the process a design is read or a small picture made in`);
 });
 
 // A folder a module names by its own address, as the design's store does the default design's, whose

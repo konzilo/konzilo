@@ -53,7 +53,7 @@ test('gives every service that reads the site\'s folder the copy in its place, r
 });
 
 test('gives the services a password is given the copied ones, and leaves them every other secret as it is', () => {
-  assert.deepEqual([...givenPassword].sort(), ['forgejo-init', 'seed']);
+  assert.deepEqual([...givenPassword].sort(), ['forgejo-secrets', 'seed']);
   for (const name of givenPassword) {
     assert.deepEqual(mountsAt(name, '/run/secrets').map(({ source, read_only: readOnly }) => ({ source, readOnly })), [{ source: 'person-secrets', readOnly: true }], name);
     assert.deepEqual(overlay[name].secrets, base[name].secrets.filter((secret) => !PASSWORDS.includes(secret)), name);
@@ -110,7 +110,7 @@ test('leaves the site\'s folder and its passwords to the person\'s container alo
     assert.deepEqual(mounting.sort(), ['develop', 'person']);
     assert.equal(services.person.user, '1001:1500');
     assert.deepEqual(services.seed.secrets ?? [], []);
-    assert.deepEqual(services['forgejo-init'].secrets.map(({ source }) => source), ['forgejo-smtp-password']);
+    assert.deepEqual(services['forgejo-secrets'].secrets ?? [], []);
     assert.ok(volumes['person-site'] && volumes['person-secrets'], 'which konzilo down --volumes takes');
     assert.equal(secrets['instance-password'].file, join(site, 'local-secrets/instance-password'), 'where an import reads it');
   } finally {

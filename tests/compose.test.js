@@ -527,6 +527,19 @@ test('mounts Docker\'s socket nowhere', () => {
   assert.doesNotMatch(compose, /docker\.sock/);
 });
 
+// Forgejo's own commands take a password as an argument alone, which every list of processes shows, so
+// none of its containers is handed the administrator's, and the step between its first and itself, which
+// also sees to its key (ADR 0005, ADR 0007), has Forgejo's data, that password and nothing else.
+test('hands the administrator\'s password to the step before Forgejo starts, with Forgejo\'s data alone, and to none of Forgejo\'s own containers', () => {
+  const { services } = parse(compose, { merge: true });
+  const step = services['forgejo-secrets'];
+  assert.deepEqual([step.secrets, step.volumes, step.network_mode, step.environment, step.ports], [['instance-password'], ['forgejo-data:/forgejo-data'], 'none', undefined, undefined]);
+  assert.deepEqual([step.read_only, step.cap_drop, step.restart], [true, ['ALL'], 'no']);
+  assert.deepEqual(step.depends_on, { 'forgejo-init': { condition: 'service_completed_successfully' } });
+  assert.deepEqual(services.forgejo.depends_on, { 'forgejo-secrets': { condition: 'service_completed_successfully' } });
+  for (const [name, { image = '', secrets = [] }] of Object.entries(services)) if (image.includes('/forgejo:')) assert.ok(!secrets.includes('instance-password'), name);
+});
+
 // A site takes what the server it runs on has (ADR 0005): no container is held to a ceiling on the
 // processor, by any of the ways Compose has to set one, so that a larger server alone makes the
 // work faster, with no setting changed, and Docker never refuses to start a container on a machine

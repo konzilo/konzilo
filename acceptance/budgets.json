@@ -35,6 +35,7 @@
     "acceptance/field-look.test.js": 140,
     "acceptance/field.test.js": 360,
     "acceptance/focal-point.test.js": 40,
+    "acceptance/forgejo-secrets.test.js": 230,
     "acceptance/form-refusals.test.js": 150,
     "acceptance/form.test.js": 190,
     "acceptance/history-languages.test.js": 60,

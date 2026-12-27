@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { giveInstancePassword } from '../forgejo-secrets/instance-password.js';
 import { walk } from './files.js';
 import { git as gitIn } from './git.js';
 import { Refusal } from './refusal.js';
@@ -41,7 +42,7 @@ const SIGNING_KEY = 'jwt/private.pem';
 export const FORGEJO_KEYS = Object.freeze({ security: ['SECRET_KEY', 'INTERNAL_TOKEN'], oauth2: ['JWT_SECRET'], server: ['LFS_JWT_SECRET'] });
 
 // Where an import leaves what Forgejo's own setup takes from it, below the volume, and removes
-// once it has: each key, as a file `<section>__<KEY>`, and the instance's password.
+// once it has: each key, as a file `<section>__<KEY>`.
 export const IMPORT_FOLDER = '.konzilo-import';
 
 const exists = (path) => stat(path).then(() => true, () => false);
@@ -60,8 +61,9 @@ async function filesBelow(folder) {
   return found;
 }
 
-// The settings' `[section] KEY = value` lines, as Forgejo writes them.
-function settingsOf(text) {
+// The settings' `[section] KEY = value` lines, as Forgejo writes them, each value by its section and its
+// key, a NUL between.
+export function settingsOf(text) {
   const values = {};
   let section = '';
   for (const line of text.split(/\r?\n/)) {
@@ -218,7 +220,8 @@ export async function forgejoParts(raw, into, { keys }) {
 // its signing key, and its keys in IMPORT_FOLDER for its own setup to take. `site`: { from, to },
 // the site's name in the archive and in the importing folder, where the site's organisation, which
 // owns its repositories, takes the importing folder's name; refused where an account has it.
-export async function forgejoVolume(parts, into, { site = null } = {}) {
+// `instancePassword`: the password the instance's account takes, the importing machine's.
+export async function forgejoVolume(parts, into, { site = null, instancePassword = null } = {}) {
   await mkdir(join(into, 'data'), { recursive: true });
   await copyFile(join(parts, 'forgejo/forgejo.db'), join(into, DATABASE));
 
@@ -232,6 +235,7 @@ export async function forgejoVolume(parts, into, { site = null } = {}) {
       database.prepare('UPDATE user SET name = ?, lower_name = ? WHERE lower_name = ? AND type = 1').run(to, to.toLowerCase(), from);
       database.prepare('UPDATE repository SET owner_name = ? WHERE lower(owner_name) = ?').run(to, from);
     }
+    if (instancePassword !== null) giveInstancePassword(database, instancePassword);
     named = database.prepare('SELECT lower(owner_name) AS owner, lower_name AS name, default_branch AS branch FROM repository').all();
   } finally {
     database.close();

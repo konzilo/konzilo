@@ -35,7 +35,7 @@ function forgejo({ files = {}, truncatedAt = null, failing = {}, settings = null
     }
     if (pathname.endsWith('/contents')) return answer({}, 201);
     if (pathname.endsWith('/contents/settings.json')) return settings === null ? answer({ message: 'not found' }, 404) : answer({ content: encoded(typeof settings === 'string' ? settings : JSON.stringify(settings)), encoding: 'base64' });
-    if (pathname === '/_konzilo/thumbnail') return answer({}, searchParams.get('of') === 'gone.webp' ? 404 : 200);
+    if (pathname === '/_konzilo/thumbnail') return answer({}, { 'gone.webp': 404, 'large.png': 413 }[searchParams.get('of')] ?? 200);
     throw new Error(`nothing to say of ${pathname}`);
   };
   return { asked, get };
@@ -238,6 +238,15 @@ describe('the image library', () => {
       assert.equal(await library.picture('/media/gone.webp'), null);
       assert.equal(await library.picture('/media/gone.webp'), null);
       assert.equal(stand.asked.length, 2);
+    });
+
+    test('are none of a file the service says is too large, which is told and not asked for again', async () => {
+      const stand = forgejo();
+      const library = libraryOf(stand);
+      assert.equal(library.isTooLarge('/media/large.png'), false, 'nothing is known of it yet');
+      for (let times = 0; times < 2; times += 1) assert.equal(await library.picture('/media/large.png'), null);
+      assert.equal(stand.asked.length, 1);
+      assert.deepEqual(['/media/large.png', '../media/large.png', '/media/gone.webp', 'https://elsewhere.example/large.png'].map(library.isTooLarge), [true, true, false, false]);
     });
 
     test('are none of what lies outside the media folder, which nobody is asked about', async () => {
