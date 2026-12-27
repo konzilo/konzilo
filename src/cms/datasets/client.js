@@ -109,6 +109,6 @@ export async function saveDataset({ api, repository, branch, credential, ask = (
       }),
     });
     if (answer.ok) return { saved: true };
-    if (!await saveAgain(answer.status, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${answer.status} to the save of ${path}`), { status: answer.status });
+    if (!await saveAgain(answer, tried, pause)) throw Object.assign(new Error(`Forgejo answered ${answer.status} to the save of ${path}`), { status: answer.status });
   }
 }

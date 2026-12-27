@@ -48,13 +48,15 @@ Konzilo is a core for websites whose editors write in Sveltia CMS with a Crepe b
 
 **Design file**: The JSON file of a design, which holds its values and settings and names its assets by paths relative to itself. _Avoid_: theme.json, theme file.
 
-**Default design**: The design a site has until an Admin imports one: Konzilo's own, which the demo has too and Konzilo Design starts a new design from. _Avoid_: built-in design, base theme.
+**Default design**: The design a site has until an Admin imports one: Konzilo's own, which the demo has too and Konzilo Design starts a new design from. It is starting material, so a design made from it is its maker's. _Avoid_: built-in design, base theme.
 
 **Surface**: A part of a page with a background and every colour that goes on it, from its text to its buttons, such as the page itself, a band, a card or the footer. Its kind, such as `tint` or `brand`, says which of the design's colours those are, in light and in dark mode. _Avoid_: background (for the whole), colour scheme.
 
 **Site exception**: The additional permission to the license, `SITE-EXCEPTION.md`, that leaves a site's content, its look and its built pages outside the license, and whatever changes what the core does under it. _Avoid_: linking exception.
 
 **Site material**: A site's files that only declare, show or style its content: a declaration or a setting, a template, a style or an asset, a page script, and a test or a tool for these. The site exception leaves it outside the license.
+
+**Starting material**: The part of the core a site begins from, and may take on any terms: the site template, the demo content, the default design and the examples in the core's documents. The typefaces of the default design keep their own licenses.
 
 **Extension**: Stand-alone work that changes or adds to what the core does, through a hook of the core's or of the software it is built on. The license holds for it. _Avoid_: plugin, add-on.
 

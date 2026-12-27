@@ -1,10 +1,11 @@
 // A release's package under its name and under its former one, as the launcher takes it
 // (src/launcher/release-package.js, ADR 0011): by its own name where the release has it, else by the
 // former; into one place in the release store, which an earlier launcher's path leads to as well; and
-// found in a store an earlier launcher filled.
+// found in a store an earlier launcher filled. And its files lie in the store where the guide says
+// (compose/README.md), since a site's own scripts read them there.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -67,6 +68,15 @@ describe('a release in the store', () => {
       assert.equal(realpathSync(join(modules, '@kntnt/konzilo')), realpathSync(join(modules, '@konzilo/core')));
     });
   }
+
+  test('has its files where the guide says a site\'s own script finds them', async () => {
+    const { store } = await taken('by-the-guide', [PACKAGE, FORMER]);
+    const [, part] = readFileSync(new URL('../compose/README.md', import.meta.url), 'utf8').split("### Where a release's files lie\n");
+    const paths = [...part.split('\n### ')[0].matchAll(/^\| (`.*?`) \|/gm)].flatMap(([, cell]) => [...cell.matchAll(/`([^`]+)`/g)].map(([, path]) => path.replaceAll('X.Y.Z', VERSION)));
+    assert.equal(paths.length, 5);
+    for (const path of paths) assert.ok(existsSync(join(store, path.startsWith('releases/') ? path : `releases/${VERSION}/${path}`)), path);
+    assert.equal(nameAt(join(store, 'releases', VERSION, 'cli/node_modules/@konzilo/core')), PACKAGE);
+  });
 
   test('that an earlier launcher took, which knows the former path alone, has its command found there', async () => {
     const { store, modules } = await taken('earlier', [FORMER]);
