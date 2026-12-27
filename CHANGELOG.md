@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A post with a very long text, a very long list or table, or many blocks is read and checked in a moment, where some took minutes. (ADR 0027)
 - In the editor, a coming version whose file cannot be read no longer hides the others from the check at Save of two that go out at the same moment. (ADR 0098)
 - For a developer: `style` given as an object to `<Sidenote>`, `<AsideBlock>`, `<ReadingArea>` or `<Callout>` is written as CSS, as Astro writes it on an element. `<Callout style="outlined">` is its own setting still, and any other `style` is CSS. A `level` HTML has no heading for becomes the nearest it has. (ADR 0100)
+- For a developer: `konzilo up`, `konzilo dev` and `konzilo build` find Konzilo's former names in more of the places a site writes them: a class in a selector by attribute, in what `clsx()` and its like are given and after `//` in a template's text, and an import of `@kntnt/konzilo` after a regular expression with a quote in it and within a template string. (ADR 0011, ADR 0100)
 - For whoever makes a tool that shows a design: `draw()` takes `folder`, the address the design's files are served below, which the stylesheet's addresses then begin with. Without it they are paths from the design's file, as before, which a browser may misread where another stylesheet uses the design's values. (ADR 0100)
 
 ### Security

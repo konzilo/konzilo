@@ -18,16 +18,21 @@ const GAP = String.raw`(?:\s|${COMMENT}|//[^\n]*\n)*`;
 const NAME = String.raw`(?<former>${FORMER}(?:/[^"'\x60\s)]*)?)`;
 // An import of the package or of a part of it: a statement, `import()`, `require()`, `resolve()` and CSS's
 // `@import`, with `url()` too, wherever in the file it stands and over as many lines as it is written.
-// A comment and a string are read past whole, as an import within one is none. An address's `//` begins
-// no comment, and an apostrophe within a word no string.
+// A comment, a string and a regular expression are read past whole, as an import within one is none; so is
+// a template string but for the code in it (importsIn()). An address's `//` begins no comment, an
+// apostrophe within a word no string, and a `/` after a value no regular expression.
 const READ = new RegExp([
   COMMENT,
   String.raw`<!--[\s\S]*?-->`,
   String.raw`(?<!:)//[^\n]*`,
-  String.raw`(?:(?<!\w)|(?<=\b(?:from|import)))(?<text>["'\x60])(?:\\.|(?!\k<text>)[^\\\n])*\k<text>`,
+  String.raw`(?:(?<!\w)|(?<=\b(?:from|import)))(?<text>["'])(?:\\.|(?!\k<text>)[^\\\n])*\k<text>`,
+  String.raw`(?<=(?:^|[=(,:;!&|?{[]|\breturn)[ \t]*)/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+/`,
   String.raw`\bimport\s+url\(\s*(?<around>["']?)${NAME}\k<around>\s*\)`,
   String.raw`\b(?:from|import|require|resolve)${GAP}(?:\(${GAP})?(?<quote>["'\x60])${NAME}\k<quote>`,
-].join('|'), 'dg');
+  '[\x60{}]',
+].join('|'), 'dgm');
+// A template string's own text, on its line, up to its end or to the code that `${` begins.
+const TEMPLATE = /(?:\\.|[^\x60\\$\n]+|\$(?!\{))*(?<ends>\x60|\$\{)?/y;
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -53,7 +58,25 @@ function importsIn(text) {
   const found = [];
   let line = 1;
   let read = 0;
-  for (const { groups, indices } of text.matchAll(READ)) {
+  // The template strings whose code is being read, each by how many braces are open in it.
+  const open = [];
+  // Reads past a template string's text from where the reader stands. One that does not end on its line is
+  // read as code, since a lone ` in a text of the site's begins none.
+  const pastText = () => {
+    TEMPLATE.lastIndex = READ.lastIndex;
+    const { ends } = TEMPLATE.exec(text).groups;
+    if (ends !== undefined) READ.lastIndex = TEMPLATE.lastIndex;
+    if (ends === '${') open.push(0);
+  };
+  READ.lastIndex = 0;
+  for (let match = READ.exec(text); match !== null; match = READ.exec(text)) {
+    const { 0: mark, groups, indices } = match;
+    if (mark === '`') pastText();
+    else if (mark === '{' && open.length > 0) open[open.length - 1] += 1;
+    else if (mark === '}' && open.length > 0 && (open[open.length - 1] -= 1) < 0) {
+      open.pop();
+      pastText();
+    }
     if (groups.former === undefined) continue;
     const [at] = indices.groups.former;
     line += text.slice(read, at).split('\n').length - 1;
