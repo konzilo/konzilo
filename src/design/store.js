@@ -369,8 +369,8 @@ export function designStore({ forgejo, repository, token, known, images: widths 
   // One commit of `wanted`, each file's new bytes by its path, null for one to remove, against the
   // versions that were read, `versions`, a file there as it is wanted left alone, and of `marks`, files
   // that are no change by themselves, which come only with one, or where the save is `even` so. Gives
-  // `{ commit }`, null where there was nothing to save, or the status of an answer that may be
-  // another save's coming first.
+  // `{ commit }`, null where there was nothing to save, or `{ turned }`, Forgejo's answer where it
+  // turned the save away.
   const save = async (wanted, versions, about, { marks = new Map(), even = false } = {}) => {
     const files = [];
     const add = ([path, bytes]) => {
@@ -384,12 +384,7 @@ export function designStore({ forgejo, repository, token, known, images: widths 
     if (files.length === 0 && !even) return { commit: null };
     for (const one of marks) add(one);
     const answer = await asked('/contents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: Readable.from(savedAs(files, about), { objectMode: false }), duplex: 'half' });
-    if (answer.ok) return { commit: await savedCommit(answer) };
-    const said = await answer.json().catch(() => null);
-    // Another push that moved the branch while Forgejo made this one, which it answers with 403, as it
-    // does an account that may not save.
-    const cameFirst = answer.status === 403 && String(said?.message).startsWith('PushRejected ');
-    return { status: cameFirst ? 409 : answer.status };
+    return answer.ok ? { commit: await savedCommit(answer) } : { turned: answer };
   };
 
   // Whether the commit holds each of `files` as it is here.
@@ -426,12 +421,12 @@ export function designStore({ forgejo, repository, token, known, images: widths 
           if (await found(`/contents/${encodedPath(path)}?ref=${encodeURIComponent(source.ref)}`) === null) wanted.set(path, bytes);
         }
       }
-      const { commit, status } = await save(wanted, versions, about, { marks, even });
-      if (status === undefined && (commit === null || await holdsAll(commit, files))) return { commit, images: changed };
-      // A file gone since it was read is another save that came first, as a version out of date is, and so is
-      // one that was as the design has it and is no more, though Forgejo then takes the save beside it.
-      if (!await saveAgain([undefined, 404].includes(status) ? 409 : status, tried, pause)) {
-        throw new Error(status === undefined ? 'Somebody else changed the design at each save of it' : `Forgejo answered ${status} to the save of the design`);
+      const { commit, turned } = await save(wanted, versions, about, { marks, even });
+      if (turned === undefined && (commit === null || await holdsAll(commit, files))) return { commit, images: changed };
+      // A file that was as the design has it as it was read may be another's now, which Forgejo is not told
+      // of and takes the save beside. So that is another save that came first too.
+      if (!await saveAgain(turned ?? new Response(null, { status: 409 }), tried, pause)) {
+        throw new Error(turned === undefined ? 'Somebody else changed the design at each save of it' : `Forgejo answered ${turned.status} to the save of the design`);
       }
     }
   };

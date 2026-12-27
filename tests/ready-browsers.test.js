@@ -35,7 +35,7 @@ describe('the guided script for the installed browsers', () => {
         if [ "$(wc -l < "$file")" -gt 1 ]; then tail -n +2 "$file" > "$file.next"; mv "$file.next" "$file"; fi
       fi
       printf '%b\\n' "$3 1.0: $answer"
-      case "$answer" in ready) exit 0;; waits*) exit 2;; *) exit 1;; esac`);
+      case "$answer" in ready*) exit 0;; waits*) exit 2;; *) exit 1;; esac`);
     for (const name of ['xdg-open', 'wslview', 'explorer.exe', 'open']) standIn(name, 'echo "open $*" >> "$FOLDER/ran"');
     standIn('sudo', 'echo "sudo $*" >> "$FOLDER/ran"');
   });
@@ -76,6 +76,16 @@ describe('the guided script for the installed browsers', () => {
     assert.deepEqual([status, ran], [2, ['open https://www.google.com/chrome/', 'sudo safaridriver --enable']]);
     assert.match(said, /under Developer.*Allow remote automation/s);
     assert.match(said, /Still to be done:\n.*Google Chrome.*\n.*Safari/);
+  });
+
+  test('gives Google Chrome for Testing as the other way where Google Chrome is missing, and takes it for ready', () => {
+    answers('chrome', INSTALL, 'ready, in place of Google Chrome, which is not installed');
+    answers('firefox', INSTALL, 'ready');
+    const { status, said } = run();
+    assert.equal(status, 0, said);
+    assert.equal(said.match(/npx @puppeteer\/browsers install chrome@stable --path ~\/\.cache\/puppeteer/g).length, 1, 'said of Chrome alone');
+    assert.match(said, /ready, in place of Google Chrome, which is not installed/);
+    assert.match(said, /All three browsers are ready/);
   });
 
   test('opens Safari only once it has said so and the person has gone on, and gives that leave for Safari alone', () => {

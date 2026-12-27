@@ -3,6 +3,9 @@
 // Chrome, Firefox and Safari, as people have them, which no engine of Playwright's own is
 // (ADR 0014). It is run at each release (docs/agents/release.md), and is no part of the gate.
 //
+// Where Google Chrome is not installed, `chrome` is the newest Google Chrome for Testing in the usual
+// places (acceptance/installed/browsers.js), and the run says so, and what that leaves unproved.
+//
 //   npm run browsers                          each of them, against a site of its own in Compose
 //   npm run browsers -- firefox safari        those named
 //   npm run browsers -- --ready [<browser>…]  only whether each can be driven, with no site
@@ -69,13 +72,15 @@ await report({ turn: true });
 const inEach = async (work) => {
   const results = [];
   for (const one of named) {
-    const { name, ...browser } = BROWSERS[one];
-    const found = foundAt(BROWSERS[one]);
-    const result = { name, version: found?.version ?? null, ...(browser.but ? { but: browser.but } : {}) };
+    const browser = BROWSERS[one];
+    const found = foundAt(browser);
+    // What a browser that is only looked at leaves unproved is what it stands in for.
+    const { name, but } = { ...browser, ...(ready ? { but: undefined } : {}), ...found };
+    const result = { name, version: found?.version ?? null, ...(but ? { but } : {}) };
     const from = performance.now();
     try {
       if (!found) throw new Waiting('it to be installed');
-      say(`${name} ${found.version}`);
+      say(`${name} ${found.version}${found.name ? `, at ${found.app}` : ''}`);
       await work({ ...browser, one }, found.app);
       result.outcome = 'passed';
     } catch (error) {
@@ -91,7 +96,7 @@ const inEach = async (work) => {
 
 if (ready) {
   const readyNow = await inEach((browser, app) => browser.ready(app, say));
-  for (const { name, version, outcome, why } of readyNow) console.log(`${name}${version ? ` ${version}` : ''}: ${outcome === 'passed' ? 'ready' : `${outcome === 'waits' ? 'waits for ' : ''}${why}`}`);
+  for (const { name, version, outcome, why, but } of readyNow) console.log(`${name}${version ? ` ${version}` : ''}: ${outcome === 'passed' ? `ready${but ? `, ${but}` : ''}` : `${outcome === 'waits' ? 'waits for ' : ''}${why}`}`);
   process.exit(statusOf(readyNow));
 }
 

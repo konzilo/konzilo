@@ -8,7 +8,7 @@
 import { UsageError } from '../archive/command.js';
 import { ejectTemplates } from '../built-in-templates.js';
 import { develop } from './develop.js';
-import { checkedSite, composeOn, down, up } from './local-copy.js';
+import { checkedSite, compose, composeOn, down, up } from './local-copy.js';
 import { MAJOR_FORM } from '../launcher/pick.js';
 import { MAJOR } from '../launcher/site.js';
 import { nameRefused, newSite } from './new-site.js';
@@ -170,7 +170,7 @@ export async function developerCommand(command, args, { folder, site = folder, r
     return develop(command, args, { folder, site, env, say, log });
   } else if (command === 'compose') {
     if (args.length === 0) throw new UsageError('compose takes a command of docker compose, such as ps');
-    return composeOn(checkedSite(site, command), args, env);
+    return compose(site, args, { env, log });
   }
   return 0;
 }

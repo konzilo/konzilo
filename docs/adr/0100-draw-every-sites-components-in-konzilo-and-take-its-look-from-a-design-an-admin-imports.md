@@ -106,7 +106,7 @@ Thomas left the division into two repositories to the agent, who chose to keep t
   - ***Use the previous design*** says which design comes back and which it replaces, and is held to the one the page showed, so that no design another Admin has imported meanwhile is lost.
   - **The site settings** say beside the logo and the icon that an import may replace them.
 - **The logo and the icon are the site's content.** The logo has a form for dark backgrounds, a setting of its own. An import puts the design's into the site's settings. An Admin changes them in the editor, and an export carries those that stand. The colours, typefaces, spacing and the components' settings are the design's, and change only by an import.
-- **The default design is the demo's.** Konzilo carries it and its typefaces alone: Mona Sans, Mona Sans Mono, and STIX Two Math for formulas. A new site has it, with the demo's mark, without its words, as its logo until an Admin chooses one. The demo holds no design of its own.
+- **The default design is the demo's.** Konzilo carries it and its typefaces alone: Mona Sans, Mona Sans Mono, and STIX Two Math for formulas. A new site has it, with the demo's mark, without its words, as its logo until an Admin chooses one. The demo holds no design of its own. A design made from the default one is its maker's, to keep private or sell ([ADR 0058](0058-leave-a-sites-content-and-look-outside-the-license-by-a-site-exception.md)).
 - **The names of the values and the settings are part of Konzilo's public API** (ADR 0011).
   - A new one with a default is a minor release. One removed or renamed is a major.
   - A design made for a major keeps its look through every minor of it.

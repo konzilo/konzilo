@@ -6,8 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- For a developer: `konzilo up`, `konzilo dev`, `konzilo build` and an update name each package a site depends on that is made for `@kntnt/konzilo`, the name Konzilo's package had, as the site's `package-lock.json` says. It is a warning, which stops nothing by itself, but what such a package imports by that name is not there. (ADR 0011)
+- For a developer: [the guide](compose/README.md#where-a-releases-files-lie) says where a release's files lie on the computer, which a site's own scripts may count on within a major, below 1.0.0 a minor; where the public key is that a release's signatures are checked against; and how to run a script that needs both Konzilo and a browser. (ADR 0011)
+
+### Changed
+
+- Whoever makes a design from Konzilo's default design may keep it private, license it on any terms or sell it, whether it is written by hand, exported from a site or made in Konzilo Design. Konzilo's license asks nothing of it. The typefaces in the default design are the work of others, and keep their own license. [The site exception](SITE-EXCEPTION.md) says so in its version 2. (ADR 0058)
+
 ### Fixed
 
+- In a site's folder with no `.env`, as one that `konzilo new-site` did not make, `konzilo up` and Konzilo's other commands say that the site lacks its settings and how to get them. They said that the folder held no site. Where only `local-secrets/` is missing, or a file in it that the local copy takes, `konzilo up` starts nothing and says the same of that. It started Docker Compose, which named a path and nothing more. (ADR 0011)
+- A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
+- Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
 - The *Design* page says that visitors see the site's design also where one Admin imported it and another then changed it by Git. A design counts as from whoever made the newest of the changes it consists of. (ADR 0100)
 - An import of a design is made again where somebody else changed the design in the same moment, so that what is saved is the design that was imported. (ADR 0100)
 - What refuses a setting of one of Konzilo's components names its values as the menu does, such as *Information*, *Success*, *Warning* and *Error*, with the word the file has beside each. (ADR 0100)
