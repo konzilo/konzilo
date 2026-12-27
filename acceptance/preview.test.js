@@ -1328,7 +1328,7 @@ describe('the live preview', () => {
             }
           };
           await untilMet(0, 'the page was never drawn', ({ drawn }) => drawn === ARTICLE_TITLE);
-          await page.waitForTimeout(2000);
+          await page.waitForTimeout(2000); // for the draft the pane sends on opening to have the page drawn again
           const title = page.getByRole('textbox', { name: 'Main headline', exact: true });
 
           // Written, a pause, some more, and no more than that.
@@ -1342,7 +1342,7 @@ describe('the live preview', () => {
           await sent;
           await title.fill('Words written last');
           await untilMet(from, 'the last words were never shown', ({ drawn }) => drawn === 'Words written last');
-          await page.waitForTimeout(3000);
+          await page.waitForTimeout(3000); // for the page to be drawn once more, should it be, which nothing tells of
           assert.equal(trail.findLast(({ drawn }) => drawn !== undefined).drawn, 'Words written last');
           assert.ok(met(from, ({ status }) => status !== undefined) <= 3, `the page went round: ${JSON.stringify(trail.slice(from))}`);
 
@@ -1350,7 +1350,7 @@ describe('the live preview', () => {
           const then = trail.length;
           await title.fill('Words written after a while');
           await untilMet(then, 'the words were never shown', ({ drawn }) => drawn === 'Words written after a while');
-          await page.waitForTimeout(3000);
+          await page.waitForTimeout(3000); // for the page to be drawn once more, should it be, which nothing tells of
           assert.equal(met(then, ({ status }) => status !== undefined), 1, `drawn once: ${JSON.stringify(trail.slice(then))}`);
           assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
         } finally {
