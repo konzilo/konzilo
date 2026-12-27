@@ -4,37 +4,43 @@
 //   <Card
 //     image={office.data.image} eyebrow="Head office" heading={office.data.title} text="By the canal."
 //     contacts={[{ address: ['12 Canal Street', 'Leeds LS1 4AP'] }, { telephone: '+44 113 496 0000' }, { email: 'leeds@example.com' }]}
-//     actions={[{ label: 'Book a visit', href: '/visit/' }]}
+//     actions={[{ label: 'Book a visit to Leeds', href: '/visit/' }]}
 //   />
 //
-// - `image`, `{ src, alt }` as a post's featured image is, or none; `src` is an image Astro imports, or an address.
-// - `eyebrow`, the line over the heading; `heading`, with its `level`, 3 by default, and its `headingId`, made from its
-//   words by default, and none where it is empty.
-// - `text`, a line of text, or a list of them, each a paragraph. The slot holds HTML that stands under them.
-// - `contacts`, each `{ telephone }`, `{ email }` or `{ address }`, the last a text or a list of its lines, drawn with an
-//   icon. A number and an address for mail are links by themselves; `href` leads a contact somewhere else, such as a
-//   postal address to a map; and `note` stands after it.
+// - `image`, `{ src, alt }` as a post's featured image is, or none; `src` is an image Astro imports, or an address. Its
+//   widths are the design's, so on a page with neither a designPage() nor a <Body> a card with an image throws, where a
+//   grid goes on without the sizes.
+// - `eyebrow`, the line over the heading; `heading`, with its `level`, 3 by default, and its `headingId`, none by
+//   default, since several cards of a page may have one heading.
+// - `text`, a line of text, or a list of them, each a paragraph, in which a line break is a space. The slot holds HTML
+//   that stands under them.
+// - `contacts`, each `{ telephone }`, `{ email }` or `{ address }`, the last a text with its line breaks or a list of its
+//   lines, drawn with an icon. A number and an address for mail are links by themselves; `href` leads a contact somewhere
+//   else, such as a postal address to a map; and `note` stands after it.
 // - `actions`, each `{ label, href, main }`, as Actions takes its links.
-// - `href`, where the card leads as a whole. With another link in it, only its heading leads there.
+// - `href`, where the card leads as a whole, by its heading, which it needs. With another link or control in the card,
+//   its heading alone leads there.
 // - `post`, a post of the site, `{ entry, url }` as a presentation and relatedPosts() are given one, for the card the
 //   core draws of it. Whatever else is given stands in place of the post's own.
 //
-// What is left out or empty is not drawn. Any attribute besides goes on the card's <article>.
+// What is left out or empty is not drawn, and a card with nothing in it writes nothing. An address a browser would run as
+// code is none, and the build warns of it. A card's ground is the design's, so it takes no `surface`. Any attribute
+// besides goes on the card's <article>.
 import { getEntry } from 'astro:content';
 import { getImage } from 'astro:assets';
-import { contextOf } from '../../design/render/context.js';
+import { contextOf, warnerOf } from '../../design/render/context.js';
 import { siteCard } from '../../design/render/parts.js';
 import { cardPictureOf, postPicture, teaserImageOf, teaserOf } from '../../design/render/teasers.js';
 
 const { post } = Astro.props;
 const own = post ? await teaserOf(post, { getEntry, pictured: false }) : {};
 const {
-  post: _, image = post && teaserImageOf(post.entry), eyebrow = own.label, heading = own.headline, headingId = post ? '' : undefined,
-  text = own.text, href = own.href, ...props
+  post: _, image = post && teaserImageOf(post.entry), eyebrow = own.label, heading = own.headline, text = own.text,
+  href = own.href, ...props
 } = Astro.props;
 if (Astro.props.image?.src && image.alt === undefined) throw new TypeError('A card\'s image needs its alternative text, `alt`, empty where it only decorates.');
 // The widths of a picture are the design's, which the page's context holds.
 const picture = image?.src ? await postPicture(image, cardPictureOf(contextOf(Astro).design, image), getImage) : null;
 const html = String((await Astro.slots.render('default')) ?? '');
 ---
-<Fragment set:html={siteCard({ ...props, eyebrow, heading, headingId, text, href, picture, html })} />
+<Fragment set:html={siteCard({ ...props, eyebrow, heading, text, href, picture, html }, warnerOf(Astro))} />

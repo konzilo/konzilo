@@ -1,9 +1,11 @@
 ---
 // Actions, as :::list{type="actions"} draws them, from links a template has: `links`, each { label, href, main }, the
 // first the main action unless one says `main` itself; `label`, the list's own label. A link without its words or its
-// address is left out, and no link writes nothing.
+// address is left out, and so is one whose address a browser would run as code, which the build warns of. No link writes
+// nothing.
+import { warnerOf } from '../../design/render/context.js';
 import { actionsList } from '../../design/render/parts.js';
 
-const { links = [], label } = Astro.props;
+const { links, label } = Astro.props;
 ---
-<Fragment set:html={actionsList(links, { label })} />
+<Fragment set:html={actionsList(links, { label, warn: warnerOf(Astro) })} />

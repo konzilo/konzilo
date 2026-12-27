@@ -3,13 +3,13 @@
 // browser's own: a modal dialog, opened by a button's `command`, and a popover, with no script.
 
 import { iconHtml } from '../directives/icons.js';
-import { escapeText, tag, voidTag } from '../render/html.js';
+import { escapeText, headingName, tag, voidTag } from '../render/html.js';
 import { headerWords } from '../words.js';
 import { arrangementGroups, givingWaySteps } from './header.js';
 import { FETCH, polyfillScript } from './scripts.js';
 
 const link = (item, ...content) => tag('a', { href: item.href, 'aria-current': item.current ? 'page' : undefined }, ...content);
-const headingTag = (level) => `h${level}`;
+const headingTag = (level) => headingName(level, 2);
 
 // A button of the design's: a link where it is given `href`, and else a <button>.
 function button({ href, variant = 'filled', icon, type = 'button', class: className, ...attributes }, ...content) {
@@ -145,10 +145,12 @@ const TIMELINE_LACKING = 'const follows = () => { const host = document.createEl
 export function headerHtml(props, { above = '', below = '', fit, scrollTimeline, scrollState } = {}) {
   const {
     identity, arrangement = 'A', attachment = 'flow', start = 'below', autohide = false, surface = 'page', translucent = false,
-    menu = [], linkMenu = false, menuButton = false, languages = [], search, cta, level = 2, numbered = false, menuAbove = true, menuBelow = true,
+    menu = [], linkMenu = false, menuButton = false, languages = [], search, cta: action, level = 2, numbered = false, menuAbove = true, menuBelow = true,
     skipTo = '#content', words: given, id = 'konzilo-header', class: className, ...attributes
   } = props;
   const words = { ...headerWords(), ...given };
+  // One with no address opens its dialog, and with neither it is none.
+  const cta = action?.href ? action : action?.dialog ? { ...action, href: undefined } : undefined;
   // Where the header starts and whether it slides away are a sticky header's only.
   const sticky = attachment === 'sticky';
   const slides = sticky && autohide;

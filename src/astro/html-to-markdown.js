@@ -119,6 +119,8 @@ function codeSpan(text) {
 }
 
 const plainText = (node) => (node.type === 'text' ? node.value : (node.children ?? []).map(plainText).join(''));
+// Text on one line, each run of white space a space.
+const onOneLine = (text) => text.replace(/\s+/g, ' ').trim();
 
 // Inline nodes as Markdown, without a line break at either end.
 function inline(nodes, base) {
@@ -271,7 +273,7 @@ function blocks(nodes, base) {
     if (!isElement(node) || isLeftOut(node)) continue;
     const { tagName } = node;
     if (Object.hasOwn(HEADINGS, tagName)) {
-      const text = inline(node.children ?? [], base).trim();
+      const text = headingText(node, base);
       if (text !== '') out.push(`${'#'.repeat(HEADINGS[tagName])} ${text}`);
     } else if (tagName === 'p') {
       const text = inline(node.children ?? [], base).trim();
@@ -302,6 +304,11 @@ function blocks(nodes, base) {
   return out;
 }
 
+// A heading's words as Markdown, on the one line a heading there is, a line break in it a space.
+const headingText = (node, base) => inline(node.children ?? [], base).trim().replace(/\s*\n\s*/g, ' ');
+// The same words without any mark, to hold against a page's title.
+const saidBy = (node) => (node.type === 'text' ? node.value : node.tagName === 'br' ? ' ' : (node.children ?? []).map(saidBy).join(''));
+
 // Whether a node holds text of its own, where a picture's words are none.
 const holdsText = (node) => (node.type === 'text' ? node.value.trim() !== '' : (node.children ?? []).some(holdsText));
 
@@ -309,35 +316,39 @@ const holdsText = (node) => (node.type === 'text' ? node.value.trim() !== '' : (
 const isHeroTitle = (node) => node.tagName === 'p' && classesOf(node).includes('kz-heading-group-heading');
 
 // The words that head the page, taken out of its main content, `main`, so that the Markdown has one
-// heading of the first level: those of the hero's where the H1 stands under it, else of the page's
-// first H1 with words, or '' where it has neither. Any other H1 is then of the second level.
-function headingTaken(main, base) {
+// heading of the first level: those of the hero's where the H1 stands under it; else of the H1 with
+// the words of the page's `title`; else of its one H1 with words; or '', as on a page with several,
+// each the heading of an article in a list. Any other H1 is then of the second level.
+function headingTaken(main, base, title) {
   const found = [];
   const look = (node) => {
     for (const child of node.children ?? []) {
       if (!isElement(child) || isLeftOut(child)) continue;
-      if (child.tagName === 'h1' || isHeroTitle(child)) found.push(child);
+      if (child.tagName === 'h1' || isHeroTitle(child)) found.push({ node: child, words: holdsText(child) ? headingText(child, base) : '' });
       else look(child);
     }
   };
   look(main);
-  const wordsOf = (node) => (holdsText(node) ? inline(node.children, base).trim() : '');
-  const words = found.filter(isHeroTitle).concat(found).map(wordsOf).find((one) => one !== '') ?? '';
-  for (const node of found) {
-    if (words !== '' && wordsOf(node) === words) node.children = [];
-    else if (node.tagName === 'h1') node.tagName = 'h2';
+  const headings = found.filter((heading) => heading.words !== '');
+  const several = new Set(headings.map((heading) => heading.words)).size > 1;
+  const { words = '' } = headings.find(({ node }) => isHeroTitle(node))
+    ?? headings.find(({ node }) => onOneLine(saidBy(node)) === onOneLine(title))
+    ?? (several ? undefined : headings[0]) ?? {};
+  for (const heading of found) {
+    if (words !== '' && heading.words === words) heading.node.children = [];
+    else if (heading.node.tagName === 'h1') heading.node.tagName = 'h2';
   }
   return words;
 }
 
 // A page's Markdown: { markdown }, or { problem }, why it has none. `html` is
 // the whole page; `url`, its canonical address; `title`, its title, which heads
-// the body where the page has no heading of the first level itself; `front`,
+// the body where no heading of the page's own does (headingTaken()); `front`,
 // the front matter as the build wrote it.
 export function pageMarkdown({ html, url, title = '', front = '' }) {
   const { node, problem } = mainOf(htmlToHast(html));
   if (problem) return { problem };
-  const words = headingTaken(node, url) || escapedText(title.replace(/\s+/g, ' ').trim());
+  const words = headingTaken(node, url, title) || escapedText(onOneLine(title));
   const whole = [words === '' ? '' : `# ${words}`, ...blocks(node.children ?? [], url)].join('\n\n').trim();
   return { markdown: `${front}\n${whole === '' ? '' : `${whole}\n`}` };
 }

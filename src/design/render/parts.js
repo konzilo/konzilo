@@ -18,6 +18,8 @@
 import { DECK_LINE, headedLayout, sectionLayout, sectionParts } from '../../format/konzilo-components/section.js';
 import { BUILT_IN_TAXONOMIES } from '../../format/built-in-types.js';
 import { heroBand, heroHtml } from './hero.js';
+import { addressOf, inQuotes } from './addresses.js';
+import { warnInConsole } from './context.js';
 import { contactOf } from '../directives/cards.js';
 import { surfaceOf } from '../directives/surfaces.js';
 import { escapeText, headingName, tag, voidTag } from './html.js';
@@ -241,8 +243,9 @@ export const headingIdOf = (text) => String(text ?? '').toLowerCase().trim().rep
  * @param {{ label: string, href: string, main?: boolean }[]} [options.actions]
  * @param {string} [options.body] The body's HTML, as Astro drew the template's slot.
  * @param {object} [ctx] The page's context, by whose design its pictures take the sizes of where the section draws them.
+ * @param {(message: string) => void} [warn] Where it says what it could not draw as written; the context's by default.
  */
-export function section({ surface, anchor, align, eyebrow, heading, level = 2, headingId, deck, actions = [], body = '' } = {}, ctx = undefined) {
+export function section({ surface, anchor, align, eyebrow, heading, level, headingId, deck, actions, body = '' } = {}, ctx = undefined, warn = ctx?.warn) {
   const blocks = [];
   for (const words of [].concat(eyebrow ?? []).filter(Boolean)) {
     blocks.push({ kind: 'eyebrow', plain: tag('p', { 'data-konzilo-type': 'label' }, escapeText(words)), head: () => tag('p', eyebrowLook(), escapeText(words)) });
@@ -250,13 +253,13 @@ export function section({ surface, anchor, align, eyebrow, heading, level = 2, h
   if (heading) {
     const own = headingId ?? headingIdOf(heading);
     const id = own && own !== anchor ? own : undefined;
-    const name = headingName(Number(level) || 2);
+    const name = headingName(level, 2);
     blocks.push({ kind: 'heading', plain: tag(name, { id }, escapeText(heading)), head: () => tag(name, { ...headingLook('heading-2'), id }, escapeText(heading)) });
   }
   if (deck) {
     blocks.push({ kind: 'paragraph', text: textOfHtml(deck), plain: tag('p', {}, deck), head: ({ long }) => tag('p', deckLook(long), deck) });
   }
-  const links = actionsList(actions);
+  const links = actionsList(actions, { warn });
   if (links) blocks.push({ kind: 'actions', plain: links });
   blocks.push(...blocksOfHtml(withTableRuns(body)));
   return sectionFrom(blocks, { surface, anchor, align, ctx });
@@ -265,12 +268,14 @@ export function section({ surface, anchor, align, eyebrow, heading, level = 2, h
 /**
  * Actions from links, as `:::list{type="actions"}` draws them: each a link, the main one a filled button and a link to
  * a service the design knows its icon; nothing for no link. The first link is the main action unless a link says `main`
- * itself; one without its words or its address is left out.
+ * itself; one without its words or its address is left out, and so is one whose address a browser would run as code,
+ * which `warn` tells.
  * @param {{ label: string, href: string, main?: boolean }[]} links
- * @param {{ label?: string }} [options] The list's label, written before it.
+ * @param {{ label?: string, warn?: (message: string) => void }} [options] `label`, the list's, written before it.
  */
-export function actionsList(links = [], { label } = {}) {
-  const given = links.filter((link) => link?.label && link?.href);
+export function actionsList(links, { label, warn = warnInConsole } = {}) {
+  const given = (links ?? []).filter((link) => link?.label && link.href)
+    .map((link) => ({ ...link, href: addressOf(link.href, `the action ${inQuotes(link.label)}`, warn) })).filter((link) => link.href);
   if (given.length === 0) return '';
   const flagged = given.some((link) => typeof link.main === 'boolean');
   return (label ? tag('p', { 'data-konzilo-type': 'label' }, escapeText(label)) : '') + actionsRow(given.map((link, at) => tag('li', {}, actionLink({ href: link.href, words: link.label, main: flagged ? link.main === true : at === 0 }))));
@@ -313,42 +318,57 @@ export const smallPrint = (html) => (String(html ?? '').trim() ? tag('p', { clas
 
 /**
  * A card a template writes, with the markup the core's own cards have: those of a post list, and of a :::cards in a body.
- * One with an `href`, and no other link in it, leads there as a whole, on the plate the design gives such a card.
+ * One with an `href`, and no other link or control in it, leads there as a whole, on the plate the design gives such a
+ * card. What the template hands it may be a post's field, so what is empty is left out, and a card with nothing in it is
+ * the empty text.
  * @param {object} options
  * @param {{ src: string, alt: string } | null} [options.picture] Its picture, as postPicture() makes it.
  * @param {string | string[]} [options.eyebrow] @param {string} [options.heading]
  * @param {number} [options.level] The heading's level, 3 by default; its look is a card's heading's whatever it is.
- * @param {string} [options.headingId] The heading's id, made from its words by default, as a body's heading's is.
+ * @param {string} [options.headingId] The heading's id; none by default, since several cards of a page may have one
+ *   heading.
  * @param {string} [options.href] Where the card leads.
  * @param {string | string[]} [options.text] Its lines of text, each a paragraph.
  * @param {string} [options.html] HTML that stands under them, as Astro drew the template's slot.
- * @param {{ telephone?: string, email?: string, address?: string | string[], href?: string, note?: string }[]} [options.contacts]
- *   Each one of the three, the address with its line breaks or as its lines; `href`, where it leads, for a number or an address for mail made from
- *   its words by default; and `note`, words after it.
+ * @param {object[]} [options.contacts] Each as contactsGiven() reads it.
  * @param {{ label: string, href: string, main?: boolean }[]} [options.actions] As actionsList() takes them.
+ * @param {(message: string) => void} [warn] Where it says what it could not draw as written.
  */
-export function siteCard({ picture = null, eyebrow, heading, level = 3, headingId, href, text, html = '', contacts = [], actions = [], ...attributes } = {}) {
-  const words = escapeText(heading ?? '');
-  const met = contacts.map(contactGiven).filter(Boolean);
+export function siteCard({ picture, eyebrow, heading, level, headingId, href, text, html, contacts, actions, surface, variant, ...attributes } = {}, warn = warnInConsole) {
+  const [title] = lines(heading);
+  const named = title === undefined ? 'a card with no heading' : `the card ${inQuotes(title)}`;
+  for (const [name, value] of Object.entries({ surface, variant })) {
+    if (value !== undefined) warn(`${named} was given the ${name} ${inQuotes(value)}, and a card of a template's takes no ${name}: the design says how a card is drawn`);
+  }
+  const met = (contacts ?? []).filter(Boolean).flatMap((contact) => contactsGiven(contact, named, warn));
   const held = [
     lines(text).map((line) => cardText(escapeText(line))),
-    cardParagraphs(String(html).trim()),
+    cardParagraphs(String(html ?? '').trim()),
     met.length ? cardContacts(met.map((contact) => cardContact(contact))) : '',
-    actionsList(actions),
+    actionsList(actions, { warn }),
   ].flat().join('');
-  // A link in any other part of the card keeps it from being one as a whole.
-  const whole = Boolean(href && heading) && !allElements(held).some((element) => element.name === 'a');
+  const image = picture && addressOf(picture.src, `the picture of ${named}`, warn) ? cardPicture(picture) : null;
+  const eyebrows = lines(eyebrow).map((line) => ({ html: escapeText(line) }));
+  const to = addressOf(href, named, warn);
+  if (to && title === undefined) warn(`a card leads to ${inQuotes(to)} and has no heading, which would hold its link: it is drawn without the link`);
+  if (!image && eyebrows.length === 0 && title === undefined && held === '') return '';
+  // What a visitor can press in any other part of the card keeps it from being a link as a whole, which would lie over it.
+  const whole = Boolean(to && title) && !allElements(held).some((element) => PRESSED.has(element.name));
+  const words = escapeText(title ?? '');
   return card({
-    picture: cardPicture(picture),
-    eyebrows: lines(eyebrow).map((line) => ({ html: escapeText(line) })),
-    heading: heading ? {
-      name: headingName(Number(level) || 3),
-      attributes: { id: (headingId ?? headingIdOf(heading)) || undefined },
-      html: whole ? cardLink(href, words) : href ? tag('a', { href }, words) : words,
-    } : undefined,
+    picture: image,
+    eyebrows,
+    heading: title === undefined ? undefined : {
+      name: headingName(level, 3),
+      attributes: { id: headingId || undefined },
+      html: whole ? cardLink(to, words) : to ? tag('a', { href: to }, words) : words,
+    },
     html: held,
   }, { surface: whole ? surfaceOf('link-card') : undefined, ...attributes });
 }
+
+// The elements a visitor presses, plays or writes in.
+const PRESSED = new Set(['a', 'button', 'summary', 'input', 'select', 'textarea', 'iframe', 'audio', 'video']);
 
 /**
  * A series of cards a template writes, its own and the core's side by side, laid out as every series of the core's, by
@@ -373,30 +393,58 @@ const cardParagraphs = (html) => topElements(html).filter((element) => element.n
 // A text a template gives, or several, those that hold something.
 const lines = (given) => [].concat(given ?? []).filter((line) => String(line ?? '').trim() !== '');
 
-// The address a telephone number is called at: its digits, after a + without the 0 in parentheses that is dialled only
-// within the country.
-const dialled = (number) => `tel:${number.replace(/^(\s*\+.*?)\(0\)/, '$1').replace(/[^\d+]/g, '')}`;
+// The most digits a telephone number has, its country's code among them (E.164).
+const MOST_DIGITS = 15;
+// The address a telephone number is called at: its digits, after a country's code without the 0 in parentheses that is
+// dialled only within the country. None for more digits than a number has, such as a field with two numbers in it.
+function dialled(number) {
+  const called = number.replace(/^(\s*(?:\+|00).*?)\(0\)/, '$1').replace(/[^\d+]/g, '');
+  return called.replace(/^(\+|00)/, '').length > MOST_DIGITS ? undefined : `tel:${called}`;
+}
+// The kinds of contact a template gives, by the name of each: how a card draws it, and where its words lead by themselves.
 const CONTACTS = Object.freeze({
-  telephone: { kind: 'phone', address: dialled },
-  email: { kind: 'email', address: (address) => `mailto:${address.trim()}` },
-  address: { kind: 'address' },
+  telephone: { kind: 'phone', leadsTo: dialled },
+  email: { kind: 'email', leadsTo: (address) => `mailto:${address.trim()}` },
+  address: { kind: 'address', leadsTo: () => undefined },
 });
 
-// A contact a template gives a card, as cardContact() takes one: a link to where it says, or, for a number or an address
-// for mail, to itself, and no link where its words are neither; null for one with no words.
-function contactGiven(contact) {
-  const { href: to, note, ...given } = contact;
-  const [name, ...more] = Object.keys(given);
-  if (more.length || !Object.hasOwn(CONTACTS, name ?? '')) throw new TypeError(`A card's contact is one of telephone, email and address, not ${[name, ...more].join(' and ')}: give each of them as a contact of its own.`);
-  const words = lines(given[name]).flatMap((line) => lines(String(line).split(/\r?\n/))).map((line) => line.trim());
+/**
+ * The contacts a template gives in one object, as cardContact() takes each: `telephone`, `email` or `address`, a text or
+ * its lines, a text with line breaks among them; `href`, where it leads, for a number or an address for mail to itself by
+ * default, and nowhere where its words are neither; and `note`, words after it. One with no words is left out. An object
+ * may hold several of the three, but not with an `href` or a `note`, which would say nothing of which it is for. A name
+ * a template writes wrong is refused, and what a field may hold never is, so that no editor can end a build.
+ * @param {{ telephone?: string, email?: string, address?: string | string[], href?: string, note?: string }} contact
+ * @param {string} named The card, as a warning names it.
+ * @param {(message: string) => void} warn
+ */
+function contactsGiven(contact, named, warn) {
+  const refused = (found) => new TypeError(`A card's contact is a \`telephone\`, an \`email\` or an \`address\`, with \`href\` and \`note\` beside it, and this one ${found}.`);
+  const leftOut = (what) => {
+    warn(`the contact ${what} of ${named} is no \`telephone\`, \`email\` or \`address\`: it is left out`);
+    return [];
+  };
+  if (typeof contact !== 'object') return leftOut(inQuotes(contact));
+  const { href, note, ...given } = contact;
+  const kinds = Object.keys(given);
+  const unknown = kinds.filter((name) => !Object.hasOwn(CONTACTS, name));
+  if (unknown.length) throw refused(`has ${unknown.map((name) => `\`${name}\``).join(' and ')}`);
+  if (kinds.length === 0) return note || href ? leftOut(note ? `with the note ${inQuotes(note)}` : `that leads to ${inQuotes(href)}`) : [];
+  if (kinds.length > 1 && kinds.length < Object.keys(contact).length) throw refused(`has ${kinds.map((name) => `\`${name}\``).join(' and ')}: give each a contact of its own`);
+  return kinds.map((name) => contactOfKind(name, given[name], { href, note }, named, warn)).filter(Boolean);
+}
+
+function contactOfKind(name, value, { href, note }, named, warn) {
+  const words = lines(value).flatMap((line) => lines(String(line).split(/\r?\n/))).map((line) => line.trim());
   if (words.length === 0) return null;
-  const { kind, address } = CONTACTS[name];
+  const { kind, leadsTo } = CONTACTS[name];
   const [text] = words;
-  const itself = address && words.length === 1 && contactOf(address(text), text) === kind ? address(text) : undefined;
-  const href = to || itself;
+  const own = words.length === 1 ? leadsTo(text) : undefined;
+  const itself = contactOf(own, text) === kind ? own : undefined;
+  const to = addressOf(href, `the contact ${inQuotes(text)} of ${named}`, warn) ?? itself;
   return {
     // Words that lead to no number or address for mail stand as lines do, a number among them in its own order (card.css).
-    kind, lines: !itself || contactOf(href, text) !== kind, link: href ? { href } : undefined,
+    kind, boxed: !itself || contactOf(to, text) !== kind, link: to ? { href: to } : undefined,
     html: kind === 'email' && itself ? breakable(text) : words.map(escapeText).join('<br>'),
     note: note ? escapeText(note) : undefined,
   };
@@ -685,5 +733,5 @@ export function recommendedReading(ctx, { teasers = [], heading = ctx.words.reco
       tag('header', { class: 'kz-section-head' }, headingGroup({ heading: { name: 'h2', type: 'heading-2', html: escapeText(heading) } })),
       tag('div', { class: 'kz-section-body kz-body-text' },
         cardGrid(teasers.map((teaser) => teaserCard(teaser, { ground }))),
-        more ? actionsList([more]) : '')));
+        more ? actionsList([more], { warn: ctx.warn }) : '')));
 }
