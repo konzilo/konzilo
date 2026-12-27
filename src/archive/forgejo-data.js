@@ -24,6 +24,8 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import { giveInstancePassword } from '../forgejo-secrets/instance-password.js';
+import { finish, isUnfinished, keyOf } from '../forgejo-secrets/key.js';
+import { SECRET_KEY, settingsOf, valueWritten } from '../forgejo-secrets/settings.js';
 import { walk } from './files.js';
 import { git as gitIn } from './git.js';
 import { Refusal } from './refusal.js';
@@ -61,23 +63,6 @@ async function filesBelow(folder) {
   return found;
 }
 
-// The settings' `[section] KEY = value` lines, as Forgejo writes them, each value by its section and its
-// key, a NUL between.
-export function settingsOf(text) {
-  const values = {};
-  let section = '';
-  for (const line of text.split(/\r?\n/)) {
-    const named = /^\s*\[([^\]]+)\]\s*$/.exec(line);
-    if (named) {
-      section = named[1].trim();
-      continue;
-    }
-    const pair = /^\s*([^=;#\s][^=]*?)\s*=\s?(.*)$/.exec(line);
-    if (pair) values[`${section}\0${pair[1]}`] = pair[2].replace(/\s+$/, '');
-  }
-  return values;
-}
-
 // Where each part goes in `into`, its path in the archive, which `paths` gathers.
 const placer = (into, paths) => async (path) => {
   await mkdir(dirname(join(into, path)), { recursive: true });
@@ -88,15 +73,29 @@ const placer = (into, paths) => async (path) => {
 // Writes Forgejo's database, the file `database`, a copy of it that nothing else writes, into
 // `into` by `VACUUM INTO`, as `forgejo/forgejo.db`, and gives that path. A copy with a log beside
 // it is opened as a crash would leave it, so that SQLite takes in its log, the index of the log made
-// again from the log itself.
-export async function forgejoDatabase(database, into) {
+// again from the log itself. One taken while the site's key was being changed, or after that was
+// stopped, says so, and no Forgejo starts on it; what is written does not, since the archive holds the
+// key as forgejoKeys() gives it. `keysOf`: the volume whose keys go in beside it, or null where none do.
+export async function forgejoDatabase(database, into, { keysOf = null } = {}) {
   const paths = [];
+  const file = await placer(into, paths)('forgejo/forgejo.db');
   await rm(`${database}-shm`, { force: true });
   const opened = new DatabaseSync(database);
+  let unfinished;
   try {
-    opened.prepare('VACUUM INTO ?').run(await placer(into, paths)('forgejo/forgejo.db'));
+    unfinished = isUnfinished(opened);
+    if (unfinished && keysOf !== null && keyOf(keysOf) === '') throw new Refusal('Forgejo\'s data was being given a key of its own when that was stopped, and the key is gone, so nobody could sign in to a site made from it. Restore the site\'s latest backup');
+    opened.prepare('VACUUM INTO ?').run(file);
   } finally {
     opened.close();
+  }
+  if (unfinished) {
+    const written = new DatabaseSync(file);
+    try {
+      finish(written);
+    } finally {
+      written.close();
+    }
   }
   return paths;
 }
@@ -187,16 +186,19 @@ export async function forgejoObjects(volume, into, { verify = false, listed = nu
 }
 
 // Writes the keys Forgejo generated in its settings, and its OAuth signing key, from `volume` into
-// `into`, as a whole archive holds them, and gives their paths.
+// `into`, as a whole archive holds them, and gives their paths. The key it seals by is the one on its
+// way into the settings, where a change of it is not done, or was stopped (key.js).
 export async function forgejoKeys(volume, into) {
   const paths = [];
   const place = placer(into, paths);
+  const sealsBy = keyOf(volume);
   const settings = settingsOf(await readFile(join(volume, SETTINGS), 'utf8').catch(() => ''));
+  if (sealsBy !== '') settings[SECRET_KEY] = sealsBy;
   const lines = [];
   for (const [section, names] of Object.entries(FORGEJO_KEYS)) {
     const held = names.filter((name) => `${section}\0${name}` in settings);
     if (held.length === 0) continue;
-    lines.push(`[${section}]`, ...held.map((name) => `${name} = ${settings[`${section}\0${name}`]}`), '');
+    lines.push(`[${section}]`, ...held.map((name) => `${name} = ${valueWritten(settings[`${section}\0${name}`])}`), '');
   }
   if (lines.length > 0) await writeFile(await place('forgejo/keys/app.ini'), `${lines.join('\n')}\n`.replace(/\n\n$/, '\n'));
   if (await exists(join(volume, SIGNING_KEY))) await copyFile(join(volume, SIGNING_KEY), await place(`forgejo/keys/${SIGNING_KEY}`));
@@ -207,7 +209,7 @@ export async function forgejoKeys(volume, into) {
 // archive, and gives those paths. `keys`: whether its keys are taken, as a whole archive's are.
 export async function forgejoParts(raw, into, { keys }) {
   return [
-    ...await forgejoDatabase(join(raw, DATABASE), into),
+    ...await forgejoDatabase(join(raw, DATABASE), into, { keysOf: keys ? raw : null }),
     ...await forgejoRepositories(raw, into),
     ...await forgejoObjects(raw, into),
     ...(keys ? await forgejoKeys(raw, into) : []),

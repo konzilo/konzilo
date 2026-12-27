@@ -359,7 +359,7 @@ export async function collectParts({ into, work, collection, ofUpdate = false, h
         return !keeps.sameRepository(`forgejo/repositories/${repository}.bundle`, made?.repositories[repository], madeOf.repositories[repository]);
       });
       await forgejoBundles(folders.forgejo, into, changed, { work });
-      await forgejoDatabase(database, into);
+      await forgejoDatabase(database, into, { keysOf: whole ? folders.forgejo : null });
       await rm(database, { force: true });
       await forgejoObjects(folders.forgejo, into, { verify: true, listed: point.lfs.filter((path) => !keeps.sameObject(`forgejo/lfs/${path.replaceAll('/', '')}`)) });
       if (whole) {

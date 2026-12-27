@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 import { Refusal } from '../archive/refusal.js';
+import { saidAtStart } from '../forgejo-secrets/said.js';
 import { formerNamesTold, formerPackages } from '../former-packages.js';
 import { noSite, passwordsMissing, settingsMissing } from '../local-copy-files.js';
 import { pinsOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
@@ -93,11 +94,22 @@ export function composeOn(site, args, env, { person = thisPerson(), user = userO
   return done.status ?? 1;
 }
 
+// What the copy said as it started of the key Forgejo locks by, a line each, for `user` as userOn() gives
+// it.
+function saidOfKey(site, env, user) {
+  const answer = (args) => {
+    const done = spawnSync('docker', args, { cwd: site, env: siteComposeEnvironment({ site, env, user }), encoding: 'utf8' });
+    if (done.status !== 0) throw done.error ?? new Error(done.stderr);
+    return done.stdout;
+  };
+  return saidAtStart({ compose: (...args) => answer(siteCompose(site, args)), startedAt: (id) => answer(['inspect', '--type', 'container', '--format', '{{.State.StartedAt}}', id]).trim() });
+}
+
 // `konzilo up [<Compose's options>]`: starts the copy and waits for it, then says its addresses, for
-// `person`, last, below what is called by a former name that stops nothing. Where the services read a
-// copy of the person's files, it refuses, with nothing started, a Compose too old for that and a
-// password the copy would not take, and for everyone a copy that lacks a password's file. Gives the
-// exit status.
+// `person`, last, below what is called by a former name that stops nothing and what the copy said of its
+// key. Where the services read a copy of the person's files, it refuses, with nothing started, a Compose
+// too old for that and a password the copy would not take, and for everyone a copy that lacks a password's
+// file. Gives the exit status.
 export function up(site, args, { env, log, say, person = thisPerson() }) {
   const user = userOn({ site: checkedSite(site, 'up'), env, person });
   const settings = settingsIn(site, env);
@@ -111,6 +123,7 @@ export function up(site, args, { env, log, say, person = thisPerson() }) {
     return status;
   }
   formerNamesTold(site).forEach(log);
+  saidOfKey(site, env, user).forEach((line) => log(line));
   say(`${addressesOf(settings).join('\n')}\n`);
   return 0;
 }
