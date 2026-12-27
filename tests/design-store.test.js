@@ -339,7 +339,7 @@ describe('a design somebody else pushed', () => {
 // An import writes the settings with the design's logo in them, as an Admin's, so it would else make an
 // Admin's change of whatever stood there.
 describe('settings somebody else pushed', () => {
-  const HELD = ['the site’s settings hold a change by someone who is no Admin, which the site has not taken; save the site settings as you want them, and try again'];
+  const HELD = ['the site’s settings hold a change that is not known to be an Admin’s, so the site has not taken it; save the site settings as you want them, and try again'];
   const own = { 'settings.json': text({ ...SETTINGS, logo: { src: '/media/own.svg' } }), 'media/own.svg': mark('navy') };
   const pushed = (forgejo) => forgejo.push({ 'settings.json': text({ title: 'Theirs', logo: { src: '/media/theirs.svg' } }), 'media/theirs.svg': mark('crimson') }, { login: 'ebba' });
 

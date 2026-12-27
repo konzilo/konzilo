@@ -2600,7 +2600,7 @@
   "refusal.design-settings": "the site’s settings cannot be read, and the site’s logo and icon are kept there; save the site settings again from the editing tool",
   "refusal.design-purge": "an Admin is purging something from the history for good, so no design can be saved until it is done; try again then",
   "refusal.design-held": "a backup or an update of the site holds every save just now, and no design was saved; try again in a few minutes",
-  "refusal.design-settings-held": "the site’s settings hold a change by someone who is no Admin, which the site has not taken; save the site settings as you want them, and try again",
+  "refusal.design-settings-held": "the site’s settings hold a change that is not known to be an Admin’s, so the site has not taken it; save the site settings as you want them, and try again",
   "refusal.design-first": "the site has had no other design to bring back",
   "refusal.design-moved": "the site’s design was changed meanwhile, so none was brought back; look at which stands now",
   "refusal.menu-shape": "the site cannot read this entry; save the menu again from the editing tool",

@@ -16,6 +16,7 @@ import { TIMER_SETTINGS, WINDOW } from '../src/update/timer-settings.js';
 import { parse } from 'yaml';
 
 import { ARRANGEMENT } from '../src/arrangement.js';
+import { MOST_UNPACKED } from '../src/design/zip.js';
 import { policySource } from '../src/local-names.js';
 import { STATUS_ADDRESS } from '../src/service/status-address.js';
 import { MOST_MEMORY } from '../src/trial/room.js';
@@ -838,7 +839,8 @@ test('passes the Design page to the service for editors, and takes a file as lar
   assert.match(handled, /^\t{3}@design_import path \/_konzilo\/design\/import$/m);
   assert.match(handled, /^\t{3}@no_design_import not path \/_konzilo\/design\/import$/m);
   assert.deepEqual([...handled.matchAll(/^\t{3}request_body (\S+) \{\n\t{4}max_size (\S+)\n\t{3}\}$/gm)].map(([, who, most]) => [who, most]), [['@design_import', '50MB'], ['@no_design_import', '4MB']]);
-  assert.match(read('src/service/design-admin.js'), /^const LARGEST_FILE = 50_000_000;$/m);
+  assert.match(read('src/service/design-admin.js'), /^const LARGEST_FILE = MOST_UNPACKED;$/m);
+  assert.equal(MOST_UNPACKED, 50_000_000);
   const largest = Math.max(...readdirSync(fileURLToPath(new URL('../src/service/', import.meta.url))).filter((file) => file.endsWith('.js')).flatMap((file) => [...read(`src/service/${file}`).matchAll(/_LIMIT = ([\d_]+)(?: \* (1024))?;/g)].map(([, number, times]) => Number(number.replaceAll('_', '')) * Number(times ?? 1))));
   assert.equal(largest, 4_000_000, 'the most any other body of the service\'s may be');
   assert.match(read('bin/konzilo-service.js'), /designs: \{ held: \(\) => savesHeldIn\(BACKUP_CONTROL\) \}/);

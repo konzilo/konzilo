@@ -2600,7 +2600,7 @@
   "refusal.design-settings": "webbplatsens inställningar går inte att läsa, och där finns webbplatsens logotyp och ikon; spara webbplatsinställningarna igen från redigeringsverktyget",
   "refusal.design-purge": "en Admin rensar bort något ur historiken för gott, så ingen design kan sparas förrän det är klart; försök igen då",
   "refusal.design-held": "en säkerhetskopiering eller en uppdatering av webbplatsen håller tillbaka allt som sparas just nu, och ingen design sparades; försök igen om några minuter",
-  "refusal.design-settings-held": "webbplatsens inställningar innehåller en ändring av någon som inte är Admin, och webbplatsen har inte tagit emot den; spara webbplatsens inställningar som du vill ha dem och försök igen",
+  "refusal.design-settings-held": "webbplatsens inställningar innehåller en ändring som man inte vet om en Admin har gjort, så webbplatsen har inte tagit emot den; spara webbplatsens inställningar som du vill ha dem och försök igen",
   "refusal.design-first": "webbplatsen har inte haft någon annan design att ta tillbaka",
   "refusal.design-moved": "webbplatsens design ändrades under tiden, så ingen togs tillbaka; se efter vilken som gäller nu",
   "refusal.menu-shape": "webbplatsen kan inte läsa den här posten; spara menyn igen från redigeringsverktyget",

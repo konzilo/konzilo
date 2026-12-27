@@ -58,12 +58,13 @@ export function designFiles(run, files, problem) {
   }
   // A design that is as it was last accepted is the one already taken, whoever touched it last.
   const by = [SAVED_PATH, DESIGN_PATH].map((one) => run.changes?.[one]).find((change) => change?.admin === true)?.by;
-  const takenWith = (mark) => (typeof by !== 'string' || mark === null ? before.taken : [...before.taken.filter((one) => one !== mark), mark]);
-  if (given === null) return { keep: [], ledger: { files: [], hashes: {}, taken: takenWith(savedMark(by, null, new Map())) } };
+  const mark = typeof by !== 'string' ? null : given === null ? savedMark(by, null, new Map()) : given.markOf(by);
+  const taken = mark === null ? before.taken : [...before.taken.filter((one) => one !== mark), mark];
+  if (given === null) return { keep: [], ledger: { files: [], hashes: {}, taken } };
   if (given.refusals.length > 0) {
     for (const { name, values } of given.refusals) run.refusals.push(named({ file: DESIGN_PATH, reason: say(name, values) }));
     return kept;
   }
   for (const [at, bytes] of given.files) files.set(at, bytes);
-  return { keep: [], ledger: { files: [...given.files.keys()].sort(), hashes: Object.fromEntries([...given.hashes].sort(([a], [b]) => (a < b ? -1 : 1))), taken: takenWith(given.markOf(by)) } };
+  return { keep: [], ledger: { files: [...given.files.keys()].sort(), hashes: Object.fromEntries([...given.hashes].sort(([a], [b]) => (a < b ? -1 : 1))), taken } };
 }

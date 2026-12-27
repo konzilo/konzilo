@@ -152,7 +152,7 @@ const identity = (html) => {
   return { href: given('href'), name: given('aria-label'), logos: [...(shown ?? '').matchAll(/<img ([^>]*)>/g)].map(([, image]) => given('src', image)), title: /<span class="kz-brand-name"><span>(.*?)<\/span>/s.exec(shown ?? '')?.[1] };
 };
 // The default design's logos, as a build serves them.
-const PLACEHOLDER = /^\/_astro\/design\.[0-9a-f]+\/logo(?:-dark)?\.svg$/;
+const PLACEHOLDER = /^\/_astro\/design\.[0-9a-f]+\/konzilo-default\/logo(?:-dark)?\.svg$/;
 
 // A privacy policy is a page, which may place the right to object beside what it says of the
 // counting (ADR 0049); an article and a canvas have no need of it.
@@ -190,7 +190,7 @@ describe('the site template, built by Astro', () => {
     assert.deepEqual([href, name, beside], ['/', 'A lantern by the harbour', undefined]);
     assert.match(logos[0], new RegExp(`^/_astro/logo-${shortHash(drawing({ width: 240, height: 60 }))}\\.[^"]+\\.svg$`));
     assert.equal(new Set(logos).size, 1, 'one logo, on light grounds and on dark');
-    assert.doesNotMatch(page('index.html'), /design\.[0-9a-f]+\/logo/, 'and the placeholder nowhere');
+    assert.doesNotMatch(page('index.html'), /design\.[0-9a-f]+\/konzilo-default\/logo/, 'and the placeholder nowhere');
     assert.equal(title(page('index.html')), 'Lantern &amp; Co');
     // An article's title tag is what its teaser shows, its main headline, with the site's
     // separator and its name, and a page's what its teaser shows, its title.
