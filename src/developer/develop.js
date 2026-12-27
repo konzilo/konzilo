@@ -9,9 +9,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { UsageError } from '../archive/command.js';
+import { formerNamesTold } from '../former-packages.js';
 import { siteComposeEnvironment } from '../site-compose.js';
 import { astroIn, scriptIn, takesThisCore } from './in-image.js';
-import { checkedSite, formerNamesTold, LocalCopyRefusal, settingsOf } from './local-copy.js';
+import { checkedSite, LocalCopyRefusal, settingsOf } from './local-copy.js';
 import { oneOff } from './one-off.js';
 import { makingWorkFolder, thisPerson, userFor, whoseFiles } from './person.js';
 

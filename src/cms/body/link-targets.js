@@ -9,6 +9,7 @@
 import { DOCUMENT } from '../../format/documents.js';
 import { internalAddress, internalHref, isInternal } from '../../format/internal-link.js';
 import rules from '../../format/rules.json' with { type: 'json' };
+import { isSitePath } from '../../format/site-path.js';
 import { say } from '../interface-language.js';
 
 // How an address with a scheme the format takes for a link begins: `http://` and `https://` with
@@ -111,7 +112,7 @@ export function ownAddressHref(href, titles, { hosts = [], language = null } = {
   if (typeof href !== 'string' || !titles) return null;
   let path = null;
   let fragment = '';
-  if (href.startsWith('/') && !href.startsWith('//')) {
+  if (isSitePath(href)) {
     const at = href.indexOf('#');
     [path, fragment] = at === -1 ? [href, ''] : [href.slice(0, at), href.slice(at + 1)];
     if (path.includes('?')) return null;

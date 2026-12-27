@@ -1,6 +1,7 @@
 // The backup (ADR 0099), against a real Compose project: a site with no destination warns at its
 // start, in the backup's log, and to an Admin on the Publishing page; given a destination in the
-// project, a folder restic writes in a volume of its own, it backs up at its level's time, a save
+// project, a folder restic writes in a volume of its own, which two backups made at once so that
+// nothing opens it, it mends that as it starts, and backs up at its level's time, a save
 // made while it holds the saves waiting at the web server and then going through; the snapshot
 // reads back whole, its databases opening, its repositories passing `git fsck` and its LFS objects
 // matching their digests; a time that passed while its container was stopped is to be made up for
@@ -128,7 +129,7 @@ describe('a backup taken from within the project, and a restore that makes every
   test('warns at its start, and to an Admin on the Publishing page, where the site has no destination', async () => {
     assert.ok(site.compose('logs', 'backup').includes(NO_DESTINATION), 'in the backup\'s log');
     const { body } = await service('/_konzilo/status');
-    assert.deepEqual(body.backup, { none: true, failing: [], refused: [] });
+    assert.deepEqual(body.backup, { none: true, failing: [], mended: [], refused: [] });
   });
 
   test('backs up at its level\'s time, while a save made as it copies waits and then goes through', async () => {
@@ -139,6 +140,9 @@ describe('a backup taken from within the project, and a restore that makes every
     execFileSync('docker', ['run', '--rm', '--user', '0', '--entrypoint', 'chown', '--volume', `${destination}:/d`, `konzilo-backup:${site.name}`, '1000:1000', '/d'], { stdio: 'pipe' });
     writeFileSync(join(site.directory, 'compose.backup.yaml'), `services:\n  backup:\n    volumes:\n      - destination:/destination\nvolumes:\n  destination:\n    external: true\n    name: ${destination}\n`);
     writeFileSync(join(work, 'backup-key'), 'the backup\'s own key, kept apart\n');
+    // One that two backups made at once an hour ago, so that restic tries a wrong key first and nothing
+    // opens it, with an archive nothing reads. All that follows, the restore too, is of it mended.
+    const keys = JSON.parse(execFileSync('docker', ['run', '--rm', '--network', 'none', '--volume', `${destination}:/destination`, '--volume', `${join(work, 'backup-key')}:/key:ro`, '--volume', `${join(core, 'acceptance/lib')}:/states:ro`, `konzilo-backup:${site.name}`, 'node', '/states/made-twice.mjs', '/destination/restic', '/key'], { encoding: 'utf8' }));
     // Two minutes ahead, at the minute the site's clock shows then.
     const zone = JSON.parse(readFileSync(join(site.directory, 'site-description.json'), 'utf8')).timeZone ?? UTC;
     const minute = partsOf(Date.now() + 150_000, zone).minute;
@@ -151,6 +155,14 @@ describe('a backup taken from within the project, and a restore that makes every
       KONZILO_BACKUP_KEY_FILE: join(work, 'backup-key'),
     });
     site.up();
+    const mended = await until('the destination mended', () => stateOf().destinations.map(({ mended: one }) => one).find((one) => one?.done));
+    assert.deepEqual([mended.key, mended.lost], [keys.wrong, 1]);
+    assert.equal(inBackup('ls', '/destination/restic/keys').trim(), keys.right);
+    const logged = site.compose('logs', 'backup');
+    assert.match(logged, new RegExp(`warning: at KONZILO_BACKUP_1, /destination/restic, the snapshot [0-9a-f]{8} goes: it was written by the key ${keys.wrong.slice(0, 8)}, `));
+    assert.match(logged, new RegExp(`mended the destination KONZILO_BACKUP_1, /destination/restic: it held the key ${keys.wrong.slice(0, 8)}, `));
+    const { body } = await service('/_konzilo/status');
+    assert.deepEqual(body.backup, { none: false, failing: [], mended: [{ setting: 'KONZILO_BACKUP_1', destination: '/destination/restic', at: mended.at, lost: 1 }], refused: [] });
     assert.equal(stateOf().destinations[0].level, 'custom');
 
     // Once the backup holds the saves, as the web server sees it, a save waits until it lets go.
@@ -167,6 +179,7 @@ describe('a backup taken from within the project, and a restore that makes every
     assert.equal(stateOf().destinations[0].failing, null);
     snapshot = done.snapshot;
     assert.match(snapshot, /^[0-9a-f]{64}$/);
+    assert.match(inBackup('restic', '--repo', '/destination/restic', '--password-file', '/run/secrets/backup-key', '--no-cache', '--retry-lock', '1m', 'check'), /no errors were found/);
   }, { timeout: 900_000 });
 
   test('reads its snapshot back whole: its databases open, its repositories pass git fsck, its LFS objects match their digests', async () => {
@@ -205,7 +218,7 @@ describe('a backup taken from within the project, and a restore that makes every
       import { spawn } from 'node:child_process';
       import { readdirSync, rmSync, writeFileSync } from 'node:fs';
       const RUN = "import { resticOf } from '/konzilo/src/backup/restic.js'; const [repository] = process.argv.slice(1);"
-        + "process.stdout.write(await resticOf({ repository, key: '/backup-work/made-at-once-key', cache: '/backup-work/cache', home: '/tmp', site: 'twice' }).ready());";
+        + "process.stdout.write(await resticOf({ repository, key: '/backup-work/made-at-once-key', cache: '/backup-work/cache', home: '/tmp', site: 'twice', settles: 0 }).ready());";
       const run = (repository) => new Promise((resolve) => {
         const child = spawn(process.execPath, ['--input-type=module', '-e', RUN, repository], { stdio: ['ignore', 'pipe', 'inherit'] });
         let said = '';

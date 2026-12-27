@@ -17,6 +17,7 @@ import { labelLeadingTo, menuFile } from '../format/menus.js';
 import { placesIn } from '../format/places.js';
 import { postHead, textOf } from '../format/post-status.js';
 import { otherAddressesIn } from '../intake/post-file.js';
+import { jsonIn } from '../format/source-file.js';
 import { postParts } from '../intake/source.js';
 import { reader as siteReader } from '../intake/reader.js';
 import { sourceFiles } from './source-files.js';
@@ -61,22 +62,13 @@ function postIn(text) {
 
 // What a term's source file says of it: { title }, its name.
 function termIn(text) {
-  try {
-    const { name } = JSON.parse(text);
-    return { title: textOf(name) };
-  } catch {
-    return { title: null };
-  }
+  return { title: textOf(jsonIn(text).value?.name) };
 }
 
 // What a menu's source file says of it: its entries, none where it cannot be read.
 function menuIn(text) {
-  try {
-    const items = JSON.parse(text)?.items;
-    return Array.isArray(items) ? items : [];
-  } catch {
-    return [];
-  }
+  const items = jsonIn(text).value?.items;
+  return Array.isArray(items) ? items : [];
 }
 
 // What an entry of the document library says of its document: { title, address }, its title in
@@ -85,12 +77,8 @@ function menuIn(text) {
 // slug or no such original. An entry the library would refuse is listed still, and a link to it
 // refused when its post is published.
 function documentIn(text, locales) {
-  let entry;
-  try {
-    entry = JSON.parse(text);
-  } catch {
-    return { title: null, address: null };
-  }
+  const { value: entry, reason } = jsonIn(text);
+  if (reason) return { title: null, address: null };
   const slug = entrySlug(entry);
   const [original] = entryOriginals(entry);
   const type = original === undefined ? null : originalType(original);

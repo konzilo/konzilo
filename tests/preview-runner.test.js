@@ -507,7 +507,21 @@ describe('the runs', () => {
     await preview.show(null);
     assert.ok(existsSync(join(content, 'pages/live.md')));
     assert.equal(existsSync(join(content, 'pages/odd.md')), false);
-    assert.match(warned.join('\n'), /the check broke/);
+    assert.equal(warned.filter((line) => /pages\/odd\.md could not be read, .* the check broke/.test(line)).length, 1, warned.join('\n'));
+  });
+
+  test('a draft nested deeper than any site reads is refused at its block, its last good page stays, and nothing breaks', async () => {
+    const warned = [];
+    const preview = previewRunner({ site, content, now: () => new Date(moment), warn: (line) => warned.push(line), images: async () => namedImages(), source: { refresh: async () => {}, head: () => 'a-commit', files: () => Object.entries(files).map(([path, contents]) => ({ path, contents })), originals: () => [] } });
+    const path = 'pages/one.md';
+    assert.deepEqual((await preview.take({ path, fields: { title: 'One', body: 'Words.' } })).refusals, []);
+    await preview.show(null);
+    const shown = await preview.take({ path, fields: { title: 'One', body: `First.\n\n${'> '.repeat(1200)}Deep` } });
+    assert.deepEqual(shown.refusals.map(({ name, block }) => [name, block.path]), [['refusal.body-deep', '2']]);
+    await preview.show(null);
+    assert.match(read(path), /Words\./);
+    assert.ok(existsSync(join(content, 'pages/live.md')));
+    assert.ok(!warned.some((line) => /could not be read|every saved post/.test(line)), warned.join('\n'));
   });
 
   test('a draft gets a page and an address, and its source file need not exist', async () => {

@@ -81,6 +81,14 @@ test('refuses an SFTP destination without the backup\'s SSH key, or without the 
   assert.deepEqual(settingsOf({ ...sftp, KONZILO_BACKUP_SSH_KEY_FILE: '/k' }), ['KONZILO_BACKUP_KNOWN_HOSTS_FILE']);
 });
 
+test('refuses a destination whose settings rclone cannot read, saying where to give them and not what they are', () => {
+  const { destinations, refusals } = backupDestinations({ ...KEY, KONZILO_BACKUP_1: 'rclone::sftp,host=sftp.example.org,pass="a-secret:site' });
+  assert.deepEqual(destinations, []);
+  assert.deepEqual(refusals.map(({ setting }) => setting), ['KONZILO_BACKUP_1']);
+  assert.match(refusals[0].says, /rclone cannot read .* access file.*RCLONE_CONFIG_FILES_TYPE=sftp.*rclone:files:<path>/);
+  assert.doesNotMatch(refusals[0].says, /a-secret/);
+});
+
 test('refuses an access file that points rclone at a file of its own settings, which nothing checks, naming the access file', () => {
   const { destinations, refusals } = backupDestinations({ ...KEY, KONZILO_BACKUP_1: 'rclone:files:site', KONZILO_BACKUP_1_ACCESS_FILE: '/run/secrets/backup-1-access' }, { readAccess: () => 'RCLONE_CONFIG=/site/rclone.conf\n' });
   assert.deepEqual(destinations, []);

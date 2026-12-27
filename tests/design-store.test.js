@@ -237,7 +237,7 @@ test('a logo comes back with the design before though its file has been deleted 
   await store.importDesign(design('teal'));
   forgejo.push({ 'media/own.svg': null });
   const { saved } = await store.previousDesign();
-  assert.deepEqual([saved.images, saved.left], [['logo'], []]);
+  assert.deepEqual([saved.images, saved.left, saved.kept], [['logo'], [], []]);
   assert.deepEqual([settingsOf(forgejo).logo.src, shows(forgejo, 'logo')], ['/media/own.svg', mark('navy')]);
 });
 
@@ -247,7 +247,7 @@ test('a logo whose file is in no history any more stays away, and the site keeps
   const images = { assets: { 'logo-dark': 'dark.svg', icon: 'icon.svg' }, files: { 'dark.svg': mark('white'), 'icon.svg': mark('silver') } };
   await store.importDesign(design('teal', images));
   const { saved } = await store.previousDesign();
-  assert.deepEqual([saved.standard, saved.images, saved.left], [true, ['icon'], ['logo', 'logo-dark']]);
+  assert.deepEqual([saved.standard, saved.images, saved.left, saved.kept], [true, ['icon'], ['logo-dark'], ['logo']]);
   assert.deepEqual([shows(forgejo, 'logo'), shows(forgejo, 'logoDark'), shows(forgejo, 'icon')], [mark('teal'), mark('white'), mark('gold')]);
   assert.equal(colorOf(forgejo), null);
 });

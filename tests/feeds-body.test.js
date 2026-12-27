@@ -125,6 +125,14 @@ describe('a table that is no simple table', () => {
   });
 });
 
+describe('an item nested deeper than anybody writes', () => {
+  test('keeps the text it holds', () => {
+    for (const [open, close] of [['<div>', '</div>'], ['<b>', '</b>'], ['<blockquote>', '</blockquote>'], ['<ul><li>', '</li></ul>']]) {
+      assert.match(made({ html: `<p>First.</p>${open.repeat(20_000)}Deep.${close.repeat(20_000)}<p>Last.</p>` }, 'story').body, /^First\.\n\n[^]*Deep\.[^]*\n\nLast\.$/, open);
+    }
+  });
+});
+
 describe('an item\'s plain text', () => {
   test('is paragraphs, by its blank lines, a line break within each kept', () => {
     assert.deepEqual(made({ plain: 'Line one <not a tag>\nline two\n\nA *second* one' }, 'note'), {

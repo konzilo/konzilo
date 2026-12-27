@@ -87,12 +87,16 @@ const flat = (name) => fileOf(`./css/${name}`).replace(/^@import "\.\/([\w-]+\.c
 
 /**
  * The stylesheet a page drawn in a design needs: the design's own, the fixed ones and the lightbox's, which a site's page
- * has from <Body>, in one text. Its addresses, the typefaces' and any a value holds, are paths from the design's file, so
- * whoever serves it puts the design's assets beside it.
+ * has from <Body>, in one text.
  * @param {object} design The design, whole, as wholeDesign() gives it.
+ * @param {string} [folder] The address the design's assets are served below, from the root of the host or whole, such as
+ *   `/look/`, which each address in the stylesheet then begins with, the typefaces' and any a value holds. Where it is
+ *   left out, each is a path from the design's file: whoever serves the stylesheet then puts the assets beside it, and
+ *   uses the design's custom properties in no other stylesheet, since a browser may read an address in one from the
+ *   stylesheet that uses it.
  * @returns {string}
  */
-export const designStyles = (design) => [designCss(design), fileOf('./css/surfaces.css'), flat('index.css'), fileOf('../astro/modal.css')].join('\n');
+export const designStyles = (design, folder = '') => [designCss(design, folder), fileOf('./css/surfaces.css'), flat('index.css'), fileOf('../astro/modal.css')].join('\n');
 
 /**
  * A body, a post list or a page's frame drawn in a design, as a site draws it.
@@ -126,17 +130,18 @@ export const designStyles = (design) => [designCss(design), fileOf('./css/surfac
  *   - `posts(attributes)`, the posts of a post list in the body, `{ posts, pager, list }`; none where it is left out;
  *   - `components`, the declarations of a site's own components the body holds, as its site description has them, and
  *     `other(name, attributes, { body, place })`, the HTML of one, and of a form; nothing where it is left out;
+ *   - `folder`, the address the design's assets are served below, as designStyles() takes it;
  *   - `getEntry` and `getImage`, as Astro's, by which a teaser finds its terms and its picture's versions.
  * @returns {Promise<{ html: string, css: string }>}
  */
 export async function draw(design, { body, list, frame }, page = {}) {
   if (body === undefined && !list && !frame) throw new TypeError('draw(design, { body | list | frame }) draws a body, a list or a frame, and was given none.');
-  const { titleBand = true, picture, posts, components, other, getEntry, getImage, ...rest } = page;
+  const { titleBand = true, picture, posts, components, other, folder, getEntry, getImage, ...rest } = page;
   const ctx = pageContext({ siteName: frame?.site?.name, ...rest, design });
   const astro = { getEntry, getImage };
   const main = [
     body === undefined ? '' : await drawnBody(body, ctx, { components, picture, posts, other, astro, title: titleBand }),
     list ? await presentationHtml(list.presentation, list, ctx, astro) : '',
   ].join('');
-  return { html: frame ? drawnFrame(frame, design, main, rest) : main, css: designStyles(design) };
+  return { html: frame ? drawnFrame(frame, design, main, rest) : main, css: designStyles(design, folder) };
 }

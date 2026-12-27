@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { readDesign } from '../src/design/read.js';
 import { zipFiles } from '../src/design/zip.js';
 import { wordsIn } from '../src/refusals.js';
+import { working } from './lib/worked.js';
 
 const RUNS = '0.45';
 const FONT = readFileSync(new URL('../src/design/default/typefaces/MonaSansMono-VF.woff2', import.meta.url));
@@ -103,20 +104,21 @@ test('reads a design four times as large in no more than its share of the time, 
   const nested = (depth) => json({ values: { '--kz-page-fill-light': `${'var(--kz-type-base,'.repeat(depth)}1px${')'.repeat(depth)}` } });
   // Many faults, and as many of the one that is told once.
   const many = (count) => json({ assets: { typefaces: [...Array(count).fill(1), ...Array(count).fill({ license: 'konzilo-default/a' })] } });
-  const least = async (bytes) => {
-    const took = [];
-    for (let time = 0; time < 3; time += 1) {
-      const from = performance.now();
-      await read(bytes);
-      took.push(performance.now() - from);
-    }
-    return Math.min(...took);
+  const worked = async (bytes) => {
+    const since = working();
+    await read(bytes);
+    return since();
   };
   for (const design of [nested, many]) {
-    const [small, large] = [await least(design(10_000)), await least(design(40_000))];
+    const [less, more] = [design(10_000), design(40_000)];
+    let small = Infinity;
+    for (let time = 0; time < 5; time += 1) small = Math.min(small, await worked(less));
     // Four times as much to read, and what no reading is without; a walk through all before it for each
-    // thing read takes sixteen times as long.
-    assert.ok(large < 8 * small + 100, `${Math.round(small)} ms and ${Math.round(large)} ms`);
+    // thing read takes sixteen times as long, at its best too. What else the machine does may slow one
+    // reading, and does not slow each of several.
+    const took = [];
+    do took.push(await worked(more)); while (took.at(-1) >= 8 * small + 100 && took.length < 5);
+    assert.ok(took.at(-1) < 8 * small + 100, `${small} ms of work, and four times as much in ${took.join(', ')} ms`);
   }
   assert.deepEqual(await refusals(nested(10_000)), ['the value ‘--kz-page-fill-light’ is longer than 10,000 characters; write a shorter one']);
   assert.deepEqual(await refusals(nested(200)), ['the value ‘--kz-page-fill-light’ has more than 100 brackets inside one another; write it with fewer']);

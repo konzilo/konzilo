@@ -3,11 +3,12 @@
 // of file, names with a leading dot, and folders no collection names.
 
 import { createHash } from 'node:crypto';
-import { parse, YAMLParseError } from 'yaml';
 import { isObject } from '../checks.js';
 import { comingFolder, versionKeyOf } from '../format/coming-version.js';
 import { DOCUMENT_LIBRARY_FOLDER } from '../format/documents.js';
 import { PUBLISHING_SETS_FILE } from '../format/publishing-sets.js';
+import { MOST_TEXT } from '../format/reading-limits.js';
+import { fieldsIn, jsonIn, tooLarge } from '../format/source-file.js';
 import { named, say } from './words.js';
 
 export const sha256 = (contents) => createHash('sha256').update(contents).digest('hex');
@@ -24,17 +25,13 @@ function placeOf(rest, extension, several) {
 
 // A post's frontmatter and body: { fields, body, bodyLine } or { problem, line }.
 export function postParts(contents) {
+  if (contents.length > MOST_TEXT) return { problem: tooLarge(), line: 1 };
   const text = contents.replace(/\r\n/g, '\n').replace(/^﻿/, '');
   const match = /^---\n(?:([\s\S]*?)\n)?---(?:\n|$)([\s\S]*)$/.exec(text);
   if (!match) return { problem: say('refusal.source-frontmatter'), line: 1 };
   const head = match[1] ?? '';
-  let fields;
-  try {
-    fields = head.trim() === '' ? {} : parse(head);
-  } catch (error) {
-    if (error instanceof YAMLParseError) return { problem: say('refusal.source-yaml', { detail: error.code }), line: (error.linePos?.[0]?.line ?? 0) + 1 };
-    throw error;
-  }
+  const { value: fields, reason, line } = head.trim() === '' ? { value: {} } : fieldsIn(head);
+  if (reason) return { problem: reason, line: (line ?? 0) + 1 };
   if (!isObject(fields)) return { problem: say('refusal.source-frontmatter'), line: 1 };
   return { fields, body: match[2], bodyLine: head === '' ? 3 : head.split('\n').length + 3 };
 }
@@ -42,13 +39,13 @@ export function postParts(contents) {
 // A title of digits alone is a number to YAML, and still the post's title.
 const titleOf = ({ title }) => (typeof title === 'number' ? String(title) : typeof title === 'string' && title.trim() !== '' ? title.trim() : null);
 
+// Why a file whose reading broke is refused.
+const BROKE = say('refusal.source-broke');
+
 // What a JSON file of an Admin's holds: { value } or { refusal }.
-function jsonFile(file) {
-  try {
-    return { value: JSON.parse(file.contents) };
-  } catch (error) {
-    return { refusal: named({ file: file.path, reason: say('refusal.source-json', { detail: error.message }) }) };
-  }
+function jsonFile(file, broken) {
+  const { value, reason } = broken.has(file.path) ? { reason: BROKE } : jsonIn(asText(file.contents));
+  return reason ? { refusal: named({ file: file.path, reason }) } : { value };
 }
 
 // A source file's contents as text, read as UTF-8 where they are bytes.
@@ -63,8 +60,10 @@ export const asText = (contents) => (typeof contents === 'string' ? contents : B
 // language of the site's is { language: null, unknown: <folder> }. `documents`, the document
 // library's entries by ID, each { id, path, hash, value }, `value` null where it is no JSON.
 // `publishingSets`, the file of publishing sets (ADR 0084), { value } or { refusal }, or null where
-// there is none; any writer saves it, so it is no file of an Admin's.
-export function readSource(files, site) {
+// there is none; any writer saves it, so it is no file of an Admin's. `broken` holds each file whose
+// reading broke, by its path, with what was thrown: one an earlier run of the intake found is refused
+// unread, and one that breaks here is added.
+export function readSource(files, site, broken = new Map()) {
   const several = site.languages.length > 1;
   const collections = new Map([
     ...Object.values(site.types).map((type) => [type.collection, { type }]),
@@ -74,55 +73,63 @@ export function readSource(files, site) {
   const languageOf = (tag) => (several ? site.languages.find((one) => one.tag === tag) ?? null : site.languages[0] ?? null);
   const found = { posts: [], versions: [], terms: [], documents: new Map(), settings: null, menus: new Map(), redirects: null, services: null, publishingSets: null, refusals: [], hashes: new Map() };
   const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  for (const file of sorted) {
+  const read = (file) => {
     const first = file.path.indexOf('/');
     const folder = first === -1 ? null : file.path.slice(0, first);
     const rest = first === -1 ? null : file.path.slice(first + 1);
     const place = collections.get(folder);
     if (place?.type) {
       const at = placeOf(rest, 'md', several);
-      if (at) found.posts.push(readPost(file, at, place.type, languageOf));
-      continue;
+      if (at) found.posts.push(readPost(file, at, place.type, languageOf, broken));
+      return;
     }
     if (place?.versionsOf) {
       const at = placeOf(rest, 'md', several);
-      if (at) found.versions.push({ ...readPost(file, at, place.versionsOf, languageOf), key: versionKeyOf(file.path) });
-      continue;
+      if (at) found.versions.push({ ...readPost(file, at, place.versionsOf, languageOf, broken), key: versionKeyOf(file.path) });
+      return;
     }
     if (place?.taxonomy) {
       const at = placeOf(rest, 'json', several);
-      if (at) readTerm(file, at, place.taxonomy, languageOf, found);
-      continue;
+      if (at) readTerm(file, at, place.taxonomy, languageOf, found, broken);
+      return;
     }
     if (folder === DOCUMENT_LIBRARY_FOLDER) {
       const at = placeOf(rest, 'json', false);
-      if (at) readDocumentLibraryFile(file, at, found);
-      continue;
+      if (at) readDocumentLibraryFile(file, at, found, broken);
+      return;
     }
     if (file.path === PUBLISHING_SETS_FILE) {
-      found.publishingSets = jsonFile({ ...file, contents: asText(file.contents) });
+      found.publishingSets = jsonFile(file, broken);
     } else if (file.path === 'settings.json' || file.path === 'redirects.json' || file.path === 'services.json') {
-      readAdminFile(file, file.path.slice(0, -'.json'.length), found);
+      readAdminFile(file, file.path.slice(0, -'.json'.length), found, broken);
     } else if (folder === 'menus' && rest.endsWith('.json') && !rest.split('/').some((part) => part.startsWith('.'))) {
       found.hashes.set(file.path, sha256(file.contents));
-      const read = jsonFile({ ...file, contents: asText(file.contents) });
-      if (read.refusal) found.refusals.push(read.refusal);
-      found.menus.set(rest.slice(0, -'.json'.length), read.refusal ? { refused: true, path: file.path } : { value: read.value, path: file.path });
+      const menu = jsonFile(file, broken);
+      if (menu.refusal) found.refusals.push(menu.refusal);
+      found.menus.set(rest.slice(0, -'.json'.length), menu.refusal ? { refused: true, path: file.path } : { value: menu.value, path: file.path });
+    }
+  };
+  for (const file of sorted) {
+    try {
+      read(file);
+    } catch (error) {
+      if (broken.has(file.path)) throw error;
+      broken.set(file.path, error);
+      read(file);
     }
   }
   return found;
 }
 
-function readAdminFile(file, name, found) {
+function readAdminFile(file, name, found, broken) {
   found.hashes.set(file.path, sha256(file.contents));
-  const read = jsonFile({ ...file, contents: asText(file.contents) });
+  const read = jsonFile(file, broken);
   if (read.refusal) found.refusals.push(read.refusal);
   found[name] = read.refusal ? { refused: true, path: file.path } : { value: read.value, path: file.path };
 }
 
-function readPost(file, at, type, languageOf) {
-  const contents = asText(file.contents);
-  const parts = postParts(contents);
+function readPost(file, at, type, languageOf, broken) {
+  const parts = broken.has(file.path) ? { problem: BROKE } : postParts(asText(file.contents));
   const language = languageOf(at.tag);
   const post = {
     key: at.tag ? `${at.tag}/${at.id}` : at.id,
@@ -142,13 +149,13 @@ function readPost(file, at, type, languageOf) {
 }
 
 // An entry of the document library, which only a post that names it reads (documents.js).
-function readDocumentLibraryFile(file, at, found) {
-  const read = jsonFile({ ...file, contents: asText(file.contents) });
+function readDocumentLibraryFile(file, at, found, broken) {
+  const read = jsonFile(file, broken);
   found.documents.set(at.id, { id: at.id, path: file.path, hash: sha256(file.contents), value: read.refusal ? null : read.value });
 }
 
-function readTerm(file, at, taxonomy, languageOf, found) {
-  const read = jsonFile({ ...file, contents: asText(file.contents) });
+function readTerm(file, at, taxonomy, languageOf, found, broken) {
+  const read = jsonFile(file, broken);
   const term = {
     key: `${taxonomy.collection}/${at.tag ? `${at.tag}/` : ''}${at.id}`,
     id: at.id,

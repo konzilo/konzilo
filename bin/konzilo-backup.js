@@ -159,7 +159,13 @@ async function ready() {
   await mkdir(HOME, { recursive: true });
 }
 
-const resticFor = (destination) => resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls, onWait: (wait) => say(waitSaid({ ...wait, what: `the lock another program holds on ${destination.setting}, ${destination.repository}, to go` })) });
+// What this run knows of each destination's keys, by its number, so that it looks at a key once.
+const known = new Map();
+const resticFor = (destination, { onKeys } = {}) => {
+  const named = `${destination.setting}, ${destination.repository}`;
+  if (!known.has(destination.number)) known.set(destination.number, {});
+  return resticOf({ repository: destination.repository, key: environment.KONZILO_BACKUP_KEY_FILE, variables: destination.variables, cache: join(WORK, 'cache'), home: HOME, site, running: calls, known: known.get(destination.number), onKeys, onWait: ({ making, ...wait }) => say(waitSaid({ ...wait, what: making ? `whoever makes ${named}, to be done` : `the lock another program holds on ${named}, to go` })) });
+};
 const numbered = (number) => {
   const destination = destinations.find((one) => String(one.number) === String(number));
   if (!destination) refused(`there is no destination ${number}: ${destinations.length === 0 ? 'the site names none' : `the site names ${destinations.map((one) => one.number).join(', ')}`}${refusals.length > 0 ? `, and refuses ${refusals.map(({ setting }) => setting).join(', ')}` : ''}`);

@@ -7,6 +7,7 @@ import { isObject } from '../checks.js';
 import { adminPathAt } from '../format/admin-path.js';
 import { momentOf } from '../format/moment.js';
 import { PATTERN_LENGTH, PATTERNS } from '../format/patterns.js';
+import { MOST_FAULTS } from '../format/reading-limits.js';
 import { isSource, keyOf, onSite, patternProblem, REDIRECT_STATUSES, reservedBy, STATUSES, targetProblem } from '../format/redirects.js';
 import { quoted } from '../refusals.js';
 import { say, undeclaredIn } from './words.js';
@@ -31,10 +32,11 @@ export function readRules(given, { adminPaths = [] } = {}) {
     return { exact, patterns, released, problems, warnings };
   }
   const seen = new Set();
-  (list ?? []).forEach((rule, index) => {
+  for (const [index, rule] of (list ?? []).entries()) {
+    if (problems.length >= MOST_FAULTS) break;
     const reason = readRule(rule, { exact, patterns, seen, adminPaths });
     if (reason) problems.push({ entry: String(index + 1), reason });
-  });
+  }
   if (problems.length === 0) loopsAndChains(exact, problems, warnings);
   return { exact, patterns, released, problems, warnings };
 }
@@ -64,21 +66,22 @@ function readReleased(list, problems) {
   }
   const released = [];
   const seen = new Set();
-  list.forEach((one, index) => {
+  for (const [index, one] of list.entries()) {
+    if (problems.length >= MOST_FAULTS) break;
     const entry = String(index + 1);
     const post = isObject(one) && (typeof one.post === 'string' || Number.isInteger(one.post)) ? String(one.post) : '';
     if (!isObject(one) || !/^[^\s/]+(?:\/[^\s/]+)?$/.test(post) || !isSource(one.address) || (one.removed !== undefined && !isRemoved(one.removed)) || Object.keys(one).some((key) => key !== 'post' && key !== 'address' && key !== 'removed')) {
       problems.push({ setting: RELEASED, entry, reason: say('refusal.released-entry') });
-      return;
+      continue;
     }
     const key = `${post} ${keyOf(one.address)}`;
     if (seen.has(key)) {
       problems.push({ setting: RELEASED, entry, reason: say('refusal.released-twice', { address: one.address }) });
-      return;
+      continue;
     }
     seen.add(key);
     released.push({ post, address: one.address, ...(one.removed === undefined ? {} : { removed: one.removed }) });
-  });
+  }
   return released;
 }
 
@@ -126,23 +129,29 @@ function loopsAndChains(exact, problems, warnings) {
     const site = typeof rule.to === 'string' ? onSite(rule.to) : null;
     return site === null ? null : keyOf(`${site.path}${site.query === null ? '' : `?${site.query}`}`);
   };
+  const targets = new Map(exact.map((rule) => [rule, targetKey(rule)]));
+  // Whether the rules a rule leads on through come round to one of them, by rule: what one of them comes to,
+  // all that lead to it do, so each rule is gone through once.
+  const loops = new Map();
+  const comesRound = (first) => {
+    const passed = new Set();
+    let next = first;
+    while (next && !loops.has(next) && !passed.has(next)) {
+      passed.add(next);
+      next = bySource.get(targets.get(next));
+    }
+    const round = next !== undefined && (loops.get(next) ?? true);
+    for (const rule of passed) loops.set(rule, round);
+    return round;
+  };
   exact.forEach((rule, index) => {
     const entry = String(index + 1);
-    const seen = new Set([keyOf(rule.from)]);
-    let next = rule;
-    for (;;) {
-      const key = targetKey(next);
-      if (key === null) break;
-      if (seen.has(key)) {
-        problems.push({ entry, reason: say('refusal.rule-loop', { source: rule.from }) });
-        return;
-      }
-      seen.add(key);
-      const after = bySource.get(key);
-      if (!after) break;
-      next = after;
+    if (comesRound(rule)) {
+      problems.push({ entry, reason: say('refusal.rule-loop', { source: rule.from }) });
+      return;
     }
-    if (seen.size > 2) warnings.push({ entry, reason: say('warning.rule-chain', { source: rule.from }) });
+    const next = bySource.get(targets.get(rule));
+    if (next && targets.get(next) !== null) warnings.push({ entry, reason: say('warning.rule-chain', { source: rule.from }) });
     if (rule.to === '/') warnings.push({ entry, reason: say('warning.rule-start', { source: rule.from }) });
   });
 }

@@ -206,7 +206,7 @@ function rulesWithout({ matcher, holding }) {
       return text === null || !matcher.holds(text) ? null : without(text);
     },
     // Each line of a message is left without the space taking it out leaves at its end.
-    message: (text) => (matcher.holds(text) ? without(text).replace(/[ \t]+$/gmu, '') : null),
+    message: (text) => (matcher.holds(text) ? without(text).replace(/(?<![ \t])[ \t]+$/gmu, '') : null),
     keepEmpty: true,
   };
 }

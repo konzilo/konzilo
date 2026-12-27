@@ -8,6 +8,7 @@
 
 import { isLinkAddress, isObject, MARKUP } from '../checks.js';
 import { MENU_DESCRIPTION_LENGTH } from '../format/menus.js';
+import { MOST_FAULTS } from '../format/reading-limits.js';
 import { say, undeclaredIn } from './words.js';
 
 // What a menu's file holds, and each of its entries; any other key is one nothing declares, which
@@ -27,13 +28,14 @@ export function menuItems(given, leadsTo) {
       return [];
     }
     const out = [];
-    list.forEach((entry, index) => {
+    for (const [index, entry] of list.entries()) {
+      if (problems.length >= MOST_FAULTS) break;
       const place = path ? `${path}.${index + 1}` : String(index + 1);
       if (!isObject(entry)) {
         problems.push({ entry: place, reason: say('refusal.menu-shape') });
-        return;
+        continue;
       }
-      warnings.push(...undeclaredIn(entry, ENTRY_KEYS, { entry: place }));
+      for (const warning of undeclaredIn(entry, ENTRY_KEYS, { entry: place })) warnings.push(warning);
       const label = typeof entry.title === 'string' ? entry.title.trim() : '';
       let url;
       let post;
@@ -42,11 +44,11 @@ export function menuItems(given, leadsTo) {
         const target = leadsTo(String(entry.post));
         if (target.reason) {
           problems.push({ entry: place, reason: target.reason });
-          return;
+          continue;
         }
         if (target.none !== undefined) {
           warnings.push({ entry: place, reason: say('warning.menu-no-page', { title: label || target.none || String(entry.post) }) });
-          return;
+          continue;
         }
         post = String(entry.post);
         url = target.address;
@@ -54,29 +56,29 @@ export function menuItems(given, leadsTo) {
       } else if (entry.url) {
         if (!isLinkAddress(entry.url)) {
           problems.push({ entry: place, reason: say('refusal.menu-url', { url: String(entry.url) }) });
-          return;
+          continue;
         }
         url = entry.url;
       }
       const items = entries(entry.items, place);
       if (title === '') {
         problems.push({ entry: place, reason: say('refusal.menu-title') });
-        return;
+        continue;
       }
       const description = descriptionOf(entry.description);
       if (description === null) {
         problems.push({ entry: place, reason: say('refusal.menu-description', { title, most: MENU_DESCRIPTION_LENGTH }) });
-        return;
+        continue;
       }
       if (url === undefined && items.length === 0 && (entry.items ?? []).length === 0) {
         problems.push({ entry: place, reason: say('refusal.menu-nowhere', { title }) });
-        return;
+        continue;
       }
       out.push({ title, ...(post === undefined ? {} : { post }), ...(url === undefined ? {} : { url }), ...(description === '' ? {} : { description }), ...(items.length > 0 ? { items } : {}) });
-    });
+    }
     return out;
   };
-  warnings.push(...undeclaredIn(given, MENU_KEYS));
+  for (const warning of undeclaredIn(given, MENU_KEYS)) warnings.push(warning);
   const items = entries(isObject(given) ? given.items : given, '');
   return { items, problems, warnings };
 }

@@ -3,6 +3,46 @@
 
 import { fieldNamed, named } from './words.js';
 
+// What the work about some source files threw: `faults`, each { file, error }. A fault about one file is
+// that file's alone: the run is made again with it refused (intake() of index.js, ADR 0027).
+export class FilesBroke extends Error {
+  constructor(faults) {
+    super(`${faults.map(({ file }) => file).join(', ')}: ${faults[0].error?.message}`);
+    this.name = 'FilesBroke';
+    this.faults = faults;
+  }
+}
+
+// A file whose reading broke, { file, error }, as a log says it.
+export const brokenSaid = ({ file, error }) => `${file} could not be read, and is refused alone: ${error?.stack ?? error}`;
+
+// `work()`, which is about the source file at `file`, or about those of a list of them.
+export function about(file, work) {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof FilesBroke) throw error;
+    throw new FilesBroke([file].flat().map((one) => ({ file: one, error })));
+  }
+}
+
+// `work(one)` for each of `list`, which is about the file or files `fileOf(one)` gives. Each that throws
+// is found before the rest of the run is left, so that a run is made again once for them all.
+export function aboutEach(list, fileOf, work) {
+  const faults = [];
+  for (const one of list) {
+    try {
+      about(fileOf(one), () => work(one));
+    } catch (error) {
+      for (const fault of error.faults) faults.push(fault);
+    }
+  }
+  if (faults.length > 0) throw new FilesBroke(faults);
+}
+
+// The source file a post is read from in this run: its coming version's, or its own.
+export const readFrom = (post) => (post.version ?? post).path;
+
 export function groupBy(list, by) {
   const groups = new Map();
   for (const item of list) {

@@ -450,17 +450,20 @@ export function siteBuild({ site, origin, launched = false, code, source, conten
 // content folder, `content`, and the post it shares, `share` (ADR 0032). A run for the check of the
 // waiting posts names the build's moment, `foresee`, and writes nothing (ADR 0031); one whose
 // `signal` aborts is stopped at once, and the function rejects with the signal's reason. `heavy`: the
-// file that keeps which originals took too much (src/intake/heavy-originals.js), if any.
-export function intakeCommand({ program, siteFolder, contentFolder, environment, limit, heavy = null }) {
+// file that keeps which originals took too much (src/intake/heavy-originals.js), if any. What a run
+// that ended well says of a file whose reading broke, which it refused alone, goes to the log, `warn`.
+export function intakeCommand({ program, siteFolder, contentFolder, environment, limit, heavy = null, warn = console.error }) {
   const command = commandWithin(limit);
   return async (checkout, { admins, reviewers, pushers, unconfirmed = null }, confirmed, { content = contentFolder, share = null, foresee = null, signal = null, granted = [] } = {}) => {
     const given = granted.some(grantsAny) ? grantedFile(granted) : null;
     const args = [program, checkout, '--admins', admins, '--reviewers', reviewers, '--pushers', pushers, ...(unconfirmed ? ['--unconfirmed', unconfirmed] : []), '--site', siteFolder, '--content', content, ...(heavy ? ['--heavy', heavy] : []), ...(confirmed ? ['--confirm', confirmed] : []), ...(given ? ['--granted', given.file] : []), ...(share ? ['--share', share] : []), ...(foresee ? ['--now', foresee, '--foresee'] : [])];
     try {
-      const { stdout } = await command(process.execPath, args, { env: environment, signal });
+      const { stdout, stderr } = await command(process.execPath, args, { env: environment, signal });
+      if (stderr.trim() !== '') warn(stderr.trim());
       return { status: 0, report: JSON.parse(stdout) };
     } catch (error) {
       if (error instanceof TookTooLong || (signal?.aborted && error === signal.reason)) throw error;
+      if (error.code === STOPPED_BY_GUARD && error.stderr.trim() !== '') warn(error.stderr.trim());
       if (error.code === STOPPED_BY_GUARD) return { status: STOPPED_BY_GUARD, report: JSON.parse(error.stdout) };
       return { status: error.code ?? 1, detail: error.stderr ?? error.message };
     } finally {
