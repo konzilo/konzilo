@@ -1,5 +1,5 @@
 // The words a component and the page's frame write that are neither the site's content nor its
-// settings: a trail's name to a screen reader, a filtered list's count, the menu button's word. Each
+// settings: the breadcrumbs' name to a screen reader, a filtered list's count, the menu button's word. Each
 // is the core's in the page's language, from the catalogues, or the site's own where it gives one in
 // `konzilo({ texts })`.
 //
@@ -12,7 +12,7 @@
 import { catalogueFor, text, textsOf } from '../catalogues.js';
 
 /**
- * The words the components write, each a text: `breadcrumbs`, `contents`, `seeAlso`, `articleMenu`, `readMore`,
+ * The words the components write, each a text: `breadcrumbs`, `contents`, `seeAlso`, `articleMenu`, `recommendedReading`,
  * `search`, `show`, `post`, `posts`, `count` and `countAll`, whose `{count}`, `{total}` and `{noun}` countText() fills,
  * the callout's `info`, `success`, `warning` and `error`, and `taxonomies`, what one term of a built-in taxonomy is
  * called, by the taxonomy's name.
@@ -24,7 +24,7 @@ export function componentWords(texts = {}, language = null) {
   return {
     ...words,
     breadcrumbs: text(catalogueFor(language), 'site.breadcrumbs.label'),
-    readMore: texts.recommendedReading ?? text(catalogueFor(language), 'site.recommendedReading'),
+    recommendedReading: texts.recommendedReading ?? text(catalogueFor(language), 'site.recommendedReading'),
     search: texts.search?.submit ?? text(catalogueFor(language), 'site.search.submit'),
     taxonomies: { category, topics, authors },
   };

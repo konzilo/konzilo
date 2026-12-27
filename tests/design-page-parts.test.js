@@ -1,29 +1,29 @@
 // The page parts a site's templates place (src/design/render/parts.js): the title band and a term's opening, a body as
-// bands, an article's opening, body and "Read more", each drawn from what a template has in hand.
+// bands, an article's opening, body and recommended reading, each drawn from what a template has in hand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bodyHtml, renderBody, testDesign } from './lib/design.js';
 import { render } from './lib/astro-component.js';
 import { designPage, pageContext } from '../src/design/render/context.js';
-import { actionsList, articleBody, articleOpening, looseSection, metaLineHtml, pageBody, readMore, section, smallPrint, termOpening, titleBand, valueList } from '../src/design/render/parts.js';
+import { actionsList, articleBody, articleOpening, looseSection, metaLineHtml, pageBody, recommendedReading, section, smallPrint, termOpening, titleBand, valueList } from '../src/design/render/parts.js';
 import { iconHtml } from '../src/design/directives/icons.js';
 import { PARTS } from '../src/design/render/parts.js';
 import { readdirSync } from 'node:fs';
 import { tableRunsScript, withTableRuns } from '../src/design/render/table-runs.js';
 
 const md = String.raw;
-const TRAIL = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }, { name: 'Planning a garden', href: '/guides/planning/', hidden: true }];
+const LEVELS = [{ name: 'Home', href: '/' }, { name: 'Guides', href: '/guides/' }, { name: 'Planning a garden', href: '/guides/planning/', hidden: true }];
 // A page's context, with the design's settings and the site's words a test gives.
-const context = ({ design, ...options } = {}) => pageContext({ title: 'Planning a garden', breadcrumbs: TRAIL, warn: () => {}, ...options, design: testDesign(design) });
+const context = ({ design, ...options } = {}) => pageContext({ title: 'Planning a garden', breadcrumbs: LEVELS, warn: () => {}, ...options, design: testDesign(design) });
 const tight = (html) => html.replace(/>\s+</g, '><').trim();
 const house = iconHtml('house', 'kz-breadcrumbs-house').replace(/>\s+</g, '><');
-const TRAIL_HTML = `<nav class="kz-breadcrumbs" aria-label="Breadcrumbs" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="trail"><ol role="list"><li><a href="/">${house}<span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>`;
+const BREADCRUMBS_HTML = `<nav class="kz-breadcrumbs" aria-label="Breadcrumbs" data-konzilo-type="small" data-konzilo-separator="slash" data-konzilo-home="word" data-konzilo-current="true" data-konzilo-narrow="whole"><ol role="list"><li><a href="/">${house}<span class="kz-breadcrumbs-label">Home</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><a href="/guides/"><span class="kz-breadcrumbs-label">Guides</span></a></li><li><span class="kz-breadcrumbs-separator" aria-hidden="true"></span><span aria-current="page">Planning a garden</span></li></ol></nav>`;
 // A body as the core's Body draws it, with Konzilo's components.
 const drawn = (markdown, ctx = context()) => renderBody(bodyHtml(markdown), ctx);
 
-test('the title band is a section\'s head of its own: the trail, an eyebrow, the page\'s title as its H1 and a deck', () => {
-  assert.equal(tight(titleBand(context())), `<section class="kz-band kz-section"><div class="kz-band-content"><header class="kz-section-head">${TRAIL_HTML}<hgroup class="kz-heading-group"><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Planning a garden</h1></hgroup></header></div></section>`);
-  const own = titleBand(context(), { title: 'Search', eyebrow: 'Find', deck: 'Words across the whole site, its articles, its pages and its people, all in one place.', surface: 'tint', trail: false });
+test('the title band is a section\'s head of its own: the breadcrumbs, an eyebrow, the page\'s title as its H1 and a deck', () => {
+  assert.equal(tight(titleBand(context())), `<section class="kz-band kz-section"><div class="kz-band-content"><header class="kz-section-head">${BREADCRUMBS_HTML}<hgroup class="kz-heading-group"><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Planning a garden</h1></hgroup></header></div></section>`);
+  const own = titleBand(context(), { title: 'Search', eyebrow: 'Find', deck: 'Words across the whole site, its articles, its pages and its people, all in one place.', surface: 'tint', breadcrumbs: false });
   assert.equal(own, '<section class="kz-band kz-section" data-konzilo-surface="tint"><div class="kz-band-content"><header class="kz-section-head"><hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">Find</p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Search</h1><p class="kz-heading-group-deck" data-konzilo-type="lead" data-konzilo-deck="long">Words across the whole site, its articles, its pages and its people, all in one place.</p></hgroup></header></div></section>');
   assert.doesNotMatch(titleBand(context(), { deck: 'Short.' }), /data-konzilo-deck/);
   assert.throws(() => titleBand(context({ title: undefined })), /designPage\(Astro, \{ title \}\)/);
@@ -42,7 +42,7 @@ const ADA = { id: 'ada-lind', collection: 'authors', data: { name: 'Ada Lind', d
 
 test('a term\'s opening draws its image as a round portrait over its eyebrow, with its alt text, cropped round its focal point', () => {
   const portrait = { src: '/_astro/ada-192.webp', srcset: '/_astro/ada-96.webp 96w, /_astro/ada-192.webp 192w', sizes: '6rem', width: 192, height: 288, alt: 'Ada Lind on the quay', loading: 'eager', decoding: 'async', 'data-konzilo-focal-y': '30' };
-  assert.equal(tight(termOpening(context(), { term: ADA, portrait })), `<section class="kz-band kz-section"><div class="kz-band-content"><header class="kz-section-head">${TRAIL_HTML}<img class="kz-portrait" data-konzilo-portrait="term" src="/_astro/ada-192.webp" srcset="/_astro/ada-96.webp 96w, /_astro/ada-192.webp 192w" sizes="6rem" width="192" height="288" alt="Ada Lind on the quay" loading="eager" decoding="async" data-konzilo-focal-y="30"><hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">Author</p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Ada Lind</h1><p class="kz-heading-group-deck" data-konzilo-type="lead">Keeps the harbour's history.</p></hgroup></header></div></section>`);
+  assert.equal(tight(termOpening(context(), { term: ADA, portrait })), `<section class="kz-band kz-section"><div class="kz-band-content"><header class="kz-section-head">${BREADCRUMBS_HTML}<img class="kz-portrait" data-konzilo-portrait="term" src="/_astro/ada-192.webp" srcset="/_astro/ada-96.webp 96w, /_astro/ada-192.webp 192w" sizes="6rem" width="192" height="288" alt="Ada Lind on the quay" loading="eager" decoding="async" data-konzilo-focal-y="30"><hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">Author</p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Ada Lind</h1><p class="kz-heading-group-deck" data-konzilo-type="lead">Keeps the harbour's history.</p></hgroup></header></div></section>`);
   // Not made by getImage(), as a template that calls the part itself: the master's address, its alt text and its focal point.
   assert.match(termOpening(context(), { term: ADA }), /<img class="kz-portrait" data-konzilo-portrait="term" src="\/_astro\/ada\.webp" alt="Ada Lind on the quay" loading="eager" decoding="async" data-konzilo-focal-y="30"><hgroup/);
   // A term of any taxonomy with an image is drawn the same; one without draws its heading alone, with no empty frame.
@@ -135,7 +135,7 @@ Words.
   assert.match(preview, /<figure data-konzilo-block="1">/);
 });
 
-test('where the design puts the H1 under the hero, the band after it holds the H1 and the trail, or a title band does', () => {
+test('where the design puts the H1 under the hero, the band after it holds the H1 and the breadcrumbs, or a title band does', () => {
   const ctx = context({ design: { hero: { h1: 'below', picture: 'none' } } });
   const html = tight(pageBody(drawn(md`::::hero
 
@@ -155,8 +155,8 @@ Words.
 
 :::`, ctx), ctx));
   assert.match(html, /^<section class="kz-band kz-hero"[^>]*><div class="kz-band-content kz-hero-content"><div class="kz-hero-text"><div class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">A guide<\/p><p class="kz-heading-group-heading"/);
-  assert.doesNotMatch(html.slice(0, html.indexOf('</section>')), /kz-breadcrumbs/, 'the trail leaves the hero');
-  assert.match(html, new RegExp(`<header class="kz-section-head">${TRAIL_HTML.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<hgroup class="kz-heading-group"><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1" id="our-plans">Our plans</h1></hgroup></header>`));
+  assert.doesNotMatch(html.slice(0, html.indexOf('</section>')), /kz-breadcrumbs/, 'the breadcrumbs leave the hero');
+  assert.match(html, new RegExp(`<header class="kz-section-head">${BREADCRUMBS_HTML.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<hgroup class="kz-heading-group"><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1" id="our-plans">Our plans</h1></hgroup></header>`));
   assert.equal((html.match(/<h1/g) ?? []).length, 1);
   // With no heading after the hero, a title band stands between them.
   const bare = tight(pageBody(drawn(md`::::hero
@@ -242,7 +242,7 @@ test('an article\'s opening is a Hero of its main image, its headline in three p
   const beside = tight(articleOpening(context({ design: { hero: { picture: 'end', surface: 'none' } } }), { data, eyebrow: 'Guides', picture, metaLine: [{ text: 'Guides', variable: 'category', url: '/category/guides/', datetime: null }], topics: [], after: '<p class="kz-fine-print" data-konzilo-type="small">A note.</p>' }));
   assert.equal(beside, [
     '<section class="kz-band kz-hero kz-article-opening" data-konzilo-picture="end" data-konzilo-height="two-thirds" data-konzilo-place="bottom"><div class="kz-band-content kz-hero-content"><div class="kz-hero-text">',
-    TRAIL_HTML,
+    BREADCRUMBS_HTML,
     '<hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">Guides</p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Know your soil</h1><p class="kz-heading-group-subheadline">What lies below</p><p class="kz-heading-group-deck" data-konzilo-type="lead">Dig first, plant later.</p></hgroup>',
     '<p class="kz-article-meta" data-konzilo-type="small"><span class="kz-article-line"><a class="kz-article-category" href="/category/guides/">Guides</a></span></p>',
     '<p class="kz-fine-print" data-konzilo-type="small">A note.</p>',
@@ -299,18 +299,18 @@ That the **soil** was dry.
 
 test('the recommended reading is a section of teasers under a heading and a lone main action, on its Surface, and nothing without teasers', () => {
   const teasers = [{ href: '/a/', headline: 'One', text: 'Its text.', label: 'Guides', picture: null, terms: {} }];
-  assert.equal(tight(readMore(context(), { teasers, more: { label: 'More articles', href: '/articles/' }, surface: 'raised' })), [
+  assert.equal(tight(recommendedReading(context(), { teasers, more: { label: 'More articles', href: '/articles/' }, surface: 'raised' })), [
     '<section class="kz-band kz-section" data-konzilo-surface="raised" data-konzilo-beside><div class="kz-band-content"><header class="kz-section-head"><hgroup class="kz-heading-group"><h2 class="kz-heading-group-heading" data-konzilo-type="heading-2">Recommended reading</h2></hgroup></header>',
     '<div class="kz-section-body kz-body-text"><div class="kz-card-grid kz-cards"><article class="kz-card" data-konzilo-surface="page"><p class="kz-card-eyebrow" data-konzilo-type="label">Guides</p><h3 class="kz-card-heading" data-konzilo-type="heading-5"><a class="kz-card-link" href="/a/">One</a></h3><p class="kz-card-text" data-konzilo-type="small">Its text.</p></article></div>',
     '<ul class="kz-actions" role="list"><li><a class="kz-action" href="/articles/" data-konzilo-main-action>More articles</a></li></ul></div></div></section>',
   ].join(''));
-  assert.match(readMore(context({ texts: { recommendedReading: 'Läs mer' } }), { teasers }), /<h2[^>]*>Läs mer<\/h2>.*<article class="kz-card" data-konzilo-surface="raised">/s);
-  assert.equal(readMore(context(), { teasers: [] }), '');
+  assert.match(recommendedReading(context({ texts: { recommendedReading: 'Läs mer' } }), { teasers }), /<h2[^>]*>Läs mer<\/h2>.*<article class="kz-card" data-konzilo-surface="raised">/s);
+  assert.equal(recommendedReading(context(), { teasers: [] }), '');
 });
 
 test('the parts\' components draw what the parts draw, from the page\'s context and their slots', async () => {
   const locals = {};
-  designPage({ locals }, { design: testDesign(), title: 'Planning a garden', breadcrumbs: TRAIL });
+  designPage({ locals }, { design: testDesign(), title: 'Planning a garden', breadcrumbs: LEVELS });
   assert.match(await render('page-parts/TitleBand', { eyebrow: 'Find' }, undefined, { locals }), /<p class="kz-heading-group-eyebrow" data-konzilo-type="label">Find<\/p><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Planning a garden<\/h1>/);
   const term = { id: 'guides', collection: 'categories', data: { name: 'Guides' } };
   assert.match(await render('page-parts/TermOpening', { term }, undefined, { locals }), /<\/nav><hgroup class="kz-heading-group"><p class="kz-heading-group-eyebrow" data-konzilo-type="label">Category<\/p><h1[^>]*>Guides<\/h1>/);
@@ -383,7 +383,7 @@ One e-mail a month.
 ::::`));
   for (const align of [undefined, 'start']) assert.doesNotMatch(section({ align, heading: 'Newsletter', body: form }), /data-konzilo-align/);
   const locals = {};
-  designPage({ locals }, { design: testDesign(), title: 'Search', breadcrumbs: TRAIL });
+  designPage({ locals }, { design: testDesign(), title: 'Search', breadcrumbs: LEVELS });
   assert.match(await render('page-parts/Section', { align: 'center', heading: 'Find out more' }, undefined, { locals }), /^<section class="kz-band kz-section" data-konzilo-align="center">/);
 });
 
@@ -437,13 +437,13 @@ test('a list of values and a list of actions a template writes are what :::list 
 });
 
 test('the title band takes what its slot holds as its body, as the search page holds the core\'s search', () => {
-  assert.equal(tight(titleBand(context(), { title: 'Search', trail: false, body: '<div class="kz-reading-area" data-konzilo-side="end"><div class="kz-reading-area-flow"><div class="kz-search"></div></div></div>' })),
+  assert.equal(tight(titleBand(context(), { title: 'Search', breadcrumbs: false, body: '<div class="kz-reading-area" data-konzilo-side="end"><div class="kz-reading-area-flow"><div class="kz-search"></div></div></div>' })),
     '<section class="kz-band kz-section"><div class="kz-band-content"><header class="kz-section-head"><hgroup class="kz-heading-group"><h1 class="kz-heading-group-heading" data-konzilo-type="heading-1">Search</h1></hgroup></header><div class="kz-section-body kz-body-text"><div class="kz-reading-area" data-konzilo-side="end"><div class="kz-reading-area-flow"><div class="kz-search"></div></div></div></div></div></section>');
 });
 
 test('the section parts\' components draw what the parts draw, from their props and slots', async () => {
   const locals = {};
-  designPage({ locals }, { design: testDesign(), title: 'Search', breadcrumbs: TRAIL });
+  designPage({ locals }, { design: testDesign(), title: 'Search', breadcrumbs: LEVELS });
   const band = tight(await render('page-parts/Section', { surface: 'tint', heading: 'Find out more', actions: [{ label: 'Book a visit', href: '/visit/' }] }, { deck: 'See <a href="/guides/">our guides</a>.' }, { locals }));
   assert.equal(band, tight(section({ surface: 'tint', heading: 'Find out more', deck: 'See <a href="/guides/">our guides</a>.', actions: [{ label: 'Book a visit', href: '/visit/' }] })));
   // A deck with nothing but paragraphs after the heading is none, by the section's rules, so it stands in the body.

@@ -16,9 +16,9 @@
   .kz-breadcrumbs[data-konzilo-home="icon"] .kz-breadcrumbs-house { display: inline-block; vertical-align: -0.125em; inline-size: 1.15em; block-size: 1.15em; }
   .kz-breadcrumbs[data-konzilo-home="icon"] .kz-breadcrumbs-house + .kz-breadcrumbs-label { position: absolute; inline-size: 0.0625rem; block-size: 0.0625rem; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .kz-breadcrumbs[data-konzilo-current="false"] > ol > li:last-child { display: none; }
-  /* With the page's own level hidden, a trail needs two other steps to show: one of the start page alone is none. */
+  /* With the page's own level hidden, the breadcrumbs need two other steps to show: the start page alone is none. */
   .kz-breadcrumbs[data-konzilo-current="false"]:not(:has(> ol > li:nth-child(3))) { display: none; }
-  /* On a narrow screen a long trail takes room from the heading, so a design may keep only the way up one level. */
+  /* On a narrow screen many steps take room from the heading, so a design may keep only the way up one level. */
   @media (width <= 40rem) {
     .kz-breadcrumbs[data-konzilo-narrow="parent"] > ol > li { display: none; }
     .kz-breadcrumbs[data-konzilo-narrow="parent"] > ol > li:nth-last-child(2) { display: inline-flex; }
@@ -27,9 +27,9 @@
     .kz-breadcrumbs[data-konzilo-narrow="parent"]:dir(rtl) > ol > li:nth-last-child(2) a::before { content: "\2192"; }
     /* Or as much as fits, from the end, on one line and with no script. The row is reversed and runs from the page's own
        step, so the steps that do not fit wrap out of sight from the start, whole. The start keeps 1em for an ellipsis,
-       which the first step takes back while the whole trail fits. The ellipsis follows the first step's line and sticks
+       which the first step takes back while the whole of them fits. The ellipsis follows the first step's line and sticks
        to the line below the one shown, then moves up onto it, so it shows only while that step is hidden. A step longer
-       than the line is cut at its end. With a keyboard focus in it, the whole trail shows and wraps. */
+       than the line is cut at its end. With a keyboard focus in it, every step shows, and they wrap. */
     .kz-breadcrumbs[data-konzilo-narrow="fit"]:where(:not(:has(a:focus-visible))) > ol { flex-direction: row-reverse; justify-content: flex-end; row-gap: 0; block-size: 1lh; overflow: hidden; padding-inline-start: 1em; }
     .kz-breadcrumbs[data-konzilo-narrow="fit"]:where(:not(:has(a:focus-visible))) > ol > li { order: 99; block-size: 1lh; white-space: nowrap; }
     .kz-breadcrumbs[data-konzilo-narrow="fit"]:where(:not(:has(a:focus-visible))) > ol > li:first-child { margin-inline-start: -1em; }

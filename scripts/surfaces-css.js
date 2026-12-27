@@ -88,9 +88,9 @@ export function written() {
    stylesheet designCss() writes (src/design/design-css.js), and the two may be loaded in either order.
 
    Written by scripts/surfaces-css.js. Change that, and run it. */
-@layer kz-core, kz-base, kz-components, kz-konzilo;
-@layer kz-core.values, kz-core.surfaces;
-@layer kz-core.surfaces {
+@layer kz-design, kz-base, kz-components, kz-core;
+@layer kz-design.values, kz-design.surfaces;
+@layer kz-design.surfaces {
 /* The mode, light until an element says otherwise. Of the two switches, the one of the mode is \`initial\`, so that
    var() takes its fallback, and the other is empty, so that var() gives nothing. */
 ${block(':root', LIGHT_MODE)}

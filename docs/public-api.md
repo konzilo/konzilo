@@ -233,7 +233,7 @@ Each is `@konzilo/core/astro/<name>`, with the props the comment at its top give
 | `components/Icon.astro` | An icon of Konzilo's, by its name | [Icon.astro](../src/astro/components/Icon.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/ArticleOpening.astro` | An article's opening | [ArticleOpening.astro](../src/astro/page-parts/ArticleOpening.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/ArticleBody.astro` | An article's body, with the menu that follows it | [ArticleBody.astro](../src/astro/page-parts/ArticleBody.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
-| `page-parts/ReadMore.astro` | The posts to read next | [ReadMore.astro](../src/astro/page-parts/ReadMore.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
+| `page-parts/RecommendedReading.astro` | The recommended reading under an article | [RecommendedReading.astro](../src/astro/page-parts/RecommendedReading.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/PageBody.astro` | A page's body, as bands across the page | [PageBody.astro](../src/astro/page-parts/PageBody.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/TitleBand.astro` | The title of a page without a hero | [TitleBand.astro](../src/astro/page-parts/TitleBand.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |
 | `page-parts/TermOpening.astro` | The opening of a term's page | [TermOpening.astro](../src/astro/page-parts/TermOpening.astro), [How a page is drawn](site-design.md#how-a-page-is-drawn) |

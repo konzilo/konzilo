@@ -4,7 +4,7 @@
    list of results stands in body text, whose rules are as strong as these and may come later, since a site's
    stylesheets do not reach the page in a set order. What the reader of a body writes with no class stands with the
    components, below any rule with a class. */
-@layer kz-core, kz-base, kz-components, kz-konzilo;
+@layer kz-design, kz-base, kz-components, kz-core;
 @layer kz-components {
   /* An image and a gallery in a body. It is a bare figure. These stay below any rule with a class, so a component's
      figure keeps its look and the lightbox's dialog can have the last word. A table's figure, which holds a table and
@@ -185,7 +185,7 @@
     :where(math) .tml-left { text-align: -webkit-left; }
   }
 }
-@layer kz-konzilo {
+@layer kz-core {
   /* The lightbox's dark overlay is the same in both modes, so these are colours, not roles of the page. A photograph
      wants nothing of the design around it. */
   :root {

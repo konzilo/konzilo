@@ -358,7 +358,7 @@ const besideCorners = (area, gap) => sum(times(area, 1 / 2), times(gap, -1));
 const inColumns = (area, gap) => switched(area, sum(fixed(2 * SECTION.columns), gap), halfOf(area, gap), area);
 
 // The rows a series stands in at the top of a section's body, by the body's layout: `across` the
-// content area, as "Read more" and a page's loose blocks stand too; `beside` the photo, half the
+// content area, as the recommended reading and a page's loose blocks stand too; `beside` the photo, half the
 // content area less half the column gap from 48rem; `corners`, beside a photo corner to corner,
 // half the content area less the column gap; `form`, after a form beside the heading, three fifths
 // of the content area less the column gap from 48rem; `narrow`, at Narrow, as a centred section's
