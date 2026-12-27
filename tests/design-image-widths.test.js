@@ -9,7 +9,7 @@ import { WIDEST } from '../src/astro/image-versions.js';
 import defaultDesign from '../src/design/default/design.json' with { type: 'json' };
 import {
   ACCORDION, BADGE, CARD, FEATURED, GALLERY, HEADER, HERO_HEIGHTS, HERO_STACKED, LOGO, LOGOS, OFFER, ONE_POST, ROW,
-  SECTION, SWITCH, SYMBOL, bandPictureSizes, heroPictureOf, imageContexts, pictureSizes, seriesPicture,
+  SECTION, SWITCH, SYMBOL, heroPictureOf, imageContexts, pictureSizes, seriesPicture,
   teaserPictures,
 } from '../src/design/images.js';
 import {
@@ -96,7 +96,7 @@ test('a card\'s, a hero\'s and the lightbox\'s pictures are cropped to no ratio,
   assert.equal(lightbox.sizes, '100vw');
   // The context counts a picture of 16:9 behind the text, the band's width or as wide as half the window's height makes
   // it, as a Hero of that height says for one.
-  assert.equal(opening.sizes, bandPictureSizes({ height: 'half', ratio: 16 / 9 }));
+  assert.equal(opening.sizes, pictureSizes(DESIGNS.default, 'band', { height: 'half', ratio: 16 / 9 }));
   // Up to the cap, the master's longest side, which a hero across a wide, dense screen gets and no more.
   assert.deepEqual(lightbox.widths, [360, 509, 720, 1018, 1440, 2036, 2520]);
   assert.deepEqual(opening.widths, lightbox.widths);
@@ -493,8 +493,7 @@ test('a picture cropped to cover a box as tall as a share of the window says how
   assert.equal(sizesAt(sizes, 1440, 900), 1440);
   // A band as tall as its text says the window's width, whatever the picture's proportions.
   assert.equal(pictureSizes(r, 'band', { ratio: 3 }), '100vw');
-  assert.equal(bandPictureSizes(), '100vw');
-  assert.equal(bandPictureSizes({ height: 'third', ratio: 1.5 }), pictureSizes(DESIGNS.small, 'band', { height: 'third', ratio: 1.5 }), 'whatever the design');
+  assert.equal(pictureSizes(r, 'band', { height: 'third', ratio: 1.5 }), pictureSizes(DESIGNS.small, 'band', { height: 'third', ratio: 1.5 }), 'whatever the design');
   // A section's photo beside its text crops a portrait to no more than its own width.
   assert.equal(pictureSizes(r, 'section-photo', { layout: 'cropped', ratio: 0.75 }), pictureSizes(r, 'section-photo', { layout: 'badges' }));
   // A picture whose box grows with the window's height is made in every step up to the cap.
@@ -511,7 +510,6 @@ test('a picture cropped to cover its box is never taken to have proportions it w
   for (const [picture, options] of [['band', { height: 'half' }], ['hero', { side: 'end' }], ['section-photo', { layout: 'cropped' }], ['series', { count: 3 }], ['series', { count: 3, behind: true }]]) {
     assert.throws(() => pictureSizes(r, picture, options), /needs its proportions, its width over its height/, `${picture} ${JSON.stringify(options)}`);
   }
-  assert.throws(() => bandPictureSizes({ height: 'full' }), /needs its proportions/);
   // What draws a picture whole takes one of unknown proportions at the widest it may be.
   assert.equal(pictureSizes(r, 'badge', {}), '8rem');
   // A picture made through getImage() has none where its proportions are not given.

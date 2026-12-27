@@ -152,13 +152,13 @@ test('in the live preview each element drawn for a block of the intro keeps the 
 test('a block of the intro that the core draws is taken through its slot, in each of the three', () => {
   for (const name of Object.keys(THREE)) {
     const warnings = [];
-    const html = drawn(name, 'Our plans\n\n![A bed](/media/bed.webp)\n\n::form{name="contact"}\n\n::post-list{type="article" presentation="cards"}\n\n::note[A note of the site\'s own]', { warn: (message) => warnings.push(message) });
+    const html = drawn(name, 'Our plans\n\n![A bed](/media/bed.webp)\n\n::form{name="contact"}\n\n::post-list{type="article" presentation="cards"}\n\n::site-note[A note of the site\'s own]', { warn: (message) => warnings.push(message) });
     assert.deepEqual(warnings, [], name);
     // Its lightbox is the core's own (src/astro/lightbox.js).
     assert.equal(html.replace(/<button class="kz-lightbox-open"[^>]*>/, '<button>').replace(/<dialog class="kz-modal kz-lightbox"[^]*?<\/dialog>/, '<dialog>'), [
       `${START[name](true)}${LABEL[name]('Our plans')}<div class="${INTRO[name]}">`,
       '<figure><button><img src="/media/bed.webp" alt="A bed"></button></figure><dialog>',
-      '<form class="kz-form" data-name="contact"></form><div class="test-post-list" data-presentation="cards"></div><p class="test-own" data-component="note">A note of the site\'s own</p></div>',
+      '<form class="kz-form" data-name="contact"></form><div class="test-post-list" data-presentation="cards"></div><p class="test-own" data-component="site-note">A note of the site\'s own</p></div>',
     ].join(''), name);
   }
   // A picture standing alone first is a picture, and no label.

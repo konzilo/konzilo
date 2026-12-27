@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { allQuestions } from '../src/design/directives/accordion.js';
+import { allQuestions } from '../src/format/questions.js';
 import { serviceOf } from '../src/design/directives/actions.js';
 import { contactOf } from '../src/design/directives/cards.js';
 import { icons } from '../src/design/directives/icon-set.js';
