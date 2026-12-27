@@ -12,7 +12,7 @@ Every page whose head `Head.astro` writes loads, in this order:
 2. Konzilo's own stylesheets, which are the same on every site and take every colour, size and space from those values: they draw the components ([Konzilo's components](#konzilos-components)) and what the core writes in a body.
 3. The site's `bodyStyles`, and what its templates import.
 
-Everything in 1 and 2 stands in four cascade layers, in this order: `kz-design`, the design's values and the Surfaces made of them; `kz-base`, the elements themselves and the text styles; `kz-components`, the components; and `kz-core`, what the core writes itself, such as a form and the consent banner. So a rule of the site's own outside a layer wins over them, however simple its selector is. The site takes the design's values as Konzilo does, `color: var(--kz-link)`, `font-family: var(--kz-typeface-heading)`, and then follows the design when it changes. A value of the site's own has a name of its own: a design that is imported writes no `kz-` property but its own.
+Everything in 1 and 2 stands in four cascade layers, in this order: `kz-design`, the design's values and the Surfaces made of them; `kz-base`, the elements themselves and the text styles; `kz-components`, the components; and `kz-core`, what the core writes itself, such as a form and the consent banner. So a rule of the site's own outside a layer wins over them, however simple its selector is. The site takes the design's values as Konzilo does, `color: var(--kz-link)`, `font-family: var(--kz-typeface-heading)`, and then follows the design when it changes. [The public API](public-api.md) lists every such name, the spaces, corners, widths and shadows among them, and [the design file's schema](../src/design/schema.json) says what each is. A value of the site's own has a name of its own: a design that is imported writes no `kz-` property but its own.
 
 A template says what page it draws before it draws anything, and the layout asks for the frame:
 
@@ -241,7 +241,7 @@ These stand on elements of every kind:
 | Attribute | What it says |
 |---|---|
 | `data-konzilo-surface` | The Surface the element is, `page`, `raised`, `inverse`, `tint`, `brand` or `accent`, the last three also with `-secondary` and `-tertiary`, a callout's `status-info`, `status-success`, `status-warning` or `status-error`, or, over a picture, `picture-light` or `picture-dark`. Everything within takes its colours from it: `--kz-background`, `--kz-text`, `--kz-text-muted`, `--kz-link`, `--kz-accent` and `--kz-border` |
-| `data-konzilo-type` | The text style the element is set in, `heading-1` to `heading-6`, `lead`, `small` or `label`, each by its `--kz-type-<style>-size`, `-line-height`, `-weight` and `-letter-spacing` |
+| `data-konzilo-type` | The text style the element is set in, `display`, `heading-1` to `heading-6`, `body`, `lead`, `small`, `label` or `mono`, each by its `--kz-type-<style>-size`, `-line-height`, `-weight` and `-letter-spacing` |
 | `data-konzilo-beside` | A part of the page's main content that is not the post's own, such as the posts to read next, which the page's Markdown alternate and its printed notes leave out |
 
 ### Bands and sections
