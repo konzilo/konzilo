@@ -18,12 +18,11 @@ Nothing. Package 02, #360, is built and released, and stays open for what only T
 ## Waiting
 
 - **On Thomas:**
-  - Google Chrome installed on the Mac (#344), by `bash scripts/ready-browsers.sh`; Safari's remote automation is allowed there already. Until then `npm run browsers`, a release's step, says that Chrome waits, and it says so of Safari without Thomas's leave for that run (`release.md`, step 5). At 0.45.0 Firefox passed, on the Mac and over HTTPS, and Safari waited, with no leave given; it last passed on the Mac on 2026-12-24, at 0.44.0. Chrome has not passed yet.
+  - Safari in a release's `npm run browsers`, whose remote automation is allowed on the Mac: it waits without Thomas's leave for that run (`release.md`, step 5). At 0.45.0 Firefox passed, on the Mac and over HTTPS, and Safari waited, with no leave given; it last passed on the Mac on 2026-12-24, at 0.44.0. Google Chrome is not installed there, and the check takes Google Chrome for Testing 152 in its place, which Thomas prefers; it passed on 2026-12-27, on the Mac, and has not yet been asked over HTTPS.
   - konzilo/konzilo-design#82, `ready-for-human`, by the guided script `~/.kntnt/konzilo/run-360/draft/npm-first.sh`: the first version on npm, npm's trust in the workflow, and Konzilo Design 0.35.0 published by it. Then konzilo/konzilo-design#85 and #367 are closed, the branch `first-npm-version` of konzilo/konzilo-design is removed, and a release of it is published on npm by itself.
   - #399, the two packages under Kntnt that Konzilo's have replaced, `ready-for-human`, by `~/.kntnt/konzilo/run-360/draft/delete-kntnt-packages.sh`. It is the last of Package 02, #360.
   - #427, a backup destination that two runs made at once, before 0.44.1, and that no longer opens: `needs-triage`, in no package yet.
   - #428 to #432 and konzilo/konzilo-design#86, found while Package 02 was built: `needs-triage`, in no package yet.
-  - Whether a design made from Konzilo's default one is the site's own to license (`SITE-EXCEPTION.md`). 0.45.0 went out with the exception as it was.
   - #307, renaming the repository `konzilo-cms`: `needs-triage`, its package to be given at its triage, and a repository's name is his (`autonomy.md`).
   - The choices each closing comment lists, which he may veto. Package 05, several languages (#129), named its first to look at only here: #203's term slugs per language, #214's and #216's review fixes, and konzilo/konzilo-demo#6's Swedish words.
 - **On others' releases:**

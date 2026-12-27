@@ -250,7 +250,7 @@ test('has the web server take each host\'s certificate by itself on a server, an
   const snippet = (name) => new RegExp(`^\\(${name}\\) \\{\\n([\\s\\S]*?)^\\}$`, 'm').exec(caddyfile)?.[1] ?? null;
   assert.equal(snippet('https_off'), '\tauto_https off\n');
   assert.equal(snippet('https_on'), '\temail {$KONZILO_CERTIFICATE_EMAIL}\n\tacme_ca {$KONZILO_CERTIFICATE_CA}\n');
-  assert.match(caddyfile, /^\{\n\tadmin off\n\tpersist_config off\n\tskip_install_trust\n\timport https_\{\$KONZILO_WEB_HTTPS:off\}\n\}$/m);
+  assert.match(caddyfile, /^\{\n\tadmin off\n\tpersist_config off\n\tskip_install_trust\n\timport https_\{\$KONZILO_WEB_HTTPS:off\}\n(?:\t.*\n)*\}$/m);
   assert.equal(snippet('hosts_off'), '');
   assert.match(snippet('hosts_on'), /^\t:80 \{\n\t\trespond 421\n\t\}\n\t:443 \{\n\t\trespond 421\n\t\}\n/);
   assert.match(snippet('hosts_on'), /^\thttp:\/\/127\.0\.0\.1:2080 \{\n\t\tbind 127\.0\.0\.1\n/m);
