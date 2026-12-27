@@ -1875,7 +1875,7 @@ async function twoAnswers({ sends = () => {}, collects = () => {} }) {
         sends(made);
         return { snapshot: String(number * 10 + made).repeat(32), added: 1 };
       },
-      snapshots: async () => [],
+      forgetPurges: async () => {},
     }),
     handedOver: '/nowhere',
     writeState: () => {},

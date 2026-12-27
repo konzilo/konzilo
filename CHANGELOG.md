@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The live preview beside the form shows the last thing you wrote on a slow connection too. A page still on its way when you wrote on could stay one change behind until you wrote again. (ADR 0032)
 - Two open forms whose posts have the same address and go out at the same time each show their own page in the live preview. Where one of them could not be published as it stood, both showed the post you had last written in. (ADR 0032)
 - The live preview no longer refuses a post the address of one whose date you have just cleared in another open form. It did where a third post goes out at the same time. (ADR 0032)
+- A backup destination that two backups made at the same moment, as of two sites that share one, could not be relied on: it might refuse every backup and every restore, or do so only once it was copied to another disk. Konzilo now finds such a destination as the backup starts and before each backup, mends it by itself, and says so in the backup's log and to an Admin on the *Publishing* page. Nothing is taken away before another key is proved to open the destination. A destination just made is looked at once more before it is used, and one whose making was stopped halfway is made anew. One that nothing opens is said to be damaged, and is left as it is. [The guide](compose/README.md#backing-a-site-up) says how sites share a destination. (ADR 0099)
 
 ## [0.45.0] – 2026-12-27
 
