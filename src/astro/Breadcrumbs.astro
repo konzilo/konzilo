@@ -27,7 +27,7 @@ const levels = await breadcrumbs(entry, Astro.url, { title, texts: given });
 const { label } = breadcrumbTexts(publicSite(Astro.url).locale, given);
 const shown = levels.filter((level) => !level.hidden);
 const current = shown.length === levels.length ? shown.length - 1 : -1;
-// A trail of the start page alone is none.
+// The start page alone shows none.
 const any = current === -1 ? shown.length > 1 : shown.length > 0;
 ---
 {any && (

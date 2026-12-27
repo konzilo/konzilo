@@ -132,13 +132,13 @@ test('the brand in a cell of the footer has the logo its Surface takes: the dark
   assert.equal(named.querySelector('img'), null);
 });
 
-test('the trail begins at the site\'s name, a word or a house, and a design whose trail is off has none', () => {
+test('the breadcrumbs begin at the site\'s name, a word or a house, and a design whose breadcrumbs are off has none', () => {
   const crumbs = (settings, content) => breadcrumbProps(testDesign({ breadcrumbs: settings }).settings.breadcrumbs, 'Name', { homeWord: 'Home', ...content });
-  const trail = [{ label: 'Services', href: '/services/' }, { label: 'Here' }];
-  assert.deepEqual(crumbs({ home: 'name' }, { trail, home: '/start/' }).items, [{ label: 'Name', href: '/start/' }, ...trail]);
+  const levels = [{ label: 'Services', href: '/services/' }, { label: 'Here' }];
+  assert.deepEqual(crumbs({ home: 'name' }, { levels, home: '/start/' }).items, [{ label: 'Name', href: '/start/' }, ...levels]);
   assert.deepEqual([crumbs({ home: 'word' }, {}).items[0].label, crumbs({ home: 'word' }, {}).home], ['Home', 'word']);
   assert.deepEqual([crumbs({ home: 'icon' }, {}).items[0].label, crumbs({ home: 'icon' }, {}).home], ['Home', 'icon']);
-  assert.deepEqual(crumbs({ show: false }, { trail }).items, []);
+  assert.deepEqual(crumbs({ show: false }, { levels }).items, []);
 });
 
 test('the page holds the header, a main the header\'s first link skips to and the footer, and its component writes the same', async () => {

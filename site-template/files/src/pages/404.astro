@@ -19,7 +19,7 @@ const plain = pageTexts(Astro.url).notFound;
 const page = await notFoundPage(Astro.url);
 const Content = page ? (await render(page)).Content : null;
 const title = page?.data.title ?? plain.title;
-await designPage(Astro, { title, trail: false });
+await designPage(Astro, { title, breadcrumbs: false });
 ---
 <Site title={title}>
   <PageBody>

@@ -329,7 +329,8 @@ function contactIn(node) {
 
 // ---------- Blocks through the core's slots ----------
 
-// The text roles, which an item reads from its tree: an eyebrow joins a heading, and small print and the trail are text.
+// The text roles, which an item reads from its tree: an eyebrow joins a heading, and small print and the breadcrumbs
+// are text.
 const TEXT_ROLES = new Set(['eyebrow', 'small', 'breadcrumbs']);
 
 // Whether a part draws a block of its body through the block's slot, as the core draws it: a component, a site's own
@@ -562,7 +563,7 @@ const HERO_HEIGHTS = components.hero.attributes.height.values;
 function hero(attrs, blocks, ctx) {
   const settings = ctx.design.settings.hero;
   if (typeof ctx.title !== 'string' || ctx.title === '') throw new Error('A hero draws the post\'s title as its heading: give it to designPage(Astro, { title }).');
-  const trail = blocks.find((node) => directiveOf(node) === 'breadcrumbs') ?? null;
+  const breadcrumbs = blocks.find((node) => directiveOf(node) === 'breadcrumbs') ?? null;
   const firstText = blocks.findIndex((node) => !pictureOf(node) && directiveOf(node) !== 'breadcrumbs');
   const pictures = blocks.filter((node) => pictureOf(node));
   // A picture before the text is a logo; the last picture is the hero's.
@@ -570,7 +571,7 @@ function hero(attrs, blocks, ctx) {
   const main = [...pictures].reverse().find((node) => node !== logo) ?? null;
   const eyebrows = blocks.filter(isEyebrow);
   const deck = blocks.find((node) => isElement(node, 'p') && !pictureOf(node)) ?? null;
-  const rest = blocks.filter((node) => node !== trail && node !== logo && node !== main && !eyebrows.includes(node) && node !== deck && directiveOf(node) !== 'breadcrumbs');
+  const rest = blocks.filter((node) => node !== breadcrumbs && node !== logo && node !== main && !eyebrows.includes(node) && node !== deck && directiveOf(node) !== 'breadcrumbs');
   const behind = settings.picture === 'behind' && !!main;
   const chosen = attrs.surface || (settings.surface === 'none' ? undefined : settings.surface);
   const surface = behind ? `picture-${settings.overlay ?? 'dark'}` : chosen;
@@ -588,8 +589,8 @@ function hero(attrs, blocks, ctx) {
     ...heroAttributes({ side, height, place: settings.place, align: settings.align }),
   }, tag('div', { class: 'kz-band-content kz-hero-content' },
     tag('div', { class: 'kz-hero-text' },
-      // Where the H1 stands under the hero, the trail stands before it there, which PageBody writes.
-      trail && !below ? withMark(breadcrumbsHtml(ctx), markOf(trail)[BLOCK]) : '',
+      // Where the H1 stands under the hero, the breadcrumbs stand before it there, which PageBody writes.
+      breadcrumbs && !below ? withMark(breadcrumbsHtml(ctx), markOf(breadcrumbs)[BLOCK]) : '',
       logo ? drawnLogo(imageAttributes(logo), picture(logo, { class: 'kz-hero-logo', loading: 'eager', ...drawnSizes(imageAttributes(logo), ctx, 'hero-logo', { side }) }), LOGO_MASK.hero, logoColors(attrs.logoColors, components.hero.attributes.logoColors.values)) : '',
       group,
       renderBlocks(rest, band)),
@@ -1007,27 +1008,27 @@ function choice(attrs, blocks, ctx) {
     }));
 }
 
-// ---------- the text roles and the trail ----------
+// ---------- the text roles and the breadcrumbs ----------
 
 /**
- * The page's trail, as Breadcrumbs writes it with the design's settings, from the core's levels in the page's context,
- * the page's own level shown or hidden as the design's `current` says: nothing where no step but the start page is
+ * The page's breadcrumbs, with the design's settings, from the core's levels in the page's context, the page's own level
+ * shown or hidden as the design's `current` says: nothing where no step but the start page is
  * left to show.
  * @param {object} ctx The page's context.
  */
 export function breadcrumbsHtml(ctx) {
   const [home, ...rest] = ctx.breadcrumbs ?? [];
   if (!home) return '';
-  const trail = rest.map((level, at) => (at === rest.length - 1 ? { label: level.name } : { label: level.name, href: level.href }));
-  const props = breadcrumbProps(ctx.design.settings.breadcrumbs, ctx.siteName, { trail, home: home.href, homeWord: home.name });
-  // The design's `current` says whether the page itself ends the trail, whatever the core's setting for its type, which
-  // marks the level `hidden` for the core's own Breadcrumbs.
+  const levels = rest.map((level, at) => (at === rest.length - 1 ? { label: level.name } : { label: level.name, href: level.href }));
+  const props = breadcrumbProps(ctx.design.settings.breadcrumbs, ctx.siteName, { levels, home: home.href, homeWord: home.name });
+  // The design's `current` says whether the page itself is the last of them, whatever the core's setting for its type,
+  // which marks the level `hidden` for the core's own Breadcrumbs.
   const current = props.current !== false;
   const shown = props.items.length - (current ? 0 : 1);
   if (shown < 2) return '';
   return tag('nav', {
     class: 'kz-breadcrumbs', 'aria-label': ctx.words.breadcrumbs, 'data-konzilo-type': 'small', 'data-konzilo-separator': props.separator ?? 'slash',
-    'data-konzilo-home': props.home ?? 'word', 'data-konzilo-current': String(current), 'data-konzilo-narrow': props.narrow ?? 'trail',
+    'data-konzilo-home': props.home ?? 'word', 'data-konzilo-current': String(current), 'data-konzilo-narrow': props.narrow ?? 'whole',
   }, tag('ol', { role: 'list' }, props.items.map((item, index) => tag('li', {},
     index > 0 ? '<span class="kz-breadcrumbs-separator" aria-hidden="true"></span>' : '',
     index === props.items.length - 1 ? tag('span', { 'aria-current': 'page' }, escapeText(item.label))

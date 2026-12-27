@@ -32,7 +32,7 @@ await designPage(Astro, { entry });
 
 | From `@konzilo/core/astro/design` | What it does |
 |---|---|
-| `await designPage(Astro, { entry, title, trail })` | Tells the components, the presentations and the page's parts what the page shows: `entry`, a post or a term, or null; `title`, the heading of a page without one, or in place of its entry's; `trail`, `true` by default for the breadcrumbs of the entry, `false` for none, or the levels themselves, each `{ name, href }`. Call it before anything is drawn. A page that draws a body alone may leave it out |
+| `await designPage(Astro, { entry, title, breadcrumbs })` | Tells the components, the presentations and the page's parts what the page shows: `entry`, a post or a term, or null; `title`, the heading of a page without one, or in place of its entry's; `breadcrumbs`, `true` by default for those of the entry, `false` for none, or the levels themselves, each `{ name, href }`. Call it before anything is drawn. A page that draws a body alone may leave it out |
 | `await siteFrame(Astro.url, entry)` | The page's frame, `{ page, header, footer }`, each the props of the component of that name, from the site's settings, its menus and the design. `header` and `footer` are null on a canvas. What an Admin has not filled in is left out |
 
 The frame reads these of the site's own settings and menus, where the site description declares them, as the built-in one does: the texts `slogan`, `headerActionLabel`, `footerText` and `footerNote`, the post `headerActionPage`, and the menus `main` and `social`. A site that declares a menu `search` has its links under the header's search box. The button in the header takes both its words and its page. In `footerText` and `footerNote` a line break is kept, and `[words](address)` is a link. Until an Admin has set a logo, the frame shows a placeholder beside the site's title, and nowhere else: the site's structured data and its icons know nothing of it.
@@ -43,7 +43,7 @@ The frame reads these of the site's own settings and menus, where the site descr
 | `components/BodyText.astro` | Running text outside a post's body, in a body's styles |
 | `components/ReadingArea.astro`, `AsideBlock.astro` | Text with something beside it: the text in the default slot, and the slot `aside` |
 | `components/Figure.astro`, `KeyFigures.astro`, `Callout.astro`, `Sidenote.astro`, `VideoPlayer.astro`, `Icon.astro` | One thing each, from its props, which its own first lines describe |
-| `page-parts/ArticleOpening.astro`, `ArticleBody.astro`, `ReadMore.astro` | An article: its opening, its body with the menu that follows it, and the posts to read next |
+| `page-parts/ArticleOpening.astro`, `ArticleBody.astro`, `RecommendedReading.astro` | An article: its opening, its body with the menu that follows it, and the recommended reading under it |
 | `page-parts/PageBody.astro`, `TitleBand.astro` | A page: its body as bands across the page, with the page's title first where the body opens with no hero, and that title alone |
 | `page-parts/TermOpening.astro` | The opening of a term's page |
 | `page-parts/Section.astro`, `Actions.astro`, `ValueList.astro`, `SmallPrint.astro` | What `:::section`, `:::list{type="actions"}`, `:::list{type="values"}` and `::small` draw in a body, from a template |
