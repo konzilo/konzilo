@@ -15,6 +15,7 @@ import { after, before, describe, test } from 'node:test';
 import { DRAFT_PATH } from '../src/cms/preview/paths.js';
 import { ENGINES, errorsMet, openNew, reported } from './lib/editor.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 
 const WITHIN = 30_000;
 // How long the live preview's first page is waited for: its dev server starts when the first
@@ -30,9 +31,9 @@ const stopped = (n) => (n === 1
   : `The page has ${n} problems, so the site cannot publish it, and nothing has been saved. Your text is still here. Put the problems right, or choose the status Draft to save it as a draft. What to change:`);
 
 // A body with two sections, each with a setting the site does not take, and text between them.
-const TWO_REFUSED = ['Before.', ':::section{surface="loud"}', '## The first', 'Text in the first.', ':::', 'Between.', ':::section{surface="odd"}', '## The second', ':::'].join('\n\n');
+const TWO_REFUSED = ['Before.', ':::site-section{surface="loud"}', '## The first', 'Text in the first.', ':::', 'Between.', ':::site-section{surface="odd"}', '## The second', ':::'].join('\n\n');
 // One that only the site's own check refuses: its second section holds no heading.
-const SITE_REFUSED = ['Before.', ':::section{surface="raised"}', '## The first', ':::', ':::section', 'No heading here.', ':::'].join('\n\n');
+const SITE_REFUSED = ['Before.', ':::site-section{surface="raised"}', '## The first', ':::', ':::site-section', 'No heading here.', ':::'].join('\n\n');
 
 describe('a page\'s refusals beside Save', () => {
   let site;
@@ -75,22 +76,18 @@ describe('a page\'s refusals beside Save', () => {
     const read = JSON.parse(readFileSync(description, 'utf8'));
     writeFileSync(description, `${JSON.stringify({
       ...read,
-      components: { section: { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } },
+      components: { 'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { surface: { type: 'string', label: 'Surface', values: ['page', 'raised'], default: 'page' } } } },
       componentChecks: 'component-checks.js',
       types: {
         ...read.types,
-        article: { ...read.types.article, elements: [...read.types.article.elements, 'section'] },
-        canvas: { ...read.types.canvas, editor: 'structure', elements: [...read.types.canvas.elements, 'section'] },
+        article: { ...read.types.article, elements: [...read.types.article.elements, 'site-section'] },
+        canvas: { ...read.types.canvas, editor: 'structure', elements: [...read.types.canvas.elements, 'site-section'] },
       },
     }, null, 2)}\n`);
-    writeFileSync(join(site.directory, 'component-checks.js'), `export function componentProblems(name, attributes, blocks) {\n  return name === 'section' && !blocks.some((block) => block.type === 'heading') ? [${JSON.stringify(SITES_OWN)}] : [];\n}\n`);
+    writeFileSync(join(site.directory, 'component-checks.js'), `export function componentProblems(name, attributes, blocks) {\n  return name === 'site-section' && !blocks.some((block) => block.type === 'heading') ? [${JSON.stringify(SITES_OWN)}] : [];\n}\n`);
     mkdirSync(join(site.directory, 'src/components'), { recursive: true });
     writeFileSync(join(site.directory, 'src/components/Section.astro'), '<section class="site-section" data-surface={Astro.props.surface} data-konzilo-block={Astro.props["data-konzilo-block"]}><slot /></section>\n');
-    const config = join(site.directory, 'astro.config.mjs');
-    const directives = "directives: { form: './src/components/Form.astro' },";
-    const written = readFileSync(config, 'utf8');
-    assert.ok(written.includes(directives), 'the site template names its directives as this test reads them');
-    writeFileSync(config, written.replace(directives, "directives: { form: './src/components/Form.astro', section: './src/components/Section.astro' },"));
+    drawItself(site.directory, { 'site-section': './src/components/Section.astro' });
     site.up('--build');
     token = site.state('instance-token');
   }, { timeout: 900_000 });
@@ -205,26 +202,26 @@ describe('a page\'s refusals beside Save', () => {
 
         // A press in the Markdown puts the caret at the line of the next refusal's block.
         await count.click();
-        assert.equal(await source.evaluate((area) => area.value.slice(area.selectionStart).split('\n')[0]), ':::section{surface="loud"}');
+        assert.equal(await source.evaluate((area) => area.value.slice(area.selectionStart).split('\n')[0]), ':::site-section{surface="loud"}');
         assert.equal(await source.evaluate((area) => document.activeElement === area), true, 'the focus is in the text');
         await count.click();
-        assert.equal(await source.evaluate((area) => area.value.slice(area.selectionStart).split('\n')[0]), ':::section{surface="odd"}');
+        assert.equal(await source.evaluate((area) => area.value.slice(area.selectionStart).split('\n')[0]), ':::site-section{surface="odd"}');
 
         // And in the tree it selects the block, each in turn, the first after the last.
         await inStructure();
         await count.click();
-        assert.deepEqual(await selected(), [1, 'section']);
+        assert.deepEqual(await selected(), [1, 'site-section']);
         await count.click();
-        assert.deepEqual(await selected(), [3, 'section']);
+        assert.deepEqual(await selected(), [3, 'site-section']);
         await count.click();
-        assert.deepEqual(await selected(), [1, 'section']);
+        assert.deepEqual(await selected(), [1, 'site-section']);
 
         // A draft saves, and the source holds the refused component.
         await save();
         await saved();
         const canvas = await fileNamed(page, 'canvases', title);
         assert.ok(canvas, 'the draft is saved');
-        assert.match(canvas.text, /^:::section\{surface="loud"\}$/m);
+        assert.match(canvas.text, /^:::site-section\{surface="loud"\}$/m);
         assert.doesNotMatch(canvas.text, /^status: "?(?:published|scheduled)/m);
 
         // Published, it is stopped, with how many refusals and how to go on.
@@ -232,17 +229,17 @@ describe('a page\'s refusals beside Save', () => {
         await counts('2 problems on the page');
         await isStopped(canvas.path, `Block 2: ${LOUD}`, `Block 4: ${ODD}`);
         assert.equal(await page.getByRole('radio', { name: 'Published' }).isChecked(), true, 'the form keeps what was chosen');
-        assert.equal(await tree.locator('.kz-tree-tree > li[data-name="section"]').count(), 2, 'and what was written');
+        assert.equal(await tree.locator('.kz-tree-tree > li[data-name="site-section"]').count(), 2, 'and what was written');
 
         // Each refusal put right takes one from the count, which is gone at none. The turn goes on
         // from where it was, and leads to the one that is left.
         await count.click();
-        assert.deepEqual(await selected(), [3, 'section']);
+        assert.deepEqual(await selected(), [3, 'site-section']);
         const surface = () => tree.locator('li[data-selected="true"] > .kz-tree-form select').first();
         await surface().selectOption('raised');
         await counts('1 problem on the page');
         await count.click();
-        assert.deepEqual(await selected(), [1, 'section']);
+        assert.deepEqual(await selected(), [1, 'site-section']);
         await surface().selectOption('raised');
         await noCount();
 
@@ -266,7 +263,7 @@ describe('a page\'s refusals beside Save', () => {
           await save();
           const now = await fileOnce(page, canvas.path, (text) => /^status: "?published/m.test(text));
           assert.match(now, /^status: "?published/m);
-          assert.match(now, /^:::section\{surface="raised"\}$/m);
+          assert.match(now, /^:::site-section\{surface="raised"\}$/m);
         } finally {
           await viewIn('Preview: beside');
         }
@@ -282,10 +279,10 @@ describe('a page\'s refusals beside Save', () => {
         await text.fill(TWO_REFUSED);
         await counts('2 problems on the page');
         await count.click();
-        assert.equal(await text.evaluate((area) => area.value.slice(area.selectionStart).split('\n')[0]), ':::section{surface="loud"}');
+        assert.equal(await text.evaluate((area) => area.value.slice(area.selectionStart).split('\n')[0]), ':::site-section{surface="loud"}');
         // In the editor, the caret is put in each refused block in turn.
         await field.getByRole('button', { name: 'Show the editor' }).click();
-        const sections = field.locator('.kz-body-visual .ProseMirror .kz-component[data-component="section"]');
+        const sections = field.locator('.kz-body-visual .ProseMirror .kz-component[data-component="site-section"]');
         await sections.nth(1).waitFor({ timeout: WITHIN });
         const caretIn = () => sections.evaluateAll((all) => {
           const { anchorNode } = document.getSelection();
@@ -304,7 +301,7 @@ describe('a page\'s refusals beside Save', () => {
         await saved();
         const article = await fileNamed(page, 'articles', headline);
         assert.ok(article, 'the draft is saved');
-        assert.match(article.text, /^:::section\{surface="loud"\}$/m);
+        assert.match(article.text, /^:::site-section\{surface="loud"\}$/m);
         await page.getByRole('radio', { name: 'Published' }).click();
         await isStopped(article.path, `Block 2: ${LOUD}`, `Block 4: ${ODD}`);
 

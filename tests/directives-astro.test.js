@@ -175,17 +175,17 @@ describe('Astro', () => {
 describe("a site's own components", () => {
   const own = {
     components: {
-      panel: { label: 'Panel', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: 'Tone', values: ['plain', 'bright'], default: 'plain' } } },
-      kicker: { label: 'Kicker', form: 'leaf', body: 'text' },
-      list: { label: 'Series', form: 'container', body: 'blocks', attributes: {} },
+      'site-panel': { label: 'Panel', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: 'Tone', values: ['plain', 'bright'], default: 'plain' } } },
+      'site-kicker': { label: 'Kicker', form: 'leaf', body: 'text' },
+      'site-list': { label: 'Series', form: 'container', body: 'blocks', attributes: {} },
     },
-    types: { post: { ...site.types.post, elements: ['paragraph', 'list', 'heading', 'panel', 'kicker', 'list-directive'] } },
+    types: { post: { ...site.types.post, elements: ['paragraph', 'list', 'heading', 'site-panel', 'site-kicker', 'site-list'] } },
   };
   const ownBody = [
-    ':::panel{tone="bright"}',
-    '::kicker[A _kicker_]',
+    ':::site-panel{tone="bright"}',
+    '::site-kicker[A _kicker_]',
     '## Inside',
-    '::::list',
+    '::::site-list',
     '- One\n- Two',
     '::::',
     ':::',
@@ -195,15 +195,15 @@ describe("a site's own components", () => {
     const plain = build({ 'content/articles/hello-world.md': post(ownBody) }, {}, own);
     assert.equal(plain.status, 0, plain.output);
     assert.equal(plain.article('hello-world').replaceAll('\n', ''), [
-      '<div data-directive="panel" data-tone="bright">',
-      '<div data-directive="kicker">A <em>kicker</em></div>',
+      '<div data-directive="site-panel" data-tone="bright">',
+      '<div data-directive="site-kicker">A <em>kicker</em></div>',
       '<h2 id="inside">Inside</h2>',
-      '<div data-directive="list"><ul><li>One</li><li>Two</li></ul></div>',
+      '<div data-directive="site-list"><ul><li>One</li><li>Two</li></ul></div>',
       '</div>',
     ].join(''));
-    const given = build({ 'content/articles/hello-world.md': post(ownBody) }, { panel: './src/components/Note.astro' }, own);
+    const given = build({ 'content/articles/hello-world.md': post(ownBody) }, { 'site-panel': './src/components/Note.astro' }, own);
     assert.equal(given.status, 0, given.output);
-    assert.match(given.article('hello-world'), /<aside class="site-note"><b><\/b><div data-directive="kicker">/);
+    assert.match(given.article('hello-world'), /<aside class="site-note"><b><\/b><div data-directive="site-kicker">/);
   });
 
   // A panel that lays itself out by what it holds, read from its body as a tree, and draws
@@ -223,11 +223,11 @@ describe("a site's own components", () => {
   };
   const withDivider = {
     ...own,
-    components: { ...own.components, divider: { label: 'Divider', form: 'leaf', body: 'none' } },
-    types: { post: { ...own.types.post, elements: [...own.types.post.elements, 'divider'] } },
+    components: { ...own.components, 'site-divider': { label: 'Divider', form: 'leaf', body: 'none' } },
+    types: { post: { ...own.types.post, elements: [...own.types.post.elements, 'site-divider'] } },
   };
-  const treeBody = ['::kicker[A _kicker_]', ownBody, '::divider'].join('\n\n');
-  const treeComponents = { panel: './src/components/Panel.astro', kicker: './src/components/Kicker.astro', divider: './src/components/Divider.astro' };
+  const treeBody = ['::site-kicker[A _kicker_]', ownBody, '::site-divider'].join('\n\n');
+  const treeComponents = { 'site-panel': './src/components/Panel.astro', 'site-kicker': './src/components/Kicker.astro', 'site-divider': './src/components/Divider.astro' };
 
   test('gives a component its body as a tree as well, in `content`, a nested component in it as its plain rendering', () => {
     const built = build({ 'content/articles/hello-world.md': post(treeBody), ...fromTree }, treeComponents, withDivider);
@@ -235,9 +235,9 @@ describe("a site's own components", () => {
     assert.equal(built.article('hello-world').replaceAll('\n', ''), [
       '<p class="site-kicker">text element</p>',
       '<section class="site-panel" data-tone="bright" data-headings="1">',
-      '<div data-directive="kicker">A <em>kicker</em></div>',
+      '<div data-directive="site-kicker">A <em>kicker</em></div>',
       '<h2 id="inside">Inside</h2>',
-      '<div data-directive="list"><ul><li>One</li><li>Two</li></ul></div>',
+      '<div data-directive="site-list"><ul><li>One</li><li>Two</li></ul></div>',
       '</section>',
       '<hr class="site-divider" data-content="undefined">',
     ].join(''));
@@ -249,7 +249,7 @@ describe("a site's own components", () => {
     const facts = { title: 'Årsredovisning', type: 'pdf', size: 2_400_000, pages: 48, hash: 'a'.repeat(64), cover: null };
     const link = '[årsredovisningen](/documents/arsredovisning.pdf)';
     const built = build({
-      'content/articles/hello-world.md': post([`::kicker[${link}]`, ':::panel', `Läs ${link}.`, ':::'].join('\n\n')),
+      'content/articles/hello-world.md': post([`::site-kicker[${link}]`, ':::site-panel', `Läs ${link}.`, ':::'].join('\n\n')),
       'content/documents/arsredovisning.json': `${JSON.stringify(facts)}\n`,
       ...fromTree,
     }, treeComponents, { ...withDivider, language: 'sv_SE' });
@@ -269,9 +269,9 @@ describe("a site's own components", () => {
     assert.match(article, /<p data-konzilo-block="0" class="site-kicker">text element<\/p>/);
     assert.equal(/<section [^>]*class="site-panel"[^>]*>.*<\/section>/.exec(article)?.[0], [
       '<section data-konzilo-block="1" class="site-panel" data-tone="bright" data-headings="1">',
-      '<div data-directive="kicker" data-konzilo-block="1.0">A <em>kicker</em></div>',
+      '<div data-directive="site-kicker" data-konzilo-block="1.0">A <em>kicker</em></div>',
       '<h2 data-konzilo-block="1.1" id="inside">Inside</h2>',
-      '<div data-directive="list" data-konzilo-block="1.2"><ul data-konzilo-block="1.2.0"><li data-konzilo-block="1.2.0.0">One</li><li data-konzilo-block="1.2.0.1">Two</li></ul></div>',
+      '<div data-directive="site-list" data-konzilo-block="1.2"><ul data-konzilo-block="1.2.0"><li data-konzilo-block="1.2.0.0">One</li><li data-konzilo-block="1.2.0.1">Two</li></ul></div>',
       '</section>',
     ].join(''));
   });
@@ -280,7 +280,7 @@ describe("a site's own components", () => {
     const withTables = { ...withDivider, types: { post: { ...withDivider.types.post, elements: [...withDivider.types.post.elements, 'table'] } } };
     const tablesBody = [
       '| A | B | C | D |\n| :--- | :---: | ---: | --- |\n| 1 | 2 | 3 | 4 |',
-      ':::panel',
+      ':::site-panel',
       '<table>\n<caption>Packed</caption>\n<thead>\n<tr><th style="text-align: left">Item</th><th style="text-align: center">Size</th><th style="text-align: right">Price</th></tr>\n</thead>\n<tbody>\n<tr><td style="text-align: left">Tent</td><td style="text-align: center">M</td><td style="text-align: right">120</td></tr>\n</tbody>\n</table>',
       ':::',
     ].join('\n\n');
@@ -306,7 +306,7 @@ describe("a site's own components", () => {
   for (const command of ['build', 'dev']) {
     test(`stops ${command === 'dev' ? 'a dev server' : 'a build'} at a site description the checker refuses with the checker's own problems, before it holds the site's components against it`, () => {
       const twice = { ...own, types: { ...own.types, news: { ...own.types.post, label: 'News item', plural: 'News', collection: 'news' } } };
-      const started = build({ 'content/articles/hello-world.md': post('Fine') }, { panel: './src/components/Note.astro' }, twice, {}, command);
+      const started = build({ 'content/articles/hello-world.md': post('Fine') }, { 'site-panel': './src/components/Note.astro' }, twice, {}, command);
       assert.equal(typeof started.status, 'number', started.output);
       assert.notEqual(started.status, 0);
       assert.match(started.output, /the site description is not valid:\n\s+types\.news\.address: \/\{slug\}\/ is also the address of types\.post/);
@@ -315,29 +315,39 @@ describe("a site's own components", () => {
   }
 
   test('refuses a value a component does not take, naming the file and the line', () => {
-    const built = build({ 'content/articles/hello-world.md': post(':::panel{tone="dark"}\n\nText\n\n:::') }, {}, own);
+    const built = build({ 'content/articles/hello-world.md': post(':::site-panel{tone="dark"}\n\nText\n\n:::') }, {}, own);
     assert.notEqual(built.status, 0);
     assert.match(built.output, /content\/articles\/hello-world\.md: line 5: the site cannot publish the setting "tone" with the value "dark"/);
   });
 
-  test('takes the components a package declares, and draws them by the package\'s components', () => {
-    const taking = {
-      componentsFrom: '@acme/design/components.json',
-      componentLabels: { panel: { label: { sv: 'Panel' } } },
-      types: { post: { ...site.types.post, elements: ['paragraph', 'panel'] } },
-    };
+  test('draws one of Konzilo\'s components itself, by the component the site names, from its own files or a package, given the same settings, tree, slots, place and mark, and refuses what Konzilo\'s declaration refuses', () => {
+    const described = { types: { post: { ...site.types.post, elements: ['paragraph', 'heading', 'hero', 'eyebrow', 'site-panel'] } }, components: { 'site-panel': own.components['site-panel'] } };
     const files = {
-      'node_modules/@acme/design/package.json': JSON.stringify({ name: '@acme/design', version: '1.0.0', type: 'module', exports: { './*.astro': './*.astro', './components.json': './components.json' }, peerDependencies: { astro: '*' } }),
-      'node_modules/@acme/design/components.json': JSON.stringify({ panel: own.components.panel }),
-      'node_modules/@acme/design/Panel.astro': '---\nconst { tone } = Astro.props;\n---\n<section class="package-panel" data-tone={tone}><slot /></section>\n',
+      'node_modules/@acme/design/package.json': JSON.stringify({ name: '@acme/design', version: '1.0.0', type: 'module', exports: { './*.astro': './*.astro' }, peerDependencies: { astro: '*' } }),
+      'node_modules/@acme/design/Eyebrow.astro': '---\nconst { place } = Astro.props;\n---\n<p class="package-eyebrow" data-place={place}><slot /></p>\n',
       'package.json': JSON.stringify({ name: 'a-site', dependencies: { '@acme/design': '1.0.0' } }),
+      'src/components/Hero.astro': [
+        '---',
+        'const { surface, height, content } = Astro.props;',
+        "const [first, ...rest] = content.children.flatMap((node, index) => (node.type === 'element' ? [`block-${index}`] : []));",
+        "const opening = await Astro.slots.render(first, ['hero']);",
+        'const blocks = await Promise.all(rest.map((name) => Astro.slots.render(name)));',
+        '---',
+        '<header class="own-hero" data-surface={surface} data-height={height} data-konzilo-block={Astro.props["data-konzilo-block"]}><Fragment set:html={opening} /><div>{blocks.map((html) => <Fragment set:html={html} />)}</div></header>',
+        '',
+      ].join('\n'),
     };
-    const built = build({ ...files, 'content/articles/hello-world.md': post(':::panel{tone="bright"}\n\nInside\n\n:::') }, { panel: '@acme/design/Panel.astro' }, taking);
-    assert.equal(built.status, 0, built.output);
-    assert.equal(built.article('hello-world').replaceAll('\n', ''), '<section class="package-panel" data-tone="bright"><p>Inside</p></section>');
-    const refused = build({ ...files, 'content/articles/hello-world.md': post(':::panel{tone="dark"}\n\nText\n\n:::') }, { panel: '@acme/design/Panel.astro' }, taking);
+    const drawn = { hero: './src/components/Hero.astro', eyebrow: '@acme/design/Eyebrow.astro' };
+    const opening = post(':::hero{surface="inverse"}\n\n::eyebrow[Since _1911_]\n\n## The light\n\nIt burns.\n\n:::');
+    const published = build({ ...files, 'content/articles/hello-world.md': opening }, drawn, described);
+    assert.equal(published.status, 0, published.output);
+    assert.equal(published.article('hello-world').replaceAll('\n', ''), '<header class="own-hero" data-surface="inverse"><p class="package-eyebrow" data-place="hero">Since <em>1911</em></p><div><h2 id="the-light">The light</h2><p>It burns.</p></div></header>');
+    const previewed = build({ ...files, 'content/articles/hello-world.md': opening }, drawn, described, { KONZILO_PREVIEW: '1' });
+    assert.equal(previewed.status, 0, previewed.output);
+    assert.equal(previewed.article('hello-world').replaceAll('\n', ''), '<header class="own-hero" data-surface="inverse" data-konzilo-block="0"><p data-konzilo-block="0.0" class="package-eyebrow" data-place="hero">Since <em>1911</em></p><div><h2 data-konzilo-block="0.1" id="the-light">The light</h2><p data-konzilo-block="0.2">It burns.</p></div></header>');
+    const refused = build({ ...files, 'content/articles/hello-world.md': post(':::hero{surface="plaid"}\n\n## The light\n\n:::') }, drawn, described);
     assert.notEqual(refused.status, 0);
-    assert.match(refused.output, /content\/articles\/hello-world\.md: line 5: the site cannot publish the setting "tone" with the value "dark"/);
+    assert.match(refused.output, /content\/articles\/hello-world\.md: line 5: .*plaid/);
   });
 });
 
@@ -346,13 +356,13 @@ describe("a site's own components", () => {
 describe("a site's own components in the live preview", () => {
   const own = {
     components: {
-      section: { label: 'Section', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: 'Tone', values: ['plain', 'bright'], default: 'plain' } } },
-      kicker: { label: 'Kicker', form: 'leaf', body: 'text' },
-      pair: { label: 'Pair', form: 'leaf', body: 'none' },
-      words: { label: 'Words', form: 'leaf', body: 'none' },
-      bare: { label: 'Bare', form: 'container', body: 'blocks' },
+      'site-section': { label: 'Section', form: 'container', body: 'blocks', attributes: { tone: { type: 'string', label: 'Tone', values: ['plain', 'bright'], default: 'plain' } } },
+      'site-kicker': { label: 'Kicker', form: 'leaf', body: 'text' },
+      'site-pair': { label: 'Pair', form: 'leaf', body: 'none' },
+      'site-words': { label: 'Words', form: 'leaf', body: 'none' },
+      'site-bare': { label: 'Bare', form: 'container', body: 'blocks' },
     },
-    types: { post: { ...site.types.post, elements: ['paragraph', 'heading', 'section', 'kicker', 'pair', 'words', 'bare'] } },
+    types: { post: { ...site.types.post, elements: ['paragraph', 'heading', 'site-section', 'site-kicker', 'site-pair', 'site-words', 'site-bare'] } },
   };
   // A section that places its mark itself, on its root; a kicker, one
   // element, and a pair, two side by side, that place none; words, which render no element; and
@@ -364,8 +374,8 @@ describe("a site's own components in the live preview", () => {
     'src/components/Words.astro': 'Only words\n',
     'src/components/Bare.astro': '<slot />\n',
   };
-  const given = { section: './src/components/Section.astro', kicker: './src/components/Kicker.astro', pair: './src/components/Pair.astro', words: './src/components/Words.astro', bare: './src/components/Bare.astro' };
-  const nested = ['Before', '::::section{tone="bright"}', '::kicker[A _kicker_]', '## Inside', ':::section', 'Deep', ':::', '::pair', '::words', ':::bare', 'Bare', ':::', '::::', '::words', ':::bare', 'Bare too', ':::'].join('\n\n');
+  const given = { 'site-section': './src/components/Section.astro', 'site-kicker': './src/components/Kicker.astro', 'site-pair': './src/components/Pair.astro', 'site-words': './src/components/Words.astro', 'site-bare': './src/components/Bare.astro' };
+  const nested = ['Before', '::::site-section{tone="bright"}', '::site-kicker[A _kicker_]', '## Inside', ':::site-section', 'Deep', ':::', '::site-pair', '::site-words', ':::site-bare', 'Bare', ':::', '::::', '::site-words', ':::site-bare', 'Bare too', ':::'].join('\n\n');
 
   test('puts each mark on the root the component renders, its own or the core\'s, and a wrapper only at the top of the body, where nothing else can hold it', () => {
     const built = build({ ...designed, 'content/articles/hello-world.md': post(nested) }, given, own, { KONZILO_PREVIEW: '1' });
@@ -387,7 +397,7 @@ describe("a site's own components in the live preview", () => {
 
   test('lets a component that passes the props it does not take to its root leave the tree out, so that its root holds no `content` and holds its mark in the live preview', () => {
     const passing = { ...designed, 'src/components/Section.astro': '---\nconst { content, tone, ...rest } = Astro.props;\n---\n<section class="site-section" data-tone={tone} {...rest}><slot /></section>\n' };
-    const files = { ...passing, 'content/articles/hello-world.md': post(':::section{tone="bright"}\n\nInside\n\n:::') };
+    const files = { ...passing, 'content/articles/hello-world.md': post(':::site-section{tone="bright"}\n\nInside\n\n:::') };
     const published = build(files, given, own);
     const previewed = build(files, given, own, { KONZILO_PREVIEW: '1' });
     assert.equal(published.status, 0, published.output);

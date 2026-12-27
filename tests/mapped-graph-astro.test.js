@@ -27,16 +27,16 @@ const site = {
   language: 'en_GB',
   timeZone: 'Europe/Stockholm',
   // A component that holds questions and answers, as Konzilo Design's accordion does.
-  components: { faq: { label: 'Questions', form: 'container', body: 'blocks', questions: true }, fold: { label: 'Fold', form: 'container', body: 'blocks' } },
+  components: { 'site-faq': { label: 'Questions', form: 'container', body: 'blocks', questions: true }, 'site-fold': { label: 'Fold', form: 'container', body: 'blocks' } },
   types: {
     vacancy: {
-      label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph', 'heading', 'faq'], structuredDataTypes: ['JobPosting'],
+      label: 'Vacancy', plural: 'Vacancies', collection: 'vacancies', address: '/jobs/{slug}/', elements: ['paragraph', 'heading', 'site-faq'], structuredDataTypes: ['JobPosting'],
       fields: { date: {}, lastDay: { label: 'Last day', type: 'date', control: 'date' }, office: { label: 'Office', type: 'post', control: 'post', postTypes: ['office'], most: 1 } },
       structuredData: { validThrough: 'lastDay', jobLocation: { office: 'office' } },
     },
     office: { label: 'Office', plural: 'Offices', collection: 'offices', elements: ['paragraph'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
-    branch: { label: 'Branch', plural: 'Branches', collection: 'branches', address: '/branches/{slug}/', elements: ['paragraph', 'heading', 'faq'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
-    info: { label: 'Information', plural: 'Information', collection: 'info', address: '/{slug}/', elements: ['paragraph', 'post-list', 'fold'], structuredDataTypes: ['ContactPage', 'WebPage'] },
+    branch: { label: 'Branch', plural: 'Branches', collection: 'branches', address: '/branches/{slug}/', elements: ['paragraph', 'heading', 'site-faq'], structuredDataTypes: ['LocalBusiness'], fields: { city: { label: 'City', type: 'string', control: 'text' } }, structuredData: { address: { addressLocality: 'city' } } },
+    info: { label: 'Information', plural: 'Information', collection: 'info', address: '/{slug}/', elements: ['paragraph', 'post-list', 'site-fold'], structuredDataTypes: ['ContactPage', 'WebPage'] },
     note: { label: 'Note', plural: 'Notes', collection: 'notes', address: '/notes/{slug}/', elements: ['paragraph'], structuredDataTypes: ['BlogPosting'], fields: { date: {} } },
   },
   presentations: { list: { label: 'List', options: {} } },
@@ -61,10 +61,10 @@ const route = (collection, entry = 'entry') => [
 ].join('\n');
 
 // A body of one questions component, one item: its question as its heading and its answer below.
-const questions = (question, answer) => [':::faq', `## ${question}`, '', answer, ':::'].join('\n');
+const questions = (question, answer) => [':::site-faq', `## ${question}`, '', answer, ':::'].join('\n');
 
 const files = {
-  'astro.config.mjs': astroConfig(integration, { presentations: { list: './src/components/List.astro' }, directives: { faq: './src/components/Faq.astro', fold: './src/components/Fold.astro' } }),
+  'astro.config.mjs': astroConfig(integration, { presentations: { list: './src/components/List.astro' }, directives: { 'site-faq': './src/components/Faq.astro', 'site-fold': './src/components/Fold.astro' } }),
   'src/content.config.mjs': `import { collections as konziloCollections } from ${JSON.stringify(integration)};\n\nexport const collections = konziloCollections();\n`,
   'site-description.json': JSON.stringify(site),
   'src/components/Faq.astro': '<div class="faq"><slot /></div>\n',
@@ -111,7 +111,7 @@ const files = {
   // for each.
   'content/info/paged.md': post('Paged', {}, ['::post-list{type="office" order="title" number="1" firstPage="true" presentation="list"}', '', '::post-list{type="branch" order="title" number="1" pages="true" presentation="list"}'].join('\n')),
   // The first office in a list in a component that draws nothing of its body, and the next below it.
-  'content/info/folded.md': post('Folded', {}, [':::fold', '::post-list{type="office" order="title" number="1" presentation="list"}', ':::', '', '::post-list{type="office" order="title" number="1" presentation="list"}'].join('\n')),
+  'content/info/folded.md': post('Folded', {}, [':::site-fold', '::post-list{type="office" order="title" number="1" presentation="list"}', ':::', '', '::post-list{type="office" order="title" number="1" presentation="list"}'].join('\n')),
   'content/vacancies/keeper.md': post('Keeper', { date: '2026-12-01T08:00:00Z', lastDay: '2027-01-31', office: { title: 'Stockholm', file: 'offices/stockholm.md' } }, `The lamp wants tending.\n\n${questions('Why apply?', 'For the light.')}`),
   'content/vacancies/engineer.md': post('Engineer', { date: '2026-12-01T08:00:00Z', lastDay: '2027-01-31', office: { title: 'Stockholm', file: 'offices/stockholm.md' } }),
   // A vacancy whose chosen office the intake left out, as a draft or one deleted is.

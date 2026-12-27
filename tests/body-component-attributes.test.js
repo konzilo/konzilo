@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { attributesText, componentIn, refusalOf } from '../src/cms/body/component-attributes.js';
+import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { containerText } from '../src/format/body.js';
+import { KONZILO_COMPONENTS } from '../src/format/konzilo-components.js';
 
 const banner = {
   name: 'banner',
@@ -121,6 +123,17 @@ describe('a container as a file writes it', () => {
 describe('a value the component does not take', () => {
   test('is refused in the site\'s own words, the value filled in', () => {
     assert.equal(refusalOf(banner.attributes.anchor, 'Not One'), '"Not One" is no anchor; write lowercase letters and hyphens');
+  });
+
+  test('is refused in Konzilo\'s words for a setting of its own, in the interface language', () => {
+    const { align } = KONZILO_COMPONENTS.section.attributes;
+    try {
+      assert.match(refusalOf(align, 'middle'), /alignment is ‘start’ or ‘center’, not ‘middle’/);
+      useInterfaceLanguage('sv');
+      assert.match(refusalOf(align, 'middle'), /är ”start” eller ”center”, inte ”middle”/);
+    } finally {
+      useInterfaceLanguage('en');
+    }
   });
 
   test('is refused in the core\'s words where the site gives none', () => {

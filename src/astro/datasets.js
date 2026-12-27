@@ -12,8 +12,7 @@
 //   <tbody>{prices.rows.map((row) => <tr>{prices.columns.map(({ name }) => <td>{String(row[name] ?? '')}</td>)}</tr>)}</tbody></table>
 //
 // A site's component is handed a dataset its attribute of the type `dataset` names as this gives
-// it, by Body.astro (partsWithDatasets()), so that a component of a design package draws one
-// without importing the core.
+// it, by Body.astro (partsWithDatasets()), so that a component draws one without importing the core.
 
 import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';

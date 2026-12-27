@@ -15,9 +15,10 @@ import { headingIdOf } from './render/parts.js';
 // site description declares a component of the site's own.
 export function registryWith(declared) {
   const problems = [];
-  const components = readComponents({ ...KONZILO_COMPONENTS, ...declared }, rules, 'components', problems, label);
+  const konzilos = readComponents(KONZILO_COMPONENTS, rules, 'components', problems, label, { konzilos: true });
+  const own = readComponents(declared, withComponents(rules, konzilos), 'components', problems, label);
   if (problems.length) throw new Error(`Konzilo: the components a body is drawn with: ${problems.join('; ')}`);
-  return directiveRegistry(withComponents(rules, components));
+  return directiveRegistry(withComponents(rules, { ...konzilos, ...own }));
 }
 
 // An id for each heading without one, by its text, as Astro gives it: a second heading of the same words has `-1` after

@@ -1435,7 +1435,7 @@ In the archive.
 
 ### Notes
 
-::note[A note of the site's own]
+::site-note[A note of the site's own]
 
 ### More
 
@@ -1467,7 +1467,7 @@ Words.
   // A panel of only a form takes no Surface.
   assert.match(html, /<summary class="kz-choice-answer" data-konzilo-surface="raised">Yes<\/summary><div class="kz-choice-panel"><form class="kz-form" data-name="contact"><\/form><\/div>/);
   assert.match(html, /<h3 class="kz-card-heading" data-konzilo-type="heading-5" id="latest">Latest<\/h3><div class="test-post-list" data-presentation="cards"><\/div><\/article>/);
-  assert.match(html, /<summary class="kz-tabs-tab">Notes<\/summary><div class="kz-tabs-panel"><p class="test-own" data-component="note">A note of the site's own<\/p><\/div>/);
+  assert.match(html, /<summary class="kz-tabs-tab">Notes<\/summary><div class="kz-tabs-panel"><p class="test-own" data-component="site-note">A note of the site's own<\/p><\/div>/);
   assert.match(html, /<div class="kz-body-text kz-accordion-content"><figure><button class="kz-lightbox-open"[^>]*><img src="\/media\/bed\.webp" alt="A bed"><\/button><\/figure><dialog class="kz-modal kz-lightbox"/);
   assert.match(html, /<div class="kz-body-text kz-accordion-content"><aside class="kz-fact-box" data-konzilo-surface="tint"><form class="kz-form" data-name="contact"><\/form><\/aside><\/div>/);
   // In the live preview every block keeps its mark, and no element carries two.

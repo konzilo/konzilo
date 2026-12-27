@@ -20,6 +20,7 @@ import { after, before, describe, test } from 'node:test';
 import { ENGINES, openNew, reported } from './lib/editor.js';
 import { askedOfPage, readOfPage, showing } from './lib/pane-page.js';
 import { makeSite, openEditor, signIn } from './lib/site.js';
+import { drawItself } from '../tests/lib/own-directives.js';
 
 const ON_THE_PAGE = 60_000;
 const RED = 'rgb(197, 48, 48)';
@@ -27,7 +28,7 @@ const RED = 'rgb(197, 48, 48)';
 // A section with one setting of two values, and the reasons its check gives by name, with their
 // texts in two languages.
 const COMPONENTS = {
-  section: {
+  'site-section': {
     label: 'Section',
     form: 'container',
     body: 'blocks',
@@ -52,7 +53,7 @@ const SECTION = '<section class="site-section" data-surface={Astro.props.surface
 // in the site's own words.
 const TAKES_NO_LIST = 'A section of this site takes no list.';
 const CHECKS = `export function componentProblems(name, attributes, blocks) {
-  if (name !== 'section') return [];
+  if (name !== 'site-section') return [];
   const reasons = [];
   if (!blocks.some((block) => block.type === 'heading')) reasons.push({ name: 'no-heading', acts: [{ act: 'add', block: 'heading', at: 1 }] });
   blocks.forEach((block, at) => {
@@ -63,7 +64,7 @@ const CHECKS = `export function componentProblems(name, attributes, blocks) {
 }
 `;
 
-const section = (words, setting = '') => `:::section${setting}\n\n${words}\n\n:::`;
+const section = (words, setting = '') => `:::site-section${setting}\n\n${words}\n\n:::`;
 const LINES = Array.from({ length: 160 }, (_, at) => `Line ${at + 1}.`);
 // A canvas the site takes, whose second section is long enough for the page to scroll; then its
 // first section, and then its last, with a setting the site does not take, each written alone and
@@ -87,15 +88,11 @@ describe('a refused block in the structure field\'s tree', () => {
     const description = JSON.parse(readFileSync(described, 'utf8'));
     description.components = COMPONENTS;
     description.componentChecks = 'component-checks.js';
-    description.types.canvas = { ...description.types.canvas, editor: 'structure', elements: [...description.types.canvas.elements, 'section'] };
+    description.types.canvas = { ...description.types.canvas, editor: 'structure', elements: [...description.types.canvas.elements, 'site-section'] };
     writeFileSync(described, `${JSON.stringify(description, null, 2)}\n`);
     writeFileSync(join(site.directory, 'component-checks.js'), CHECKS);
     writeFileSync(join(site.directory, 'src/components/Section.astro'), SECTION);
-    const configured = join(site.directory, 'astro.config.mjs');
-    const config = readFileSync(configured, 'utf8');
-    const directives = "directives: { form: './src/components/Form.astro' }";
-    assert.ok(config.includes(directives), 'the template gives its form component through directives');
-    writeFileSync(configured, config.replace(directives, "directives: { form: './src/components/Form.astro', section: './src/components/Section.astro' }"));
+    drawItself(site.directory, { 'site-section': './src/components/Section.astro' });
     site.up('--build');
   }, { timeout: 900_000 });
 

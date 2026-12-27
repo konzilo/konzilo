@@ -28,7 +28,11 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { previewDrawn } from '../src/astro/preview-drawn.js';
 import { DRAWN_MESSAGE } from '../src/cms/preview/paths.js';
+import { copyDemoContent, demoContentOf } from '../src/demo-content.js';
+import { demoSource } from '../src/demo-source.js';
+import { siteDescription } from '../src/site-description.js';
 import { astroEnvironment, nodeSync, watchingConfig } from './lib/astro.js';
+import { drawItself } from './lib/own-directives.js';
 import { paragraphs, post, term, writeContent } from './lib/content.js';
 import { drawing, plainImage, sharp, shortHash } from './lib/images.js';
 import { run, sourcePost } from './lib/intake.js';
@@ -796,6 +800,85 @@ describe('the site template, built by Astro', () => {
 // The live preview draws a post of a type without an address, an insert, alone on a page of its
 // own, its body in the site's body class and body styles, with its components, as the pane shows
 // it while it is edited; Astro's dev server answers it itself, never the endpoint (ADR 0082).
+// A site with templates of its own that draws one of Konzilo's components itself (ADR 0060): only the
+// drawing is the site's.
+describe('the site template of a site that draws the hero itself, with the demo content', () => {
+  let repository;
+  let declared;
+  const NOW = new Date('2026-11-20T12:00:00Z');
+  const hero = ':::hero{surface="inverse" height="half"}\n\n## A light on the quay\n\nLit every night.\n\n:::\n\n:::aside\n\n## The lamps\n\nThere are forty.\n\n:::';
+  // The other eleven of Konzilo's components in one body.
+  const others = [
+    '::::section{surface="tint"}', '::breadcrumbs', '::eyebrow[Every evening]', '## The rounds', ':::list{type="values"}', '- **40** lamps', ':::', '::small[Counted in May.]', '::::',
+    ':::aside', '## The oil', 'It comes by boat.', ':::', '::::cards', '### The keeper', 'Lights them.', '### The boat', 'Brings the oil.', '::::',
+    ':::accordion', '### When are they lit?', 'At dusk.', ':::', ':::tabs', '### Summer', 'Late.', '### Winter', 'Early.', ':::',
+    ':::choice', '### By foot', 'Along the wall.', '### By boat', 'Past the light.', ':::', ':::toc', '## The first lamp', 'By the steps.', '## The last lamp', 'By the slip.', ':::',
+  ].join('\n\n');
+  // The demo content as source files, beside a page and a canvas that open
+  // with a hero and hold a fact box.
+  const sources = (body = hero) => Object.fromEntries([
+    ...demoSource(siteDescription(declared), demoContentOf(repository), { now: NOW }).map(({ path, content }) => [path, content]),
+    ['pages/aaaaaaaaaaaa.md', sourcePost({ title: 'The quay', slug: 'the-quay', status: 'published', date: '2026-11-01T08:00:00Z' }, body)],
+    ['pages/cccccccccccc.md', sourcePost({ title: 'The rounds', slug: 'the-rounds', status: 'published', date: '2026-11-01T08:00:00Z' }, others)],
+    ['canvases/bbbbbbbbbbbb.md', sourcePost({ title: 'The lamps', slug: 'the-lamps', status: 'published', date: '2026-11-01T08:00:00Z' }, body)],
+  ]);
+
+  before(() => {
+    repository = siteRepository();
+    declared = JSON.parse(readFileSync(join(repository, 'site-description.json'), 'utf8'));
+    drawItself(repository, { hero: './src/components/Hero.astro' });
+    writeFileSync(join(repository, 'src/components/Hero.astro'), [
+      '---',
+      "import { designedPage } from '@konzilo/core/astro/design';",
+      'const { surface, height } = Astro.props;',
+      'const { title } = await designedPage(Astro);',
+      '---',
+      '<header class="kz-band kz-hero own-hero" data-surface={surface} data-height={height}><h1>{title}</h1><slot /></header>',
+      '',
+    ].join('\n'));
+  });
+
+  after(() => {
+    rmSync(repository, { recursive: true, force: true });
+  });
+
+  test('draws the site\'s own on every page that holds one, and every other of Konzilo\'s components as Konzilo does', () => {
+    rmSync(join(repository, 'content'), { recursive: true });
+    copyDemoContent(repository, join(repository, 'content'), { now: NOW });
+    const page = (title, body = hero) => `---\ntitle: "${title}"\ndate: 2026-11-01T08:00:00Z\nmodified: 2026-11-01T08:00:00Z\n---\n\n${body}\n`;
+    for (const [path, contents] of Object.entries({ 'pages/the-quay.md': page('The quay'), 'canvases/the-lamps.md': page('The lamps'), 'pages/the-rounds.md': page('The rounds', others) })) writeFileSync(join(repository, 'content', path), contents);
+    const built = nodeSync([astro, 'build'], { cwd: repository, encoding: 'utf8', env: astroEnvironment });
+    assert.equal(built.status, 0, built.stderr + built.stdout);
+
+    const dist = join(repository, 'dist');
+    const pages = readdirSync(dist, { recursive: true }).filter((path) => path.endsWith('.html')).map((path) => [path, readFileSync(join(dist, path), 'utf8')]);
+    const own = pages.filter(([, html]) => html.includes('own-hero"'));
+    // An article's opening, which its fields give, is the template's and no component of a body's.
+    assert.deepEqual(pages.filter(([, html]) => /class="kz-band kz-hero"/.test(html)).map(([path]) => path), [], 'no page has Konzilo\'s');
+    for (const [path, html] of own) assert.equal(html.match(/<h1\b/g).length, 1, `${path} has the one heading of the page the component wrote`);
+    for (const path of ['landing/the-lamps/index.html', 'pages/the-quay/index.html']) {
+      const html = own.find(([found]) => found === path)?.[1];
+      assert.ok(html, `${path} has the site's own`);
+      assert.match(html, /<header class="kz-band kz-hero own-hero" data-surface="inverse" data-height="half">\s*<h1>The (?:quay|lamps)<\/h1>\s*<h2 [^>]*>A light on the quay<\/h2>\s*<p>Lit every night\.<\/p>\s*<\/header>/, path);
+      assert.match(html, /<aside class="kz-fact-box"/, `${path} has Konzilo's fact box`);
+    }
+    const rounds = pages.find(([path]) => path === 'pages/the-rounds/index.html')[1];
+    for (const name of ['section', 'fact-box', 'value-list', 'card', 'accordion', 'tabs', 'choice', 'toc', 'heading-group-eyebrow', 'fine-print', 'breadcrumbs']) assert.match(rounds, new RegExp(`class="(?:[^"]* )?kz-${name}[ "]`), name);
+    assert.doesNotMatch(rounds, /data-directive=/, 'none is left as the core\'s plain rendering');
+  });
+
+  test('keeps every post of the demo content valid, and refuses a hero with what Konzilo\'s takes not', () => {
+    const taken = run(sources(), declared, { now: NOW });
+    assert.deepEqual(taken.refusals, []);
+    assert.ok(taken.files.length > 10);
+    const refused = run(sources(hero.replace('inverse', 'plaid')), declared, { now: NOW });
+    assert.deepEqual(refused.refusals.map(({ post, name, block }) => [post.type, name, block.name]).sort(), [
+      ['canvas', 'refusal.component-hero-surface', 'hero'],
+      ['page', 'refusal.component-hero-surface', 'hero'],
+    ]);
+  });
+});
+
 describe('the live preview\'s page of an insert', () => {
   let repository;
   let server;

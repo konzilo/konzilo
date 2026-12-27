@@ -360,7 +360,7 @@ test('cards that lead on: markers are refused at the setting, and a heading with
   refused('cards', type, [h(3, a('/a/', 'A page')), directive('aside', {}, [p('Plain.'), p('See ', a('/b/', 'also')), list(item(a('/c/', 'One')))])], [further('2.2'), further('2.3.1')]);
   refused('cards', type, [h(3, a('/a/', 'A page')), { type: 'quote', children: [p('Plain.'), p('See ', a('/b/', 'also'))] }], [further('2.2', null)]);
   // A leaf of a site's own, whose body Konzilo does not know, is told with nothing to do.
-  refused('cards', type, [h(3, a('/a/', 'A page')), leaf('note', 'See ', a('/b/', 'also'))], [further('2', null)]);
+  refused('cards', type, [h(3, a('/a/', 'A page')), leaf('site-note', 'See ', a('/b/', 'also'))], [further('2', null)]);
   // Any markers are refused once, and not as steps', which cards that lead on are never drawn as.
   const markers = (...acts) => [{ name: 'navigation-markers', attribute: 'markers', acts: [unset('markers'), ...acts] }];
   for (const value of ['heading', '1.', 'v']) refused('cards', { ...type, markers: value }, [h(3, a('/a/', 'A page')), p('Its text.'), h(3, a('/b/', 'Another'))], markers(unset('type')));
@@ -445,7 +445,7 @@ test('cards that lead on: for every kind of block, the check gives a further lin
 
 test('the reader of a body hands the check each kind of block a card can hold in the shape the check is tried on', () => {
   const note = { label: 'Note', form: 'leaf', body: 'text' };
-  const known = withComponents(rules, readComponents({ ...KONZILO_COMPONENTS, note }, rules, 'components', [], label));
+  const known = withComponents(rules, readComponents({ ...KONZILO_COMPONENTS, 'site-note': note }, rules, 'components', [], label, { konzilos: true }));
   for (const one of cardBlocks()) {
     const handed = [];
     const { problems } = readBody(cardsOf([one]), {
