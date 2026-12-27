@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Whoever makes a design from Konzilo's default design may keep it private, license it on any terms or sell it, whether it is written by hand, exported from a site or made in Konzilo Design. Konzilo's license asks nothing of it. The typefaces in the default design are the work of others, and keep their own license. [The site exception](SITE-EXCEPTION.md) says so in its version 2. (ADR 0058)
 - While an Admin's purge waits, the *Deleted* page and the notice in an open form say what it waits for: a backup, an export, an update, a build, or the forms that are open. (ADR 0078)
+- A server whose `KONZILO_BACKUP_1`, `_2` or `_3` writes settings of an rclone remote in a way rclone cannot read, as with a quote that is not closed, is refused at its start, with what to write instead. Every backup there failed. (ADR 0099)
 
 ### Fixed
 
