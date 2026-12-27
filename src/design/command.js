@@ -13,13 +13,13 @@ import { dockerOf, startOf } from '../archive/compose-project.js';
 import { Refusal } from '../archive/refusal.js';
 import { momentOf } from '../format/moment.js';
 import { reasonIn } from '../refusals.js';
-import { MOST_UNPACKED } from './zip.js';
+import { MOST_UNPACKED, TOO_LARGE } from './zip.js';
 
 // A design that is not taken, given or brought back, said in plain words.
 export class DesignRefusal extends Refusal {}
 
 // The largest file that is read: what a design may unpack to, and a zip's own words about its files.
-const MOST_READ = MOST_UNPACKED + 1024 * 1024;
+const MOST_READ = MOST_UNPACKED + 1_000_000;
 
 // A text that may hold what a file from outside calls itself, without what a terminal acts on.
 const plain = (text) => text.replace(/\p{C}/gu, '');
@@ -75,7 +75,7 @@ export function designOf({ folder, docker = dockerOf({ folder }), by, cwd = proc
         throw unreadable(error);
       });
       if (there.isDirectory()) throw new DesignRefusal(`${plain(file)} is a folder: name the design's zip, or its design.json`);
-      if (there.size > MOST_READ) throw refused(head, [{ name: 'refusal.design-zip-large', values: { most: MOST_UNPACKED / (1024 * 1024) } }]);
+      if (there.size > MOST_READ) throw refused(head, [TOO_LARGE]);
       const bytes = await readFile(at).catch((error) => {
         throw unreadable(error);
       });

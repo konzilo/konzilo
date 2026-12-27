@@ -50,7 +50,7 @@ function* addressesIn(css) {
 function cssReference(css) {
   if (/@import/i.test(css)) return '@import';
   if (/image-set\s*\(/i.test(css)) return 'image-set()';
-  for (const address of addressesIn(css)) if (!isInside(address)) return `url(${address.trim()})`;
+  for (const address of addressesIn(css)) if (!isInside(address)) return `url(${address.trim().slice(0, 60)})`;
   return null;
 }
 

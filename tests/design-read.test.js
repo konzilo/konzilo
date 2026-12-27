@@ -88,7 +88,7 @@ test('refuses a design\'s file nested without end, or larger than a design is, a
   assert.deepEqual(await refusals(nested(100_000)), shape);
 
   const large = ['the design’s file comes to more than 5 MB; take out what a design tool keeps under ‘tool’, which Konzilo does not read'];
-  assert.deepEqual(await refusals(json({ tool: { a: 'a'.repeat(5 * 1024 * 1024) } })), large);
+  assert.deepEqual(await refusals(json({ tool: { a: 'a'.repeat(5_000_000) } })), large);
   // A small file that is a large one as Konzilo writes it, each part on a line of its own.
   assert.deepEqual(await refusals(`{"konzilo":"0.45","tool":{"a":${nested(40, `1${',1'.repeat(200_000)}`)}}}`), large);
   // Of many faults the first are told of, and how many more there are.

@@ -6,6 +6,7 @@
 
 import { quoted } from '../refusals.js';
 import { readValue } from './css-value.js';
+import { DESIGN_FOLDER, DESIGN_PATH, SAVED_PATH } from './files.js';
 import { DESIGN_SCHEMA, ruleOf, SETTINGS, VALUE_NAMES } from './format.js';
 import { dividesByLength } from './lengths.js';
 import { refusal } from './refused.js';
@@ -18,12 +19,18 @@ const parts = DESIGN_SCHEMA.properties;
 const known = new Set(VALUE_NAMES);
 const matches = (rule, value) => typeof value === 'string' && new RegExp(rule.pattern).test(value);
 
-// The fault of a file the design names by a plain path, `missing` where it did not come: that it stands
-// in the folder of those a design takes from the default design (whole.js), in whatever letters, since
-// a disk may take a small and a large one for the same.
+// The fault of a file the design names by a plain path, `missing` where it did not come: that the path
+// is longer than a disk may take, which would stop the site's build; that it stands where Konzilo keeps
+// a file of its own, or below one's name; or that it stands in the folder of those a design takes from
+// the default design (whole.js). A disk may take a small and a large letter for the same.
+const { maxLength: LONGEST_PATH } = DESIGN_SCHEMA.$defs.path;
+const OWN_FILES = [DESIGN_PATH, SAVED_PATH].map((path) => path.slice(DESIGN_FOLDER.length + 1));
 const KEPT = 'refusal.design-folder';
 const fileRefusals = (path, files, missing) => {
-  if (path.toLowerCase().startsWith(FILLED_IN)) return [refusal(KEPT, { folder: FILLED_IN.slice(0, -1) })];
+  const plain = path.toLowerCase();
+  if (path.length > LONGEST_PATH) return [refusal('refusal.design-path-long', { file: path, most: LONGEST_PATH })];
+  if (OWN_FILES.some((name) => plain === name || plain.startsWith(`${name}/`))) return [refusal('refusal.design-kept', { file: path })];
+  if (plain.startsWith(FILLED_IN)) return [refusal(KEPT, { folder: FILLED_IN.slice(0, -1) })];
   return files.has(path) ? [] : [missing];
 };
 // `found` with that fault once, however many files stand there.

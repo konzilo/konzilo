@@ -388,6 +388,6 @@ test('makes the settings where the site has none, and refuses those it cannot re
   await storeOf(forgejo).importDesign(design('teal'));
   assert.equal(shows(forgejo, 'logo'), mark('teal'));
   const broken = siteWith({ 'settings.json': '{ "title": ' });
-  assert.deepEqual(words(await storeOf(broken).importDesign(design('teal'))), ['the site’s settings cannot be read, so the design’s logo has nowhere to go; save the site settings again from the editing tool']);
+  assert.deepEqual(words(await storeOf(broken).importDesign(design('teal'))), ['the site’s settings cannot be read, and the site’s logo and icon are kept there; save the site settings again from the editing tool']);
   assert.equal(broken.log().length, 1);
 });

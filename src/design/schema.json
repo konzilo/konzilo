@@ -893,16 +893,19 @@
     },
     "path": {
       "type": "string",
+      "maxLength": 200,
       "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
-      "description": "A path from the design file, of names parted by /, each of letters, digits, -, _ and ., and none beginning with a full stop."
+      "description": "A path from the design file, of names parted by /, each of letters, digits, -, _ and ., and none beginning with a full stop. None is, or lies below, design.json, saved.json or konzilo-default, whose names Konzilo keeps."
     },
     "image": {
       "type": "string",
+      "maxLength": 200,
       "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.(?:svg|png|jpe?g|webp)$",
       "description": "The path of an SVG, a PNG, a JPEG or a WebP."
     },
     "font": {
       "type": "string",
+      "maxLength": 200,
       "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.woff2$",
       "description": "The path of a WOFF2 font."
     }

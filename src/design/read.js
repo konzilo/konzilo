@@ -20,8 +20,8 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 
 // The most bytes of a design's file, as it comes and as Konzilo writes it: many times those of a design
 // with all that a design tool keeps in it.
-const MOST_BYTES = 5 * 1024 * 1024;
-const tooLarge = () => refuse('refusal.design-large', { most: MOST_BYTES / 1024 / 1024 });
+const MOST_BYTES = 5_000_000;
+const tooLarge = () => refuse('refusal.design-large', { most: MOST_BYTES / 1_000_000 });
 
 // The path of the design's file in a zip: the one nearest the top, since a zip may hold the design's
 // folder rather than what is in it.

@@ -3,8 +3,12 @@
 //
 // This module imports nothing, so that code in the browser may use it.
 
-/** The refusal `name` with its `values`. */
-export const refusal = (name, values = {}) => ({ name, values });
+// The most characters told of what a design holds: a longer text is one nobody reads to its end.
+const MOST_SHOWN = 200;
+const shown = (value) => (typeof value === 'string' && value.length > MOST_SHOWN ? `${value.slice(0, MOST_SHOWN)}…` : value);
+
+/** The refusal `name` with its `values`, a long text among them cut short. */
+export const refusal = (name, values = {}) => ({ name, values: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, shown(value)])) });
 
 /** What ends the reading or the saving of a design that is not taken: `refusals`, its reasons. */
 export class Refused extends Error {

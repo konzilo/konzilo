@@ -22,6 +22,7 @@
 
 import { DESIGN_FOLDER } from '../design/files.js';
 import { designStore } from '../design/store.js';
+import { MOST_UNPACKED } from '../design/zip.js';
 import { isCoreAccount } from '../people.js';
 import { answerJson, answerMethods, asAdmin, jsonOf } from './answers.js';
 import { bodyOfLength, refuseTooLarge } from './request-body.js';
@@ -29,9 +30,8 @@ import { bodyOfLength, refuseTooLarge } from './request-body.js';
 export const DESIGN_PAGE_PATH = '/_konzilo/design';
 
 const METHODS = { '': ['GET'], '/import': ['POST'], '/export': ['GET'], '/previous': ['POST'] };
-// The largest file a design may come in, 50 MB, in thousands, as every size the editor says is counted.
-// A zip is unpacked to about as much at most (src/design/zip.js).
-const LARGEST_FILE = 50_000_000;
+// The largest file a design may come in: as large as a zip of one may be unpacked.
+const LARGEST_FILE = MOST_UNPACKED;
 // The most a request to bring a design back takes, as JSON.
 const PREVIOUS_LIMIT = 1024;
 // How many answers about who saved a design, and about which commits a build held, are remembered.
