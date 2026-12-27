@@ -17,8 +17,8 @@
 // the update holds what people save until its new version's first build is made (src/trial/claim.js),
 // since that build waits for a purge, and the version would not be up in time; it begins once the claim
 // has ended. One that holds the builds already goes on, as the update waits for it. The program takes a
-// purge up once it holds the builds, and until then the service may take it back, as when an Admin stops
-// it; the program then lets the builds go, and makes nothing of it.
+// purge up once it holds the builds and none runs, and until then the service may take it back, as when an
+// Admin stops it; the program then lets the builds go, and makes nothing of it.
 
 import { HOLDER, holderOf } from '../backup/marks.js';
 import { progressOf } from './control.js';
@@ -86,12 +86,13 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       await sleep(every);
       continue;
     }
+    while (control.isBuilding() && going() && purgeControl.purgeRequest() !== null) await sleep(every);
+    if (!going()) break;
     const request = purgeControl.takeUpPurge();
     if (request === null) {
       if (!unfinished(purgeControl.progress())) control.releaseBuilds();
       continue;
     }
-    while (control.isBuilding() && going()) await sleep(every);
     const { id } = request;
     // The purge an unfinished one left, which is finished as it was asked for; another waits.
     const kept = purgeControl.progress();
