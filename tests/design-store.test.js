@@ -208,6 +208,10 @@ test('before the first import stands Konzilo\'s default design, and before that 
   assert.deepEqual([colorOf(forgejo), settingsOf(forgejo)], [null, SETTINGS]);
   assert.deepEqual(Object.keys(forgejo.files()).filter((path) => path.startsWith('design/')), []);
   assert.equal(forgejo.log()[0], 'Bring back Konzilo\'s default design');
+  const { now, before } = await store.standingDesign();
+  assert.deepEqual([now.standard, now.file, before.file], [true, null, 'teal.zip']);
+  assert.deepEqual(words(await store.previousDesign({ from: before.commit })), ['the site’s design was changed meanwhile, so none was brought back; look at which stands now'], 'Konzilo\'s own is held to its save too');
+  assert.match(now.at, /^2027-03-01T/);
   assert.equal((await store.previousDesign()).saved.file, 'teal.zip');
   assert.deepEqual([colorOf(forgejo), shows(forgejo, 'logo')], ['teal', mark('teal')]);
 });
@@ -300,6 +304,54 @@ test('saves nothing while an Admin purges the history', async () => {
   const forgejo = siteWith();
   assert.deepEqual(words(await storeOf(forgejo, { paused: () => true }).importDesign(design('teal'))), ['an Admin is purging something from the history for good, so no design can be saved until it is done; try again then']);
   assert.equal(forgejo.log().length, 1);
+});
+
+// A design may be 50 MB, and its files in one text of JSON would take several times that at once.
+test('sends a large design to Forgejo a piece at a time', async () => {
+  const forgejo = siteWith();
+  const large = Buffer.concat([FONT, Buffer.alloc(1_000_001, 7)]);
+  large.writeUInt32BE(large.length, 8);
+  let longest = 0;
+  const get = async (address, init) => {
+    if (init?.method !== 'POST') return forgejo.get(address, init);
+    const pieces = [];
+    for await (const piece of typeof init.body === 'string' ? [init.body] : init.body) {
+      longest = Math.max(longest, piece.length);
+      pieces.push(piece);
+    }
+    return forgejo.get(address, { ...init, body: pieces.join('') });
+  };
+  const { saved } = await storeOf(forgejo, { get }).importDesign(design('teal', { ...typeface, files: { ...typeface.files, 'typefaces/quay.woff2': large } }));
+  assert.ok(saved, 'taken');
+  assert.ok(forgejo.bytes('design/typefaces/quay.woff2').equals(large));
+  assert.ok(longest < 200_000, `${longest} at once`);
+});
+
+// Forgejo's answer to a save holds every file that was saved again, before the commit. A string longer
+// than Node can hold stands for them: read whole, there would be no answer to take the commit from.
+test('takes the commit from Forgejo\'s answer without holding the files that come back in it', async () => {
+  const forgejo = siteWith();
+  const get = async (address, init) => {
+    const answer = await forgejo.get(address, init);
+    if (init?.method !== 'POST') return answer;
+    const { commit } = await answer.json();
+    const some = Buffer.alloc(16 * 1024 * 1024, 'QUJD');
+    async function* pieces() {
+      yield Buffer.from('{"files":[{"path":"design/a \\"quoted\\" name \\\\","content":"');
+      for (let sent = 0; sent < 600 * 1024 * 1024; sent += some.length) yield some;
+      yield Buffer.from(`"},null],"commit":{"message":"Räksmörgås \\u00e9","sha":"${commit.sha.slice(0, 7)}`);
+      yield Buffer.from(`${commit.sha.slice(7)}"}}`);
+    }
+    return new Response(ReadableStream.from(pieces()), { status: 201 });
+  };
+  const { saved } = await storeOf(forgejo, { get }).importDesign(design('teal'));
+  assert.equal(saved.commit, forgejo.commits()[0]);
+});
+
+test('says that Forgejo did not answer as it does, where it names no commit, and not that nothing was saved', async () => {
+  const forgejo = siteWith();
+  const get = async (address, init) => (init?.method === 'POST' ? new Response('<html>', { status: 201 }) : forgejo.get(address, init));
+  await assert.rejects(storeOf(forgejo, { get }).importDesign(design('teal')), /Forgejo took the save of the design and named no commit/);
 });
 
 test('waits while a backup holds the saves, and says so where it goes on', async () => {

@@ -51,6 +51,8 @@ import { registerRedirects } from './redirects/register.js';
 import { registerFeeds } from './feeds/register.js';
 import { registerSources } from './sources/register.js';
 import { registerUsers } from './users/register.js';
+import { onceAdmin } from './admin-menu.js';
+import { registerDesign } from './design/register.js';
 import { registerServices } from './services/register.js';
 import { registerShares, registerSharesPage } from './shares/register.js';
 import { registerSteps } from './steps/register.js';
@@ -131,9 +133,12 @@ function start() {
   // A site that declares a dataset has a page for its rows (ADR 0077).
   if (konzilo.datasets) registerDatasets(CMS, config, { datasets: konzilo.datasets, timeZone: konzilo.timeZone, lock, steps: konzilo.steps ?? 0 });
   registerFeeds(CMS);
-  // A site that declares a data source has a page for it, an Admin's, in the menu of an Admin alone
-  // (ADR 0079).
-  if (konzilo.sources) registerSources(CMS, { timeZone: konzilo.timeZone });
+  // In the menu of an Admin alone: a page for the data sources of a site that declares one
+  // (ADR 0079), and on every site its design, which an Admin imports (ADR 0100).
+  onceAdmin(() => {
+    if (konzilo.sources) registerSources(CMS, { timeZone: konzilo.timeZone });
+    registerDesign(CMS, { timeZone: konzilo.timeZone });
+  });
   if (konzilo.forms) {
     registerSubmissions(CMS);
     registerMail(CMS);

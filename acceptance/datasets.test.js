@@ -27,8 +27,6 @@ describe('the Datasets page', () => {
   let token;
 
   const repository = () => `/repos/${site.name}/source`;
-  // The service's refusal of the sources to an Editor, which the editor asks for as it loads.
-  const sourcesRefused = () => `403 ${site.origin.admin}/_konzilo/sources`;
   const api = async (path, init = {}) => {
     const answer = await fetch(`${site.origin.git}/api/v1${path}`, { ...init, headers: { authorization: `token ${token}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } });
     assert.ok(answer.ok, `${path}: ${answer.status}`);
@@ -169,7 +167,7 @@ describe('the Datasets page', () => {
         ['ebba', 'Change the row 2026-Q3 in the dataset figures'],
         ['ebba', 'Add the row 2026-Q3 to the dataset figures'],
       ]);
-      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [sourcesRefused()] });
+      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await ebba.browser.close();
     }
@@ -207,7 +205,7 @@ describe('the Datasets page', () => {
       const [latest, before] = await commitsOf(FIGURES);
       assert.deepEqual([latest.login, latest.message], ['ebba', 'Add rows to the dataset figures from CSV: 1 added, 1 replaced']);
       assert.deepEqual([before.login, before.message], ['ebba', 'Replace the rows of the dataset figures from CSV: 2 rows']);
-      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [sourcesRefused()] });
+      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await ebba.browser.close();
     }
@@ -232,7 +230,7 @@ describe('the Datasets page', () => {
       assert.equal((await fileOf(FIGURES)).text, meanwhile);
       // The page now shows the dataset as it is.
       await page.getByRole('table', { name: 'The rows of Key figures, in key order' }).locator('tr[data-row="2025-Q4"]').filter({ hasText: '9.5' }).waitFor({ timeout: 30_000 });
-      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [sourcesRefused()] });
+      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await ebba.browser.close();
     }
@@ -296,7 +294,7 @@ describe('the Datasets page', () => {
       await told(page, 'The rows are replaced by the file’s 1 row.');
       assert.equal((await fileOf(FIGURES)).text, csv('quarter,sales,_status,_date', '2026-Q1,10,published,'));
       assert.equal(await page.getByRole('alert').count(), 0);
-      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [sourcesRefused(), sourcesRefused()] }, 'once for each load');
+      assert.deepEqual(reported(ebba.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await ebba.browser.close();
     }
@@ -321,10 +319,8 @@ describe('the Datasets page', () => {
         }
       }, USER);
       assert.equal(held, null, 'the browser keeps no token of theirs');
-      // Sveltia logs why it signs no one in. The editor looks each second for a sign-in to ask for the
-      // sources by, so it may have asked by this one, and been refused, before Sveltia let it go.
-      const asked = `401 ${site.origin.admin}/_konzilo/sources`;
-      assert.deepEqual(errorsMet(session.seen).filter((one) => one !== asked), [`Error Not a collaborator of the repository globalThis.konziloLocalizedError: This account reads the site’s live preview only, and can save nothing here. The preview is at ${site.origin.preview}.`]);
+      // Sveltia logs why it signs no one in.
+      assert.deepEqual(errorsMet(session.seen), [`Error Not a collaborator of the repository globalThis.konziloLocalizedError: This account reads the site’s live preview only, and can save nothing here. The preview is at ${site.origin.preview}.`]);
       assert.deepEqual(reported(session.seen), { outside: [], refused: [], errors: [] });
     } finally {
       await session.browser.close();

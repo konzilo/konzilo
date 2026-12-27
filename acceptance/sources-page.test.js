@@ -125,8 +125,7 @@ describe('the Sources page', () => {
     await new Promise((go) => setTimeout(go, 3000));
     assert.equal(await ebba.page.getByRole('button', { name: 'Run now' }).count(), 0);
     assert.equal((await service('/_konzilo/sources', 'ebba')).status, 403);
-    // Which the editor asks for as it loads, to know whether its reader has the page.
-    assert.deepEqual(errorsMet(ebba.seen), [`403 ${site.origin.admin}/_konzilo/sources`]);
+    assert.deepEqual(errorsMet(ebba.seen), []);
   }, { timeout: 420_000 });
 
   test('an Admin sets a secret setting, which is never shown back, runs the source at once and sees its success', async () => {

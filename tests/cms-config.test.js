@@ -1052,6 +1052,8 @@ describe('the image library', () => {
     assert.equal(libraryOf(['paragraph']).folder, 'image-library');
     const settings = cmsConfig(describedWith(['paragraph']), place).collections.find(({ name }) => name === 'settings').files[0].fields;
     assert.deepEqual(settings.filter(({ name }) => ['logo', 'logoDark', 'icon'].includes(name)).map(({ widget, alt }) => [widget, alt]), [['konzilo-image', true], ['konzilo-image', false], ['konzilo-image', false]]);
+    // Beside each image an import of a design may replace, that it may (ADR 0100).
+    for (const { name, hint } of settings.filter(({ name }) => ['logo', 'logoDark', 'icon'].includes(name))) assert.match(hint ?? '', /imports a design/, name);
   });
 
   test('tells a body how narrow an upload may be', () => {
