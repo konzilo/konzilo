@@ -216,7 +216,7 @@ function intakeOnce({ files, site, now: clock, ledger = null, changes = {}, imag
     const held = sourceOriginalProblem(path, { ...run, entries: run.source.documents });
     return held ? { reason: held } : originals(path);
   };
-  run.refusals.push(...run.source.refusals);
+  for (const refusal of run.source.refusals) run.refusals.push(refusal);
   readDocumentLibrary(run);
   readTerms(run);
   readAdminFiles(run);
@@ -745,11 +745,11 @@ function firstOfEach(said) {
 
 function assemble(run, datasets) {
   const { source, ledger } = run;
-  run.warnings.push(...run.roundWarnings);
+  for (const warning of run.roundWarnings) run.warnings.push(warning);
   const files = new Map(datasets.files.map(({ path, contents }) => [path, contents]));
   const keep = new Set(datasets.keep);
-  run.refusals.push(...datasets.refusals);
-  run.warnings.push(...datasets.warnings);
+  for (const refusal of datasets.refusals) run.refusals.push(refusal);
+  for (const warning of datasets.warnings) run.warnings.push(warning);
   const masters = new Map();
   const documents = new Map();
   const embeds = new Set();

@@ -105,8 +105,11 @@ const absolute = (address, base) => {
 const destination = (address) => (/[\s()<>]/.test(address) ? `<${address.replace(/>/g, '%3E')}>` : address);
 const titled = (title) => (typeof title === 'string' && title !== '' ? ` "${title.replace(/"/g, '\\"')}"` : '');
 
+// The largest of some numbers, however many, and of `least`.
+const largest = (numbers, least) => numbers.reduce((most, one) => Math.max(most, one), least);
+
 function codeSpan(text) {
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
+  const longest = largest((text.match(/`+/g) ?? []).map((run) => run.length), 0);
   const fence = '`'.repeat(longest + 1);
   const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
   return `${fence}${pad}${text}${pad}${fence}`;
@@ -182,8 +185,8 @@ function pipeTable(node, base) {
   const cellsOf = (row) => (row.children ?? []).filter((cell) => isElement(cell) && ['th', 'td'].includes(cell.tagName));
   const textOf = (cell) => inline(cell.children ?? [], base).trim().replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
   const table = rows.map((row) => cellsOf(row).map(textOf));
-  const width = Math.max(...table.map((cells) => cells.length));
-  const sizes = Array.from({ length: width }, (_, i) => Math.max(3, ...table.map((cells) => [...(cells[i] ?? '')].length)));
+  const width = largest(table.map((cells) => cells.length), 0);
+  const sizes = Array.from({ length: width }, (_, i) => largest(table.map((cells) => [...(cells[i] ?? '')].length), 3));
   const padded = (cells) => `| ${sizes.map((size, i) => (cells[i] ?? '').padEnd(size + (cells[i] ?? '').length - [...(cells[i] ?? '')].length)).join(' | ')} |`;
   // A cell of a body says its alignment in the core's data-align (tables.js); one of a
   // page of the site's own may say it in its style.
@@ -211,7 +214,7 @@ function languageOf(pre) {
 
 function codeBlock(pre) {
   const text = plainText(pre).replace(/\n$/, '');
-  const longest = Math.max(2, ...[...text.matchAll(/^`+/gm)].map(([run]) => run.length));
+  const longest = largest((text.match(/^`+/gm) ?? []).map((run) => run.length), 2);
   const fence = '`'.repeat(longest + 1);
   return `${fence}${languageOf(pre)}\n${text}\n${fence}`;
 }
@@ -291,7 +294,7 @@ function blocks(nodes, base) {
       const link = embedLink(node, base);
       if (link) out.push(link);
     } else {
-      out.push(...blocks(node.children ?? [], base));
+      for (const block of blocks(node.children ?? [], base)) out.push(block);
     }
   }
   flush();

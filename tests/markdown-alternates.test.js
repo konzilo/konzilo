@@ -701,3 +701,11 @@ test('leaves out the whole image a cropped figure holds for the lightbox', () =>
   const html = '<main><figure><img src="/_astro/harbour-crop.webp" alt="The harbour at dusk"><img src="/_astro/harbour.webp" alt="The harbour at dusk" hidden data-konzilo-whole><figcaption>Dusk</figcaption></figure></main>';
   assert.equal(pageMarkdown({ html, url: 'https://example.com/a/', title: 'Harbour' }).markdown, '\n# Harbour\n\n![The harbour at dusk](https://example.com/_astro/harbour-crop.webp)\n\nDusk\n');
 });
+
+test('writes code and a table of very many lines', () => {
+  const many = 200_000;
+  const { markdown } = pageMarkdown({ url: 'https://example.com/', html: `<main><p><code>${'` '.repeat(many)}</code></p><pre>${'`\n'.repeat(many)}</pre><table>${'<tr><td>a</td></tr>'.repeat(many)}</table><div>${'<p>b</p>'.repeat(many)}</div></main>` });
+  assert.match(markdown, /^\n`` ` ` /);
+  assert.equal(markdown.split('\n').filter((line) => line === '| a   |').length, many);
+  assert.equal(markdown.split('\n').filter((line) => line === 'b').length, many);
+});

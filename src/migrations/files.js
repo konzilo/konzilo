@@ -11,6 +11,7 @@ import { parseDocument } from 'yaml';
 import { isObject } from '../checks.js';
 import { comingFolder } from '../format/coming-version.js';
 import { csvLine, datasetNameOf, recordsOf } from '../format/datasets.js';
+import { jsonIn } from '../format/source-file.js';
 import { postParts } from '../intake/source.js';
 
 // The kinds of file a step may ask for, each by the name its module exports for it.
@@ -76,11 +77,7 @@ export function valueOf(kind, text) {
     if (rows.some(({ cells }) => cells.length !== columns.length)) return undefined;
     return { columns, rows: rows.map(({ cells }) => Object.fromEntries(columns.map((column, at) => [column, cells[at].trim()]))) };
   }
-  try {
-    return JSON.parse(text.replace(/^﻿/, ''));
-  } catch {
-    return undefined;
-  }
+  return jsonIn(text.replace(/^﻿/, '')).value;
 }
 
 // A post's file with its frontmatter `data`, from its text before, `before`: each key that holds

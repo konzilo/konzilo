@@ -33,7 +33,7 @@ export function menuItems(given, leadsTo) {
         problems.push({ entry: place, reason: say('refusal.menu-shape') });
         return;
       }
-      warnings.push(...undeclaredIn(entry, ENTRY_KEYS, { entry: place }));
+      for (const warning of undeclaredIn(entry, ENTRY_KEYS, { entry: place })) warnings.push(warning);
       const label = typeof entry.title === 'string' ? entry.title.trim() : '';
       let url;
       let post;
@@ -76,7 +76,7 @@ export function menuItems(given, leadsTo) {
     });
     return out;
   };
-  warnings.push(...undeclaredIn(given, MENU_KEYS));
+  for (const warning of undeclaredIn(given, MENU_KEYS)) warnings.push(warning);
   const items = entries(isObject(given) ? given.items : given, '');
   return { items, problems, warnings };
 }

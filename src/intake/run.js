@@ -34,7 +34,7 @@ export function aboutEach(list, fileOf, work) {
     try {
       about(fileOf(one), () => work(one));
     } catch (error) {
-      faults.push(...error.faults);
+      for (const fault of error.faults) faults.push(fault);
     }
   }
   if (faults.length > 0) throw new FilesBroke(faults);

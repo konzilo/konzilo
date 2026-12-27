@@ -141,6 +141,18 @@ describe('a site\'s migration steps', () => {
     assert.equal(result.changed[0].text, '---\ntitle: "Lamps"\nstatus: published\n# A comment the writer left\nsummary: \'Single quoted\'\nmark: true\n---\n\nText.\n');
   });
 
+  test('a file nested deeper than the site reads is given to no step, and stops none', async () => {
+    const deep = (text) => `{"title":"A","items":${'['.repeat(20_000)}${text}${']'.repeat(20_000)}}\n`;
+    const result = await forward({
+      '0001-every-kind.js': 'export const menus = (menu) => ({ ...menu, seen: true }); export const settings = menus; export const terms = { category: menus };',
+    }, [
+      { path: 'menus/en-GB/main.json', text: deep('1') },
+      { path: 'categories/sv-SE/c1.json', text: deep('') },
+      { path: 'settings.json', text: '{"title":"Lamps"}\n' },
+    ]);
+    assert.deepEqual(result.changed?.map(({ path }) => path), ['settings.json'], JSON.stringify(result.failed));
+  });
+
   test('only the steps after the one a file was brought to run over it', async () => {
     const steps = {
       '0001-one.js': 'export const posts = { article: (post) => ({ ...post, data: { ...post.data, one: true } }) };',

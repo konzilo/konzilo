@@ -160,7 +160,7 @@ function modelOf(children, source, hands, reading) {
     const read = blockOf(child, { ...scope, path: String(path), top: true, beside: { children, at } });
     for (const block of read) blocks.push({ node: block, path: String(path), name: nameOf(block), line: lineOf(child) });
   }
-  blocks.push(...footnotesOf(scope, rules));
+  for (const block of footnotesOf(scope, rules)) blocks.push(block);
   return { blocks, problems: sorted(scope.problems), warnings: sorted(scope.warnings) };
 }
 
@@ -328,7 +328,7 @@ function inlineOf(children, allowed, scope, element, inLink = false, around = 0)
           // GFM reads an address inside a raw link as a link of its own. In a source
           // that is the raw link's text; in a written body it is a misreading.
           if (scope.written) push({ type: 'unreadable' });
-          else push(...within(node.children, true));
+          else for (const child of within(node.children, true)) push(child);
           break;
         }
         if (!check('a', node)) break;
@@ -928,7 +928,7 @@ function quoteOf(node, scope) {
       else refuse(inner, child, element, 'quote-block', { block: labelOfNode(child, scope.rules) });
       return;
     }
-    children.push(...blockOf(child, inner));
+    for (const block of blockOf(child, inner)) children.push(block);
   });
   if (!scope.written && node.children.length === 0) {
     refuse(scope, node, element, 'quote-empty');
@@ -1399,7 +1399,7 @@ function contentOf(node, directive, element, scope) {
     for (const [at, child] of (node.children ?? []).entries()) {
       if (child.data?.directiveLabel) continue;
       index += 1;
-      children.push(...blockOf(child, { ...scope, path: `${scope.path}.${index}`, top: true, beside: { children: node.children, at } }));
+      for (const block of blockOf(child, { ...scope, path: `${scope.path}.${index}`, top: true, beside: { children: node.children, at } })) children.push(block);
     }
     return { children };
   }
@@ -1654,7 +1654,7 @@ function resolved(nodes, scope) {
     if (target.href) {
       node.href = target.href;
       out.push(node);
-    } else out.push(...node.children);
+    } else for (const child of node.children) out.push(child);
   }
   return tidy(out);
 }
@@ -2198,7 +2198,7 @@ function readWritten(nodes, text, scope) {
       const [first, ...rest] = node.children;
       if (first?.type !== 'paragraph' || rest.length > 0) read.push({ type: 'unreadable' });
       else read.push({ type: 'definition', n: Number(node.identifier), children: textOf(first.children, inner.rules.elements.footnotes.inline, inner, 'footnotes', first) });
-    } else read.push(...blockOf(node, inner));
+    } else for (const block of blockOf(node, inner)) read.push(block);
   }
   return inner.problems.length > 0 ? [{ type: 'unreadable' }] : read;
 }

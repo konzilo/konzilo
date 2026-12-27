@@ -9,12 +9,11 @@
 // The body is checked as the intake checks it; one that the intake would refuse all the same is
 // made again of the text's paragraphs alone.
 
-import { parseFragment } from 'parse5';
-
 import { canonicalAddress } from '../format/addresses.js';
 import { checkBody, readBody, writeBody } from '../format/body.js';
 import { reader } from '../intake/reader.js';
 import { bodyHands } from '../intake/post-file.js';
+import { fragmentOf } from './fragment.js';
 
 // What is never taken, with all it holds.
 const NEVER = new Set(['img', 'picture', 'video', 'audio', 'source', 'track', 'iframe', 'embed', 'object', 'svg', 'canvas', 'math', 'script', 'style', 'template', 'noscript', 'form', 'input', 'button', 'select', 'textarea', 'option', 'label', 'map', 'area', 'head', 'title', 'meta', 'link', 'base', 'frame', 'frameset', 'dialog', 'hr']);
@@ -42,11 +41,14 @@ const lineStart = (line) => line
 // The raw text an element holds.
 const rawText = (node) => (isText(node) ? node.value : childrenOf(node).map(rawText).join(''));
 
+// How long the longest run of backticks in a text is.
+const longestRun = (text) => (text.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length), 0);
+
 // Inline code, between the shortest run of backticks the code does not hold.
 function codeSpan(text) {
   const code = text.replace(/\s+/g, ' ');
   if (code.trim() === '') return '';
-  const longest = Math.max(0, ...[...code.matchAll(/`+/g)].map(([run]) => run.length));
+  const longest = longestRun(code);
   const fence = '`'.repeat(longest + 1);
   const pad = code.startsWith('`') || code.endsWith('`') || (code.startsWith(' ') && code.endsWith(' ')) ? ' ' : '';
   return `${fence}${pad}${code}${pad}${fence}`;
@@ -171,7 +173,7 @@ function blocks(nodes, context) {
       continue;
     }
     flush();
-    made.push(...block(node, context, made.at(-1)));
+    for (const one of block(node, context, made.at(-1))) made.push(one);
   }
   flush();
   return made;
@@ -217,7 +219,7 @@ function block(node, context, previous) {
     }
     const code = rawText(node).replace(/\n$/, '').split('\n').map((line) => line.trimEnd()).join('\n');
     if (code.trim() === '') return [];
-    const longest = Math.max(0, ...[...code.matchAll(/`+/g)].map(([found]) => found.length));
+    const longest = longestRun(code);
     const fence = '`'.repeat(Math.max(3, longest + 1));
     return [{ text: `${fence}\n${code}\n${fence}` }];
   }
@@ -259,7 +261,7 @@ function listLines(node, context, other) {
     const nested = childrenOf(item).filter((child) => LISTS.has(child.nodeName));
     const text = blocks(own, { ...context, within: true }).map((one) => one.text.replace(/\n/g, ' ')).join('\\\n');
     if (text === '') {
-      for (const list of nested) lines.push(...listLines(list, context, other));
+      for (const list of nested) for (const line of listLines(list, context, other)) lines.push(line);
       continue;
     }
     number += 1;
@@ -332,9 +334,9 @@ export function feedBody(text, { site, type, base }) {
   const allowed = new Set(type.elements);
   if (text.plain !== undefined) return { body: plainBody(text.plain), dropped: [] };
   const context = { allowed, dropped: new Set(), base, within: false, site, type };
-  const body = blocks(childrenOf(parseFragment(text.html ?? '')), context).map(({ text: one }) => one).join('\n\n');
+  const body = blocks(childrenOf(fragmentOf(text.html ?? '')), context).map(({ text: one }) => one).join('\n\n');
   if (body === '' || publishes(body, { site, type })) return { body, dropped: [...context.dropped] };
   // What the intake would refuse all the same is the text's paragraphs alone.
-  const plain = blocks(childrenOf(parseFragment(text.html ?? '')), { allowed: new Set(['paragraph']), dropped: new Set(), base, within: false }).map(({ text: one }) => one).join('\n\n');
+  const plain = blocks(childrenOf(fragmentOf(text.html ?? '')), { allowed: new Set(['paragraph']), dropped: new Set(), base, within: false }).map(({ text: one }) => one).join('\n\n');
   return { body: plain, dropped: [...context.dropped] };
 }

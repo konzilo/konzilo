@@ -107,6 +107,34 @@ describe('a table whose cells span more than a table is wide', () => {
   });
 });
 
+describe('a file that holds more than a call may be given', () => {
+  const beside = (files, declared = site) => {
+    const result = run({ [OTHER]: other, ...files }, declared);
+    assert.ok(written(result)['pages/another-page.md'], 'the other page goes out');
+    assert.deepEqual(result.broken, []);
+    return result;
+  };
+  const prices = { ...site, datasets: { prices: { label: 'Prices', key: ['name'], columns: [{ name: 'name', label: 'Name', type: 'string', required: true }] } } };
+
+  test('is a dataset of 300,000 columns nobody declared, refused alone', () => {
+    const { refusals } = beside({ 'datasets/prices.csv': 'a,'.repeat(300_000) }, prices);
+    assert.deepEqual([...new Set(refusals.map(({ file, name }) => `${file} ${name}`))], ['datasets/prices.csv refusal.dataset-column-undeclared']);
+  });
+
+  test('is a post of 180,000 fields nobody declared, taken without them', () => {
+    assert.deepEqual(beside({ [HEAVY]: head(Array.from({ length: 180_000 }, (_, at) => `k${at}: 1`).join('\n')) }).refusals, []);
+  });
+
+  test('is a menu of 200,000 keys nobody declared, taken without them', () => {
+    const keys = Object.fromEntries(Array.from({ length: 200_000 }, (_, at) => [`k${at}`, 1]));
+    assert.deepEqual(beside({ 'menus/main.json': JSON.stringify({ items: [], ...keys }) }, { ...site, menus: { main: { label: 'Main menu' } } }).refusals, []);
+  });
+
+  test('is a body of 200,000 footnotes, refused alone', () => {
+    assert.equal(beside({ [HEAVY]: pageSource('[^1]: a\n'.repeat(200_000)) }).refusals[0].file, HEAVY);
+  });
+});
+
 describe('a file with more wrong in it than anyone reads', () => {
   const refusals = (body) => refusedBody(body).map(({ name, block, line }) => [name, block.path, line]);
 
