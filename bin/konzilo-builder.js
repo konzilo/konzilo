@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The builder container's one program (ADR 0031): it prepares the site's code once, writes the
-// editor's configuration, and then sleeps and builds when asked, and builds each open share link
-// between public builds (ADR 0032), and after them checks the posts that wait for their moment
-// (ADR 0031). It builds once at each start,
-// which costs nothing when nothing has changed, since a new image is new code. A first build
+// editor's configuration, again after each build in another design (ADR 0100), and then sleeps and
+// builds when asked, and builds each open share link between public builds (ADR 0032), and after them
+// checks the posts that wait for their moment (ADR 0031). It builds once at each start, which costs
+// nothing when nothing has changed, since a new image is new code. A first build
 // that makes no site stops it, so that `up --wait` says so at once. It finds Forgejo, Typesense,
 // its credentials and the folder it works in where the arrangement says (src/arrangement.js), and
 // there too how long it waits for a command of a build, a setting refused at once where it is
@@ -15,14 +15,13 @@
 // Admin may make waits on, and builds once the feed names it, or once it has waited its time
 // (ADR 0008).
 
-import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import { arrangement, commandTimeLimit } from '../src/arrangement.js';
 import { settleAstroCache, shareBuild, shareWorkFolders, siteBuild } from '../src/build/build.js';
-import { nodeOptions } from '../src/build/command.js';
+import { commandWithin, nodeOptions } from '../src/build/command.js';
+import { editorFiles } from '../src/build/editor-files.js';
 import { provenPages } from '../src/build/proven.js';
 import { buildControl } from '../src/build/record.js';
 import { releases } from '../src/build/release.js';
@@ -44,8 +43,6 @@ import { isLaunched } from '../src/astro/tag-manager.js';
 import { adminPaths } from '../src/format/admin-path.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
-
-const run = promisify(execFile);
 
 // Forgejo, and Typesense, which the web server's route to search reaches at the same address.
 const { forgejo: FORGEJO, typesense: TYPESENSE, secrets, work } = arrangement();
@@ -78,9 +75,16 @@ control.noteStart(limit);
 // from has changed.
 await prepareSiteCode(work);
 
-await run(process.execPath, ['/konzilo/bin/konzilo-cms.js', SITE_FOLDER, '/admin-config/config.json'], {
-  env: { ...process.env, KONZILO_OAUTH_CLIENT: secret('oauth-client') },
+// The editor's configuration and the look of its body field, in the design the content folder has: none
+// yet on a new server, where the first build brings it (src/build/editor-files.js).
+const within = commandWithin(limit);
+const editor = editorFiles({
+  content: join(SITE_FOLDER, 'content'),
+  write: () => within(process.execPath, ['/konzilo/bin/konzilo-cms.js', SITE_FOLDER, '/admin-config/config.json'], {
+    env: { ...process.env, KONZILO_OAUTH_CLIENT: secret('oauth-client') },
+  }),
 });
+await editor.write();
 
 const { environment, intake, astro } = siteCommands({ work, limit });
 const live = releases('/public');
@@ -188,7 +192,9 @@ control.request();
 let first = true;
 await buildOnRequest({
   control,
-  build,
+  // The editor has the design before anything else is built, and before the first build says that it
+  // is done, which whoever starts the site waits for.
+  build: async () => editor.follow(await build()),
   shares,
   check,
   recheck: roles.recheck({ source, request: () => control.request() }),
