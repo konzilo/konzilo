@@ -124,7 +124,7 @@ describe('a document', () => {
 });
 
 test('a file with the longest name a slug gives is written, and one left unfinished is swept', () => {
-  const content = mkdtempSync(join(tmpdir(), 'konzilo-slug-'));
+  const content = mkdtempSync(join(tmpdir(), `konzilo-slug-${process.pid}-`));
   try {
     const slug = 'a'.repeat(240);
     const result = run({ 'subjects/tttttttttttt.json': { name: 'T', slug }, 'stories/aaaaaaaaaaaa.md': story({ title: 'A', slug, subjects: ['tttttttttttt'] }) }, description);

@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { belowBase, buildRedirects } from '../src/astro/redirects.js';
 
 test('a rule at an address no file can have has its line for the web server and no page of its own', () => {
-  const root = mkdtempSync(join(tmpdir(), 'konzilo-redirect-pages-'));
+  const root = mkdtempSync(join(tmpdir(), `konzilo-redirect-pages-${process.pid}-`));
   try {
     const dir = join(root, 'dist');
     mkdirSync(join(root, 'content', 'stories'), { recursive: true });
