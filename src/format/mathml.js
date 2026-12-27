@@ -5,6 +5,8 @@
 
 import temml from 'temml';
 
+import { DEEPEST } from './reading-limits.js';
+
 const OPTIONS = Object.freeze({ annotate: true, trust: false });
 
 // A formula's MathML, `display` for a block formula. One Temml cannot read is shown as Temml
@@ -27,14 +29,27 @@ function unreadIn(latex, error) {
   return /(?:[^\u0332]\u0332)+/.exec(error.message)?.[0].replaceAll('\u0332', '').trim() || latex;
 }
 
+// Whether MathML goes deeper than a body may, one element within another. Temml goes through a
+// formula by calling itself, so how deep a one it can draw depends on who asks.
+function isDeep(markup) {
+  let depth = 0;
+  for (const [tag] of markup.matchAll(/<\/?[a-z]/g)) {
+    depth += tag.startsWith('</') ? -1 : 1;
+    if (depth > DEEPEST) return true;
+  }
+  return false;
+}
+
 // Why the site cannot publish a formula, by its name in the core's catalogues and the values that
 // fill it, or null for one Temml reads: the formula, `formula`, the LaTeX in it Temml could not
-// read, `unread`, unless it ends before it is whole, and Temml's own words, `problem`.
+// read, `unread`, unless it ends before it is whole, and Temml's own words, `problem`; with no
+// values for one that goes too deep.
 export function formulaReason(latex, display = false) {
+  const deep = { name: 'refusal.math-deep', values: {} };
   try {
-    temml.renderToString(latex, { ...OPTIONS, displayMode: display, throwOnError: true });
-    return null;
+    return isDeep(temml.renderToString(latex, { ...OPTIONS, displayMode: display, throwOnError: true })) ? deep : null;
   } catch (error) {
+    if (error instanceof RangeError) return deep;
     const unread = unreadIn(latex, error);
     const problem = problemOf(error);
     return unread === null

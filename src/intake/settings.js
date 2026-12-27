@@ -193,7 +193,9 @@ export function settingsFor(site, source, language, hands) {
 export function undeclaredSettings(site, source) {
   const names = (settings) => settings.map((setting) => setting.name);
   const warnings = [];
-  const check = (given, keys, setting) => warnings.push(...undeclaredIn(given, new Set(keys), setting === undefined ? {} : { setting }));
+  const check = (given, keys, setting) => {
+    for (const warning of undeclaredIn(given, new Set(keys), setting === undefined ? {} : { setting })) warnings.push(warning);
+  };
   check(source, [...IDENTITY, ...names(site.settings), ...site.groups.map((group) => group.name), ...CHOSEN]);
   for (const group of site.groups) {
     const stored = source?.[group.name];

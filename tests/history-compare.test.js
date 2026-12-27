@@ -6,13 +6,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { markdownToMdast } from 'satteri';
-
-import { markdownFeatures } from '../src/astro/reader-features.js';
 import { compareForms, restoredValues, statusOf } from '../src/cms/history/compare.js';
 import { bodiesBetween, itemsBetween, wordsBetween } from '../src/cms/history/differences.js';
-
-const reader = { tree: (markdown) => markdownToMdast(markdown, { features: markdownFeatures, position: true }) };
+import { reader } from '../src/intake/reader.js';
 
 // A post's form, much as the configuration gives it, groups and all.
 const FIELDS = [
@@ -62,6 +58,11 @@ test('marks text word by word, with what is alike, removed and added', () => {
   assert.deepEqual(wordsBetween('', 'new words'), [{ change: 'added', text: 'new words' }]);
 });
 
+test('tells two long texts apart whole', () => {
+  const long = (word) => `${word} `.repeat(100_000).trim();
+  assert.deepEqual(wordsBetween(long('was'), long('is')).map(({ change }) => change), ['removed', 'added']);
+});
+
 test('marks a list\'s items added, removed and moved', () => {
   assert.deepEqual(itemsBetween(['a', 'b', 'c', 'd'], ['b', 'c', 'a', 'e']), [
     { change: 'alike', item: 'b' },
@@ -84,6 +85,12 @@ test('compares the body block by block, marks a block\'s words, and one changed 
   assert.equal(blocks[3].before, 'Removed block.');
   assert.equal(blocks[4].after, '## Added heading');
   assert.equal(bodiesBetween('Only **bold** now.', 'Only bold now.', reader)[0].change, 'form', 'formatting alone is a change in form');
+});
+
+test('compares a body the site does not read as one block', () => {
+  const deep = `${'> '.repeat(2000)}Words.`;
+  assert.deepEqual(bodiesBetween(deep, 'Words.', reader), [{ change: 'removed', before: deep }, { change: 'added', after: 'Words.' }]);
+  assert.deepEqual(bodiesBetween(deep, deep, reader), [{ change: 'alike', before: deep, after: deep }]);
 });
 
 test('compares two revisions field by field under the form\'s labels, alike fields marked, a vanished field named with what it held', () => {

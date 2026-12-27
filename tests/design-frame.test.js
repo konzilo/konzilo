@@ -228,6 +228,26 @@ test('a template\'s sidenote is an editor\'s: a note and no landmark, on a plate
   assert.deepEqual([...(await sidenote({})).children].map((part) => part.localName), ['p']);
 });
 
+test('a style a template gives as an object is written as CSS, as Astro writes one, on each part that takes a template\'s attributes', async () => {
+  const given = { color: 'red', marginTop: 0, '--own-size': '2rem', '--ownCase': 'a "b"', width: null, height: '' };
+  for (const [component, selector] of [['Sidenote', '.kz-sidenote'], ['AsideBlock', '.kz-aside-block'], ['ReadingArea', '.kz-reading-area'], ['Callout', '.kz-callout']]) {
+    const styleOf = async (style) => read(await render(`components/${component}`, { style }, { default: '<p>Words.</p>' })).querySelector(selector).getAttribute('style');
+    assert.equal(await styleOf(given), 'color:red;margin-top:0;--own-size:2rem;--ownCase:a "b"', component);
+    assert.equal(await styleOf([{ color: 'red' }, 'margin:0']), 'color:red;margin:0', component);
+    assert.equal(await styleOf('color: red'), 'color: red', component);
+    assert.equal(await styleOf({}), null, component);
+  }
+  const outlined = read(await render('components/Callout', { style: 'outlined' }, { default: '<p>Words.</p>' })).querySelector('.kz-callout');
+  assert.deepEqual([outlined.dataset.konziloStyle, outlined.getAttribute('style')], ['outlined', null], 'the callout\'s own setting');
+});
+
+test('a heading a template gives a level HTML has none of is the nearest it has', async () => {
+  for (const component of ['Sidenote', 'AsideBlock', 'Callout']) {
+    const headingOf = async (level) => read(await render(`components/${component}`, { heading: 'Soil', level }, { default: '<p>Words.</p>' })).querySelector('h1, h2, h3, h4, h5, h6, h9, h0')?.localName;
+    assert.deepEqual([await headingOf(9), await headingOf(0), await headingOf('4'), await headingOf(5)], ['h6', 'h1', 'h4', 'h5'], component);
+  }
+});
+
 test('a callout and a sidenote are drawn the same from a template and from a body', async () => {
   const same = (html) => html.trim().replace(/ id="save-first"/, '').replace(/>\s+</g, '><');
   for (const [component, props, opening] of [

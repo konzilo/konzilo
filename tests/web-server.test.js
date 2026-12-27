@@ -76,13 +76,13 @@ describe('a release\'s redirects', () => {
 
   test('are looked up by the path, with and without its last slash, a rule\'s own first', () => {
     const rules = webRules({ redirects: '/a/ /b/ 301\n/c /d/ 302\n/c/ /e/ 307\n' });
-    assert.match(rules, /^map \{http\.request\.orig_uri\.path\} \{konzilo\.to\} \{konzilo\.status\} \{konzilo\.keeps\} \{$/m);
+    assert.match(rules, /^map \{http\.request\.orig_uri\.path\} \{konzilo\.path\} \{konzilo\.path_status\} \{konzilo\.path_keeps\} \{$/m);
     assert.deepEqual(rowsIn(rules), ['\t`/a/` `/b/` 301 `1`', '\t`/c` `/d/` 302 `1`', '\t`/c/` `/e/` 307 `1`', '\t`/a` `/b/` 301 `1`']);
   });
 
   test('keep the visitor\'s query, but where a target has one of its own', () => {
     assert.deepEqual(rowsIn(webRules({ redirects: '/a /b/?x=1 301\n' })), ['\t`/a` `/b/?x=1` 301 ``']);
-    assert.match(webRules({ redirects: '/a /b/ 301\n' }), /redir @path-keeps \{konzilo\.to\}\?\{http\.request\.uri\.query\} \{konzilo\.status\}/);
+    assert.match(webRules({ redirects: '/a /b/ 301\n' }), /redir @path-keeps \{konzilo\.path\}\?\{http\.request\.uri\.query\} \{konzilo\.path_status\}/);
   });
 
   test('match an address with its percent signs read, since that is what the web server looks at', () => {
@@ -118,9 +118,38 @@ describe('a release\'s redirects', () => {
     assert.match(rules, /error @path-404 404/);
   });
 
-  test('answer a pattern last, with its groups as the web server writes them', () => {
-    const rules = webRules({ redirects: '^/a/(\\d+)/(x{2,3})$ /b/$1/$2/ 308\n/c/ /d/ 301\n' });
-    assert.deepEqual(rowsIn(rules), ['\t`/c/` `/d/` 301 `1`', '\t`/c` `/d/` 301 `1`', '\t`~^/a/(\\d+)/(x{2,3})$` `/b/${1}/${2}/` 308 `1`']);
+  test('answer a pattern last, by the address as it was sent and then with its percent signs read, its groups as the web server writes them', () => {
+    const rules = webRules({ redirects: '^/a/(\\d+)/(x{2,3})$ /b/$1/$2/ 308\n/c/ /d/ 301\n/e?x=1 410\n' });
+    const pattern = '\t`~^/a/(\\d+)/(x{2,3})$` `/b/${1}/${2}/` 308 `1`';
+    assert.deepEqual(rowsIn(rules), ['\t`/e?x=1` `` 410 ``', '\t`/c/` `/d/` 301 `1`', '\t`/c` `/d/` 301 `1`', '\t`~^([^?]*)` `${1}`', pattern, pattern]);
+    // Caddy goes through every `redir` before it comes to an `error`, so each looks for what is found before it.
+    assert.deepEqual([...rules.matchAll(/^@(\S+)-(goes|410) expression `(.*?)\{konzilo\.\1/gm)].map(([, name, kind, before]) => `${name} ${kind} ${before}`), [
+      'asked goes ', 'asked 410 ',
+      ...['goes', '410'].map((kind) => `path ${kind} {konzilo.asked_status} == "" && `),
+      ...['goes', '410'].map((kind) => `sent ${kind} {konzilo.asked_status} == "" && {konzilo.path_status} == "" && `),
+      ...['goes', '410'].map((kind) => `read ${kind} {konzilo.asked_status} == "" && {konzilo.path_status} == "" && {konzilo.sent_status} == "" && `),
+    ]);
+  });
+
+  test('take a pattern whose target begins with a group', () => {
+    assert.ok(rowsIn(webRules({ redirects: '^/blog/([^/]+)/$ /$1/ 301\n' })).includes('\t`~^/blog/([^/]+)/$` `/${1}/` 301 `1`'));
+    refused({ redirects: '^/blog/(.*)$ $1/ 301\n' }, /target holds/);
+  });
+
+  test('lead nobody to another host by what a pattern\'s groups matched', () => {
+    const rules = webRules({ redirects: '^/old/(.*)$ /$1 301\n/a/ https://b.example/ 301\n' });
+    // As CEL reads the text, and then RE2 the expression.
+    const refusedBy = (name) => {
+      const [, written] = new RegExp(`@${name}-goes expression \`.*!\\{konzilo\\.${name}\\}\\.matches\\('(.*)'\\)\``).exec(rules) ?? [];
+      assert.ok(rules.includes(`{konzilo.${name}} != "" && !{konzilo.${name}}.matches('${written}') && {konzilo.${name}_keeps} == "1"`), rules);
+      return new RegExp(written.replaceAll('\\\\', '\\'));
+    };
+    for (const name of ['path', 'sent', 'read']) {
+      const off = refusedBy(name);
+      for (const target of ['//other.example/', '/\\other.example/', '/\t/other.example/']) assert.ok(off.test(target), `${name} ${JSON.stringify(target)}`);
+      for (const target of ['/', '/about/', '/a//b', 'https://b.example/', '/a%2Fb']) assert.ok(!off.test(target), `${name} ${target}`);
+    }
+    for (const target of ['/%2Fother.example/', '/%2fother.example/', '/%5Cother.example/', '/%09/other.example/', '/%0D%0a%5cother.example/']) assert.ok(refusedBy('sent').test(target), target);
   });
 
   test('are refused whole for a line it cannot tell is safe', () => {

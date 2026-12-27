@@ -18,6 +18,7 @@ import { placesIn } from '../format/places.js';
 import { postHead, PUBLISHED, SCHEDULED } from '../format/post-status.js';
 import { givenId } from '../intake/chosen-posts.js';
 import { idsNamed } from '../intake/post-names.js';
+import { jsonIn } from '../format/source-file.js';
 import { postParts } from '../intake/source.js';
 import { sourceFiles } from './source-files.js';
 
@@ -40,12 +41,8 @@ function postIn(bytes, fields) {
 // language's, else the first it has, and `original` its file's path in the source; each null where
 // the entry is not as its form writes it.
 function entryIn(bytes, locales) {
-  let value;
-  try {
-    value = JSON.parse(bytes?.toString('utf8') ?? '');
-  } catch {
-    return { title: null, original: null };
-  }
+  const { value, reason } = jsonIn(bytes?.toString('utf8') ?? '');
+  if (reason) return { title: null, original: null };
   const entry = readDocumentEntry(value, locales);
   if (entry.problem) return { title: null, original: null };
   return { title: entry.titleText, original: `${DOCUMENTS_FOLDER}/${entry.originals[0]}` };
