@@ -7,7 +7,8 @@ import { realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { readableByAll } from '../launcher/readable.js';
-import { coreOf, siteCompose, siteComposeEnvironment } from '../site-compose.js';
+import { coreOf } from '../site-compose.js';
+import { composedProject, releaseAlone } from './local-passwords.js';
 import { OWN_PASSWORD } from './person-copy.js';
 
 // Has the containers' user read the Compose files of the release in use, where a launcher that kept
@@ -43,11 +44,9 @@ export function composeTooOld(env) {
 // given the seed. `env`: the shell's. Nothing is asked where the release's files are the only ones,
 // and a project Compose cannot read is left to Compose to tell of.
 export function passwordElsewhere({ site, env, secrets }) {
-  const without = siteComposeEnvironment({ site, env, user: null });
-  if (without.COMPOSE_FILE.split(':').length === 1) return null;
-  const done = spawnSync('docker', siteCompose(site, ['--profile', '*', 'config', '--format', 'json']), { cwd: site, env: without, encoding: 'utf8', maxBuffer: 1 << 28 });
-  if (done.status !== 0) return null;
-  const project = JSON.parse(done.stdout);
+  if (releaseAlone(site, env)) return null;
+  const project = composedProject(site, env, ['--profile', '*']);
+  if (!project) return null;
   const folderOf = (path) => {
     try {
       return realpathSync(path);

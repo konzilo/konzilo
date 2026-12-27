@@ -1,6 +1,6 @@
 # Konzilo's site exception
 
-Version 1, 10 November 2026
+Version 2, 27 December 2026
 
 Konzilo is free software under the GNU Affero General Public License, version 3 or any later version, called the License here ([`LICENSE`](LICENSE)). This exception is an additional permission under section 7 of the License. Kntnt Sweden AB, of Gothenburg, Sweden, gives it for Konzilo: for what it holds the copyright in, and for what others have contributed under Konzilo's contributor agreement.
 
@@ -15,11 +15,11 @@ The terms say exactly where the line runs. The cases after them show it, and whe
 
 ### 1. Words
 
-**The Core** is Konzilo: every file of its repository, `konzilo/konzilo`, and of what is released from it, the package `@kntnt/konzilo` and its images, in any form, whole or in part, changed or not.
+**The Core** is Konzilo: every file of its repository, `konzilo/konzilo`, and of what is released from it, the package `@konzilo/core`, under that name or another, and its images, in any form, whole or in part, changed or not.
 
 **The Underlying Software** is the software the Core is built on or runs beside, which `ACKNOWLEDGEMENTS.md` names: Astro, Vite, Sätteri, Sveltia CMS, Milkdown, Node.js, Forgejo, Caddy, Typesense and the rest.
 
-**The Starting Material** is the part of the Core that a site begins from: the files below `site-template/files/` and `site-template/demo-content/`, and the examples that the Core's documents give for a site's own files.
+**The Starting Material** is the part of the Core that a site begins from: the files below `site-template/files/` and `site-template/demo-content/`, Konzilo's default design, which is the files below `src/design/default/`, and the examples that the Core's documents give for a site's own files. The typefaces below `src/design/default/typefaces/` are the work of others, whose licenses section 4 leaves as they are.
 
 **A Site** is a website whose public pages the Core builds. A website that loads something from a Site, or that uses a part of the Core in software of its own, is not a Site for that.
 
@@ -55,6 +55,8 @@ These are no Change: Content, Site Material, setting the Core up through its set
 
 **2.1 Starting Material.** You may copy Starting Material into files for a Site, change it there or leave it as it is, and use and share those files on any terms. The License puts no condition on them.
 
+A design made from the default design is such a file, whether it is written by hand, exported from a Site or made in Konzilo Design. Whoever makes it may keep it private, license it on any terms or sell it.
+
 **2.2 Site Material.** You may combine Site Material with the Core, and build, run, host and convey the combination, and the License does not apply to the Site Material because of it. In particular:
 
 - you may keep Site Material private, or license it on any terms;
@@ -83,7 +85,7 @@ These are no Change: Content, Site Material, setting the Core up through its set
 
 ### 4. Reach and versions
 
-This exception covers what Kntnt Sweden AB holds the copyright in, and what others have contributed to the Core under Konzilo's contributor agreement. Software of others that a release of the Core holds, such as Sveltia CMS, is under its own license.
+This exception covers what Kntnt Sweden AB holds the copyright in, and what others have contributed to the Core under Konzilo's contributor agreement. Software of others that a release of the Core holds, such as Sveltia CMS, is under its own license. So are the typefaces of the default design, each under the SIL Open Font License 1.1, whose text lies beside it. This exception gives no other right to them, and they keep that license in a design made from the default design, in whichever way that design is licensed or sold.
 
 The exception goes with the Core under any later version of the License as well. Kntnt Sweden AB may give a later version of this exception with later releases of the Core, and a release keeps the version it was released with.
 
@@ -101,6 +103,7 @@ The exception goes with the Core under any later version of the License as well.
 | A script that opens a menu or slides pictures on a site's own pages | 2.2, kind 4 |
 | A test of a site's templates, and a tool that compiles its stylesheets | 2.2, kind 5 |
 | A file that began as a file of the site template, or a post that began as demo content, changed or not | 2.1 |
+| A design made from Konzilo's default design, as a file, exported from a site or made in Konzilo Design, kept private, licensed or sold, but for the typefaces in it that are others' | 2.1 |
 | The same templates and stylesheets used in several sites, or sold as a design | 2.2 |
 | The built pages that visitors get, with Konzilo's scripts and stylesheets in them, also minified, cached or copied to another host | 2.4 |
 | A site's consent script, loaded by a page Konzilo did not build | 2.4 |
@@ -129,3 +132,4 @@ The exception goes with the Core under any later version of the License as well.
 | Case | By |
 |---|---|
 | A program of its own that starts, stops, watches or backs up Konzilo as it is released, through its settings, such as a hosting layer | Section 1: running the Core as released is no Change. Such a program is no Site Material either, and the License alone decides for it, as for any separate program |
+| The typefaces of Konzilo's default design, on a site, in a design or by themselves | Section 4: they are others' work, under the SIL Open Font License 1.1, which stays with them |
