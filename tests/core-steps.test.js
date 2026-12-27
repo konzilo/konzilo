@@ -33,6 +33,8 @@ describe('the core\'s steps for the site\'s design', () => {
 
   test('leave a design no step changes as it is, though it names an older release', () => {
     for (const given of [text({ konzilo: '0.45', values: { '--kz-page-text-light': '#222' } }), text({ konzilo: '0.46', values: {} }), '{ no design', text({ konzilo: 'soon', values: {} }), text([])]) assert.deepEqual(over(given).changed, [], given);
+    // One nested without end is left for the build to refuse, too.
+    assert.deepEqual(over(`{"konzilo":"0.45","values":{"--kz-page-ink-light":"#222"},"tool":{"a":${'['.repeat(20_000)}${']'.repeat(20_000)}}}`).changed, []);
     assert.deepEqual(over(text({ konzilo: '0.45', values: { '--kz-page-ink-light': '#222' } }), { runs: '0.45' }).changed, [], 'a step of a release still to come');
   });
 });

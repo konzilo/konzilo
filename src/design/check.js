@@ -94,6 +94,13 @@ function ratioRefusals(values, own) {
   return [...divide].filter((name) => !readValue(own[name]).properties.some((one) => divide.has(one))).map((value) => refusal('refusal.design-value-ratio', { value }));
 }
 
+// The faults of what the design's values, each of which can be read, make together.
+function togetherRefusals(values) {
+  const whole = wholeDesign({ values }).values;
+  const rings = ringRefusals(whole);
+  return rings.length === 0 ? ratioRefusals(whole, values) : rings;
+}
+
 // The faults of a group of settings, its rule the schema's, at its path from the settings.
 function settingRefusals(given, rule, at) {
   if (!isObject(given)) return [refusal('refusal.design-object', { part: ['settings', ...at].join('.') })];
@@ -152,20 +159,14 @@ export function checkDesign(design, files = []) {
   if (!isObject(design)) return [refusal('refusal.design-shape')];
   const came = new Set(files);
   const { konzilo, values = {}, settings = {}, assets = {} } = design;
-  const found = [
+  // What the values make together can be told only once each is read.
+  const readable = isObject(values) ? Object.entries(values).flatMap(([name, value]) => valueRefusals(name, value, came)) : [refusal('refusal.design-object', { part: 'values' })];
+  return keptOnce([
     ...(matches(parts.konzilo, konzilo) ? [] : [refusal('refusal.design-release')]),
     ...Object.keys(design).filter((key) => !Object.hasOwn(parts, key)).map((key) => refusal('refusal.design-part', { part: key })),
-  ];
-  const readable = isObject(values) ? Object.entries(values).flatMap(([name, value]) => valueRefusals(name, value, came)) : [refusal('refusal.design-object', { part: 'values' })];
-  found.push(...readable);
-  // What the values make together can be told only once each is read.
-  if (readable.length === 0) {
-    const whole = wholeDesign({ values }).values;
-    const rings = ringRefusals(whole);
-    found.push(...(rings.length === 0 ? ratioRefusals(whole, values) : rings));
-  }
-  found.push(...settingRefusals(settings, parts.settings, []));
-  found.push(...(isObject(assets) ? assetRefusals(assets, came) : [refusal('refusal.design-object', { part: 'assets' })]));
-  if (design.tool !== undefined && !isObject(design.tool)) found.push(refusal('refusal.design-object', { part: 'tool' }));
-  return keptOnce(found);
+    ...(readable.length === 0 ? togetherRefusals(values) : readable),
+    ...settingRefusals(settings, parts.settings, []),
+    ...(isObject(assets) ? assetRefusals(assets, came) : [refusal('refusal.design-object', { part: 'assets' })]),
+    ...(design.tool === undefined || isObject(design.tool) ? [] : [refusal('refusal.design-object', { part: 'tool' })]),
+  ]);
 }

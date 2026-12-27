@@ -11,12 +11,17 @@ import { kindOf } from '../format/originals.js';
 import { quoted } from '../refusals.js';
 import { checkDesign } from './check.js';
 import { readValue } from './css-value.js';
-import { DESIGN_FILE, filesNamed, picturesIn, SITE_IMAGES } from './files.js';
+import { DESIGN_FILE, designText, filesNamed, inOrder, isTooDeep, picturesIn, SITE_IMAGES } from './files.js';
 import { refusal, Refused, refuse } from './refused.js';
 import { broughtForward, DESIGN_STEPS, isNewer, namesRelease, runningRelease } from './steps.js';
 import { isZip, MOST_UNPACKED, unzip } from './zip.js';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+// The most bytes of a design's file, as it comes and as Konzilo writes it: many times those of a design
+// with all that a design tool keeps in it.
+const MOST_BYTES = 5 * 1024 * 1024;
+const tooLarge = () => refuse('refusal.design-large', { most: MOST_BYTES / 1024 / 1024 });
 
 // The path of the design's file in a zip: the one nearest the top, since a zip may hold the design's
 // folder rather than what is in it.
@@ -43,7 +48,8 @@ function opened(bytes) {
   return { file: all.get(path), files: new Map(beside.map(([name, held]) => [name.slice(folder.length), held])) };
 }
 
-// The JSON of a design's file. One that begins as a design does and then breaks is told the line.
+// The JSON of a design's file. One that begins as a design does and then breaks is told the line. What
+// is nested deeper than a design is is none, and would end whatever walks through it.
 function parsed(bytes) {
   let text;
   try {
@@ -51,12 +57,15 @@ function parsed(bytes) {
   } catch {
     return refuse('refusal.design-shape');
   }
+  if (!text.trimStart().startsWith('{')) refuse('refusal.design-shape');
+  if (bytes.length > MOST_BYTES) tooLarge();
+  let given;
   try {
-    return JSON.parse(text);
+    given = JSON.parse(text);
   } catch (error) {
-    const line = Number(/\(line (\d+) column \d+\)/.exec(error.message)?.[1] ?? text.split('\n').length);
-    return text.trimStart().startsWith('{') ? refuse('refusal.design-json', { line }) : refuse('refusal.design-shape');
+    refuse('refusal.design-json', { line: Number(/\(line (\d+) column \d+\)/.exec(error.message)?.[1] ?? text.split('\n').length) });
   }
+  return isTooDeep(given) ? refuse('refusal.design-shape') : given;
 }
 
 // Why the site's settings would not take an image as `asset`, or null: by the check they make of an
@@ -124,6 +133,8 @@ export async function checkedDesign(file, files, { runs = runningRelease(), step
     // The files of a design whose own file has a fault are looked at as far as it names them.
     const broken = await fileRefusals(readable ? namedOnly(design, files) : {}, files, images);
     if (faults.length + broken.length > 0) return { refusals: [...faults, ...broken] };
+    // Each part on a line of its own takes many times the room of all on one.
+    if (Buffer.byteLength(designText(inOrder(design))) > MOST_BYTES) tooLarge();
     return { design, files: new Map(filesNamed(design).map((path) => [path, files.get(path)])) };
   } catch (error) {
     if (error instanceof Refused) return { refusals: error.refusals };

@@ -76,6 +76,26 @@ test('refuses what is no JSON, saying where', async () => {
   assert.deepEqual(await refusals('[]'), ['this is no design; choose the design’s file, a JSON file, or the zip that Konzilo Design exports']);
 });
 
+test('refuses a design\'s file nested without end, or larger than a design is, and throws at none', async () => {
+  const nested = (depth, inner = '') => `${'['.repeat(depth)}${inner}${']'.repeat(depth)}`;
+  const shape = ['this is no design; choose the design’s file, a JSON file, or the zip that Konzilo Design exports'];
+  // The design is the first thing that holds another, and `tool` the second.
+  assert.equal((await read(`{"konzilo":"0.45","tool":{"a":${nested(48)}}}`)).refusals, undefined);
+  assert.deepEqual(await refusals(`{"konzilo":"0.45","tool":{"a":${nested(49)}}}`), shape);
+  for (const parts of [`"tool":{"a":${nested(100_000)}}`, `"settings":{"header":{"identity":${nested(100_000)}}}`, `"values":{"--kz-space-band":${nested(100_000)}}`, `"assets":{"logo":${nested(100_000)}}`]) {
+    assert.deepEqual(await refusals(`{"konzilo":"0.45",${parts}}`), shape);
+  }
+  assert.deepEqual(await refusals(nested(100_000)), shape);
+
+  const large = ['the design’s file comes to more than 5 MB; take out what a design tool keeps under ‘tool’, which Konzilo does not read'];
+  assert.deepEqual(await refusals(json({ tool: { a: 'a'.repeat(5 * 1024 * 1024) } })), large);
+  // A small file that is a large one as Konzilo writes it, each part on a line of its own.
+  assert.deepEqual(await refusals(`{"konzilo":"0.45","tool":{"a":${nested(40, `1${',1'.repeat(200_000)}`)}}}`), large);
+  // Many faults are as many refusals.
+  const values = Object.fromEntries(Array.from({ length: 200_000 }, (_, index) => [`--kz-none-${index}`, '']));
+  assert.equal((await read(json({ values }))).refusals.length, 200_000);
+});
+
 // A design comes from whoever has the file, and is read while nobody else is answered.
 test('reads a design four times as large in no more than its share of the time, however its values are nested', async () => {
   const nested = (depth) => json({ values: { '--kz-page-fill-light': `${'var(--kz-type-base,'.repeat(depth)}1px${')'.repeat(depth)}` } });

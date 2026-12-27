@@ -50,6 +50,7 @@ const cases = {
   'design-shape': [read('no design'), {}],
   'design-json': [read('{\n"konzilo" 1}'), { line: 2 }],
   'design-release': [checked({ konzilo: '0.45.1' }), {}],
+  'design-large': [read(text({ tool: { kept: 'a'.repeat(5 * 1024 * 1024) } })), { most: 5 }],
   'design-newer': [read(text({ konzilo: '0.46' })), { needs: '0.46', runs: '0.45' }],
   'design-part': [checked({ colours: {} }), { part: 'colours' }],
   'design-object': [checked({ values: [] }), { part: 'values' }],
