@@ -26,7 +26,7 @@ const HOME = `${ORIGIN}/`;
 const site = {
   language: 'en_GB',
   timeZone: 'Europe/Stockholm',
-  // A component that holds questions and answers, as Konzilo Design's accordion does.
+  // A component that holds questions and answers, as Konzilo's accordion does.
   components: { 'site-faq': { label: 'Questions', form: 'container', body: 'blocks', questions: true }, 'site-fold': { label: 'Fold', form: 'container', body: 'blocks' } },
   types: {
     vacancy: {

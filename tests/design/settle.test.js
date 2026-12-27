@@ -1,4 +1,4 @@
-// The waits of test/helpers/settle.js fail by their own deadline, saying what they waited for, rather than by the test's.
+// The waits of lib/settle.js fail by their own deadline, saying what they waited for, rather than by the test's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

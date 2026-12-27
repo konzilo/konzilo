@@ -143,7 +143,7 @@ test('in print a picture behind a band\'s text stands whole above all of it, wit
         await tab.evaluate(() => document.querySelector('.kz-band-picture').decode());
         const seen = await tab.evaluate(readBand, SURFACE_ROLES);
         const { band, picture, content } = seen;
-        // First in the band, before the trail, under the space a band without a picture has, the hero's height and the
+        // First in the band, before the breadcrumbs, under the space a band without a picture has, the hero's height and the
         // header's room gone: the band is as tall as its space, its picture and its text.
         assert.ok(picture.bottom <= seen.words + 0.5, `${label}: the picture, to ${picture.bottom}, stands above the band's first text, at ${seen.words}`);
         assert.ok(Math.abs(picture.top - band.top - seen.padding[0]) < 0.5 && Math.abs(band.bottom - seen.padding[1] - content.bottom) < 0.5, `${label}: the band has no height of its own, ${JSON.stringify([band, picture, content, seen.padding])}`);
