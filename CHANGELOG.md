@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - In a site's folder with no `.env`, as one that `konzilo new-site` did not make, `konzilo up` and Konzilo's other commands say that the site lacks its settings and how to get them. They said that the folder held no site. Where only `local-secrets/` is missing, or a file in it that the local copy takes, `konzilo up` starts nothing and says the same of that. It started Docker Compose, which named a path and nothing more. (ADR 0011)
+- A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
+- Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
 
 ## [0.45.0] – 2026-12-27
 
