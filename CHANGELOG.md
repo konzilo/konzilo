@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The *Design* page says that visitors see the site's design also where one Admin imported it and another then changed it by Git. A design counts as from whoever made the newest of the changes it consists of. (ADR 0100)
+- An import of a design is made again where somebody else changed the design in the same moment, so that what is saved is the design that was imported. (ADR 0100)
+- What refuses a setting of one of Konzilo's components names its values as the menu does, such as *Information*, *Success*, *Warning* and *Error*, with the word the file has beside each. (ADR 0100)
+- *Use the previous design* says which of the site's two logos is gone from the site's history, and that the other is kept so that the two match, where it named both as gone. (ADR 0100)
+
+### Security
+
+- What only an Admin may change, such as the site's settings, menus, redirects, services and design, stays as it was whichever way an Editor pushes a change of it by Git. In some cases such a change was taken as an Admin's. An Editor who works in the editor alone could not make one. (ADR 0008, ADR 0100)
+
 ## [0.45.0] – 2026-12-27
 
 ### Before you update from 0.44.1
