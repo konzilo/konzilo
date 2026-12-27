@@ -68,7 +68,7 @@ function PublishedFiles({ paths }) {
 // A passage as the purge's steps purge it, from every old revision. `collections`: Sveltia's,
 // whose forms the files a refusal names are linked to.
 function passageSubject(passage, service, collections) {
-  const failed = { current: 'passage.purgeFailed-current', published: 'passage.purgeFailed-published', 'not-found': 'passage.purgeFailed-not-found', unanswered: 'passage.purgeFailed-unanswered' };
+  const failed = { current: 'passage.purgeFailed-current', published: 'passage.purgeFailed-published', 'not-found': 'passage.purgeFailed-not-found', unanswered: 'passage.purgeFailed-unanswered', 'not-begun': 'passage.purgeFailed-not-begun' };
   return {
     heading: say('passage.purgeTitle'),
     during: say('passage.purgeOf'),

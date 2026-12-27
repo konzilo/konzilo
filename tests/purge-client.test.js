@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { purgeService } from '../src/cms/deleted/purge.js';
-import { PurgeStanding, standingWords, standsNow } from '../src/cms/deleted/purge-dialog.js';
+import { failedWords, PurgeStanding, standingWords, standsNow } from '../src/cms/deleted/purge-dialog.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { PURGE_WAITS_FOR } from '../src/cms/purge-waits.js';
 import { heldUpBy } from '../src/purge/waits.js';
@@ -157,6 +157,17 @@ test('says of a purge the service knows nothing of that it waits no longer, and 
   }
 });
 
+test('says of a purge that never began that nothing was purged, in English and in Swedish', () => {
+  const never = { id: 'p1', state: 'failed', reason: 'not-begun' };
+  try {
+    assert.equal(failedWords(never.reason), 'It was not purged: the purge never began. Try again, or ask whoever runs the site.');
+    useInterfaceLanguage('sv');
+    assert.equal(failedWords(never.reason), 'Den rensades inte: rensningen kom aldrig igång. Försök igen, eller fråga den som driver webbplatsen.');
+  } finally {
+    useInterfaceLanguage('en');
+  }
+});
+
 // What the service may answer that a purge waits for, by the marks it reads.
 test('has words, in the dialog and in a form that is shut, for each thing a purge may wait for', () => {
   const nothing = { buildsHeldBy: () => null, isBuilding: () => false, isUpdating: () => false, recordAt: () => 1 };
@@ -177,6 +188,7 @@ test('says what this tab purged once the page loads again, by the purge it asked
     kept.set('konzilo-purged', JSON.stringify({ id: 'p1', title: 'The meadow' }));
     assert.equal(purgedBefore({ id: 'p0', state: 'done' }), null, 'another purge');
     assert.equal(purgedBefore({ id: 'p1', state: 'running' }), null, 'not before it is done');
+    assert.equal(purgedBefore({ id: 'p1', state: 'failed', reason: 'unanswered' }), null, 'nor while it may yet be');
     assert.deepEqual(purgedBefore({ id: 'p1', state: 'done' }), { title: 'The meadow', version: false });
     assert.equal(kept.has('konzilo-purged'), false, 'said once');
     assert.deepEqual(purgedBefore({ id: 'p1', state: 'done' }), { title: 'The meadow', version: false }, 'for as long as the page is open');

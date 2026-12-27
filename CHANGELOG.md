@@ -19,7 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- In a site's folder with no `.env`, as one that `konzilo new-site` did not make, `konzilo up` and Konzilo's other commands say that the site lacks its settings and how to get them. They said that the folder held no site. Where only `local-secrets/` is missing, or a file in it that the local copy takes, `konzilo up` starts nothing and says the same of that. It started Docker Compose, which named a path and nothing more. (ADR 0011)
+- In a site's folder with no `.env`, as one that `konzilo new-site` did not make, `konzilo up` and Konzilo's other commands say that the site lacks its settings and how to get them. Some said that the folder held no site, others that a port was empty, and two ended in an error of the program's own. In a folder that is no site's, all now say that it is none. Where only `local-secrets/` is missing, or a file in it that the local copy takes, `konzilo up` starts nothing and says the same of that. It started Docker Compose, which named a path and nothing more. (ADR 0011)
+- For a developer: a site's own script finds a release's package in the release store by its name, `@konzilo/core`, also where a command from 0.44 or earlier took the release. That command lays it down by its former name alone, and the release now adds the other. (ADR 0011)
 - A save that waits, while a backup is taken, while Konzilo is updated or while Forgejo is restarted, is no longer refused when a build that changes the site's redirects or other rules goes live in the meantime. It waits on, and is saved once. (ADR 0099)
 - Two saves at the same moment no longer make a build fail, or a feed's or a data source's save, when Forgejo turns one of them away: it is made again on top of the other, as an editor's is. An account that may not save is still refused at once. (ADR 0073)
 - A post with a very long text, a very long list or table, or many blocks is read and checked in a moment, where some took minutes. (ADR 0027)
@@ -31,12 +32,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A purge that waits for a backup, an export or a build can be stopped until it begins. It was said to be running, with no way to stop it. (ADR 0078)
 - A purge that an Admin has asked for, and that has not been made, is made after an update that was undone, and after a restore of one of the site's own backups. One that waits for open forms goes on waiting where the editing service starts again. Before, it was forgotten, and the post stayed on *Deleted*. (ADR 0078)
 - A dialog left open about a purge that another Admin stops, or that ends, says so. It could go on saying that the purge waited. (ADR 0078)
+- A purge that takes more than half an hour is told as it ended once it has, and the forms are shut while it changes the history. No other purge begins until then. It could be told as failed though it was made, and be made again after an update that was undone. (ADR 0078)
 - An Admin's yes to a data source's run that takes most of a dataset's rows, or most of the source's posts, off the site holds for that removal alone. Rows that the source gave back and then removed again before a build had run went with nobody asked. (ADR 0028)
 - An Admin is not asked about new posts with a date to come that a data source withdraws while a build is under way, since they were never on the site. (ADR 0028)
 - For a developer: `konzilo dev` goes on answering while `konzilo run` or `konzilo build` works beside it. Its server started again at each of them, and gave no answer for up to two seconds. (ADR 0011)
 - The live preview beside the form shows the last thing you wrote on a slow connection too. A page still on its way when you wrote on could stay one change behind until you wrote again. (ADR 0032)
 - Two open forms whose posts have the same address and go out at the same time each show their own page in the live preview. Where one of them could not be published as it stood, both showed the post you had last written in. (ADR 0032)
 - The live preview no longer refuses a post the address of one whose date you have just cleared in another open form. It did where a third post goes out at the same time. (ADR 0032)
+- A backup destination that two backups made at the same moment, as of two sites that share one, could not be relied on: it might refuse every backup and every restore, or do so only once it was copied to another disk. Konzilo now finds such a destination as the backup starts and before each backup, mends it by itself, and says so in the backup's log and to an Admin on the *Publishing* page. Nothing is taken away before another key is proved to open the destination. A destination just made is looked at once more before it is used, and one whose making was stopped halfway is made anew. One that nothing opens is said to be damaged, and is left as it is. [The guide](compose/README.md#backing-a-site-up) says how sites share a destination. (ADR 0099)
+- The *Design* page says that visitors see the site's design also where one Admin imported it and another then changed it by Git. A design counts as from whoever made the newest of the changes it consists of. (ADR 0100)
+- An import of a design is made again where somebody else changed the design in the same moment, so that what is saved is the design that was imported. (ADR 0100)
+- What refuses a setting of one of Konzilo's components names its values as the menu does, such as *Information*, *Success*, *Warning* and *Error*, with the word the file has beside each. (ADR 0100)
+- *Use the previous design* says which of the site's two logos is gone from the site's history, and that the other is kept so that the two match, where it named both as gone. (ADR 0100)
+
+### Security
+
+- What only an Admin may change, such as the site's settings, menus, redirects, services and design, stays as it was whichever way an Editor pushes a change of it by Git. In some cases such a change was taken as an Admin's. An Editor who works in the editor alone could not make one. (ADR 0008, ADR 0100)
+- The account a data source saves by changes nothing but what the source writes, also where a file's name has other letters than a to z. (ADR 0008)
 
 ### Security
 

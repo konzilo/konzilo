@@ -1,14 +1,15 @@
 // The life of the purge's program (ADR 0078): it sleeps until the service asks for a purge, holds
 // the builds back, waits for a build that runs to end, purges, says how it went, lets the builds
 // go on and asks for one, so that the release in use is made anew from what is left. A purge of an
-// entry that is done names the addresses the entry had, which the service takes out of its counts
-// of addresses not found, and then writes the state again without them (ADR 0040); a purge of a
-// passage changes no address, and names none. Either names each save whose identity it changed by
-// its new one, which the service carries who pushed it over to (ADR 0074). A purge that pushed the
-// source and then stopped or broke is unfinished: the builds stay held back, as the history is half
-// rewritten, no other purge is made, and once the service asks for it to be finished, by its name,
-// it goes on from the first step it had not taken, as it was asked for. Between purges it answers
-// the service's search for a passage, which holds no build back. A purge waits while a backup or an
+// entry that is done names the entry, whose share links the service deletes, and the addresses it
+// had, which the service takes out of its counts of addresses not found, and then writes the state
+// again without either (ADR 0040); a purge of a passage changes no address, and names none. Either
+// names each save whose identity it changed by its new one, which the service carries who pushed it
+// over to (ADR 0074). A purge that pushed the source and then stopped or broke is unfinished: the
+// builds stay held back, as the history is half rewritten, no other purge is made, and once the
+// service asks for it to be finished, by its name, it goes on from the first step it had not taken,
+// as it was asked for. Between purges it answers the service's search for a passage, which holds no
+// build back. A purge waits while a backup or an
 // export collects the site's parts, which hold the builds by the same mark, since it rewrites the
 // refs and objects a collection bundles (ADR 0099); one stopped before it ended is taken over. A
 // purge done notes when, before it lets the builds go on, so that a collection tells a release in
@@ -21,7 +22,8 @@
 // it (control.js). One that holds the builds already goes on, as the update waits for it. The
 // program takes a purge up once it holds the builds and none runs, and until then the service may
 // take it back, as when an Admin stops it; the program then lets the builds go, and makes nothing of
-// it.
+// it. One it was making as it was stopped, and that the service has given up on since, it does not make
+// as it starts again, and says so.
 
 import { HOLDER, holderOf } from '../backup/marks.js';
 import { progressOf } from './control.js';
@@ -61,6 +63,18 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
     control.releaseBuilds();
     return false;
   };
+  const say = (state) => purgeControl.writePurgeState({ ...state, at: now().toISOString() });
+  // One the program was at as it was stopped, whose request the service has taken back since, is not
+  // made, and is said to have ended, as no other is begun while it is said to run.
+  const stopped = purgeControl.purgeState();
+  if (stopped?.state === 'running' && purgeControl.purgeRequest() === null) {
+    if (unfinished(purgeControl.progress())) {
+      say({ id: stopped.id, state: 'unfinished' });
+    } else {
+      say({ id: stopped.id, state: 'failed', reason: 'broke' });
+      purgeControl.takeProgress(stopped.id);
+    }
+  }
   // A program stopped after its purge, before it let the builds go on, lets them go as it starts,
   // unless the purge is unfinished, or a collection holds them; one stopped while it purged purges
   // again.
@@ -79,7 +93,6 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
     }
     return true;
   };
-  const say = (state) => purgeControl.writePurgeState({ ...state, at: now().toISOString() });
   while (going()) {
     if (purgeControl.purgeRequest() === null) {
       if (!await searched()) await sleep(every);
@@ -112,9 +125,10 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       const made = await purge(progress.request, progress);
       const addresses = Array.isArray(made?.addresses) ? made.addresses.filter((one) => typeof one === 'string') : [];
       const renamed = made?.renamed !== null && typeof made?.renamed === 'object' && Object.keys(made.renamed).length > 0 ? made.renamed : null;
+      const { path, collection, kind } = progress.request;
       const done = now().toISOString();
       control.notePurged(done);
-      say({ id, state: 'done', ...(made?.changed ? { changed: made.changed } : {}), ...(addresses.length > 0 ? { addresses } : {}), ...(renamed ? { renamed } : {}) });
+      say({ id, state: 'done', ...(made?.changed ? { changed: made.changed } : {}), ...(typeof path === 'string' ? { entry: { path, collection, kind } } : {}), ...(addresses.length > 0 ? { addresses } : {}), ...(renamed ? { renamed } : {}) });
       try {
         handOver({ id, at: progress.request.at, done, by: progress.request.by, request: progress.request });
       } catch (error) {

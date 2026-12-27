@@ -143,9 +143,9 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
     const stepFailures = status.steps ?? [];
     // How the site's backup stands, to an Admin alone, which the service says to no one else: that
     // the site has no destination, each destination whose last backup failed, until one succeeds,
-    // and each setting the backup did not take (ADR 0099).
+    // each that Konzilo has mended, for a week, and each setting the backup did not take (ADR 0099).
     const backup = status.backup ?? null;
-    const backupTold = backup !== null && (backup.none || backup.failing.length > 0 || backup.refused.length > 0);
+    const backupTold = backup !== null && (backup.none || [backup.failing, backup.mended, backup.refused].some((one) => one?.length > 0));
     const entryOf = (post) => `#/collections/${collectionOf(post.file.split('/')[0])}/entries/${post.file.split('/').at(-1).replace(/\.md$/, '')}`;
     // Each waiting post the check after the last build found would be refused at its moment, or as
     // the site stands now, with each refusal, which its editor may still put right (ADR 0031).
@@ -158,6 +158,7 @@ export function publishingPage({ site, collectionOf, timeZone = null, credential
         h('ul', { style: LIST }, [
           ...(backup.none ? [h('li', { key: 'none', style: { color: TONES.bad } }, say('publishing.backupNone'))] : []),
           ...backup.failing.map(({ setting, destination, at, reason }) => h('li', { key: setting, style: { color: TONES.bad } }, say('publishing.backupFailed', { destination, at: momentShown(at), reason: backupReasonShown(reason) }))),
+          ...(backup.mended ?? []).map(({ setting, destination, at, lost }) => h('li', { key: `${setting}#mended` }, say(lost > 0 ? 'publishing.backupMendedLost' : 'publishing.backupMended', { destination, at: momentShown(at) }))),
           ...backup.refused.map(({ setting }) => h('li', { key: `${setting}#refused`, style: { color: TONES.bad } }, say('publishing.backupRefused', { setting }))),
         ])) : null,
       failing.length > 0 ? h('section', { 'data-feeds': '' },

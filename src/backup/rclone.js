@@ -6,7 +6,9 @@
 // do. A setting is taken as rclone takes it: from the destination itself first, then from the
 // remote's own variable, then from its backend's, `RCLONE_<BACKEND>_<OPTION>`.
 //
-// A remote of FTP without TLS is refused, as it sends its user's password in the clear.
+// A remote of FTP without TLS is refused, as it sends its user's password in the clear. And a setting
+// the destination itself gives goes to rclone in the environment, not in the argument restic starts it
+// with, which every list of processes shows.
 
 // Remotes that wrap one other remote, by `remote`, and those that wrap several, by `upstreams`.
 const WRAPS_ONE = new Set(['alias', 'crypt', 'chunker', 'compress', 'hasher', 'cache']);
@@ -42,9 +44,14 @@ function remoteOf(spec) {
       at += 1;
       const quote = spec[at] === '"' || spec[at] === '\'' ? spec[at] : null;
       if (quote) {
-        at += 1;
-        value = readWhile((character) => character !== quote);
-        at += 1;
+        // A quote within is written twice.
+        const parts = [];
+        do {
+          at += 1;
+          parts.push(readWhile((character) => character !== quote));
+          at += 1;
+        } while (spec[at] === quote);
+        value = parts.join(quote);
       } else {
         value = readWhile((character) => character !== ',' && character !== ':');
       }
@@ -110,4 +117,22 @@ function ftpIn(spec, variables, from, depth) {
 export function plainFtp(repository, variables = {}) {
   if (!repository.startsWith('rclone:')) return null;
   return ftpIn(repository.slice('rclone:'.length), variables, 'repository', 0);
+}
+
+// The name in rclone of a remote the destination makes on the fly, which no access file gives one.
+const ON_THE_FLY = 'konzilodestination';
+
+// The destination `repository` and its access `variables` as restic is given them, { repository,
+// variables }: what the destination sets of its remote, a password among it, is among the variables,
+// over what they say of it, and no longer in the destination. One that sets nothing, or that remoteOf()
+// does not read whole, is given as it is.
+export function asVariables(repository, variables = {}) {
+  const remote = repository.startsWith('rclone:') ? remoteOf(repository.slice('rclone:'.length)) : null;
+  if (remote === null || remote.options.size === 0 || [...remote.options.keys()].some((option) => !/^[a-z0-9_]+$/.test(option))) return { repository, variables };
+  const name = remote.name ?? ON_THE_FLY;
+  const given = { ...(remote.backend ? { type: remote.backend } : {}), ...Object.fromEntries(remote.options) };
+  return {
+    repository: `rclone:${name}:${remote.path}`,
+    variables: { ...variables, ...Object.fromEntries(Object.entries(given).map(([option, value]) => [`RCLONE_CONFIG_${variableName(name)}_${variableName(option)}`, String(value)])) },
+  };
 }

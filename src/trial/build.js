@@ -22,8 +22,7 @@ import { holdsOwnTemplates } from '../built-in-templates.js';
 import { adminPaths } from '../format/admin-path.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { INSTANCE_ACCOUNT } from '../forgejo.js';
-import { formerPackages } from '../former-packages.js';
-import { formerStyles } from '../former-styles.js';
+import { formerNamesTold } from '../former-packages.js';
 import { stepRunner } from '../migrations/steps.js';
 import { addressesIn, answersIn, rulesIn } from './addresses.js';
 import { copyLive, pagesInUse } from './copy.js';
@@ -141,7 +140,7 @@ export async function trialBuild({ work, site, live, env, limit, commands, prepa
   if (was === null) return { skipped: true, worse: [], proven: null, made: null, times };
   const failed = (what, error) => ({ worse: [ownFailure(what, error)], proven: null, made: null, times });
   // Before the site can be refused for its code, so that its developer reads all there is to change.
-  [...formerStyles(site), ...formerPackages(site)].forEach(tell);
+  formerNamesTold(site).forEach(tell);
   try {
     await timed('prepare', () => prepare(work, site));
   } catch (error) {

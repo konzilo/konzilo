@@ -96,10 +96,22 @@ export function sourceForgejo(files = {}) {
     if (method !== 'GET') return answer(405);
     if (path === '/branches/main') return answer(200, { commit: { id: head().sha } });
     if (path.startsWith('/git/trees/')) return treeAnswer(path.slice('/git/trees/'.length), url.searchParams.get('recursive') === 'true');
+    const [limit, page] = [Number(url.searchParams.get('limit')), Number(url.searchParams.get('page') ?? 1)];
+    const described = (one) => ({
+      sha: one.sha,
+      created: one.at,
+      author: { login: one.login },
+      commit: { message: one.message, author: { name: one.login, date: one.at } },
+      parents: commits.indexOf(one) === 0 ? [] : [{ sha: commits[commits.indexOf(one) - 1].sha }],
+    });
+    if (path.startsWith('/git/commits/')) {
+      const found = commits.find(({ sha }) => sha === path.slice('/git/commits/'.length));
+      return found === undefined ? answer(404) : answer(200, described(found));
+    }
     if (path === '/commits' && url.searchParams.has('not')) {
       const [from, not] = ['sha', 'not'].map((name) => commits.findIndex(({ sha }) => sha === url.searchParams.get(name)));
       if (from === -1 || not === -1) return answer(404);
-      return answer(200, commits.slice(not + 1, from + 1).reverse().slice(0, Number(url.searchParams.get('limit'))).map(({ sha }) => ({ sha })));
+      return answer(200, commits.slice(not + 1, from + 1).reverse().slice((page - 1) * limit, page * limit).map(described));
     }
     if (path === '/commits') {
       // Every commit, or a file's, or each that changed a file of a folder, as Git lists them by a path.
@@ -109,14 +121,7 @@ export function sourceForgejo(files = {}) {
       const upTo = commits.findIndex(({ sha }) => sha === url.searchParams.get('sha'));
       const changed = (upTo === -1 ? commits : commits.slice(0, upTo + 1)).filter((one, index) => asked === null || !alike(below(one.tree), below(commits[index - 1]?.tree))).reverse();
       if (changed.length === 0) return answer(404);
-      const [limit, page] = [Number(url.searchParams.get('limit')), Number(url.searchParams.get('page') ?? 1)];
-      return answer(200, changed.slice((page - 1) * limit, page * limit).map((one) => ({
-        sha: one.sha,
-        created: one.at,
-        author: { login: one.login },
-        commit: { message: one.message, author: { name: one.login, date: one.at } },
-        parents: commits.indexOf(one) === 0 ? [] : [{ sha: commits[commits.indexOf(one) - 1].sha }],
-      })));
+      return answer(200, changed.slice((page - 1) * limit, page * limit).map(described));
     }
     for (const kind of ['raw', 'media', 'contents']) {
       if (!path.startsWith(`/${kind}/`)) continue;

@@ -1,7 +1,7 @@
-// What a site's local copy lacks of its known passwords (ADR 0011), as `konzilo up` says it: the
-// files are the ones the release's Compose file takes from that folder and `konzilo new-site`
-// writes, and where Compose itself, asked how it resolves the project, finds them. What the commands
-// do of it is in local-copy-commands.test.js.
+// What a site's folder lacks of the files its local copy is run by (ADR 0011), as `konzilo up` and the
+// other commands say it: its settings, and its known passwords, the files the release's Compose file
+// takes from their folder and `konzilo new-site` writes, where Compose itself, asked how it resolves
+// the project, finds them. What a developer's commands do of it is in local-copy-commands.test.js.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse } from 'yaml';
 
-import { KNOWN_PASSWORDS, passwordsMissing } from '../src/developer/local-passwords.js';
+import { KNOWN_PASSWORDS, passwordsMissing } from '../src/local-copy-files.js';
 
 const core = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 
@@ -51,7 +51,7 @@ test('names what is missing as Compose resolves the project, with the site\'s ow
 
     passwords(secrets);
     writeFileSync(join(site, 'compose.override.yaml'), 'services:\n  seed:\n    secrets: [account-password-ebba]\nsecrets:\n  account-password-ebba:\n    file: ./local-secrets/account-password-ebba\n');
-    assert.equal(said(), `the site's Compose files take the secret account-password-ebba from ${join(secrets, 'account-password-ebba')}, which is not there: write it in that file, and run konzilo up again`);
+    assert.equal(said(), `the site's Compose files take the secret account-password-ebba from ${join(secrets, 'account-password-ebba')}, which is not there: write it in that file, and run the command again`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
