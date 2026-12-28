@@ -61,14 +61,15 @@ export function slugHeld(text) {
 // `item`: as read.js reads it. `site`: the site description, as checked. `type`: the post's.
 // `seen`: when the item was first read. `now`: the moment of this read. `slug`: the post's, which
 // the feed reader chooses so that no other post of its type holds it, and which a changed title
-// keeps, so that its address stays, cut where it is longer than a post can go out with; else one made as freeSlug() makes it. Gives { text, slug,
+// keeps, so that its address stays, cut where it is longer than a post can go out with; else one made as freeSlug() makes it.
+// `made`: its body, as feedBody() gives it of the item's text. Gives { text, slug,
 // date, version, dropped }: the source file, and what it holds of each.
-export function feedPostFile(item, { site, type, seen, now, slug: kept = null }) {
+export function feedPostFile(item, { site, type, seen, now, slug: kept = null, made = feedBody(item.text, { site, type, base: item.link ?? undefined }) }) {
   const slug = kept === null ? freeSlug(item) : slugWithin(kept);
   const date = postDate(item, { seen, now });
   const version = itemVersion(item);
-  const { body, dropped } = feedBody(item.text, { site, type, base: item.link ?? undefined });
-  const marks = { item: item.id, version, ...(dropped.length > 0 ? { dropped } : {}) };
+  const { body, dropped, textOnly = false } = made;
+  const marks = { item: item.id, version, ...(dropped.length > 0 ? { dropped } : {}), ...(textOnly ? { textOnly } : {}) };
   const lines = [
     ['title', JSON.stringify(item.title)],
     ['slug', JSON.stringify(slug)],

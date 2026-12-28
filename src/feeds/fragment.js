@@ -1,6 +1,7 @@
-// The HTML an incoming feed gives, read, for its items' titles and texts. What stands deeper in it
-// than a post's body may go (format/reading-limits.js) is there as its text alone, so that whoever
-// walks the tree may do so by calling itself, whatever the feed holds.
+// The HTML an incoming feed gives, read, for its items' texts. What stands deeper in it than a post's
+// body may go (format/reading-limits.js) is there as its text alone, so that whoever walks the tree may
+// do so by calling itself, whatever the feed holds. The tree itself may grow far past the HTML, by formats
+// left open, so that it is made in a process of its own (read-apart.js).
 
 import { parseFragment } from 'parse5';
 

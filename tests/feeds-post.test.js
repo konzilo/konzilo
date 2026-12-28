@@ -52,6 +52,13 @@ describe('a post made from an item', () => {
     assert.match(text, /^feed: \{"item":"release-2","version":"[0-9a-f]{64}"\}$/m);
   });
 
+  test('is made of the body it is given, and marked where that is its item\'s text alone', () => {
+    const { text, version } = feedPostFile(ITEM, { site, type: site.types.note, seen: NOW, now: NOW, made: { body: 'The text.\n\nOne', dropped: [], textOnly: true } });
+    assert.match(text, /^feed: \{"item":"release-2","version":"[0-9a-f]{64}","textOnly":true\}$/m);
+    assert.match(text, /\n---\n\nThe text\.\n\nOne\n$/);
+    assert.equal(version, itemVersion(ITEM), 'the item is the same');
+  });
+
   test('is dated when it was first read, where its item gives no date, or one ahead', () => {
     assert.equal(feedPostFile({ ...ITEM, date: null }, { site, type: site.types.note, seen: '2026-11-20T08:00:00Z', now: NOW }).date, '2026-11-20T08:00:00Z');
     assert.equal(feedPostFile({ ...ITEM, date: '2026-12-01T00:00:00Z' }, { site, type: site.types.note, seen: '2026-11-20T08:00:00Z', now: NOW }).date, '2026-11-20T08:00:00Z');

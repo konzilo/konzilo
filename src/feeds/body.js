@@ -7,13 +7,16 @@
 // without alt text (ADR 0022), its frames, scripts and forms are never taken, and never named.
 //
 // The body is checked as the intake checks it; one that the intake would refuse all the same is
-// made again of the text's paragraphs alone.
+// made again of the text's paragraphs alone. An item whose HTML takes more than an item may to read
+// (read-apart.js), or whose body would be longer than a post's file may be, is its text alone.
 
 import { canonicalAddress } from '../format/addresses.js';
 import { checkBody, readBody, writeBody } from '../format/body.js';
+import { MOST_TEXT } from '../format/reading-limits.js';
 import { reader } from '../intake/reader.js';
 import { bodyHands } from '../intake/post-file.js';
 import { fragmentOf } from './fragment.js';
+import { textOfHtml } from './plain-text.js';
 
 // What is never taken, with all it holds.
 const NEVER = new Set(['img', 'picture', 'video', 'audio', 'source', 'track', 'iframe', 'embed', 'object', 'svg', 'canvas', 'math', 'script', 'style', 'template', 'noscript', 'form', 'input', 'button', 'select', 'textarea', 'option', 'label', 'map', 'area', 'head', 'title', 'meta', 'link', 'base', 'frame', 'frameset', 'dialog', 'hr']);
@@ -326,15 +329,21 @@ const handsOf = ({ site, type }) => bodyHands(site, { type }, { reader, adminHos
 // Whether the intake publishes `body` in a post of `type`.
 const publishes = (body, { site, type }) => checkBody(body, handsOf({ site, type })).problems.length === 0;
 
+// The body of an item, { html }, as the paragraphs of its text alone, without its format, marked so:
+// { body, dropped, textOnly }. The HTML is gone through once, whatever it holds.
+export const textBody = ({ html }) => ({ body: plainBody(textOfHtml(html ?? '')), dropped: [], textOnly: true });
+
 // `text`: an item's, { html } or { plain }. `site`: the site description, as checked. `type`: the
 // post's, as the site description reads it. `base`: the address its relative links lead from.
 // Gives { body, dropped }: the body's Markdown, and the names of the body elements it held that the
-// type does not take, in the order they came.
+// type does not take, in the order they came; or as textBody() gives it, where the body would be longer
+// than a post's file may be.
 export function feedBody(text, { site, type, base }) {
   const allowed = new Set(type.elements);
   if (text.plain !== undefined) return { body: plainBody(text.plain), dropped: [] };
   const context = { allowed, dropped: new Set(), base, within: false, site, type };
   const body = blocks(childrenOf(fragmentOf(text.html ?? '')), context).map(({ text: one }) => one).join('\n\n');
+  if (body.length > MOST_TEXT) return textBody(text);
   if (body === '' || publishes(body, { site, type })) return { body, dropped: [...context.dropped] };
   // What the intake would refuse all the same is the text's paragraphs alone.
   const plain = blocks(childrenOf(fragmentOf(text.html ?? '')), { allowed: new Set(['paragraph']), dropped: new Set(), base, within: false }).map(({ text: one }) => one).join('\n\n');
