@@ -20,8 +20,8 @@
 import { isUtf8 } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { checkoutGit } from './checkout-git.js';
 import { basicOf } from './forgejo.js';
 import { DOCUMENTS_FOLDER } from './format/documents.js';
@@ -29,7 +29,7 @@ import { lfsObject, MOST_POINTER, objectIn } from './format/lfs.js';
 import { MEDIA_FOLDER } from './format/masters.js';
 import { MOST_BYTES } from './format/originals.js';
 import { firstBytes, savedFile, walk } from './intake/content-folder.js';
-import { say } from './intake/words.js';
+import { sayInFull } from './intake/words.js';
 
 const HEAD = 1024;
 
@@ -145,9 +145,9 @@ const GITS_OWN = /^(?:\.git|git~1)[ .]*(?::|$)/i;
 // Why no checkout can hold a file by its name, given as filesOfTree() gives it, or null.
 function nameProblem({ path, name }) {
   const parts = path.split('/');
-  if (!isUtf8(name) || parts.some((part) => ['', '.', '..'].includes(part)) || path.split(/[/\\]/).some((part) => GITS_OWN.test(part))) return say('refusal.file-name');
-  if (parts.some((part) => Buffer.byteLength(part) > MOST_NAME)) return say('refusal.file-name-long', { most: { number: MOST_NAME } });
-  return name.length > MOST_PATH ? say('refusal.file-path-long', { most: { number: MOST_PATH } }) : null;
+  if (!isUtf8(name) || parts.some((part) => ['', '.', '..'].includes(part)) || path.split(/[/\\]/).some((part) => GITS_OWN.test(part))) return sayInFull('refusal.file-name');
+  if (parts.some((part) => Buffer.byteLength(part) > MOST_NAME)) return sayInFull('refusal.file-name-long', { most: { number: MOST_NAME } });
+  return name.length > MOST_PATH ? sayInFull('refusal.file-path-long', { most: { number: MOST_PATH } }) : null;
 }
 
 // A path as a refusal names it: whole, but for the end of one longer than any the site reads.
@@ -167,13 +167,12 @@ export function pushedAmiss(checkout) {
   const files = isTopOfGit(checkout) && isBorn(checkout) ? filesOfTree(gitIn(checkout, 'ls-tree', '-r', '-z', 'HEAD')) : [];
   return {
     refusals: files.filter(isFile).map((file) => ({ path: told(file.path), reason: nameProblem(file) })).filter(({ reason }) => reason !== null),
-    warnings: files.filter(({ path }) => SETTINGS_OF_GIT.includes(path)).map(({ path }) => ({ path, reason: say('warning.git-settings') })),
+    warnings: files.filter(({ path }) => SETTINGS_OF_GIT.includes(path)).map(({ path }) => ({ path, reason: sayInFull('warning.git-settings') })),
   };
 }
 
-// The attributes a checkout is made by, kept where Git reads them before any `.gitattributes`.
+// The attributes a checkout is made by, which Git reads before any `.gitattributes`.
 const ATTRIBUTES = '* -text -filter !eol !ident !working-tree-encoding\n';
-const ATTRIBUTES_FILE = join('.git', 'info', 'attributes');
 
 // How many LFS objects Forgejo is asked about at once, and how many paths Git LFS is given.
 const AT_ONCE = 100;
@@ -199,35 +198,50 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
     mkdirSync(access.home, { recursive: true });
     await git('init', '--quiet', '--initial-branch=main');
     await git('remote', 'add', 'origin', remote);
+    // For an earlier version alone, which has Git LFS put each original where it lies.
     await git('lfs', 'install', '--local', '--skip-repo');
   }
 
-  // Has the checkout made by the core's attributes. What was checked out by others is taken away first,
-  // so that Git writes each file of it anew.
-  async function byOwnAttributes() {
-    const file = join(folder, ATTRIBUTES_FILE);
-    if (!existsSync(join(folder, '.git')) || (existsSync(file) && readFileSync(file, 'utf8') === ATTRIBUTES)) return;
-    for (const { name } of filesOfTree(await git.bytes('ls-files', '--stage', '-z'))) rmSync(Buffer.concat([Buffer.from(`${folder}/`), name]), { recursive: true, force: true });
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, ATTRIBUTES);
+  // An index of `files`, each { mode, oid, name }, that says nothing of how they stand on the disk, in a
+  // file of its own, which it gives.
+  function indexOf(files) {
+    const at = join(folder, '.git', 'konzilo-index');
+    const env = { GIT_INDEX_FILE: at };
+    rmSync(at, { force: true });
+    gitGives(folder, ['read-tree', '--empty'], { env });
+    gitGives(folder, ['update-index', '--replace', '-z', '--index-info'], { env, input: Buffer.concat(files.flatMap(({ mode, oid, name }) => [Buffer.from(`${mode} ${oid}\t`), name, Buffer.from([0])])) });
+    return at;
   }
 
-  // Checks out what was fetched, and gives the files the checkout then holds. Where something is left
-  // out, what is checked out is a tree without it, while HEAD is the commit fetched all the same.
+  // Checks out what was fetched, and gives the files the checkout then holds: all but those left out,
+  // while HEAD is the commit fetched all the same.
+  //
+  // An earlier version of Konzilo may take the checkout over, where an update is undone, by the
+  // checkout's own index and the repository's own attributes, and reads a file of Git LFS's where it
+  // lies. So the core checks out by an index and attributes in a Git folder of its own, and the
+  // checkout's index is left to name every file there is, at each moment while this goes on too, and to
+  // say of none how it stands: Git then writes each anew as it checks out by that index, an original
+  // from the checkout's own store, and takes away what is no longer there. What such a version has
+  // checked out is taken over here by the same means.
   async function checkOut() {
-    const files = filesOfTree(await git.bytes('ls-tree', '-r', '-l', '-z', 'FETCH_HEAD'));
-    const kept = files.filter((file) => isFile(file) && nameProblem(file) === null);
-    if (kept.length === files.length) {
-      await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
-      return kept;
-    }
-    const index = join(folder, '.git', 'konzilo-index');
-    const apart = { env: { GIT_INDEX_FILE: index } };
-    rmSync(index, { force: true });
-    gitGives(folder, ['update-index', '-z', '--index-info'], { ...apart, input: Buffer.concat(kept.flatMap(({ mode, oid, name }) => [Buffer.from(`${mode} ${oid}\t`), name, Buffer.from([0])])) });
-    const tree = gitGives(folder, ['write-tree'], apart).toString('utf8').trim();
-    rmSync(index, { force: true });
-    await git('read-tree', '--reset', '-u', tree);
+    const kept = filesOfTree(await git.bytes('ls-tree', '-r', '-l', '-z', 'FETCH_HEAD')).filter((file) => isFile(file) && nameProblem(file) === null);
+    const index = join(folder, '.git', 'index');
+    // Said of an index, what follows a file's mode is its blob.
+    const there = existsSync(index) ? filesOfTree(gitIn(folder, 'ls-files', '--stage', '-z')).map(({ mode, type, name }) => ({ mode, oid: type, name })) : [];
+    renameSync(indexOf([...there, ...kept]), index);
+    const staying = new Set(kept.map(({ name }) => name.toString('latin1')));
+    for (const { name } of there) if (!staying.has(name.toString('latin1'))) rmSync(Buffer.concat([Buffer.from(`${folder}/`), name]), { recursive: true, force: true });
+    const left = indexOf(kept);
+    const tree = gitGives(folder, ['write-tree'], { env: { GIT_INDEX_FILE: left } }).toString('utf8').trim();
+    const own = join(folder, '.git', 'konzilo-checkout');
+    const env = { GIT_DIR: own, GIT_WORK_TREE: folder, GIT_OBJECT_DIRECTORY: join(folder, '.git', 'objects') };
+    gitGives(folder, ['init', '--quiet', '--template='], { env });
+    mkdirSync(join(own, 'info'), { recursive: true });
+    writeFileSync(join(own, 'info', 'attributes'), ATTRIBUTES);
+    // One a program stopped meanwhile left locked, which no other has open.
+    rmSync(join(own, 'index.lock'), { force: true });
+    gitGives(folder, ['read-tree', '--reset', '-u', tree], { env });
+    renameSync(left, index);
     await git('update-ref', 'HEAD', 'FETCH_HEAD');
     return kept;
   }
@@ -282,7 +296,6 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
     async refresh() {
       if (!existsSync(join(folder, '.git'))) await make();
       await git('fetch', '--quiet', '--no-tags', ...options, 'origin', 'refs/heads/main');
-      await byOwnAttributes();
       const paths = (await checkOut()).filter(({ path, size }) => size <= MOST_POINTER && !path.startsWith(`${DOCUMENTS_FOLDER}/`)).map(({ path }) => path);
       const missing = lacking(paths);
       if (missing.length > 0 && await areThere(missing)) await fetchObjects(paths, '--include=', `--exclude=${DOCUMENTS_FOLDER}/**`);
