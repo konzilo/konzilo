@@ -25,7 +25,8 @@ export function carryOver(renamed, next) {
 // `record`: the destination's record of purges, as backup/purges.js reads it. `held()`: the
 // restored source's own record of purges, as mark.js reads it. `purge(request, progress)`: a purge
 // made again, as forgejo.js's forgejoPurge() gives it with `again`. Gives { made, found, renamed,
-// addresses }: `made`, each purge made again, and `found`, each whose snapshot held nothing of it,
+// addresses }: `made`, each purge made again, with what beside `main` holds what it took still, `elsewhere`,
+// where anything does (others.js), and `found`, each whose snapshot held nothing of it,
 // both oldest first, as the record has them; `renamed`, each save of the snapshot whose identity
 // the purges changed, by its last new identity, or null where it went; and `addresses`, those the
 // entries purged had.
@@ -41,7 +42,7 @@ export async function makeAgain({ record, held, purge }) {
       const outcome = await purge(request, progressOf(purgeControl(null), { id: one.id, request, steps: [] }));
       carryOver(renamed, outcome.renamed ?? {});
       for (const address of outcome.addresses ?? []) addresses.add(address);
-      made.push(one);
+      made.push({ ...one, ...(outcome.elsewhere?.length > 0 ? { elsewhere: outcome.elsewhere } : {}) });
     } catch (error) {
       if (!(error instanceof PurgeRefusal && error.reason === 'not-found')) throw error;
       found.push(one);

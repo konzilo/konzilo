@@ -48,8 +48,9 @@ const SAID_EVERY = 10 * 60_000;
 // `seeTo(progress)`: what is done as the program starts, before anything else, and every ten seconds
 // between purges, `progress` that of a purge under way, or null: Forgejo's rule of the source's `main`
 // seen to, and what a purge left that had it lifted, as forgejo.js's mainKept() does, which throws where
-// it cannot be done yet.
-export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, seeTo = async () => {}, made: handOver = () => {}, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
+// it cannot be done yet. `clear(id)`: takes away the clones of every purge but `id`, or of all where it is
+// null, as those of one the program was at as it was stopped, and that is not made.
+export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, seeTo = async () => {}, clear = () => {}, made: handOver = () => {}, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
   const holder = () => holderOf(control.buildsHeldBy(), now().valueOf());
   // Holds the builds for a purge, at once where nothing holds them, and over its own mark; a
   // collection's that was stopped it takes away, where it still says what was read, and then takes
@@ -73,6 +74,13 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
     return false;
   };
   const say = (state) => purgeControl.writePurgeState({ ...state, at: now().toISOString() });
+  const cleared = () => {
+    try {
+      clear(purgeControl.progress()?.id ?? null);
+    } catch (error) {
+      warn(`What a purge that is not made left could not be taken away: ${error.message}`);
+    }
+  };
   let seenTo = -Infinity;
   let said = { what: null, at: -Infinity };
   const sawTo = async () => {
@@ -93,6 +101,7 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
     if (isUnfinished(under) && !isUnfinished(purgeControl.progress()) && purgeControl.purgeRequest() === null) {
       say({ id: under.id, state: 'failed', reason: 'broke' });
       purgeControl.takeProgress(under.id);
+      cleared();
       if (holder() === HOLDER.purge) control.releaseBuilds();
     }
   };
@@ -108,6 +117,7 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       purgeControl.takeProgress(stopped.id);
     }
   }
+  cleared();
   // A program stopped after its purge, before it let the builds go on, lets them go as it starts,
   // unless the purge is unfinished, or a collection holds them; one stopped while it purged purges
   // again.

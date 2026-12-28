@@ -42,6 +42,11 @@ test('makes again each purge the snapshot does not note, oldest first, as it was
   assert.deepEqual(result.renamed, { c1: 'n1', c2: null });
 });
 
+test('says what still holds what a purge it made again took', async () => {
+  const { made } = await makeAgain({ record, held: async () => ({ purges: [{ at: second.at, by: anna }, { at: third.at, by: anna }] }), purge: async () => ({ elsewhere: ['source refs/heads/mine'] }) });
+  assert.deepEqual(made.map(({ id, elsewhere }) => [id, elsewhere]), [['p-1', ['source refs/heads/mine']]]);
+});
+
 test('stops at a purge that cannot be made again, rather than open a site that may hold it', async () => {
   await assert.rejects(makeAgain({ record, held: async () => ({ purges: [] }), purge: async () => {
     throw new Error('Forgejo answered 500');

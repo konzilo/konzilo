@@ -27,7 +27,7 @@ const controlOf = ({ built = true } = {}) => {
 };
 
 // Runs the program until it has looked `looks` times with nothing to do.
-const running = async (control, purge, { looks = 1, during = () => {}, search = async () => ({}), seeTo, made = () => {}, now = () => new Date('2026-11-26T10:00:00Z'), warn = () => {} } = {}) => {
+const running = async (control, purge, { looks = 1, during = () => {}, search = async () => ({}), seeTo, clear, made = () => {}, now = () => new Date('2026-11-26T10:00:00Z'), warn = () => {} } = {}) => {
   let left = looks;
   await purgeOnRequest({
     control,
@@ -35,6 +35,7 @@ const running = async (control, purge, { looks = 1, during = () => {}, search = 
     purge,
     search,
     seeTo,
+    clear,
     made,
     now,
     warn,
@@ -207,6 +208,32 @@ describe('the purge\'s program', () => {
     control.writeProgress({ id: 'p1', request, steps: ['planned', 'source'], planned: {} });
     await running(control, async () => assert.fail('nothing is asked for'));
     assert.deepEqual([control.purgeState().state, control.progress().id], ['unfinished', 'p1'], 'one whose source it had pushed');
+  });
+
+  test('has every clone taken away but those of a purge that goes on, as it starts and where one turns out not to have been made', async () => {
+    const left = [];
+    const clear = (id) => void left.push(id);
+    const control = controlOf();
+    const request = { id: 'p1', path: 'articles/aaaaaaaaaaaa.md' };
+    control.writePurgeState({ id: 'p1', state: 'running', at: '2026-11-26T09:00:00Z' });
+    control.writeProgress({ id: 'p1', request, steps: ['planned'], planned: {} });
+    await running(control, async () => assert.fail('nothing is asked for'), { clear });
+    assert.deepEqual(left.splice(0), [null], 'one given up on');
+
+    control.writePurgeState({ id: 'p1', state: 'unfinished', at: '2026-11-26T09:00:00Z' });
+    control.writeProgress({ id: 'p1', request, steps: ['planned'], planned: {}, lifting: { rule: null } });
+    let asked = 0;
+    await running(control, async () => assert.fail('nothing is asked for'), { clear, seeTo: async (progress) => {
+      asked += 1;
+      if (asked === 1) throw new Error('Forgejo does not answer yet');
+      if (progress?.lifting) await progress.keep({ lifting: null });
+    } });
+    assert.deepEqual(left, ['p1'], 'one that may be finished yet');
+    await running(control, async () => assert.fail('nothing is asked for'), { clear, seeTo: (progress) => progress?.keep({ lifting: null }) });
+    assert.equal(left.at(-1), null, 'which turned out to have changed nothing');
+    await running(control, async () => assert.fail('nothing is asked for'), { clear: () => {
+      throw new Error('the disk does not answer');
+    } });
   });
 
   test('says why a purge was refused or broke, and lets the builds go on', async () => {

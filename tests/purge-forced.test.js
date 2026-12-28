@@ -5,6 +5,7 @@
 // Git's own hook stands in for Forgejo's rule, in repositories that stand in for its own.
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +30,9 @@ const newFolder = () => {
   return folder;
 };
 
+// Each test has a site of its own, and spends its time on Git's processes.
+const SIDE_BY_SIDE = { concurrency: 4 };
+
 const PATH = 'articles/aaaaaaaaaaaa.md';
 const REQUEST = { id: 'p-1', path: PATH, collection: 'articles', kind: 'post', by: { login: 'anna', name: 'Anna Admin' }, at: '2026-11-26T10:00:00Z' };
 const SETTINGS = 'settings.json';
@@ -46,17 +50,25 @@ done
 // The site's Forgejo, whose source holds an Admin's settings, changed once, and a post that was made
 // and deleted. `on`: what happens just before Forgejo answers a call, by what is asked of it, as
 // `lift`, `put back` and `look`, once the call has done what it does.
-function site() {
-  const forgejo = newFolder();
-  mkdirSync(join(forgejo, 'org'));
+let saved = null;
+function savedOnce() {
   const source = remote();
   const content = remote();
-  symlinkSync(source.bare, join(forgejo, 'org', 'source.git'));
-  symlinkSync(content.bare, join(forgejo, 'org', 'content.git'));
   const old = source.save({ files: { [SETTINGS]: 'old\n', [PATH]: 'The secret.\n' } });
   source.save({ files: { [SETTINGS]: 'new\n' } });
   const deleted = source.save({ files: { [PATH]: null } });
   content.save({ files: { 'a.txt': 'a\n' }, message: `Publish ${deleted.slice(0, 12)}` });
+  return { source, content, old, deleted };
+}
+function site() {
+  const forgejo = newFolder();
+  mkdirSync(join(forgejo, 'org'));
+  saved ??= savedOnce();
+  const { old, deleted } = saved;
+  const source = saved.source.copy();
+  const content = saved.content.copy();
+  symlinkSync(source.bare, join(forgejo, 'org', 'source.git'));
+  symlinkSync(content.bare, join(forgejo, 'org', 'content.git'));
   const kept = join(source.bare, 'kept');
   writeFileSync(join(source.bare, 'hooks', 'pre-receive'), HOOK);
   chmodSync(join(source.bare, 'hooks', 'pre-receive'), 0o755);
@@ -73,6 +85,16 @@ function site() {
     if (pathname.startsWith('/api/v1/admin/cron/')) return answer(204);
     if (pathname.endsWith('/branches/main')) return answer(200, { name: 'main', protected: existsSync(kept) || Boolean(on.otherRule), effective_branch_protection_name: existsSync(kept) ? 'main' : on.otherRule ?? '' });
     if (pathname.endsWith('/branch_protections') && method === 'GET') return answer(200, [ruleNow(), on.otherRule && { rule_name: on.otherRule }].filter(Boolean));
+    if (on.otherRule && pathname.endsWith(`/branch_protections/${encodeURIComponent(on.otherRule)}`) && method === 'DELETE') {
+      did.push(`lift ${on.otherRule}`);
+      delete on.otherRule;
+      return answer(204);
+    }
+    if (pathname.endsWith('/branch_protections') && method === 'POST' && JSON.parse(sent).rule_name !== 'main') {
+      on.otherRule = JSON.parse(sent).rule_name;
+      did.push(`put back ${on.otherRule}`);
+      return answer(201, JSON.parse(sent));
+    }
     if (pathname.endsWith('/branch_protections/main') && method === 'DELETE') {
       did.push('lift');
       rmSync(kept, { force: true });
@@ -125,7 +147,7 @@ const purged = (one) => {
   return { settings: fileAt(fresh, 'main', SETTINGS), entry: everyPath(fresh).has(PATH), head: fresh('rev-parse', 'main'), recorded: fresh('for-each-ref', `refs/heads/${PURGES_BRANCH}`) !== '' };
 };
 
-describe('a purge\'s push to a main nobody may push to by force', () => {
+describe('a purge\'s push to a main nobody may push to by force', SIDE_BY_SIDE, () => {
   test('is made with the rule lifted for it alone, which is back once it is made', async () => {
     const one = site();
     const { shared, ...rest } = parts();
@@ -237,7 +259,7 @@ describe('a purge\'s push to a main nobody may push to by force', () => {
   });
 });
 
-describe('a purge stopped while the rule was lifted', () => {
+describe('a purge stopped while the rule was lifted', SIDE_BY_SIDE, () => {
   // The program is gone at `moment`, `lift` or `put back`: nothing it was to do after is done.
   const stoppedAt = async (one, { shared, ...rest }, moment) => {
     const gone = new Error('the program is gone');
@@ -284,7 +306,7 @@ describe('a purge stopped while the rule was lifted', () => {
   }
 });
 
-describe('a purge\'s push, where Forgejo answers late, with an error or not at all', () => {
+describe('a purge\'s push, where Forgejo answers late, with an error or not at all', SIDE_BY_SIDE, () => {
   // Forgejo's source is out of reach from when the rule is put back, until it has been waited for
   // `waits` times, or for good.
   const outOfReach = (one, waits = Infinity) => {
@@ -399,7 +421,32 @@ describe('a purge\'s push, where Forgejo answers late, with an error or not at a
   });
 });
 
-describe('the rule of main that stands as a purge comes', () => {
+// A push Forgejo had in hand as the purge gave up on it, and makes later still.
+test('a purge\'s push that is made after the purge has given up on it is found by the next attempt, which goes on from it', async () => {
+  const one = site();
+  const { shared, ...rest } = parts();
+  const hook = join(one.source.bare, 'hooks', 'pre-receive');
+  const before = readFileSync(hook, 'utf8');
+  writeFileSync(hook, '#!/bin/sh\nexit 1\n');
+  let late = false;
+  const control = { ...shared, writeProgress: (progress) => {
+    shared.writeProgress(progress);
+    if (late || progress.lifting !== null || progress.planned === undefined || !one.did.includes('put back')) return;
+    late = true;
+    rmSync(hook);
+    const { after: to } = progress.planned;
+    execFileSync('git', ['push', '--quiet', '--force', 'origin', `${to.source}:refs/heads/main`, `${to.record}:refs/heads/${PURGES_BRANCH}`], { cwd: join(rest.work, 'p-1', 'source.git'), env: { PATH: process.env.PATH, HOME: rest.work } });
+    writeFileSync(hook, before);
+    chmodSync(hook, 0o755);
+  } };
+  one.content.save({ files: { 'late.md': 'The secret.\n' } });
+  await forgejoPurge(givenOf(one, rest))(REQUEST, progressOf(control, { id: 'p-1', request: REQUEST, steps: [] }));
+  assert.equal(late, true);
+  assert.deepEqual(shared.progress().steps, ['planned', 'source', 'content', 'collected', 'archives', 'log']);
+  assert.deepEqual([purged(one).entry, cloned(one.content.bare)('rev-parse', 'main')], [false, shared.progress().planned.after.content]);
+});
+
+describe('the rule of main that stands as a purge comes', SIDE_BY_SIDE, () => {
   const THEIRS = { rule_name: 'main', enable_push: true, enable_push_whitelist: true, push_whitelist_usernames: ['ebba', 'konzilo'], protected_file_patterns: 'settings.json', required_approvals: 1 };
 
   test('is put back as it was, where whoever runs the server made it', async () => {
@@ -429,6 +476,15 @@ describe('the rule of main that stands as a purge comes', () => {
     assert.deepEqual(one.did, []);
   });
 
+  test('has another that holds for main too lifted with it, and put back, where the purge is made again at a restore, as no one can take it away before the site opens', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    one.on.otherRule = 'ma*';
+    await forgejoPurge(givenOf(one, rest, { again: true }))(REQUEST, anew(shared));
+    assert.deepEqual(one.did, ['lift', 'lift ma*', 'put back ma*', 'put back']);
+    assert.deepEqual([one.on.otherRule, one.isKept(), purged(one).entry], ['ma*', true, false]);
+  });
+
   test('refuses the purge at once, by its name, where it is another that holds for main too, by a pattern', async () => {
     const one = site();
     const { shared, ...rest } = parts();
@@ -440,7 +496,7 @@ describe('the rule of main that stands as a purge comes', () => {
   });
 });
 
-describe('the rule of main, which the purge\'s program makes once an update has passed', () => {
+describe('the rule of main, which the purge\'s program makes once an update has passed', SIDE_BY_SIDE, () => {
   const VERSION = '9.9.9';
   const AFTER = 10 * 60_000;
   // A site that an earlier version ran, whose main has no rule, and what the program sees to between

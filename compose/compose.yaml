@@ -63,6 +63,8 @@ x-forgejo: &forgejo
     FORGEJO__service__DEFAULT_ALLOW_CREATE_ORGANIZATION: "false"
     FORGEJO__service.explore__DISABLE_USERS_PAGE: "true"
     FORGEJO__repository__DEFAULT_PRIVATE: private
+    # A fork is a copy a purge does not reach (ADR 0078), and nothing here uses one.
+    FORGEJO__repository__DISABLE_FORKS: "true"
     FORGEJO__cors__ENABLED: "true"
     FORGEJO__cors__ALLOW_DOMAIN: http://${KONZILO_LOCAL_HOST:-localhost}:${KONZILO_PORT_ADMIN}
     FORGEJO__cors__METHODS: GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS
