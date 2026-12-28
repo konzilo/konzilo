@@ -12,7 +12,8 @@ const FRESH = 10_000;
 
 // `remote`: the repository's address. `user` and `token`: a reader's. `folder`: where
 // the checkout lies. `home`: Git's home. A Forgejo that does not answer costs a preview that
-// has a checkout nothing: it shows what it has, and asks again next time. A document's original
+// has a checkout nothing: it shows what it has, and asks again next time, but for one that had to be
+// made anew and could not, which has nothing to show. A document's original
 // is left as its LFS pointer, as the build's checkout leaves it (repositories.js), and the object
 // of one is fetched only where a saved file or a draft the preview shows names it.
 export function gitSource({ remote, user, token, folder, home, now = Date.now, command, get, warn = console.error }) {
@@ -28,6 +29,7 @@ export function gitSource({ remote, user, token, folder, home, now = Date.now, c
         head = await checkout.refresh();
         asked = now();
       } catch (error) {
+        if (!checkout.isThere()) head = null;
         if (head === null) throw error;
         warn(`The preview could not bring its source up to date: ${error.message}`);
       }

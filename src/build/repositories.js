@@ -4,7 +4,7 @@
 // them. A checkout is derived: lost, it comes back from Forgejo.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { checkoutGit, clearLocks } from '../checkout-git.js';
@@ -16,12 +16,6 @@ import { filesOfTree, sourceCheckout } from '../source-checkout.js';
 
 // The name and address a commit Konzilo makes itself is written with, which names no one (ADR 0008).
 export const IDENTITY = ['-c', 'user.name=Konzilo', '-c', 'user.email=konzilo@localhost.invalid'];
-
-const asNew = async (folder, remote, git) => {
-  mkdirSync(folder, { recursive: true });
-  await git('init', '--quiet', '--initial-branch=main');
-  await git('remote', 'add', 'origin', remote);
-};
 
 // What the content repository keeps in Git LFS: a document's published file, of every type, which
 // can be large and which a correction replaces, so that no version of it stays in plain Git's
@@ -90,25 +84,58 @@ export function sourceRepository({ remote, folder, access, command }) {
 
 export function contentRepository({ remote, folder, access, command }) {
   const git = checkoutGit({ remote, folder, access, command });
-  const isBorn = () => git('rev-parse', '--verify', '--quiet', 'HEAD').then(() => true, () => false);
+  const isBorn = () => git('rev-parse', '--verify', '--quiet', 'HEAD^{commit}').then(() => true, () => false);
+  // Whether this program has seen to what makes the folder a checkout.
+  let isMade = false;
+  // Why the last commit was made, for one made again.
+  let reason = null;
+
+  // Makes the folder a checkout at what Forgejo has, if anything, the files there replaced, `--hard`, or
+  // left as they are, `--mixed`.
+  async function takeAnew(how) {
+    await git.make();
+    if ((await git('ls-remote', '--heads', 'origin', 'main')).trim() !== '') {
+      await git('fetch', '--quiet', 'origin', 'main');
+      await git('reset', '--quiet', how, 'FETCH_HEAD');
+    }
+    isMade = true;
+  }
+
+  async function record() {
+    await git('add', '--all');
+    if ((await git('status', '--porcelain')).trim() !== '') await git(...IDENTITY, 'commit', '--quiet', '--message', reason);
+  }
+
+  // `work()`, and, where it fails since Git cannot read what it holds of the history, as after the
+  // server lost its power, once more with that taken anew. The files are this build's, and stay.
+  async function mending(work) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!await git.isBroken()) throw error;
+      rmSync(join(folder, '.git'), { recursive: true, force: true });
+      await takeAnew('--mixed');
+      await record();
+      return work();
+    }
+  }
+
   return {
     folder,
-    // A folder with no history is what something else left there, as a developer's copy of
-    // the demo content, or a builder killed before it had taken the history in: this build's files are
-    // what a site publishes. A document's file is kept in Git LFS (CONTENT_ATTRIBUTES), in a checkout
-    // made before as in a new one.
+    // A folder that is no repository is what something else left there, as a developer's copy of
+    // the demo content: this build's files are what a site publishes. One with no commit is what a builder
+    // left that was stopped before it had taken the history in, or had made any, or one whose history Git
+    // cannot read: it takes the history in, and the masters an intake had made there stay. A document's
+    // file is kept in Git LFS (CONTENT_ATTRIBUTES), in a checkout made before as in a new one.
     async prepare() {
       clearLocks(join(folder, '.git'));
-      if (!existsSync(join(folder, '.git')) || !await isBorn()) {
-        rmSync(folder, { recursive: true, force: true });
-        await asNew(folder, remote, git);
-        await git('lfs', 'install', '--local', '--skip-repo');
-        if ((await git('ls-remote', '--heads', 'origin', 'main')).trim() !== '') {
-          await git('fetch', '--quiet', 'origin', 'main');
-          await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
-        }
-      } else if ((await git('config', '--get', 'filter.lfs.process').catch(() => '')).trim() === '') {
-        await git('lfs', 'install', '--local', '--skip-repo');
+      const isRepository = existsSync(join(folder, '.git'));
+      if (!isRepository || !await isBorn()) {
+        rmSync(isRepository ? join(folder, '.git') : folder, { recursive: true, force: true });
+        await takeAnew('--hard');
+      } else if (!isMade) {
+        await git.make();
+        isMade = true;
       }
       const attributes = join(folder, '.gitattributes');
       if (!existsSync(attributes) || readFileSync(attributes, 'utf8') !== CONTENT_ATTRIBUTES) writeFileSync(attributes, CONTENT_ATTRIBUTES);
@@ -117,9 +144,11 @@ export function contentRepository({ remote, folder, access, command }) {
     // site is built from, which leaves out the ledger: a source file saved otherwise changes
     // that and nothing a visitor can see.
     async commit(message) {
-      await git('add', '--all');
-      if ((await git('status', '--porcelain')).trim() !== '') await git(...IDENTITY, 'commit', '--quiet', '--message', message);
-      const listed = await git('ls-tree', '-r', 'HEAD');
+      reason = message;
+      const listed = await mending(async () => {
+        await record();
+        return git('ls-tree', '-r', 'HEAD');
+      });
       return createHash('sha256').update(listed.split('\n').filter((line) => !line.endsWith(`\t${POST_IDS_FILE}`)).join('\n')).digest('hex');
     },
     // Puts back what the last commit holds, and removes what it does not, as what an intake that
@@ -132,10 +161,10 @@ export function contentRepository({ remote, folder, access, command }) {
       await git('clean', '--quiet', '--force', '-d');
     },
     // Its LFS objects first, by name, since the checkout runs no hooks, and then the branch.
-    async push() {
+    push: () => mending(async () => {
       await git('lfs', 'push', 'origin', 'main');
       await git('push', '--quiet', 'origin', 'main');
-    },
+    }),
     // Lets the checkout go, as after a purge, which rewrote the history it holds (ADR 0078); the
     // next build takes it anew from the repository.
     forget: () => rmSync(folder, { recursive: true, force: true }),

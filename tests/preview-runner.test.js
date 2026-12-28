@@ -1625,7 +1625,7 @@ describe('the source, as Git gives it', () => {
   });
 
   test('fetches no document\'s original as it is brought up to date, and an image\'s object where Forgejo has it', async () => {
-    const pointer = (digit) => `version https://git-lfs.github.com/spec/v1\noid sha256:${digit.repeat(64)}\nsize 1234\n`;
+    const pointer = (digit) => `version https://git-lfs.github.com/spec/v1\noid sha256:${digit.repeat(64)}\nsize 9\n`;
     const files = [['documents/annual-0123456789.pdf', pointer('a')], ['media/photo.webp', pointer('b')]];
     const asked = [];
     const get = async (address, { body }) => {
@@ -1642,7 +1642,7 @@ describe('the source, as Git gives it', () => {
       },
     });
     await source.refresh();
-    assert.deepEqual(asked, [['http://forgejo:3000/a/source.git/info/lfs/objects/batch', [{ oid: 'b'.repeat(64), size: 1234 }]]]);
+    assert.deepEqual(asked, [['http://forgejo:3000/a/source.git/info/lfs/objects/batch', [{ oid: 'b'.repeat(64), size: 9 }]]]);
     assert.deepEqual(calls.filter(({ args }) => args[0] === 'lfs' && args[1] === 'fetch').map(({ args }) => args.join(' ')), ['lfs fetch --include= --exclude=documents/** origin']);
     assert.deepEqual(source.originals().map(({ path, contents }) => [path, contents().toString()]), [['media/photo.webp', 'the photo']]);
   });
@@ -1659,14 +1659,14 @@ describe('the source, as Git gives it', () => {
         writeFileSync(join(folder, objectOf(oid)), '%PDF-1.7\n');
       }
     };
-    const { source, calls, folder } = made({ files: Object.entries(oids).map(([name, oid]) => [pathOf(name), `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 1234\n`]), fetched });
+    const { source, calls, folder } = made({ files: Object.entries(oids).map(([name, oid]) => [pathOf(name), `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 9\n`]), fetched });
     await source.refresh();
     mkdirSync(dirname(join(folder, objectOf(oids.other))), { recursive: true });
     writeFileSync(join(folder, objectOf(oids.other)), '%PDF-1.7\n');
     const fetches = () => calls.filter(({ args }) => args[0] === 'lfs' && args[1] === 'fetch').map(({ args }) => args.join(' '));
     const documents = await source.documents([pathOf('annex'), pathOf('annual'), pathOf('other')]);
     assert.deepEqual(fetches(), ['lfs fetch --include=documents/annex-0123456789.pdf,documents/annual-0123456789.pdf --exclude= origin'], 'and not the one the checkout holds');
-    assert.deepEqual({ hash: documents(pathOf('annual')).hash, size: documents(pathOf('annual')).size, head: String(documents(pathOf('annual')).head()) }, { hash: oids.annual, size: 1234, head: '%PDF-1.7\n' });
+    assert.deepEqual({ hash: documents(pathOf('annual')).hash, size: documents(pathOf('annual')).size, head: String(documents(pathOf('annual')).head()) }, { hash: oids.annual, size: 9, head: '%PDF-1.7\n' });
     await source.documents([pathOf('annex'), pathOf('annual')]);
     assert.equal(fetches().length, 1, 'what was fetched is held');
   });

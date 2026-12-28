@@ -141,7 +141,7 @@ describe('a source somebody has pushed to', () => {
     });
     const source = sourceRepository({ remote: `${forgejo}/a-site/source.git`, folder: join(folder, 'led'), access: { user: 'builder', token: 'a-token', home: folder }, command: noLfs });
     await assert.rejects(source.refresh());
-    assert.deepEqual(credentials, [`Basic ${Buffer.from('builder:a-token').toString('base64')}`]);
+    assert.deepEqual([...new Set(credentials)], [`Basic ${Buffer.from('builder:a-token').toString('base64')}`]);
     assert.deepEqual(asked, []);
   });
 });

@@ -19,10 +19,11 @@
 
 import { isUtf8 } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
-import { checkoutGit, clearLocks } from './checkout-git.js';
+import { createHash, randomBytes } from 'node:crypto';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { checkoutGit, clearLocks, SETTINGS } from './checkout-git.js';
 import { basicOf } from './forgejo.js';
 import { DOCUMENTS_FOLDER } from './format/documents.js';
 import { lfsObject, MOST_POINTER, objectIn } from './format/lfs.js';
@@ -43,8 +44,9 @@ export const imageOriginalsIn = (checkout) => walk(join(checkout, MEDIA_FOLDER))
 // Git run in `checkout`, in the C locale, so that what it says is read the same everywhere: {
 // status, stdout, stderr }. Throws where Git cannot be run at all. `input`: what it is given to read;
 // `env`: more of its environment.
+const AS_TOLD = Object.entries(SETTINGS).flatMap(([name, value]) => ['-c', `${name}=${value}`]);
 function gitRun(checkout, args, { input, env = {} } = {}) {
-  const ran = spawnSync('git', args, { cwd: checkout, input, env: { ...process.env, LC_ALL: 'C', ...env }, maxBuffer: 1024 * 1024 * 256 });
+  const ran = spawnSync('git', [...AS_TOLD, ...args], { cwd: checkout, input, env: { ...process.env, LC_ALL: 'C', ...env }, maxBuffer: 1024 * 1024 * 256 });
   if (ran.error) throw ran.error;
   return ran;
 }
@@ -98,10 +100,14 @@ function gitOriginals(checkout) {
   return { blobs: new Map(listed.filter(({ type }) => type === 'blob').map((file) => [file.path, file])), store };
 }
 
+// Whether `store` holds the whole of an LFS object, { oid, size }, and not a part of it, or nothing, as
+// where the server lost its power before the disk had it all.
+const isHeld = (store, { oid, size }) => statSync(objectIn(store, oid), { throwIfNoEntry: false })?.size === size;
+
 // An original by its LFS pointer, its object looked for in `store`.
 function stored(pointer, store) {
   const object = objectIn(store, pointer.oid);
-  const held = existsSync(object);
+  const held = isHeld(store, pointer);
   return { hash: pointer.oid, size: pointer.size, held, head: () => (held ? firstBytes(object, HEAD) : null), contents: () => (held ? readFileSync(object) : null) };
 }
 
@@ -193,21 +199,12 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
   const git = checkoutGit({ remote, folder, access, command });
   const store = join(folder, '.git', 'lfs', 'objects');
 
-  // Whether this program has seen to what makes the folder a checkout.
+  const own = join(folder, '.git', 'konzilo-checkout');
+  // Whether this program has seen to what makes the folder a checkout, and has checked one out there; and
+  // whether it made one anew that has not been right since.
   let isMade = false;
-
-  // Makes the folder a checkout, or makes sure that it is one, since a program before this one may have
-  // been killed as it made it: each step may be taken again.
-  async function make() {
-    mkdirSync(folder, { recursive: true });
-    mkdirSync(access.home, { recursive: true });
-    await git('init', '--quiet', '--initial-branch=main');
-    await git('config', 'remote.origin.url', remote);
-    await git('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
-    // For an earlier version alone, which has Git LFS put each original where it lies.
-    await git('lfs', 'install', '--local', '--skip-repo');
-    isMade = true;
-  }
+  let isOwn = false;
+  let isAnew = false;
 
   // An index of `files`, each { mode, oid, name }, that says nothing of how they stand on the disk, in a
   // file of its own, which it gives.
@@ -229,7 +226,8 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
   // checkout's index is left to name every file there is, at each moment while this goes on too, and to
   // say of none how it stands: Git then writes each anew as it checks out by that index, an original
   // from the checkout's own store, and takes away what is no longer there. What such a version has
-  // checked out is taken over here by the same means.
+  // checked out is taken over here by the same means. A program that has just started has every file
+  // written anew, since the disk may not have had all of those there as the server lost its power.
   async function checkOut() {
     const kept = filesOfTree(await git.bytes('ls-tree', '-r', '-l', '-z', 'FETCH_HEAD')).filter((file) => isFile(file) && nameProblem(file) === null);
     const index = join(folder, '.git', 'index');
@@ -240,13 +238,14 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
     for (const { name } of there) if (!staying.has(name.toString('latin1'))) rmSync(Buffer.concat([Buffer.from(`${folder}/`), name]), { recursive: true, force: true });
     const left = indexOf(kept);
     const tree = gitGives(folder, ['write-tree'], { env: { GIT_INDEX_FILE: left } }).toString('utf8').trim();
-    const own = join(folder, '.git', 'konzilo-checkout');
+    if (!isOwn) rmSync(own, { recursive: true, force: true });
     const env = { GIT_DIR: own, GIT_WORK_TREE: folder, GIT_OBJECT_DIRECTORY: join(folder, '.git', 'objects') };
     gitGives(folder, ['init', '--quiet', '--template='], { env });
     mkdirSync(join(own, 'info'), { recursive: true });
     writeFileSync(join(own, 'info', 'attributes'), ATTRIBUTES);
     gitGives(folder, ['read-tree', '--reset', '-u', tree], { env });
     renameSync(left, index);
+    isOwn = true;
     await git('update-ref', 'HEAD', 'FETCH_HEAD');
     return kept;
   }
@@ -256,14 +255,14 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
   const lacking = (paths) => paths.flatMap((path) => {
     const file = join(folder, path);
     const object = existsSync(file) ? lfsObject(firstBytes(file, MOST_POINTER + 1)) : null;
-    return object === null || object.size === 0 || !Number.isSafeInteger(object.size) || existsSync(objectIn(store, object.oid)) ? [] : [object];
+    return object === null || object.size === 0 || !Number.isSafeInteger(object.size) || isHeld(store, object) ? [] : [object];
   });
 
-  // Whether Forgejo has any of `objects`, and so may be asked again for one that did not come. One that
-  // it refuses for good, as an object it does not have or has in another size, no one can fetch. A
-  // repository in a folder has no Forgejo to ask.
-  async function areThere(objects) {
-    if (!/^https?:/.test(remote)) return false;
+  // Those of `objects` that Forgejo has, asked for a number at a time as they are taken. One that it
+  // refuses for good, as an object it does not have or has in another size, no one can fetch. A repository
+  // in a folder has no Forgejo to ask.
+  async function* thereOf(objects) {
+    if (!/^https?:/.test(remote)) return;
     for (const some of inTurns(objects)) {
       const answer = await get(`${remote}/info/lfs/objects/batch`, {
         method: 'POST',
@@ -272,40 +271,90 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
         body: JSON.stringify({ operation: 'download', transfers: ['basic'], objects: some }),
       });
       if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} about LFS objects of the source`);
-      if (((await answer.json()).objects ?? []).some(({ error }) => !(error?.code >= 400 && error.code < 500))) return true;
+      yield* ((await answer.json()).objects ?? []).filter(({ error }) => !(error?.code >= 400 && error.code < 500));
     }
-    return false;
   }
 
-  // Has Git LFS fetch what the files at `paths` are pointers to into the checkout's own store, by its
-  // arguments `which`. An object no one can fetch stops nothing: what is made of its file is refused
-  // alone, by the intake. One that Forgejo has, and that did not come, throws.
-  async function fetchObjects(paths, ...which) {
-    let failed = null;
-    try {
-      await git('lfs', 'fetch', ...which, 'origin');
-    } catch (error) {
-      failed = error;
+  // Takes one LFS object that Forgejo has into the checkout's own store, by its hash. Throws where Forgejo
+  // cannot be reached or fails, and takes nothing where it has no such object after all, or what it hands
+  // out is not what the hash says, as of a file worn on its disk, since asking again changes neither.
+  async function take({ oid }) {
+    const answer = await get(`${remote}/info/lfs/objects/${oid}`, { redirect: 'error', headers: { authorization: basicOf(access) } });
+    if (!answer.ok) {
+      await answer.body?.cancel();
+      if (answer.status < 500) return;
+      throw new Error(`Forgejo answered ${answer.status} for an LFS object of the source`);
     }
-    const missing = lacking(paths);
-    if (missing.length > 0 && await areThere(missing)) throw failed ?? new Error(`Git LFS did not fetch ${missing.length} objects of the source`);
+    const beside = join(folder, '.git', 'lfs', 'tmp');
+    mkdirSync(beside, { recursive: true });
+    const written = join(beside, `${oid}-${randomBytes(6).toString('hex')}`);
+    const hash = createHash('sha256');
+    try {
+      await pipeline(answer.body, async function* (pieces) {
+        for await (const piece of pieces) {
+          hash.update(piece);
+          yield piece;
+        }
+      }, createWriteStream(written, { flush: true }));
+      if (hash.digest('hex') !== oid) return;
+      mkdirSync(dirname(objectIn(store, oid)), { recursive: true });
+      renameSync(written, objectIn(store, oid));
+    } finally {
+      rmSync(written, { force: true });
+    }
+  }
+
+  // Fetches what the files at `paths` are pointers to into the checkout's own store: by Git LFS, by its
+  // arguments `which`, and then by itself each that is lacking still and that Forgejo has. Git LFS asks
+  // for an object once, by the first pointer to it, whose size may be a false one, and passes over a
+  // pointer it does not read as one, which the core does. An object no one can fetch stops nothing: what
+  // is made of its file is refused alone, by the intake.
+  async function fetchObjects(paths, ...which) {
+    // Where it failed for every object, so does the first that is asked for here, saying why.
+    await git('lfs', 'fetch', ...which, 'origin').catch(() => {});
+    for await (const object of thereOf(lacking(paths))) if (!isHeld(store, object)) await take(object);
+  }
+
+  async function bringUpToDate() {
+    clearLocks(join(folder, '.git'));
+    if (!isMade || !existsSync(join(folder, '.git'))) {
+      mkdirSync(access.home, { recursive: true });
+      // Its Git LFS for an earlier version alone, which has that put each original where it lies.
+      await git.make();
+      isMade = true;
+    }
+    await git('fetch', '--quiet', '--no-tags', ...options, 'origin', 'refs/heads/main');
+    const paths = (await checkOut()).filter(({ path, size }) => size <= MOST_POINTER && !path.startsWith(`${DOCUMENTS_FOLDER}/`)).map(({ path }) => path);
+    const first = await thereOf(lacking(paths)).next();
+    if (!first.done) await fetchObjects(paths, '--include=', `--exclude=${DOCUMENTS_FOLDER}/**`);
+    return (await git('rev-parse', 'HEAD')).trim();
   }
 
   return {
     git,
 
+    // Whether a commit has been checked out there, by this program.
+    isThere: () => isOwn && existsSync(join(own, 'index')),
+
     // Brings the checkout to what stands in the repository's `main`, made where there is none, with the
     // LFS object of each file in the checkout's own store, but for a document's original, and gives its
     // commit. The branch is named whole, and no tag comes with it, since Git reads a tag before a branch
-    // of the same name. What a program that was killed left there half done or locked, it sees to first.
+    // of the same name. What a program that was killed left there half done or locked, it sees to first,
+    // and a checkout Git cannot read, as after the server lost its power, it makes anew: once, and not
+    // again before one has come right, since what is wrong may be another thing than Git's files.
     async refresh() {
-      clearLocks(join(folder, '.git'));
-      if (!isMade || !existsSync(join(folder, '.git'))) await make();
-      await git('fetch', '--quiet', '--no-tags', ...options, 'origin', 'refs/heads/main');
-      const paths = (await checkOut()).filter(({ path, size }) => size <= MOST_POINTER && !path.startsWith(`${DOCUMENTS_FOLDER}/`)).map(({ path }) => path);
-      const missing = lacking(paths);
-      if (missing.length > 0 && await areThere(missing)) await fetchObjects(paths, '--include=', `--exclude=${DOCUMENTS_FOLDER}/**`);
-      return (await git('rev-parse', 'HEAD')).trim();
+      let commit;
+      try {
+        commit = await bringUpToDate();
+      } catch (error) {
+        if (isAnew || !await git.isBroken()) throw error;
+        isAnew = true;
+        isOwn = false;
+        rmSync(folder, { recursive: true, force: true });
+        commit = await bringUpToDate();
+      }
+      isAnew = false;
+      return commit;
     },
 
     // Fetches the LFS objects of the documents' originals at `paths` into the checkout's own store, and

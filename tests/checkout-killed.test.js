@@ -201,6 +201,24 @@ describe('the content repository\'s checkout, where the builder is killed at any
     await killedBuilds({ repository, state, least: 6 });
   });
 
+  // The intake keeps each master as it makes it, so that a first build of many images is not begun again
+  // from nothing (ADR 0022).
+  test('keeps what an intake stopped before the first commit had made, whether Forgejo has a history or none', async () => {
+    const repository = newRepository('content-stopped.git');
+    for (const text of ['One.\n', 'Two.\n']) {
+      const checkout = join(folder, `content-stopped-${text.length}-${(count += 1)}`);
+      const remote = `file://${repository}`;
+      const master = join(checkout, 'media/photo-1200x800-0123456789ab.webp');
+      await contentOf({ remote, checkout }).prepare();
+      gitAt(checkout, ['update-ref', '-d', 'HEAD']);
+      mkdirSync(dirname(master), { recursive: true });
+      writeFileSync(master, 'a master');
+      await built(contentOf({ remote, checkout }), text);
+      assert.equal(readFileSync(master, 'utf8'), 'a master');
+      assert.equal(gitAt(repository, ['rev-list', '--count', 'main']), text === 'One.\n' ? '1' : '2');
+    }
+  });
+
   test('is put back as its last commit left it, where Git alone was killed and the builder goes on', async () => {
     const repository = newRepository('content-undone.git');
     const checkout = join(folder, 'content-undone');
