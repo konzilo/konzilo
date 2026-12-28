@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 
-import { addFeed, changeFeed, failureShown, feedProblemsShown, readFeeds, refusedShown, removeFeed } from '../src/cms/feeds/client.js';
+import { addFeed, changeFeed, failureShown, feedProblemsShown, readFeeds, refusedShown, removeFeed, textOnlyShown } from '../src/cms/feeds/client.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 
 const zone = process.env.TZ;
@@ -68,11 +68,18 @@ describe('the words', () => {
     assert.equal(refusedShown({ title: 'Release a', unconfirmed: true }), 'It could not be confirmed that the last change to the post of the item ‘Release a’ comes from the feed. The post’s status on the Publishing page says what visitors see.');
   });
 
+  test('say that a post holds its item\'s text alone, and why', () => {
+    useInterfaceLanguage('en');
+    assert.equal(textOnlyShown({ title: 'Release a' }), 'The post of the item ‘Release a’ holds the item’s text alone, without its links, headings and other format. The whole item takes more memory or time to read, or more room in a post, than one item may take.');
+  });
+
   test('say why a feed could not be read, by its kind, in the interface language', () => {
     useInterfaceLanguage('en');
     assert.equal(failureShown({ kind: 'status', status: 503 }), 'it answered with the status 503');
     assert.equal(failureShown({ kind: 'not-a-feed' }), 'its answer is no RSS or Atom feed');
     assert.equal(failureShown({ kind: 'not-public' }), 'its address leads to a private network, which no feed is read from');
+    assert.equal(failureShown({ kind: 'too-heavy' }), 'reading its answer took more memory or time than a feed may take');
+    assert.equal(failureShown({ kind: 'unfinished' }), 'the read was begun and never finished, as when the service stops meanwhile; the service’s log may say why, and the next read tries again');
     assert.equal(failureShown({ kind: 'something new' }), 'the service’s log says why');
     useInterfaceLanguage('sv');
     assert.equal(failureShown({ kind: 'timeout' }), 'det tog längre än 30 sekunder att svara');

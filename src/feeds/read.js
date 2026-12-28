@@ -10,7 +10,7 @@ import { fitLength } from '../format/article-parts.js';
 import { momentOf } from '../format/moment.js';
 import { MARKUP } from '../checks.js';
 import { FEED_FAILURES } from './failures.js';
-import { fragmentOf } from './fragment.js';
+import { textOfHtml } from './plain-text.js';
 
 const ATOM = 'http://www.w3.org/2005/Atom';
 const CONTENT = 'http://purl.org/rss/1.0/modules/content/';
@@ -20,17 +20,8 @@ const XML = 'http://www.w3.org/XML/1998/namespace';
 // The longest title made from the start of an item's text, where it has no title of its own.
 const TITLE_FROM_TEXT = 80;
 
-// An element's text as HTML takes it, with what a tag around it said left out, its spaces as one.
-export function plainOf(html) {
-  const words = [];
-  const walk = (node) => {
-    if (node.nodeName === '#text') words.push(node.value);
-    else if (!['script', 'style', 'template'].includes(node.nodeName)) for (const child of node.childNodes ?? []) walk(child);
-    if (['p', 'div', 'li', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'blockquote'].includes(node.nodeName)) words.push(' ');
-  };
-  walk(fragmentOf(html));
-  return words.join('').replace(/\s+/g, ' ').trim();
-}
+// HTML's text on one line, with its tags left out and its spaces as one.
+const plainOf = (html) => textOfHtml(html).replace(/\s+/g, ' ').trim();
 
 // A moment as a feed gives it, RFC 822's or ISO 8601's, to the second in UTC, or null.
 function momentGiven(text) {

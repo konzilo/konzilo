@@ -128,7 +128,7 @@ export const STEPS = [
 // settings), formsHeld(), expire(form, moments), everything(), chosen(ids), erase(ids), settle(),
 // setting(name), setSetting(name, value), prepare(sql), inOne(work), forgot(count), snapshotOf(sql,
 // values), feeds(), addFeed(feed), changeFeed(id, change), removeFeed(id), feedItems(id),
-// feedRead(id, read), feedPosts(), close() }:
+// feedBegun(id, read), feedLeft(id), feedRead(id, read), feedPosts(), close() }:
 // `key`, 32 bytes, the same from the first opening on; `keep` takes { form, sentAt, language,
 // spam, fields }, `sentAt` a Date, `spam` null or why it was held as spam, and `fields` each
 // { name, label, value }, and gives its number, its mail pending unless it is spam;
@@ -156,9 +156,11 @@ export const STEPS = [
 // new one, { address, type, language, every, at }, and gives its number; `changeFeed` keeps what an
 // Admin changes of one, { type, language, every }; `removeFeed` forgets it and its items;
 // `feedItems` gives what is known of a feed's items, a Map by the item's ID, each { seen, moment,
-// state, path, version, slug }; `feedRead` keeps a read of a feed, { at, failure, items }, its
-// first read taken where it succeeded, and `items` each item's as `feedItems` gives it, with its
-// `item`, kept anew; and `feedPosts` gives the source file of each post made from a feed's item
+// state, path, version, slug }; `feedBegun` keeps that a read of a feed has begun, { at, failure },
+// `failure` what it is should the program end before the read does, which `feeds` gives of no read
+// under way here; `feedLeft` takes that back, for a read that is to be as if it had never begun;
+// `feedRead` keeps a read of a feed, { at, failure, items }, its first read taken where it succeeded,
+// and `items` each item's as `feedItems` gives it, with its `item`, kept anew; and `feedPosts` gives the source file of each post made from a feed's item
 // that is published, `live`, each { feed, path }.
 //
 // `formsHeld` gives the name of each form that holds a submission, spam among them; `expire`
@@ -231,6 +233,9 @@ export function openStore(file) {
   const keepItem = database.prepare(`INSERT INTO feed_item (feed, item, seen, moment, state, path, version, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (feed, item) DO UPDATE SET seen = excluded.seen, moment = excluded.moment, state = excluded.state, path = excluded.path, version = excluded.version, slug = excluded.slug`);
   const readFeed = database.prepare('UPDATE feed SET read_at = ?, failure = ?, first_read = first_read OR ? WHERE id = ?');
+  const noteRead = database.prepare('UPDATE feed SET read_at = ?, failure = ? WHERE id = ?');
+  // What was kept of each feed's last read before the one that is under way here, by the feed's number.
+  const underWay = new Map();
   const livePosts = database.prepare("SELECT feed, path FROM feed_item WHERE state = 'live' AND path IS NOT NULL AND feed IN (SELECT id FROM feed) ORDER BY path");
 
   // Whether something forgotten may still stand in the log of writes, until a checkpoint has
@@ -379,9 +384,8 @@ export function openStore(file) {
         language: row.language,
         every: Number(row.every),
         addedAt: row.added_at,
-        readAt: row.read_at,
         firstRead: Number(row.first_read) === 1,
-        failure: row.failure === null ? null : JSON.parse(row.failure),
+        ...(underWay.get(Number(row.id)) ?? { readAt: row.read_at, failure: row.failure === null ? null : JSON.parse(row.failure) }),
       }));
     },
     addFeed({ address, type, language = null, every, at }) {
@@ -395,15 +399,29 @@ export function openStore(file) {
         forgetItems.run(id);
         forgetFeed.run(id);
       });
+      underWay.delete(id);
     },
     feedItems(id) {
       return new Map(itemsOf.all(id).map(({ item, ...held }) => [item, held]));
+    },
+    feedBegun(id, { at, failure }) {
+      const before = this.feeds().find((one) => one.id === id);
+      if (!before) return;
+      underWay.set(id, { readAt: before.readAt, failure: before.failure });
+      noteRead.run(at.toISOString(), JSON.stringify(failure), id);
+    },
+    feedLeft(id) {
+      const before = underWay.get(id);
+      if (!before) return;
+      noteRead.run(before.readAt, before.failure === null ? null : JSON.stringify(before.failure), id);
+      underWay.delete(id);
     },
     feedRead(id, { at, failure = null, items = [] }) {
       inOne(() => {
         for (const { item, seen, moment, state, path = null, version = null, slug = null } of items) keepItem.run(id, item, seen, moment, state, path, version, slug);
         readFeed.run(at.toISOString(), failure === null ? null : JSON.stringify(failure), failure === null ? 1 : 0, id);
       });
+      underWay.delete(id);
     },
     feedPosts() {
       return livePosts.all().map(({ feed, path }) => ({ feed: Number(feed), path }));

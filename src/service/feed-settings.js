@@ -37,19 +37,34 @@ export function refusedPosts({ store, record }) {
   return refused;
 }
 
+// The posts made from each feed that hold their item's text alone, since reading the item whole took too
+// much (src/feeds/read-apart.js), as the last build's warnings say, by the feed's number: each { title }.
+function textOnlyPosts({ store, record }) {
+  const found = new Map();
+  for (const { feed, path } of store.feedPosts()) {
+    const post = record?.posts?.[path];
+    if (!(post?.warnings ?? []).some(({ name }) => name === 'warning.feed-text-only')) continue;
+    found.set(feed, [...(found.get(feed) ?? []), { title: post.title ?? path }]);
+  }
+  return found;
+}
+
 // What the page is shown: each feed, with its last failure, { at, kind, status }, or null, the
-// number of its posts the build publishes, and those it refused, as refusedPosts() gives them; each
+// number of its posts the build publishes, those it refused, as refusedPosts() gives them, and those
+// that hold their item's text alone, `textOnly`, as textOnlyPosts() gives them; each
 // type of the site, by its name and label, with whether a feed may become it; and on a site in
 // several languages the tags of its languages, else null.
 export function feedsShown({ store, site, record = null }) {
   const several = site.languages.length > 1;
   const posts = store.feedPosts();
   const refused = refusedPosts({ store, record });
+  const textOnly = textOnlyPosts({ store, record });
   return {
     feeds: store.feeds().map(({ id, address, type, language, every, readAt, failure }) => ({
       id, address, type, language, every, readAt, failure,
       posts: posts.filter((post) => post.feed === id).length - (refused.get(id)?.length ?? 0),
       refused: refused.get(id) ?? [],
+      textOnly: textOnly.get(id) ?? [],
     })),
     types: feedTypes(site),
     languages: several ? site.languages.map(({ tag }) => tag) : null,

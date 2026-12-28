@@ -6,6 +6,10 @@
 // read, or whose answer is no feed, is tried again at its next interval, its failure kept until a
 // read succeeds; so is one whose posts could not be saved, which changes nothing it knows.
 //
+// What a feed holds is read in a process of its own (feeds/read-apart.js), since what it takes to
+// read it cannot be told beforehand. And that the read has begun is kept before that, so that a feed
+// which ends the service all the same is not read again before its interval has gone.
+//
 // Removing a feed releases its posts first: one commit takes out of each what marks it as the
 // feed's, so that it is a post like any other, and only then is the feed forgotten.
 
@@ -14,7 +18,7 @@ import { lookup as resolved } from 'node:dns/promises';
 
 import { FEED_FAILURES } from '../feeds/failures.js';
 import { followRedirects, UNREACHED, Unreached } from '../public-addresses.js';
-import { readFeed } from '../feeds/read.js';
+import { readerApart } from '../feeds/read-apart.js';
 import { feedPostFile, freeSlug, postDate, releasedFile } from '../feeds/post.js';
 import { reconcile } from '../feeds/reconcile.js';
 import { forgejoWriter, SavesPaused } from './forgejo-writer.js';
@@ -22,6 +26,9 @@ import { forgejoWriter, SavesPaused } from './forgejo-writer.js';
 // The most a feed's answer may be, and how long a read may take, its answer whole.
 export const FEED_BYTES = 5 * 1024 * 1024;
 export const FEED_WAIT = 30_000;
+// How long one read goes on making posts, in ms: the rest of its items are the next read's, so that a
+// feed whose items each take long to read holds the other feeds up no longer than that.
+const MAKE_AT_MOST = 60_000;
 
 const ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.1';
 const moment = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -108,14 +115,14 @@ export async function fetchFeed(address, { get = fetch, lookup = resolved, priva
 // checked. `forgejo`, `repository`: where the source repository is. `token`: the feed reader's
 // credential, which may write it, or null where the seed made none. `get`: what reaches the feeds
 // and Forgejo, and `lookup`, `privateHosts`: as fetchFeed() takes them. `newId()`: a new post's ID,
-// as the editor makes one.
+// as the editor makes one. `reading`: what reads a feed's answer and its items, as readerApart() gives it.
 //
 // Gives { run(), read(id), release(id) }: `run` reads each feed whose interval has passed, one
 // after another; `read` reads one now, whatever its interval; `release` releases a feed's posts
 // and forgets it, or throws where they could not be saved, the feed then kept. What is asked of a
 // feed waits for what was asked of it before, so that no two touch a feed at once, but for no
 // other feed's; and a release gives up the feed's read under way, which then keeps nothing.
-export function feedReader({ store, site, forgejo, repository, token, get = fetch, lookup = resolved, privateHosts = [], now = () => new Date(), warn = console.error, newId = () => randomUUID().replace(/-/g, '').slice(-12), bytes = FEED_BYTES, waitAtMost = FEED_WAIT, pause = (ms) => new Promise((go) => setTimeout(go, ms)), paused = () => false }) {
+export function feedReader({ store, site, forgejo, repository, token, get = fetch, lookup = resolved, privateHosts = [], now = () => new Date(), warn = console.error, newId = () => randomUUID().replace(/-/g, '').slice(-12), bytes = FEED_BYTES, waitAtMost = FEED_WAIT, makeAtMost = MAKE_AT_MOST, reading = readerApart(), pause = (ms) => new Promise((go) => setTimeout(go, ms)), paused = () => false }) {
   const { fileOf, slugsIn, forget, commit } = forgejoWriter({ forgejo, repository, token, who: 'the feed reader', get, pause, paused });
 
   const typeOfPath = (path) => Object.values(site().types).find(({ collection }) => collection === path.split('/')[0]) ?? null;
@@ -130,7 +137,9 @@ export function feedReader({ store, site, forgejo, repository, token, get = fetc
     const answer = await fetchFeed(feed.address, { get, lookup, privateHosts, bytes, waitAtMost, stop });
     if (stop.aborted) return undefined;
     if (answer.failure) return failed(answer.failure);
-    const read = readFeed(answer.text, feed.address);
+    store.feedBegun(feed.id, { at, failure: { at: atText, kind: FEED_FAILURES.UNFINISHED } });
+    const read = await reading.readFeed(answer.text, feed.address);
+    if (stop.aborted) return store.feedLeft(feed.id);
     if (read.problem) return failed({ kind: read.problem });
     const described = site();
     const type = Object.hasOwn(described.types, feed.type) ? described.types[feed.type] : null;
@@ -150,30 +159,36 @@ export function feedReader({ store, site, forgejo, repository, token, get = fetc
       return taken.get(folderOf(path));
     };
     const dateOf = ({ item }) => postDate(item, { seen: atText, now: atText });
-    try {
-      for (const { item } of [...done.make].sort((one, other) => (dateOf(one) < dateOf(other) ? -1 : dateOf(one) > dateOf(other) ? 1 : 0))) {
-        const path = `${type.collection}/${tag ? `${tag}/` : ''}${newId()}.md`;
-        const held = await takenIn(path);
-        const file = feedPostFile(item, { site: described, type, seen: atText, now: atText, slug: freeSlug(item, held) });
-        held.add(file.slug);
-        changes.push({ path, text: file.text });
-        kept.push({ item: item.id, seen: atText, moment: file.date, state: 'live', path, version: file.version, slug: file.slug });
+    // The posts to write, the oldest item's new one first: one made anew at a path of its own, and one
+    // made again or corrected where its item's was. `placed`: whether it stands there, at a slug of its own.
+    const writes = [
+      ...[...done.make].sort((one, other) => (dateOf(one) < dateOf(other) ? -1 : dateOf(one) > dateOf(other) ? 1 : 0)).map(({ item }) => ({ item, path: `${type.collection}/${tag ? `${tag}/` : ''}${newId()}.md`, seen: atText })),
+      ...done.restore.map(({ item, known: held }) => ({ item, ...held, placed: false })),
+      ...done.correct.map(({ item, known: held }) => ({ item, ...held })),
+    ];
+    const until = performance.now() + makeAtMost;
+    for (const { item, path, seen, slug: had = null, placed = had !== null } of writes) {
+      let slug = had;
+      let held = null;
+      if (!placed) {
+        try {
+          held = await takenIn(path);
+        } catch (error) {
+          warn(`The feed reader could not tell the slugs of ${type.collection} for ${feed.address}: ${error.message}`);
+          return failed({ kind: FEED_FAILURES.NOT_SAVED });
+        }
+        if (slug === null || held.has(slug)) slug = freeSlug(item, held);
       }
-      for (const { item, known: held } of done.restore) {
-        const slugs = await takenIn(held.path);
-        const file = feedPostFile(item, { site: described, type: typeOfPath(held.path) ?? type, seen: held.seen, now: atText, slug: slugs.has(held.slug) ? freeSlug(item, slugs) : held.slug });
-        slugs.add(file.slug);
-        changes.push({ path: held.path, text: file.text });
-        kept.push({ item: item.id, seen: held.seen, moment: file.date, state: 'live', path: held.path, version: file.version, slug: file.slug });
-      }
-    } catch (error) {
-      warn(`The feed reader could not tell the slugs of ${type.collection} for ${feed.address}: ${error.message}`);
-      return failed({ kind: FEED_FAILURES.NOT_SAVED });
-    }
-    for (const { item, known: held } of done.correct) {
-      const file = feedPostFile(item, { site: described, type: typeOfPath(held.path) ?? type, seen: held.seen, now: atText, slug: held.slug });
-      changes.push({ path: held.path, text: file.text });
-      kept.push({ item: item.id, seen: held.seen, moment: file.date, state: 'live', path: held.path, version: file.version, slug: file.slug });
+      const its = typeOfPath(path) ?? type;
+      const made = await reading.feedBody(item.text, { site: described, type: its, base: item.link ?? undefined });
+      if (stop.aborted) return store.feedLeft(feed.id);
+      const file = feedPostFile(item, { site: described, type: its, seen, now: atText, slug, made });
+      held?.add(file.slug);
+      changes.push({ path, text: file.text });
+      kept.push({ item: item.id, seen, moment: file.date, state: 'live', path, version: file.version, slug: file.slug });
+      if (performance.now() >= until) break;
+      // Between two items the service answers whoever else asks it, however many a feed gives.
+      await new Promise((go) => setImmediate(go));
     }
     for (const { id, ...held } of done.withdraw) {
       changes.push({ path: held.path, gone: true });
@@ -185,7 +200,7 @@ export function feedReader({ store, site, forgejo, repository, token, get = fetc
       } catch (error) {
         // A purge begun while the feed was read is no failure: the feed is read again once it is
         // over, as its read is not kept.
-        if (error instanceof SavesPaused) return undefined;
+        if (error instanceof SavesPaused) return store.feedLeft(feed.id);
         warn(`The feed reader could not save what it read of ${feed.address}: ${error.message}`);
         return failed({ kind: FEED_FAILURES.NOT_SAVED });
       }
@@ -206,8 +221,12 @@ export function feedReader({ store, site, forgejo, repository, token, get = fetc
   const feedOf = (id) => store.feeds().find((one) => one.id === id) ?? null;
   const readNow = async (held, feed) => {
     held.reading = new AbortController();
+    const at = now();
     try {
       await readOne(feed, held.reading.signal);
+    } catch (error) {
+      warn(`The feed reader broke on ${feed.address}: ${error.stack ?? error.message}`);
+      store.feedRead(feed.id, { at, failure: { at: moment(at), kind: FEED_FAILURES.UNFINISHED } });
     } finally {
       held.reading = null;
       forget();
@@ -222,12 +241,7 @@ export function feedReader({ store, site, forgejo, repository, token, get = fetc
       for (const { id } of store.feeds()) {
         await inTurn(id, async (held) => {
           const feed = feedOf(id);
-          if (feed === null || !due(feed, now().getTime())) return;
-          try {
-            await readNow(held, feed);
-          } catch (error) {
-            warn(`The feed reader broke on ${feed.address}: ${error.stack ?? error.message}`);
-          }
+          if (feed !== null && due(feed, now().getTime())) await readNow(held, feed);
         });
       }
     })().finally(() => {

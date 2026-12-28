@@ -384,6 +384,7 @@ const cases = {
     return withFiles({ 'articles/aaaaaaaaaaaa.md': contents }, { videos: () => ({ source: sha256(contents), videos: { 'https://vimeo.com/76979871': { unanswered: true } } }) });
   }, { post: true, values: { address: 'https://vimeo.com/76979871', service: 'Vimeo' } }, 'warning'],
   'feed-dropped': [() => onePost({ feed: { item: 'release-1', version: 'v', dropped: ['table', 'quote'] } }, 'Text.'), { post: true }, 'warning'],
+  'feed-text-only': [() => onePost({ feed: { item: 'release-1', version: 'v', textOnly: true } }, 'Text.'), { post: true }, 'warning'],
   'triggers-passed': [() => onePost({ status: 'scheduled', triggers: [[{ moment: '2026-10-01T00:00:00Z' }], [{ moment: '2026-10-02T00:00:00Z' }]] }), { post: true, field: 'triggers' }, 'warning'],
   // A coming version's own (ADR 0098), each under the version's file.
   'scheduled-moment': [() => withFiles({ 'articles/aaaaaaaaaaaa.md': article(), 'articles-coming/cccccccccccc.md': article({ versionOf: 'aaaaaaaaaaaa', status: 'scheduled' }) }), { file: 'articles-coming/cccccccccccc.md', field: 'status' }],

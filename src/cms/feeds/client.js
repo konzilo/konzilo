@@ -52,16 +52,21 @@ export const feedProblemsShown = (problems) => Object.fromEntries(Object.entries
 // change no one was named for, which may be another's than the feed's, as that.
 export const refusedShown = ({ title, unconfirmed = false }) => say(unconfirmed ? 'feeds.unconfirmed' : 'feeds.refused', { title });
 
+// That a post is its item's text alone, by the item's title.
+export const textOnlyShown = ({ title }) => say('feeds.textOnly', { title });
+
 // Why a feed could not be read, by its kind as the service keeps it (src/feeds/failures.js).
 const FAILURES = {
   [FEED_FAILURES.UNREACHABLE]: 'feeds.failureUnreachable',
   [FEED_FAILURES.TIMEOUT]: 'feeds.failureTimeout',
   [FEED_FAILURES.STATUS]: 'feeds.failureStatus',
   [FEED_FAILURES.TOO_LARGE]: 'feeds.failureTooLarge',
+  [FEED_FAILURES.TOO_HEAVY]: 'feeds.failureTooHeavy',
   [FEED_FAILURES.NOT_A_FEED]: 'feeds.failureNotAFeed',
   [FEED_FAILURES.NO_TYPE]: 'feeds.failureNoType',
   [FEED_FAILURES.NOT_SAVED]: 'feeds.failureNotSaved',
   [FEED_FAILURES.NOT_PUBLIC]: 'feeds.failureNotPublic',
+  [FEED_FAILURES.UNFINISHED]: 'feeds.failureUnfinished',
 };
 const OTHER_FAILURE = 'feeds.failureOther';
 

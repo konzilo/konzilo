@@ -2,9 +2,10 @@
 // the feed reader writes, and the account it pushes with, which alone may change such a post. This
 // module imports nothing, so that the editor's code in the browser reads it as the intake does.
 
-// The source file's key that marks a post made from a feed: { item, version, dropped }, the item's
-// ID in its feed, what tells that the item has changed, and the body elements the item held that
-// the post's type does not take, where it held any. The key goes when the feed is removed, and the
+// The source file's key that marks a post made from a feed: { item, version, dropped, textOnly }, the
+// item's ID in its feed, what tells that the item has changed, the body elements the item held that
+// the post's type does not take, where it held any, and `true` where the post is the item's text
+// alone, since its HTML took too much to read. The key goes when the feed is removed, and the
 // post is then a post like any other.
 export const FEED_ITEM = 'feed';
 
