@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Before you update from 0.45.0
+
+No server takes this version by itself: it waits until you ask for it. It mends several weaknesses that 0.45.0 and earlier versions have, so take it soon. They are under *Security* below.
+
+- **On a server,** run `konzilo update --major 0.46`. Where the site's files come from a repository, have its developer name `"0.46"` there first, as `engines.konzilo` in `package.json`. A site on the built-in templates needs nothing else, and looks as it did.
+- **A site with templates of its own** is tried by its developer first, on a computer: name `"0.46"` as `engines.konzilo` in the site's `package.json`, run `konzilo up`, and look the site over. Nothing in the templates has to change.
+- **Read what the update says at its end.** It names anybody whose second factor could not be opened before either, with the command that has them set up another, and says why if the site could not be given a key of its own.
+- **Then renew the site's secrets if one of these holds:** somebody else may have read an archive or a backup of the site that was not locked; others have accounts on the server; or somebody who may save to the site, today or earlier, is not to be trusted with it. [The guide says how](compose/README.md#renewing-a-sites-secrets).
+- **A site with redirect patterns:** look at *Redirects* for a pattern that is meant to lead visitors away from a page or a document that is still online. It no longer does, until you take that off the site.
+- **A site whose backup goes to a storage by rclone, or to a REST server,** and has the settings or the password written in `KONZILO_BACKUP_1`, `_2` or `_3` itself: where rclone or restic cannot read what is written, the update is undone, the site goes on as it was, and the reason says what to write instead. Every backup to such a place has failed until now, which the *Publishing* page says to an Admin, so look there first.
+
 ### Added
 
 - For a developer: a site's own template can draw its fields as cards, in the design's one look of a card, with no stylesheet of its own. The parts `page-parts/CardGrid.astro` and `page-parts/Card.astro` in `@konzilo/core/astro/` take a picture or none, an eyebrow, a heading with its level, lines of text, contacts, each a telephone number, an email address or a postal address, and actions. A card of the site's and one of a post stand side by side in one grid, and both change when an Admin imports another design. [How they are used](docs/site-design.md#cards-of-a-templates-own).
@@ -40,7 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A redirect pattern written with a character percent-encoded, as Konzilo asks for `%C3%A9` for é, answers on the web server too, and not in the local copy alone. (ADR 0036)
 - A redirect pattern whose target begins with what a group matched, such as `/$1/`, no longer stops every publish. (ADR 0036)
 - An address with a query that a rule says is gone answers so also where a pattern would lead it on. (ADR 0036)
-- On the web server too, a redirect pattern answers only an address where the site has nothing else, as in the local copy and as the *Redirects* page says. A wide pattern, such as `^/(.*)$`, took the visitor from pages the site has. (ADR 0034)
+- On the web server too, a redirect pattern answers only an address where the site has nothing else, as in the local copy and as the *Redirects* page says. A wide pattern, such as `^/(.*)$`, took the visitor from pages the site has. To lead visitors away from a page or a document that is still online, take it off the site; the pattern then answers there. (ADR 0034)
 - In the local copy a redirect pattern with `\s` answers an address with a space in it, as on the web server, and the first pattern in the list that matches an address answers in both. (ADR 0036)
 - A redirect to a place on a page, such as `/prices/#spring`, keeps the visitor's query and reaches the place. The web server put the query after the place, where no browser reads it as one. (ADR 0036)
 - A post, a topic or an author with a very long title or name and no slug of its own gets a slug cut at a word. A slug that is written and is longer than 240 characters is refused, a document's too, and the form says so before you save. What is published keeps its address. (ADR 0017)
