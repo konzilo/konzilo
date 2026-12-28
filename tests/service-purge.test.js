@@ -635,6 +635,10 @@ describe('an Admin\'s purge', () => {
     assert.equal((await purge('anna', { finish: true })).status, 409, 'nothing is left to finish');
   }));
 
+  test('keeps the forms shut as it starts where it is not known whether a purge had pushed the source', withService({ progress: { id: 'p1', request: { id: 'p1', path: ARTICLE, collection: 'articles', kind: 'post' }, steps: ['planned'], lifting: { rule: null } } }, async ({ shown }) => {
+    assert.deepEqual((await shown('anna')).body.purge, { id: 'p1', state: 'unfinished', path: ARTICLE, forms: [] });
+  }));
+
   test('keeps the forms shut as it starts where a purge is unfinished', withService({ progress: { id: 'p1', request: { id: 'p1', path: ARTICLE, collection: 'articles', kind: 'post' }, steps: ['planned', 'source'] } }, async ({ hold, shown }) => {
     assert.deepEqual((await shown('anna')).body.purge, { id: 'p1', state: 'unfinished', path: ARTICLE, forms: [] });
     assert.equal((await hold('articles/bbbbbbbbbbbb', 'ebba', TAB_B)).status, 423);

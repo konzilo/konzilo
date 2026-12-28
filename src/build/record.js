@@ -31,6 +31,7 @@ const BUILDING = 'building';
 // The file the builder locks while it builds, and the line of what it notes as it starts that says so.
 const BUILDING_LOCK = 'building-lock';
 const LOCKS = 'locks its builds';
+const VERSION = 'of Konzilo ';
 const STARTED = 'builder-started';
 // The file an update locks while it has a claim on the builds.
 const UPDATING_LOCK = 'updating-lock';
@@ -267,9 +268,12 @@ export function buildControl(folder) {
       if (began !== undefined) whole(BUILDING, commit, began);
     },
     // The builder notes, as it starts, how long it waits for a command of a build, `limit`, in ms,
-    // which is its own setting, for the service to tell a build that takes too long by, and that it
-    // locks each build it makes.
-    noteStart: (limit) => whole(STARTED, `${limit}\n${LOCKS}\n`),
+    // which is its own setting, for the service to tell a build that takes too long by, that it locks
+    // each build it makes, and of which version it is.
+    noteStart: (limit, version) => whole(STARTED, `${limit}\n${LOCKS}\n${VERSION}${version}\n`),
+    // Whether the builder that started last is of the version `version`, and has built since: so the site
+    // runs that version, and an update to it has come as far as it looks for (ADR 0013).
+    builtBy: (version) => started().includes(`${VERSION}${version}`) && Date.parse(last()?.at) >= madeAt(STARTED),
     // Since when, in ms, a build is asked for, one runs and the builds are held back, each null
     // where it is not so; when the builder started, null where it has not said; and how long it
     // waits for a command of a build (service/status-address.js).

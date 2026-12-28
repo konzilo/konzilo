@@ -67,15 +67,22 @@ describe('keeping the source repository\'s branches and tags', () => {
     assert.deepEqual(one.changes.filter((change) => !change.startsWith('DELETE tags/')), []);
   });
 
-  test('puts right a rule that has been changed, so that people can save, and keeps what else it says', async () => {
+  test('puts right the rule of tags where it has been changed, and leaves one of main\'s that somebody made as it is, since any keeps main from a push by force', async () => {
+    const theirs = { rule_name: 'main', enable_push: true, enable_push_whitelist: true, push_whitelist_usernames: ['anna'], push_whitelist_teams: [], require_signed_commits: true };
     const one = forgejo({
-      branches: [{ rule_name: 'main', enable_push: false, enable_push_whitelist: true, push_whitelist_usernames: ['anna'], push_whitelist_teams: [], require_signed_commits: true }],
+      branches: [theirs],
       tagRules: [{ name_pattern: '*', whitelist_usernames: ['ebba'], whitelist_teams: ['editors'] }],
     });
     await keepSource(one.call, 'harbour/source');
-    const { enable_push: pushes, enable_push_whitelist: some, require_signed_commits: signed } = ruleOf(one, 'main');
-    assert.deepEqual({ pushes, some, signed }, { pushes: true, some: false, signed: true });
+    assert.deepEqual(ruleOf(one, 'main'), theirs);
     assert.deepEqual(one.held.tagRules, [{ id: 1, name_pattern: '*', whitelist_usernames: ['konzilo'], whitelist_teams: [] }]);
+  });
+
+  test('makes no rule of main in a site an earlier version may be brought back to, which knows of none and could then make no purge', async () => {
+    const one = forgejo();
+    await keepSource(one.call, 'harbour/source', { isNew: false });
+    assert.deepEqual(one.held.branches.map((rule) => rule.rule_name), ['konzilo-purges']);
+    assert.equal(one.held.tagRules.length, 1);
   });
 
   test('says which rule Forgejo would not take', async () => {

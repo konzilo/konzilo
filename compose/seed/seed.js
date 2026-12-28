@@ -452,8 +452,9 @@ async function main() {
       else await pushSource(token, [], 'Start the site');
     }
   }
-  // What nobody may do to the source's branches and tags, before anything else is read of them.
-  await keepSource(call, `${site}/${REPOSITORY}`);
+  // What nobody may do to the source's branches and tags, before anything else is read of them. Of
+  // `main` in a site that has run, the purge's program makes sure, once an update has passed.
+  await keepSource(call, `${site}/${REPOSITORY}`, { isNew: first });
   // Every original in LFS, which a source seeded before a folder of them was added lacks.
   await keepLfsAttributes(call, `${site}/${REPOSITORY}`);
 

@@ -161,6 +161,7 @@ test('says of a purge that never began that nothing was purged, in English and i
   const never = { id: 'p1', state: 'failed', reason: 'not-begun' };
   try {
     assert.equal(failedWords(never.reason), 'It was not purged: the purge never began. Try again, or ask whoever runs the site.');
+    assert.match(failedWords('protected'), /a rule in Forgejo/);
     useInterfaceLanguage('sv');
     assert.equal(failedWords(never.reason), 'Den rensades inte: rensningen kom aldrig igång. Försök igen, eller fråga den som driver webbplatsen.');
   } finally {

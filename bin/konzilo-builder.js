@@ -18,6 +18,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { coreVersion } from '../src/archive/version.js';
 import { arrangement, commandTimeLimit } from '../src/arrangement.js';
 import { settleAstroCache, shareBuild, shareWorkFolders, siteBuild } from '../src/build/build.js';
 import { commandWithin, nodeOptions } from '../src/build/command.js';
@@ -70,7 +71,7 @@ const access = { user: ACCOUNT, token, home: HOME };
 // That it has started, and how long it waits for a command, before anything that takes time, for the
 // site's status address to tell a build that takes too long by (src/service/status-address.js).
 const control = buildControl('/control');
-control.noteStart(limit);
+control.noteStart(limit, coreVersion());
 
 // The site's code as it now is, with its dependencies installed only when what they are installed
 // from has changed.
