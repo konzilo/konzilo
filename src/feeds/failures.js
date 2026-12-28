@@ -12,6 +12,8 @@ export const FEED_FAILURES = Object.freeze({
   STATUS: 'status',
   // Its answer was larger than the most a feed may be.
   TOO_LARGE: 'too-large',
+  // Reading its answer took more memory or time than reading a feed may.
+  TOO_HEAVY: 'too-heavy',
   // Its address, or one a redirect led to, is on a private network.
   NOT_PUBLIC: 'not-public',
   // Its answer is no RSS 2.0 or Atom feed.
@@ -20,4 +22,6 @@ export const FEED_FAILURES = Object.freeze({
   NO_TYPE: 'no-type',
   // Its posts could not be saved in the source repository.
   NOT_SAVED: 'not-saved',
+  // The read was begun and never finished, as where the service ended meanwhile.
+  UNFINISHED: 'unfinished',
 });

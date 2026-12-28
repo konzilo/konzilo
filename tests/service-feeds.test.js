@@ -17,6 +17,8 @@ import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
+import { feedBody } from '../src/feeds/body.js';
+import { readFeed } from '../src/feeds/read.js';
 import { editorsService } from '../src/service/editors.js';
 import { feedReader, fetchFeed } from '../src/service/feeds.js';
 import { openStore } from '../src/service/store.js';
@@ -317,6 +319,7 @@ describe('the incoming feeds', () => {
       [undefined, { kind: 'unreachable' }],
       ['<html><body>Moved</body></html>', { kind: 'not-a-feed' }],
       [{ body: 'x'.repeat(5 * 1024 * 1024 + 1) }, { kind: 'too-large' }],
+      [`<rss version="2.0"><channel>${'<a>'.repeat(1_600_000)}`, { kind: 'too-heavy' }],
       [({ signal }) => new Promise((_, refuse) => signal.addEventListener('abort', () => refuse(signal.reason))), { kind: 'timeout' }],
       [() => new Promise(() => {}), { kind: 'timeout' }],
     ]) {
@@ -329,6 +332,114 @@ describe('the incoming feeds', () => {
     assert.deepEqual(await statusFeeds(), []);
     assert.equal(commits.length, 1);
     assert.ok(pathOf('b'));
+  });
+
+  test('an item whose formats would fill the memory becomes a post of its text, marked so, the feed\'s other items read whole, and the Feeds page says why', { timeout: 60_000 }, async () => {
+    const formats = Array.from({ length: 2000 }, (_, at) => `<b id=${at}>`).join('');
+    served[RSS] = rss(A);
+    await add({ address: RSS, type: 'article' });
+    served[RSS] = rss(C, { ...B, text: `<p>${formats}The first.</p>${'<p>x</p>'.repeat(2000)}` }, A);
+    await later();
+    assert.match(textOf(pathOf('b')), /^feed: \{"item":"b","version":"[0-9a-f]{64}","textOnly":true\}$/m);
+    assert.match(textOf(pathOf('b')), /\n\nThe first\.\n\nx\n\nx\n/);
+    assert.match(textOf(pathOf('c')), /\n\nText of c\.\n$/);
+    assert.deepEqual(await statusFeeds(), []);
+    await later();
+    assert.equal(commits.length, 1, 'the item is not read again until it changes');
+
+    const warned = { state: 'live', title: 'Release b', version: 'v', refusals: [], warnings: [{ name: 'warning.feed-text-only', values: {}, message: 'text' }] };
+    control.writeRecord({ posts: { [pathOf('b')]: warned, [pathOf('c')]: { state: 'live', title: 'Release c', version: 'v', refusals: [], warnings: [] } } });
+    const [feed] = (await ask('GET', '/_konzilo/feeds')).body.feeds;
+    assert.deepEqual([feed.posts, feed.refused, feed.textOnly], [2, [], [{ title: 'Release b' }]]);
+  });
+
+  test('a read is noted before what the feed holds is read, so that a service that ends meanwhile waits the feed\'s interval, and says that the read was not finished', async () => {
+    served[RSS] = rss(A);
+    await add({ address: RSS, type: 'article' });
+    // The first read, which adding the feed began, is over.
+    await reader.run();
+    served[RSS] = rss(B, A);
+    const readerWith = (reading) => feedReader({ store, site: () => site, forgejo: 'http://forgejo', repository: 'org/source', token: READER, get, lookup, now: () => clock, warn: () => {}, pause: async () => {}, reading });
+    // A service that ends in the middle of the read: nothing it does after that comes about.
+    let begun;
+    const reached = new Promise((go) => { begun = go; });
+    const ending = readerWith({ readFeed: () => { begun(); return new Promise(() => {}); }, feedBody: () => assert.fail() });
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    void ending.run();
+    await reached;
+    assert.deepEqual(await statusFeeds(), [], 'a read under way is no failure');
+
+    const next = openStore(join(folder, 'service.sqlite'));
+    try {
+      const at = clock.toISOString().replace(/\.\d{3}Z$/, 'Z');
+      assert.deepEqual(next.feeds().map(({ readAt, failure }) => [readAt, failure]), [[clock.toISOString(), { at, kind: 'unfinished' }]]);
+      const reads = () => asked.filter((url) => url === RSS).length;
+      const before = reads();
+      const after = feedReader({ store: next, site: () => site, forgejo: 'http://forgejo', repository: 'org/source', token: READER, get, lookup, now: () => clock, warn: () => {}, newId: () => 'f00d0000000f', pause: async () => {} });
+      clock = new Date(clock.getTime() + 60_000);
+      await after.run();
+      assert.equal(reads(), before, 'the feed is not due a minute later');
+      clock = new Date(clock.getTime() + 4 * 60_000);
+      await after.run();
+      assert.equal(reads(), before + 1);
+      assert.equal(next.feeds()[0].failure, null);
+      assert.ok(pathOf('b'));
+    } finally {
+      next.close();
+    }
+  });
+
+  test('a read that breaks is a failure of its feed, which waits its interval', async () => {
+    served[RSS] = rss(A);
+    await add({ address: RSS, type: 'article' });
+    // The first read, which adding the feed began, is over.
+    await reader.run();
+    const said = [];
+    const breaking = feedReader({ store, site: () => site, forgejo: 'http://forgejo', repository: 'org/source', token: READER, get, lookup, now: () => clock, warn: (words) => said.push(words), pause: async () => {}, reading: { readFeed: async () => { throw new Error('no process'); } } });
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    await breaking.run();
+    assert.match(said.join('\n'), /The feed reader broke on https:\/\/feeds\.example\.com\/news\.rss: Error: no process/);
+    assert.deepEqual((await statusFeeds()).map(({ failure }) => failure.kind), ['unfinished']);
+    clock = new Date(clock.getTime() + 60_000);
+    await breaking.run();
+    assert.equal(said.length, 1);
+  });
+
+  test('a read that goes on for long saves what it has made, and leaves the rest to the next', async () => {
+    served[RSS] = rss(A);
+    await add({ address: RSS, type: 'article' });
+    // The first read, which adding the feed began, is over.
+    await reader.run();
+    served[RSS] = rss(D, C, B, A);
+    const short = feedReader({ store, site: () => site, forgejo: 'http://forgejo', repository: 'org/source', token: READER, get, lookup, now: () => clock, warn: () => {}, newId: () => `f00d0000000${(ids += 1).toString(16)}`, pause: async () => {}, makeAtMost: 0 });
+    const read = async () => {
+      clock = new Date(clock.getTime() + 5 * 60_000);
+      await short.run();
+      return ['b', 'c', 'd'].filter((id) => pathOf(id) !== undefined);
+    };
+    assert.deepEqual(await read(), ['b']);
+    assert.deepEqual(await read(), ['b', 'c']);
+    assert.deepEqual(await read(), ['b', 'c', 'd']);
+    assert.deepEqual(await statusFeeds(), []);
+  });
+
+  test('the service goes on answering between a feed\'s items, however many it gives', async () => {
+    served[RSS] = rss(A);
+    await add({ address: RSS, type: 'article' });
+    await reader.run();
+    served[RSS] = rss(...Array.from({ length: 100 }, (_, at) => ({ id: `many-${at}`, title: 'The same', date: D.date })), A);
+    let turns = 0;
+    let going = true;
+    const turn = () => {
+      turns += 1;
+      if (going) setImmediate(turn);
+    };
+    const quick = feedReader({ store, site: () => site, forgejo: 'http://forgejo', repository: 'org/source', token: READER, get, lookup, now: () => clock, warn: () => {}, pause: async () => {}, reading: { readFeed: async (text, address) => readFeed(text, address), feedBody: async (text, given) => { if (turns === 0) turn(); return feedBody(text, given); } } });
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    await quick.run();
+    going = false;
+    assert.equal(postFiles().length, 100);
+    assert.ok(turns >= 99, `${turns} turns`);
   });
 
   test('a feed whose address leads to a private network is not read, and its failure says so and nothing more', async () => {

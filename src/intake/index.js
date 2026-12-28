@@ -613,11 +613,16 @@ function originalAddressOf(post) {
 }
 
 // The body elements a feed's item held that its post's type does not take, which the feed reader
-// left out and named in the source file (ADR 0079): a warning naming them, or none.
-function droppedWarnings(post) {
-  const dropped = isFeedPost(post.fields) && Array.isArray(post.fields[FEED_ITEM].dropped) ? post.fields[FEED_ITEM].dropped.filter((one) => typeof one === 'string' && /^[a-z-]+$/.test(one)) : [];
-  if (dropped.length === 0) return [];
-  return [{ reason: say('warning.feed-dropped', { elements: { and: dropped.map((one) => say(`body.element.${one}`)) } }) }];
+// left out and named in the source file (ADR 0079): a warning naming them, or none. And one of an item
+// taken as its text alone, which it says too.
+function feedWarnings(post) {
+  if (!isFeedPost(post.fields)) return [];
+  const { dropped: named, textOnly } = post.fields[FEED_ITEM];
+  const dropped = Array.isArray(named) ? named.filter((one) => typeof one === 'string' && /^[a-z-]+$/.test(one)) : [];
+  return [
+    ...(dropped.length > 0 ? [{ reason: say('warning.feed-dropped', { elements: { and: dropped.map((one) => say(`body.element.${one}`)) } }) }] : []),
+    ...(textOnly === true ? [{ reason: say('warning.feed-text-only') }] : []),
+  ];
 }
 
 // The start page an Admin chose has its file at the content folder's root, whose name holds
@@ -679,7 +684,7 @@ function writePost(post, run) {
     warnings: [
       ...(post.passed && !post.setDated ? [{ field: post.momentField ?? 'date', reason: say(post.version ? 'warning.version-passed' : 'warning.scheduled-passed', { moment: { moment: post.passed } }) }] : []),
       ...(post.passedTriggers && !post.setDated ? [{ field: TRIGGERS, reason: say(post.version ? 'warning.version-triggers-passed' : 'warning.triggers-passed', { moment: { moment: post.passedTriggers } }) }] : []),
-      ...droppedWarnings(post),
+      ...feedWarnings(post),
       ...(post.alikeWarnings ?? []),
       ...(post.copyWarnings ?? []),
       ...warnings.map((warning) => inBody(warning, post)),

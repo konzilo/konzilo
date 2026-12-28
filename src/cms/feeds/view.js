@@ -11,7 +11,7 @@ import { heldBack, LINE, pageOf, TEXT, useAnswer } from '../admin-page.js';
 import { signedInCredential } from '../credential.js';
 import { interfaceLanguage, languageName, say } from '../interface-language.js';
 import { momentShown } from '../submissions/client.js';
-import { addFeed, changeFeed, failureShown, feedProblemsShown, readFeeds, refusedShown, removeFeed } from './client.js';
+import { addFeed, changeFeed, failureShown, feedProblemsShown, readFeeds, refusedShown, removeFeed, textOnlyShown } from './client.js';
 
 const SET = { border: '1px solid rgba(128, 128, 128, 0.3)', borderRadius: 6, margin: '0 0 16px', padding: 12, display: 'grid', gap: 10, maxWidth: '40em' };
 const LEGEND = { ...TEXT, fontWeight: 600, padding: '0 4px' };
@@ -94,6 +94,7 @@ function Feed({ feed, shown, onShown }) {
       h('p', { style: { ...TEXT, margin: 0 } }, feed.readAt ? say('feeds.read', { at: momentShown(feed.readAt) }) : say('feeds.notRead')),
       feed.failure ? h('p', { role: 'alert', style: PROBLEM }, say('feeds.lastFailure', { at: momentShown(feed.failure.at), reason: failureShown(feed.failure) })) : null,
       ...(feed.refused ?? []).map(({ title, unconfirmed }, at) => h('p', { key: `refused-${at}`, role: 'alert', style: PROBLEM }, refusedShown({ title, unconfirmed }))),
+      ...(feed.textOnly ?? []).map(({ title }, at) => h('p', { key: `text-only-${at}`, style: { ...TEXT, margin: 0 } }, textOnlyShown({ title }))),
       ...Choices({ prefix, draft, shown, problems, onChange: setDraft }),
       h('div', { style: WAYS },
         h('button', { type: 'submit', disabled: said === 'feeds.saving' }, say('feeds.save')),
