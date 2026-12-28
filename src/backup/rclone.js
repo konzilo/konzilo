@@ -121,22 +121,25 @@ export function plainFtp(repository, variables = {}) {
 }
 
 // The destination `repository` with nothing it sets of its remote, a password among it, as it is shown:
-// the remote's name, or the backend of one made on the fly, and the path.
+// the remote's name, or the backend of one made on the fly, and the path, but one that seems to hold
+// the end of a value not quoted, or a user and a password.
 export function withoutSettings(repository) {
   const spec = repository.slice('rclone:'.length);
   const remote = remoteOf(spec);
   if (remote === null) return /^:?[^,:/]+,/.test(spec) ? `rclone:${spec.slice(0, spec.indexOf(','))},…` : repository;
-  return `rclone:${remote.name ?? `:${remote.backend}`}:${remote.path}`;
+  return `rclone:${remote.name ?? `:${remote.backend}`}:${/[:"]|,[^/]*=/.test(remote.path) ? '…' : remote.path}`;
 }
 
 // Whether the destination `repository` sets something of its remote in a way rclone cannot read, as
-// with a quote that is not closed or no colon after the last setting. A path on a disk, which may
-// hold a comma, sets nothing.
+// with a quote that is not closed, no colon after the last setting or a space before the remote, or
+// reads otherwise than it is meant, as JSON that is not quoted, whose end it takes for the path. A path
+// on a disk, which may hold a comma, sets nothing.
 export function unreadSettings(repository) {
   const spec = repository.startsWith('rclone:') ? repository.slice('rclone:'.length) : '';
-  if (!/^:?[^,:/]+,/.test(spec)) return false;
   const remote = remoteOf(spec);
-  return remote === null || [...remote.options.keys()].some((option) => !/^[a-z0-9_.]+$/.test(option));
+  if (/^[\s-]|\s$/.test(remote?.name ?? '')) return true;
+  if (!/^:?[^,:/]+,/.test(spec)) return false;
+  return remote === null || remote.path.includes('"') || [...remote.options.keys()].some((option) => !/^[a-z0-9_.]+$/.test(option));
 }
 
 // The name in rclone of a remote the destination makes on the fly, which no access file gives one.

@@ -214,7 +214,7 @@ test('takes nothing away where what goes may be backups from before the keys wer
     'a lock alone': [{ keys: [{ id: WRONG, master: 'A', ago: 360 * DAY }, { id: RIGHT, master: 'B' }], files: { 'locks/1': 'A' } }, /made at another time/],
     'many snapshots': [{ files: Object.fromEntries(['a1', 'a2', 'a3', 'a4'].map((id) => [`snapshots/${id}`, 'A'])) }, /more than 3 snapshots were written by it/],
     'a snapshot older than the keys': [{ files: { ...wrote, 'snapshots/a2': 'A' }, old: 'snapshots/a2' }, /older than the keys/],
-    'a snapshot older than the later key alone': [{ keys: [{ id: WRONG, master: 'A', ago: HOUR + 600_000 }, { id: RIGHT, master: 'B' }], files: wrote, old: 'snapshots/a1', by: HOUR + 300_000 }, /older than the keys/],
+    'a snapshot older than the later key alone': [{ keys: [{ id: WRONG, master: 'A', ago: HOUR + 1_200_000 }, { id: RIGHT, master: 'B' }], files: wrote, old: 'snapshots/a1', by: HOUR + 600_000 }, /older than the keys/],
     'a snapshot from days after': [{ keys: [{ id: WRONG, master: 'A', ago: 3 * DAY }, { id: RIGHT, master: 'B', ago: 3 * DAY }], files: { 'snapshots/a1': 'A' } }, /more than a day after the keys were made/],
     'an index older than the keys': [{ files: { 'index/1': 'A' }, old: 'index/1' }, /older than the keys/],
     'a storage that says no times': [{ files: { ...wrote, 'no-times': '' } }, /cannot be told/],
@@ -235,6 +235,16 @@ test('takes nothing away where what goes may be backups from before the keys wer
     assert.deepEqual(contentsOf(root), before, which);
     assert.deepEqual(told, [], `${which}: said once, as the failure it is`);
   }
+});
+
+// The keys' time is their maker's, and a file's is the storage's, which may be a few minutes behind or
+// tell whole seconds alone.
+test('mends a destination on a storage whose clock is a few minutes behind', async () => {
+  const root = destination({ files: { 'index/1': 'A', 'snapshots/a1': 'A' } });
+  for (const path of ['index/1', 'snapshots/a1']) written(root, path, HOUR + 4 * 60_000);
+  const told = [];
+  assert.equal(await own(root, { told }).ready(), 'opened');
+  assert.deepEqual([keysAt(root), told.map(({ lost, removed }) => lost ?? removed)], [[RIGHT], ['a1', true]]);
 });
 
 test('goes on by the right key beside one made at another time that keeps nothing from being read, and lets it stay', async () => {

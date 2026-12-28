@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { backupDestinations, backupRefusals, shownOf } from '../src/backup/destinations.js';
+import { backupDestinations, backupRefusals, saidWithout, shownOf } from '../src/backup/destinations.js';
 import { LEVELS } from '../src/backup/levels.js';
 
 const KEY = { KONZILO_BACKUP_KEY_FILE: '/run/secrets/backup-key' };
@@ -88,23 +88,58 @@ test('shows a destination with no password written into it, whatever form it is 
     'rclone::sftp,host=sftp.example.org,pass="a:b,c":/site': 'rclone::sftp:/site',
     'rclone:files,pass=a-secret:site': 'rclone:files:site',
     'rclone::sftp,pass="a-secret': 'rclone::sftp,…',
-    'rest:https://anna@example.org:8000/x@y': 'rest:https://anna@example.org:8000/x@y',
-    's3:https://anna:a-secret@example.org/bucket': 's3:https://anna@example.org/bucket',
-    's3:anna:a-secret@example.org/bucket': 's3:anna@example.org/bucket',
-    's3:example.org:9000/bucket/a@b': 's3:example.org:9000/bucket/a@b',
-    'sftp://anna:a-secret@example.org:2222//srv/x@y': 'sftp://anna@example.org:2222//srv/x@y',
-    'sftp://anna:a/secret@example.org//srv': 'sftp://anna@example.org//srv',
-    'sftp:anna:a-secret@example.org:/srv': 'sftp:anna@example.org:/srv',
-    'sftp:anna@example.org:/srv/x@y': 'sftp:anna@example.org:/srv/x@y',
-    'sftp:example.org:x@y/z': 'sftp:example.org:x@y/z',
-    'gs:bucket:a@b': 'gs:bucket:a@b',
-    'ftp://anna:a#secret@example.org/x': 'ftp://anna@example.org/x',
-    'anna:a-secret@example.org:/x': 'anna@example.org:/x',
+    'rclone:files:anna:a-secret@example.org/site': 'rclone:files:…',
+    'rclone::drive,token={"access_token":"a-secret"}:site': 'rclone::drive:…',
+    'rclone: :sftp,pass=a-secret:site': 'rclone: :…',
+    'rest:https://example.org:8000/site': 'rest:https://example.org:8000/site',
+    'rest:https://a-token@example.org:8000/site': 'rest:https://…@example.org:8000/site',
+    'rest:https://example.org/site?password=a-secret': 'rest:https://example.org/site?…',
+    'rest:https://anna:80/secret@example.org/site': 'rest:https://…@example.org/site',
+    'rest:anna:a-secret@example.org/site': 'rest:…@example.org/site',
+    's3:https://anna:a-secret@example.org/bucket': 's3:https://…@example.org/bucket',
+    's3:anna:a-secret@example.org/bucket': 's3:…@example.org/bucket',
+    's3:example.org:9000/bucket/a': 's3:example.org:9000/bucket/a',
+    'sftp://anna@example.org:2222//srv': 'sftp://anna@example.org:2222//srv',
+    'sftp://anna:a-secret@example.org:2222//srv': 'sftp://…@example.org:2222//srv',
+    'sftp:anna@example.org:/srv': 'sftp:anna@example.org:/srv',
+    'sftp:anna:a/secret@example.org:/srv': 'sftp:…@example.org:/srv',
+    'sftp:anna:a-secret@example.org': 'sftp:…@example.org',
+    'sftp:anna@example.net:a-secret@example.org:/srv': 'sftp:…@example.org:/srv',
+    'swift:anna:a-secret@container:/x': 'swift:…@container:/x',
+    'gs:bucket:/a': 'gs:bucket:/a',
+    'rest:https://anna:a#secret@example.org/x': 'rest:https://…',
+    'rest:https://example.org/x?a=a@secret': 'rest:https://…',
+    ':sftp,pass=a@secret:site': '…',
+    'ftp://anna:a#secret@example.org/x': 'ftp://…@example.org/x',
+    'anna:a-secret@example.org:/x': '…@example.org:/x',
     'rclon::sftp,pass=a-secret:x': 'rclon::sftp,…',
   })) {
     assert.equal(shownOf(repository), shown, repository);
     assert.equal(shownOf(shown), shown, `${shown}, shown again`);
   }
+});
+
+// restic names the destination whole where it cannot open it, and rclone the remote and its path.
+test('takes what is not shown of a destination out of what restic said', () => {
+  for (const [repository, said, without] of [
+    ['sftp://anna:a-secret@example.org//srv', 'Fatal: unable to open repository at sftp://anna:a-secret@example.org//srv: unexpected EOF', 'Fatal: unable to open repository at sftp://…@example.org//srv: unexpected EOF'],
+    ['rest:https://a-token@example.org/x', 'Head "https://a-token@example.org/x/config" or "https://a-token:***@example.org/x/config": no such host', 'Head "https://…@example.org/x/config" or "https://…@example.org/x/config": no such host'],
+    ['s3:https://example.org/bucket?token=a-secret', 'unable to open repository at s3:https://example.org/bucket?token=a-secret: no', 'unable to open repository at s3:https://example.org/bucket?…: no'],
+    ['rclone:konzilodestination:anna:a"b@example.org', 'Failed to create file system for "konzilodestination:anna:a\\"b@example.org": no', 'Failed to create file system for "konzilodestination:…": no'],
+    ['rest:https://backup@example.org/x', 'the backup failed', 'the backup failed'],
+    ['s3:example.org/bucket', 'unable to open repository at s3:example.org/bucket: no', 'unable to open repository at s3:example.org/bucket: no'],
+  ]) assert.equal(saidWithout(repository, said), without, repository);
+});
+
+test('refuses a REST server named without https://, in capitals too, and one with a query, which restic reaches no server by, but takes one by a socket', () => {
+  for (const repository of ['rest:anna:xyzzy@example.org/x', 'rest:example.org/x', 'rest://example.org/x', 'rest:ftp://example.org/x', 'rest:https://example.org/x?a=xyzzy', 'rest:https://example.org/x#xyzzy']) {
+    const [refusal] = backupRefusals({ ...KEY, KONZILO_BACKUP_1: repository });
+    assert.equal(refusal?.setting, 'KONZILO_BACKUP_1', repository);
+    assert.match(refusal.says, /names no address restic reaches: give it as rest:https:\/\/backup\.example\.org\/site$/);
+    assert.doesNotMatch(refusal.says, /xyzzy/);
+  }
+  for (const repository of ['rest:HTTP://example.org/x', 'rest:Http://example.org/x']) assert.match(backupRefusals({ ...KEY, KONZILO_BACKUP_1: repository })[0]?.says ?? '', /plain HTTP/, repository);
+  assert.deepEqual(backupRefusals({ ...KEY, KONZILO_BACKUP_1: 'rest:http+unix:///run/rest.sock:/site/' }), []);
 });
 
 test('repeats no password in what it refuses of a destination', () => {
