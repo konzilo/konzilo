@@ -43,7 +43,9 @@ describe('Forgejo\'s first step', () => {
   });
 
   const start = () => {
-    const script = INIT.replaceAll('/var/lib/gitea', join(folder, 'gitea')).replaceAll('/konzilo/templates', join(folder, 'templates')).replaceAll('/tmp/', `${join(folder, 'tmp')}/`);
+    // Each folder of the script's by the one below the test's, in one pass, since the test's may itself lie in /tmp.
+    const folders = { '/var/lib/gitea': 'gitea', '/konzilo/templates': 'templates', '/tmp': 'tmp' };
+    const script = INIT.replace(/\/var\/lib\/gitea|\/konzilo\/templates|\/tmp(?=\/)/g, (one) => join(folder, folders[one]));
     const started = spawnSync('sh', ['-c', script], { env: { ...process.env, PATH: `${join(folder, 'bin')}:${process.env.PATH}`, KONZILO_ADMIN_ORIGIN: 'http://localhost:4402', GITEA_APP_INI: '/settings/app.ini' }, encoding: 'utf8' });
     return { ...started, calls: readFileSync(join(folder, 'calls'), 'utf8').trimEnd().split('\n').filter(Boolean) };
   };
