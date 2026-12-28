@@ -2,7 +2,6 @@
 // one is, and how seldom an original is fetched.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get as httpGet } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -15,6 +14,7 @@ import sharp from 'sharp';
 import { buildControl } from '../src/build/record.js';
 import { editorsService } from '../src/service/editors.js';
 import { thumbnails } from '../src/service/thumbnails.js';
+import { childrenOf } from './lib/processes.js';
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
 
@@ -186,14 +186,13 @@ describe('small pictures of originals', () => {
   test('are tried again of a file whose process the system ended, and no more once it has ended two', async () => {
     const one = await running({ originals: { 'a photo.jpg': { sha: 'abc4', bytes: large } } });
     const fetched = () => one.asked.filter(({ pathname }) => pathname.includes('/media/media/')).length;
-    const processes = () => execFileSync('ps', ['-A', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' }).split('\n').map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((found) => Number(found?.[2]) === process.pid && found[3].includes('apart/child.js'));
     const endedMeanwhile = async () => {
       let answer = null;
       const asking = one.picture('a photo.jpg').then((given) => (answer = given));
       while (answer === null) {
-        for (const [, pid] of processes()) {
+        for (const pid of childrenOf(process.pid, 'apart/child.js')) {
           try {
-            process.kill(Number(pid), 'SIGKILL');
+            process.kill(pid, 'SIGKILL');
           } catch { /* It has ended by itself. */ }
         }
         await new Promise((go) => { setTimeout(go, 5); });

@@ -2,6 +2,7 @@
 // from everybody, as the seed makes sure of at every start (ADR 0008, ADR 0078).
 
 import assert from 'node:assert/strict';
+import { matchesGlob } from 'node:path';
 import { describe, test } from 'node:test';
 
 import { keepSource } from '../src/source-branches.js';
@@ -10,11 +11,15 @@ const SOURCE = '/repos/harbour/source';
 
 // Forgejo's API for a repository's rules of branches and tags and for its tags, as a stand-in keeps
 // them, with every call that changes one, in the order they came.
-function forgejo({ branches = [], tagRules = [], tags = [] } = {}) {
-  const held = { branches: structuredClone(branches), tagRules: tagRules.map((rule, at) => ({ id: at + 1, ...rule })), tags: new Set(tags) };
+function forgejo({ branches = [], tagRules = [], tags = [], pulls = true } = {}) {
+  const held = { pulls, branches: structuredClone(branches), tagRules: tagRules.map((rule, at) => ({ id: at + 1, ...rule })), tags: new Set(tags) };
   const changes = [];
   const call = async (method, path, body) => {
     if (method !== 'GET') changes.push(`${method} ${path.slice(SOURCE.length + 1)}`);
+    if (path === SOURCE) {
+      if (method === 'PATCH') held.pulls = body.has_pull_requests ?? held.pulls;
+      return { status: 200, body: { has_pull_requests: held.pulls } };
+    }
     const [, what, name] = /^\/repos\/harbour\/source\/(branch_protections|tag_protections|tags)(?:\/(.+))?$/.exec(path) ?? [];
     const named = name === undefined ? undefined : decodeURIComponent(name);
     if (what === 'branch_protections') {
@@ -51,6 +56,19 @@ describe('keeping the source repository\'s branches and tags', () => {
     assert.deepEqual({ pushes, some, who }, { pushes: true, some: true, who: ['konzilo'] });
   });
 
+  // Forgejo reads a rule's name as a pattern by gobwas/glob, in which `*` stops at a `/` and `**` does not,
+  // much as Node's own does within one part of a name.
+  test('lets the instance\'s account alone make another branch than main, and none a pull request, since each would keep what a purge takes', async () => {
+    const one = forgejo();
+    await keepSource(one.call, 'harbour/source', { isNew: false });
+    const [others, ...more] = one.held.branches.filter(({ rule_name: name }) => /[*?]/.test(name));
+    assert.deepEqual(more, []);
+    assert.deepEqual([others.enable_push, others.enable_push_whitelist, others.push_whitelist_usernames], [true, true, ['konzilo']]);
+    for (const name of ['mine', 'm', 'ma', 'mai', 'main2', 'maintenance', 'x', '1', '-']) assert.ok(matchesGlob(name, others.rule_name), name);
+    assert.ok(!matchesGlob('main', others.rule_name), 'main has a rule of its own');
+    assert.equal(one.held.pulls, false);
+  });
+
   test('lets the instance\'s account alone make a tag, and takes away one that goes by the name of a branch it reads, since Git and Forgejo read a tag before a branch', async () => {
     const one = forgejo({ tags: ['main', 'konzilo-purges', 'v1'] });
     await keepSource(one.call, 'harbour/source');
@@ -81,7 +99,8 @@ describe('keeping the source repository\'s branches and tags', () => {
   test('makes no rule of main in a site an earlier version may be brought back to, which knows of none and could then make no purge', async () => {
     const one = forgejo();
     await keepSource(one.call, 'harbour/source', { isNew: false });
-    assert.deepEqual(one.held.branches.map((rule) => rule.rule_name), ['konzilo-purges']);
+    assert.ok(!one.held.branches.some((rule) => rule.rule_name === 'main'));
+    assert.ok(ruleOf(one, 'konzilo-purges'));
     assert.equal(one.held.tagRules.length, 1);
   });
 

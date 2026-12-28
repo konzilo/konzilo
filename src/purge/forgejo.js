@@ -11,17 +11,19 @@
 // a passage an Admin is shown before its purge, in the source cloned anew. Nothing of the clones
 // stays once a purge is done, or refused, or broken before its first push.
 
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { coreVersion } from '../archive/version.js';
 import { addPushers, eventsAfter } from '../build/pushers.js';
+import { clearLocks } from '../checkout-git.js';
 import { accountName, gitEnvironment, INSTANCE_ACCOUNT } from '../forgejo.js';
 import { isPurgeId } from './control.js';
 import { purgeEntry } from './entry.js';
 import { pushContent } from './histories.js';
 import { originHead, patiently, ruleOfMain, settle } from './lifted.js';
-import { findPassage, headHolding, passageMatcher, publishedBefore, purgePassage } from './passage.js';
+import { EVERY_REF, hasOthers } from './others.js';
+import { findPassage, headHolding, passageBeside, passageMatcher, publishedBefore, purgePassage } from './passage.js';
 import { gitRunner } from './rewrite.js';
 
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
@@ -44,6 +46,9 @@ const MOST_LOOKED_AT = 20;
 
 // Where a purge keeps its clone of `source` or `content`, in its own folder.
 const cloneIn = (folder, name) => join(folder, `${name}.git`);
+// Git tidies nothing up in a clone, which is gone once the purge is done, so that none works there once a
+// command has ended: whoever takes the clone up again may take away what one that was killed left locked.
+const UNTIDIED = { 'gc.auto': '0', 'maintenance.auto': 'false' };
 
 // `asking()`, given up on `within` so many ms, its answer's reading among them.
 const inTime = async (asking, within) => {
@@ -64,7 +69,8 @@ const jsonOr = (text) => {
 };
 
 // Forgejo's rule of the source's `main`, as lifted.js lifts it and puts it back, by its API.
-const ruleOf = ({ forgejo, repository, token, holds, get, sleep, now, warn, askWithin }) => ruleOfMain({
+const ruleOf = ({ forgejo, repository, token, holds, get, sleep, now, warn, askWithin, every = false }) => ruleOfMain({
+  every,
   repository,
   holds,
   sleep,
@@ -89,11 +95,12 @@ const notedIn = (progress) => (step, more) => {
 // line that names what went. `holds`: the folder it holds what people save in, `backup-control`, as
 // it lifts the rule of `main` (hold.js), or null where the site is not open. `again`: whether each
 // purge is made again in a site restored from a backup made before it (ADR 0099), from the current
-// versions too.
+// versions too, whatever rule holds for `main`, and though something beside `main` holds what goes, which
+// it then names.
 export function forgejoPurge({ forgejo, repository, token, work, holds: heldIn = null, control = null, again = false, user = INSTANCE_ACCOUNT, get = fetch, sleep = wait, now = Date.now, warn = console.error, askWithin = ASK_WITHIN }) {
   const organisation = repository.split('/')[0];
   const contentRepository = `${organisation}/content`;
-  const rule = ruleOf({ forgejo, repository, token, holds: heldIn, get, sleep, now, warn, askWithin });
+  const rule = ruleOf({ forgejo, repository, token, holds: heldIn, get, sleep, now, warn, askWithin, every: again });
   // What `read(answer)` gives of Forgejo's answer.
   const api = (method, path, { allow = [], read = () => null } = {}) => inTime(async (signal) => {
     const answer = await get(`${forgejo}/api/v1${path}`, { method, signal, headers: { authorization: `token ${token}` } });
@@ -154,10 +161,11 @@ export function forgejoPurge({ forgejo, repository, token, work, holds: heldIn =
     if (progress.planned === null) rmSync(folder, { recursive: true, force: true });
     const home = join(folder, 'home');
     mkdirSync(home, { recursive: true });
-    const environment = gitEnvironment({ user, token, home, to: forgejo });
+    const environment = gitEnvironment({ user, token, home, to: forgejo, settings: UNTIDIED });
     const cloneOf = async (name, of) => {
       const at = cloneIn(folder, name);
       const git = gitRunner(at, environment);
+      clearLocks(at);
       if (!existsSync(at)) {
         mkdirSync(at);
         await git(['init', '--quiet', '--bare', '--initial-branch=main']);
@@ -198,18 +206,25 @@ export function forgejoPurge({ forgejo, repository, token, work, holds: heldIn =
         await pushContent({ content, before: before.content, after: after.content, sleep });
         await progress.did('content');
       }
-      const { before, after, dropped, outcome } = progress.planned;
+      const { before, after, first = { source: [], content: [] }, dropped, outcome } = progress.planned;
 
       // What went, let go by Forgejo: the commits that are no more, of both repositories, by the
-      // heads that were and the saves that held nothing else, and the LFS objects no commit of
-      // either names now.
+      // heads that were, the first saves that held it and those that held nothing else, and the LFS
+      // objects no commit of either names now. Where something beside `main` holds it still, Forgejo is
+      // asked to let go of the rest, and not whether it has.
+      const takesObjects = outcome.sourceObjects?.length > 0 || outcome.contentObjects?.length > 0;
+      if (!progress.has('collected') && outcome.elsewhere?.length > 0) {
+        for (const name of ['git_gc_repos', ...(takesObjects ? ['gc_lfs'] : [])]) await patiently(() => task(name), sleep);
+        await progress.did('collected');
+      }
       if (!progress.has('collected')) {
+        const goneOf = (of, commits) => [...new Set(commits)].slice(0, MOST_LOOKED_AT).map((commit) => [of, commit]);
         const gone = [
-          ...[...new Set([...(after.source !== before.source ? [before.source] : []), ...dropped])].slice(0, MOST_LOOKED_AT).map((commit) => [repository, commit]),
-          ...(after.content !== null && after.content !== before.content ? [[contentRepository, before.content]] : []),
+          ...goneOf(repository, [...(after.source !== before.source ? [before.source] : []), ...first.source, ...dropped]),
+          ...(after.content !== null && after.content !== before.content ? goneOf(contentRepository, [before.content, ...first.content]) : []),
         ];
         await until('git_gc_repos', () => filter(gone, ([of, commit]) => holds(of, commit)));
-        if (outcome.sourceObjects?.length > 0 || outcome.contentObjects?.length > 0) {
+        if (takesObjects) {
           await until('gc_lfs', async () => [
             ...await filter(outcome.sourceObjects ?? [], holdsObject(repository)),
             ...await filter(outcome.contentObjects ?? [], holdsObject(contentRepository)),
@@ -234,6 +249,13 @@ export function forgejoPurge({ forgejo, repository, token, work, holds: heldIn =
   };
 }
 
+// Takes away what purges and searches that ended, or were given up on, left in `work`, but for the clones
+// of the purge `id`, which goes on, or none where it is null.
+export const clonesLeft = (work) => (id) => {
+  if (!existsSync(work)) return;
+  for (const name of readdirSync(work)) if (name !== id) rmSync(join(work, name), { recursive: true, force: true });
+};
+
 // How long after an update has let go of the builds the rule of `main` is made in a site an earlier
 // version ran. That version may be brought back meanwhile by an update that knew of no claim, which
 // looks whether the site answers for three minutes, and could make no purge with the rule there.
@@ -256,7 +278,8 @@ export function mainKept({ forgejo, repository, token, work, holds = null, contr
     if (progress?.lifting) {
       const folder = join(work, progress.request.id);
       const at = cloneIn(folder, 'source');
-      const git = existsSync(at) ? gitRunner(at, gitEnvironment({ user, token, home: join(folder, 'home'), to: forgejo })) : null;
+      const git = existsSync(at) ? gitRunner(at, gitEnvironment({ user, token, home: join(folder, 'home'), to: forgejo, settings: UNTIDIED })) : null;
+      clearLocks(at);
       return settle({ git, progress, rule, noted: notedIn(progress), sleep, once: true });
     }
     if (stands) return;
@@ -276,9 +299,10 @@ export function mainKept({ forgejo, repository, token, work, holds = null, contr
 // (passage.js), with the files of the content repository's head that hold it, `published`; and where
 // neither does, those whose old versions still do, `publishedBefore`, as a purge that did not reach
 // the content repository leaves them, whose whole history it reads only then, since the source shows
-// them otherwise. Nothing of the clones stays. `forgejo`, `repository`, `token` and `work` as
+// them otherwise. `elsewhere` names what beside `main` holds it, in either repository (others.js), and
+// keeps it from being purged. Nothing of the clones stays. `forgejo`, `repository`, `token` and `work` as
 // forgejoPurge() takes them.
-export function forgejoSearch({ forgejo, repository, token, work, user = INSTANCE_ACCOUNT }) {
+export function forgejoSearch({ forgejo, repository, token, work, user = INSTANCE_ACCOUNT, askWithin = ASK_WITHIN }) {
   return async (request) => {
     if (!isPurgeId(request.id)) throw new Error('the search has no name the program takes');
     const folder = join(work, `search-${request.id}`);
@@ -287,7 +311,13 @@ export function forgejoSearch({ forgejo, repository, token, work, user = INSTANC
     mkdirSync(home, { recursive: true });
     const environment = gitEnvironment({ user, token, home, to: forgejo });
     // `main` of a repository, its newest commit alone, or, by default, every one.
-    const fetchMain = (git, depth = EVERY_COMMIT) => git(['fetch', '--quiet', '--no-tags', `--depth=${depth}`, 'origin', '+refs/heads/main:refs/heads/main'], { within: SEARCHED_WITHIN });
+    const fetchMain = (git, depth = EVERY_COMMIT, ref = '+refs/heads/main:refs/heads/main') => git(['fetch', '--quiet', '--no-tags', `--depth=${depth}`, 'origin', ref], { within: SEARCHED_WITHIN });
+    // What beside `main` holds the passage, which is fetched only where there is any.
+    const besideIn = async (git, name) => {
+      if (git === null || !await hasOthers(git, { within: askWithin })) return [];
+      await fetchMain(git, EVERY_COMMIT, EVERY_REF);
+      return passageBeside(git, name, request.passage);
+    };
     const fetched = async (name, of, depth) => {
       const git = gitRunner(join(folder, name), environment);
       mkdirSync(join(folder, name));
@@ -300,13 +330,15 @@ export function forgejoSearch({ forgejo, repository, token, work, user = INSTANC
       return git;
     };
     try {
-      const found = await findPassage({ git: await fetched('source.git', repository), passage: request.passage });
+      const source = await fetched('source.git', repository);
+      const found = await findPassage({ git: source, passage: request.passage });
       const content = await fetched('content.git', `${repository.split('/')[0]}/content`, 1);
       const published = content === null ? [] : await headHolding(content, request.passage);
-      if (found.counted.files > 0 || found.counted.messages > 0 || published.length > 0) return { ...found, published };
-      if (content === null) return { ...found, published, publishedBefore: { paths: [], count: 0 } };
+      const elsewhere = [...await besideIn(source, 'source'), ...await besideIn(content, 'content')];
+      if (found.counted.files > 0 || found.counted.messages > 0 || published.length > 0) return { ...found, published, elsewhere };
+      if (content === null) return { ...found, published, publishedBefore: { paths: [], count: 0 }, elsewhere };
       await fetchMain(content);
-      return { ...found, published, publishedBefore: await publishedBefore(content, request.passage) };
+      return { ...found, published, publishedBefore: await publishedBefore(content, request.passage), elsewhere };
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

@@ -6,14 +6,14 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 
 import { buildControl } from '../src/build/record.js';
 import { progressOf, purgeControl } from '../src/purge/control.js';
-import { forgejoPurge, forgejoSearch } from '../src/purge/forgejo.js';
+import { clonesLeft, forgejoPurge, forgejoSearch } from '../src/purge/forgejo.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord } from '../src/purge/record.js';
 import { cloned, everyPath, everyText, fileAt, remote } from './lib/repositories.js';
@@ -52,7 +52,8 @@ function site() {
   const asked = [];
   // `lfs`: the LFS objects each repository holds, by their oids, which `gc_lfs` lets go of.
   // `silentFor`: how many questions about a commit are not answered.
-  const api = { failing: null, lfs: {}, silentFor: 0 };
+  // `held`: whether it holds every commit still, as a ref that reaches them has it do.
+  const api = { failing: null, lfs: {}, silentFor: 0, held: false };
   const get = async (url, { method = 'GET', body } = {}) => {
     if (url.includes('.git/info/lfs/objects/batch')) {
       const of = url.slice(forgejo.length + 1, url.indexOf('.git/info/'));
@@ -69,7 +70,7 @@ function site() {
     if (pathname.includes('/git/commits/')) {
       const looked = asked.filter((line) => line.includes('/git/commits/')).length;
       if (api.silentFor >= looked) throw new TypeError('fetch failed');
-      return answer(404);
+      return answer(api.held ? 200 : 404);
     }
     if (pathname.endsWith('/branches/main')) return answer(200, { name: 'main', protected: false });
     // Forgejo's rule of the source's main, which purge-forced.test.js looks at.
@@ -209,6 +210,109 @@ describe('a purge in the site\'s Forgejo', () => {
     await assert.rejects(purgeOf(one, { work, control })({ ...REQUEST, path: 'articles/kept.md' }, progressOf(shared, { id: REQUEST.id, request: { ...REQUEST, path: 'articles/kept.md' }, steps: [] })), /not-deleted/);
     assert.equal(shared.progress(), null);
     assert.ok(!existsSync(join(work, REQUEST.id)));
+  });
+});
+
+// What stands beside `main` in a repository, as a branch somebody made by Forgejo's API, or the ref
+// Forgejo keeps of a pull request.
+describe('a purge where something beside main holds what is to go', () => {
+  const parts = () => {
+    const folder = newFolder();
+    return { work: join(folder, 'work'), shared: purgeControl(join(folder, 'purge-control')) };
+  };
+  const purging = (one, { work }, more = {}) => forgejoPurge({ forgejo: one.forgejo, repository: 'org/source', token: 't', work, get: one.get, sleep: async () => {}, ...more });
+  const anew = (shared, request = REQUEST) => progressOf(shared, { id: request.id, request, steps: [] });
+  const beside = ({ git }, ref, commit) => git('push', '--quiet', 'origin', `${commit}:${ref}`);
+  const made = ({ git }) => git('log', '--format=%H', '--diff-filter=A', '--', PATH);
+  const refused = (paths) => (error) => {
+    assert.deepEqual([error.reason, error.paths], ['elsewhere', paths]);
+    for (const path of paths) assert.ok(error.message.includes(path), error.message);
+    return true;
+  };
+
+  for (const [what, ref] of [['a branch', 'refs/heads/mine'], ['a pull request', 'refs/pull/1/head'], ['a tag', 'refs/tags/v1']]) {
+    test(`is refused before anything is pushed where ${what} reaches it, by its name, and made once that is taken away`, async () => {
+      const one = site();
+      const { shared, ...rest } = parts();
+      beside(one.source, ref, made(one.source));
+      const heads = [cloned(one.source.bare)('rev-parse', 'main'), cloned(one.content.bare)('rev-parse', 'main')];
+      await assert.rejects(purging(one, rest)(REQUEST, anew(shared)), refused([`source ${ref}`]));
+      assert.deepEqual([cloned(one.source.bare)('rev-parse', 'main'), cloned(one.content.bare)('rev-parse', 'main')], heads);
+      assert.deepEqual([shared.progress(), readdirSync(rest.work)], [null, []]);
+      one.source.git('push', '--quiet', 'origin', `:${ref}`);
+      await purging(one, rest)(REQUEST, anew(shared));
+      assert.ok(!everyPath(cloned(one.source.bare)).has(PATH));
+    });
+  }
+
+  test('is refused where a branch of the content repository reaches it', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    beside(one.content, 'refs/heads/kept', one.content.git('log', '--format=%H', '--diff-filter=A', '--', 'articles/the-secret.md'));
+    await assert.rejects(purging(one, rest)(REQUEST, anew(shared)), refused(['content refs/heads/kept']));
+  });
+
+  test('is made beside a branch that reaches nothing of it', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    beside(one.source, 'refs/heads/older', one.source.git('rev-list', '--max-parents=0', 'main'));
+    await purging(one, rest)(REQUEST, anew(shared));
+    assert.ok(!everyPath(cloned(one.source.bare)).has(PATH));
+  });
+
+  test('is refused of a passage a branch alone still holds, by a save of its own or one main no longer has, and the search names it', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    one.source.git('checkout', '--quiet', '-b', 'mine');
+    one.source.save({ files: { 'articles/mine.md': 'Ask Ebba Svensson.\n' } });
+    one.source.git('push', '--quiet', 'origin', 'mine');
+    const request = { id: 'p-3', passage: 'Ebba Svensson', by: REQUEST.by, at: REQUEST.at };
+    await assert.rejects(purging(one, rest)(request, anew(shared, request)), refused(['source refs/heads/mine']));
+    const search = (id, passage) => forgejoSearch({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(newFolder(), 'work') })({ id, passage });
+    const found = await search('s-1', 'Ebba Svensson');
+    assert.deepEqual([found.counted, found.elsewhere], [{ files: 0, revisions: 0, messages: 0 }, ['source refs/heads/mine']]);
+    assert.deepEqual((await search('s-2', 'nobody at all')).elsewhere, []);
+  });
+
+  test('asks Forgejo for the oldest save that held it, which any ref made meanwhile would keep', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    const [first, published] = [made(one.source), one.content.git('log', '--format=%H', '--diff-filter=A', '--', 'articles/the-secret.md')];
+    await purging(one, rest)(REQUEST, anew(shared));
+    assert.ok(one.asked.includes(`GET /api/v1/repos/org/source/git/commits/${first}`));
+    assert.ok(one.asked.includes(`GET /api/v1/repos/org/content/git/commits/${published}`));
+
+    // Also one that held something else beside, which stays under a new identity.
+    const [path, beside] = ['articles/cccccccccccc.md', 'articles/dddddddddddd.md'];
+    const both = one.source.git('fetch', '--quiet', 'origin') + one.source.git('reset', '--quiet', '--hard', 'origin/main') || one.source.save({ files: { [path]: 'Goes.\n', [beside]: 'Stays.\n' } });
+    one.source.save({ files: { [beside]: 'Stays, changed.\n' } });
+    one.source.save({ files: { [path]: null } });
+    const again = parts();
+    const request = { ...REQUEST, id: 'p-4', path };
+    await purging(one, again)(request, anew(again.shared, request));
+    assert.ok(one.asked.includes(`GET /api/v1/repos/org/source/git/commits/${both}`));
+  });
+
+  test('is made again at a restore all the same, which names what still holds it, as nobody can take that away before the site opens', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    beside(one.source, 'refs/heads/mine', made(one.source));
+    one.api.held = true;
+    const outcome = await purging(one, rest, { again: true })(REQUEST, anew(shared));
+    assert.deepEqual(outcome.elsewhere, ['source refs/heads/mine']);
+    const fresh = cloned(one.source.bare);
+    assert.equal(fresh('log', '--format=%H', 'main', '--', PATH), '');
+    assert.deepEqual(one.asked.filter((asked) => asked.includes('/admin/cron/')), ['git_gc_repos', 'delete_repo_archives'].map((name) => `POST /api/v1/admin/cron/${name}`), 'and no clean-up of LFS objects, as none goes');
+  });
+
+  test('leaves no clone of a purge that was given up on', () => {
+    const work = newFolder();
+    for (const name of ['p-1', 'p-2', 'search-s-1']) mkdirSync(join(work, name, 'source.git'), { recursive: true });
+    clonesLeft(work)('p-2');
+    assert.deepEqual(readdirSync(work), ['p-2']);
+    clonesLeft(work)(null);
+    assert.deepEqual(readdirSync(work), []);
+    clonesLeft(join(work, 'none'))(null);
   });
 });
 

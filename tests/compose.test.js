@@ -981,6 +981,7 @@ test('passes an Admin\'s purge to the service for editors, and keeps its credent
   assert.match(compose, /^ {4}FORGEJO__git__GC_ARGS: --prune=now$/m);
   assert.match(compose, /^ {4}FORGEJO__git_0X2E_config__gc_0X2E_reflogExpireUnreachable: now$/m);
   assert.match(compose, /^ {4}FORGEJO__cron_0X2E_gc_lfs__OLDER_THAN: 1m$/m);
+  assert.match(compose, /^ {4}FORGEJO__repository__DISABLE_FORKS: "true"$/m, 'a fork would keep all a purge takes');
   assert.match(read('compose/builder/Dockerfile'), /mkdir -p [^\n]*\/purge-secret\b[^\n]*&& chown 1000:1000 [^\n]*\/purge-secret\b/);
 });
 
