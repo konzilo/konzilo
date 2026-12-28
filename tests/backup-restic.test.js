@@ -28,6 +28,7 @@ const repository = process.env.RESTIC_REPOSITORY;
 const args = process.argv.slice(2);
 fs.appendFileSync(path.join(${JSON.stringify(folder)}, 'calls.jsonl'), JSON.stringify({ args, environment: process.env }) + '\\n');
 if (fs.readFileSync(process.env.RESTIC_PASSWORD_FILE, 'utf8').trim() !== 'the-backups-key') { process.stderr.write('Fatal: wrong password or no key found\\n'); process.exit(12); }
+if (repository.includes('@nowhere')) { process.stderr.write('Fatal: unable to open repository at ' + repository + ': unexpected EOF\\n'); process.exit(1); }
 if (repository.startsWith('sftp:nowhere')) { process.stderr.write('Fatal: unable to open repository: ssh: Could not resolve hostname nowhere\\n'); process.exit(1); }
 const made = fs.existsSync(path.join(repository, 'config'));
 const [command, ...rest] = args.filter((one, at) => !one.startsWith('-') && !['-o', '--retry-lock', '--tag', '--host', '--time', '--stdin-filename'].includes(args[at - 1]));
@@ -245,6 +246,11 @@ test('tells a wrong key from a destination that cannot be reached', async () => 
   const options = { cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC };
   await assert.rejects(resticOf({ repository: join(folder, 'repository'), key: wrong, ...options }).ready(), { reason: 'key', message: 'Fatal: wrong password or no key found' });
   await assert.rejects(resticOf({ repository: 'sftp:nowhere:/srv', key: KEY, ...options }).ready(), { reason: 'unreachable' });
+});
+
+// What a destination failed for goes to the backup's log and to its state.
+test('repeats no password written into a destination in what restic said of it', async () => {
+  await assert.rejects(resticOf({ repository: 'sftp://anna:a-secret@nowhere//srv', key: KEY, cache: join(folder, 'cache'), home: join(folder, 'home'), site: 'acme', settles: 0, command: RESTIC }).ready(), { message: 'Fatal: unable to open repository at sftp://…@nowhere//srv: unexpected EOF' });
 });
 
 test('tells an SFTP destination\'s ssh the settings readySsh() writes, which it would not find by HOME', async () => {

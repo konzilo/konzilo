@@ -26,7 +26,8 @@
 // into another's. The wrong key and what it wrote are then every backup from before, which the earlier
 // configuration, put back, reads. So nothing at all is taken away but where what goes is shown to be of
 // one making: the keys made within as long as a making may take, a few snapshots at the most, written
-// within a day, and neither one of them nor an index older than the later key (whyKept()).
+// within a day, and neither one of them nor an index older than the later key by more than two
+// clocks may be apart (whyKept()).
 
 import { createDecipheriv, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -43,6 +44,9 @@ export const MOST_LOST = 3;
 // backup may take hours, and whoever was stopped starts again within minutes. After that it may have
 // been in use.
 export const MADE_WITHIN = 24 * 60 * 60_000;
+// How far a storage's clock may be behind the clock of whoever made the keys, in ms, whole seconds
+// among it.
+const CLOCKS_APART = 5 * 60_000;
 
 const HEX = [...'0123456789abcdef'];
 // How many characters of a key's ID are tried where the wrong key begins alike.
@@ -159,7 +163,7 @@ export async function whyKept({ wrong, right, unread: { index, snapshots }, time
   const written = snapshots.length > 0 ? await times('snapshots') : new Map();
   const moments = [...snapshots.map((id) => written.get(id)), ...(index ? await indexTimes(times) : [])];
   if (moments.includes(undefined)) return 'when what it wrote was written cannot be told from here, so that it may be older than the keys';
-  if (moments.some((at) => at < later)) return 'a snapshot or an index there is older than the keys';
+  if (moments.some((at) => at < later - CLOCKS_APART)) return 'a snapshot or an index there is older than the keys';
   if (snapshots.some((id) => written.get(id) > later + MADE_WITHIN)) return 'it wrote a snapshot more than a day after the keys were made, so that the destination may have been in use by it';
   return null;
 }

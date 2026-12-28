@@ -2562,7 +2562,7 @@
   "refusal.term-slug-long": "slugen för termen ”{term}” har {count} tecken, och webbplatsen tar högst {most}; ge termen en kortare",
   "refusal.term-address-long": "adressen till sidan för termen ”{term}” skulle få {count} tecken, och webbplatsen tar högst {most}; ge termen, eller en över den, en kortare slug",
   "refusal.term-admin": "sidan för termen ”{term}” skulle ligga på {address}, som webbplatsen håller som väg in till redigeraren; ge termen en annan slug",
-  "refusal.term-slug-twice": "termen ”{term}” har sluggen ”{slug}”, som termen ”{holder}” också har på det här språket; ge en av dem en annan",
+  "refusal.term-slug-twice": "termen ”{term}” har slugen ”{slug}”, som termen ”{holder}” också har på det här språket; ge en av dem en annan",
   "refusal.term-language": "termen \"{term}\" har en fil i mappen {folder}, som inte är något av webbplatsens språk; ta bort den",
   "refusal.term-differs": "termen ”{term}” har en annan förälder på {language} än på huvudspråket; en terms förälder är densamma på alla språk",
   "refusal.term-parent": "föräldern till termen \"{term}\" finns inte längre ({parent}); välj en annan",
