@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.46.0] – 2026-12-28
+
 ### Before you update from 0.45.0
 
 No server takes this version by itself: it waits until you ask for it. It mends several weaknesses that 0.45.0 and earlier versions have, so take it soon. They are under *Security* below.
