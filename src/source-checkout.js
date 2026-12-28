@@ -22,7 +22,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { checkoutGit } from './checkout-git.js';
+import { checkoutGit, clearLocks } from './checkout-git.js';
 import { basicOf } from './forgejo.js';
 import { DOCUMENTS_FOLDER } from './format/documents.js';
 import { lfsObject, MOST_POINTER, objectIn } from './format/lfs.js';
@@ -193,13 +193,20 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
   const git = checkoutGit({ remote, folder, access, command });
   const store = join(folder, '.git', 'lfs', 'objects');
 
+  // Whether this program has seen to what makes the folder a checkout.
+  let isMade = false;
+
+  // Makes the folder a checkout, or makes sure that it is one, since a program before this one may have
+  // been killed as it made it: each step may be taken again.
   async function make() {
     mkdirSync(folder, { recursive: true });
     mkdirSync(access.home, { recursive: true });
     await git('init', '--quiet', '--initial-branch=main');
-    await git('remote', 'add', 'origin', remote);
+    await git('config', 'remote.origin.url', remote);
+    await git('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*');
     // For an earlier version alone, which has Git LFS put each original where it lies.
     await git('lfs', 'install', '--local', '--skip-repo');
+    isMade = true;
   }
 
   // An index of `files`, each { mode, oid, name }, that says nothing of how they stand on the disk, in a
@@ -238,8 +245,6 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
     gitGives(folder, ['init', '--quiet', '--template='], { env });
     mkdirSync(join(own, 'info'), { recursive: true });
     writeFileSync(join(own, 'info', 'attributes'), ATTRIBUTES);
-    // One a program stopped meanwhile left locked, which no other has open.
-    rmSync(join(own, 'index.lock'), { force: true });
     gitGives(folder, ['read-tree', '--reset', '-u', tree], { env });
     renameSync(left, index);
     await git('update-ref', 'HEAD', 'FETCH_HEAD');
@@ -292,9 +297,10 @@ export function sourceCheckout({ remote, folder, access, options = [], command, 
     // Brings the checkout to what stands in the repository's `main`, made where there is none, with the
     // LFS object of each file in the checkout's own store, but for a document's original, and gives its
     // commit. The branch is named whole, and no tag comes with it, since Git reads a tag before a branch
-    // of the same name.
+    // of the same name. What a program that was killed left there half done or locked, it sees to first.
     async refresh() {
-      if (!existsSync(join(folder, '.git'))) await make();
+      clearLocks(join(folder, '.git'));
+      if (!isMade || !existsSync(join(folder, '.git'))) await make();
       await git('fetch', '--quiet', '--no-tags', ...options, 'origin', 'refs/heads/main');
       const paths = (await checkOut()).filter(({ path, size }) => size <= MOST_POINTER && !path.startsWith(`${DOCUMENTS_FOLDER}/`)).map(({ path }) => path);
       const missing = lacking(paths);
