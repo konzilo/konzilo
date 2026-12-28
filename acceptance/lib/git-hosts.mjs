@@ -2,9 +2,10 @@
 // a stand-in for Forgejo, by Git's own http-backend and an LFS store of its own at an address apart,
 // as Forgejo names its public one, and a stranger's host beside it, each noting the credential it is
 // sent. The builder's checkout of the source repository, the live preview's and the search of the
-// purge's program each read a source whose files try to say something to Git or to Git LFS, or that
-// a host leads elsewhere, and this prints, as JSON, by the case and the reader: `failed`, what it
-// ended with, or null; `stranger`, each request the stranger's host was sent, with its credential;
+// purge's program, which reads the content repository too, each read a source whose files try to say
+// something to Git or to Git LFS, or that a host leads elsewhere, and this prints, as JSON, by the case
+// and the reader: `failed`, what it ended with, or null; `stranger`, each request the stranger's host
+// was sent, with its credential;
 // `held`, what the intake then reads, each file's text, or how long it is; and `documents`, how many
 // documents' originals were fetched.
 //
@@ -240,6 +241,10 @@ for (const [name, { files = {}, then = {}, leads: led = {} }] of Object.entries(
     mkdirSync(repository, { recursive: true });
     git(repository, ['init', '--quiet', '--bare', '--initial-branch=main']);
     save(repository, { ...SITE, ...files });
+    const content = join(root, 'forgejo', site, 'content.git');
+    mkdirSync(content);
+    git(content, ['init', '--quiet', '--bare', '--initial-branch=main']);
+    save(content, { 'posts/one.md': 'The post, as it is published.\n' });
     const folder = join(root, `${reader}-${count}`);
     leads = {};
     stranger = [];
