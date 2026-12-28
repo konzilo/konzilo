@@ -342,9 +342,9 @@ describe('a purge\'s push, where Forgejo answers late, with an error or not at a
       const { shared, ...rest } = parts();
       const folder = join(rest.work, REQUEST.id);
       const { sleep, returns } = outOfReach(one);
-      // A push whose answer is lost, once Forgejo has taken it, or before.
+      // A push whose answer is lost, once Forgejo has taken it, as what takes it is ended there, or before.
       const hook = join(one.source.bare, 'hooks', made ? 'post-receive' : 'update');
-      writeFileSync(hook, made ? '#!/bin/sh\nkill -9 $(ps -o ppid= -p $PPID)\n' : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      writeFileSync(hook, made ? '#!/bin/sh\nkill -9 $PPID\n' : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
       await assert.rejects(forgejoPurge(givenOf(one, rest, { sleep }))(REQUEST, anew(shared)));
       assert.deepEqual(shared.progress().steps, ['planned']);
       assert.equal(isUnfinished(shared.progress()), true, 'told as unfinished, not as failed');
