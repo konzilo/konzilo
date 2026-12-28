@@ -21,6 +21,7 @@ import { hashDigits, IMAGE_LIBRARY_FOLDER } from '../format/masters.js';
 import { isLosslessWebp, kindOf, LONGEST_SIDE, MOST_BYTES } from '../format/originals.js';
 import { asText, heldInAny, inFolder, namedEntries } from './document-originals.js';
 import { svgFacts } from './svg.js';
+import { withoutPhotographs } from './svg-photographs.js';
 import { say } from './words.js';
 
 export { pixelsOf };
@@ -48,7 +49,8 @@ export function rasterMaster(bytes) {
 
 // The master of an SVG, which has passed the check: optimised, with the same bytes each time.
 export function svgMaster(text) {
-  return Buffer.from(optimize(text, { multipass: true }).data);
+  const drawing = withoutPhotographs(text);
+  return Buffer.from(drawing.whole(optimize(drawing.text, { multipass: true }).data));
 }
 
 const svgRefusal = (name) => ({ reason: say('refusal.svg', { what: { name: `about.svg-${name}`, values: {} } }) });
