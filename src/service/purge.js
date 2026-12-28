@@ -4,8 +4,8 @@
 // for them, and lets go what they still hold; it then asks the purge's own program, in the folder
 // the two share, and once that says the purge is done, or failed, opens the forms again, and every
 // tab that saw it coming loads again, as what it read of the source may be gone. A purge whose
-// program pushed the source and then stopped or broke is unfinished: the forms stay shut, also
-// where the service starts again, until an Admin asks the program to finish it and it is done. A
+// program had begun to push the source and then stopped or broke is unfinished: the forms stay shut,
+// also where the service starts again, until an Admin asks the program to finish it and it is done. A
 // purge is of a deleted entry or of a passage; a passage is kept only until the program is asked,
 // and no one is told it. One that waits for forms is written down with the locks it waits on, in the
 // folder the two share, so that a service that starts again, as an update has it do, goes on waiting.
@@ -23,7 +23,7 @@
 //   waiting     for the forms open to close, `forms`
 //   warning     the tabs that held a form, `tabs`, are told to reload, and are waited for a moment
 //   running     the purge's program is asked, and is waited for
-//   unfinished  its program pushed the source, and then stopped or broke
+//   unfinished  its program had begun to push the source, and then stopped or broke
 // and then done, or failed, with its `reason`, among them `unanswered`, where it had begun and was
 // given up on, and `not-begun`, or stopped, which is kept to tell until the next. One the
 // program is asked for may have to wait first, for an update, a backup, an export or a build
@@ -31,6 +31,8 @@
 // An Admin may stop a purge until then.
 
 import { randomUUID } from 'node:crypto';
+
+import { isUnfinished } from '../purge/control.js';
 
 const COURSES = new Set(['anyway', 'wait']);
 // How long the tabs told to reload are waited for, and how long the purge's program is, for a
@@ -73,10 +75,10 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
     current = next;
     table.changed();
   };
-  // Whether the program's progress says the purge `id` pushed its source.
-  const pushed = (id) => {
+  // Whether the program's progress says the purge `id` has begun to push its source, and is not done.
+  const begunToPush = (id) => {
     const progress = control.progress();
-    return progress?.id === id && progress.steps.includes('source');
+    return progress?.id === id && isUnfinished(progress);
   };
   // Whether the program has taken the purge `id` up, or had, where it says how it stands.
   const takenUp = (id) => control.purgeTakenUp(id) || control.purgeState()?.id === id;
@@ -124,12 +126,12 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
     current = null;
     table.open();
   };
-  // A purge nobody waits for that has pushed the source, as the program's progress says, and is not done:
-  // the program is still at it, or it is unfinished; or null.
+  // A purge nobody waits for that has begun to push the source, as the program's progress says, and is
+  // not done: the program is still at it, or it is unfinished; or null.
   const halfMade = () => {
     const progress = control.progress();
     const said = control.purgeState();
-    if (!progress?.steps.includes('source') || (said?.id === progress.id && said.state === 'done')) return null;
+    if (!isUnfinished(progress) || (said?.id === progress.id && said.state === 'done')) return null;
     const making = said?.id === progress.id && said.state === 'running';
     return { id: progress.id, entry: entryOf(progress.request), passage: null, state: making ? 'running' : 'unfinished', since: now().getTime() };
   };
@@ -267,8 +269,8 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
     // have, or after a while; and once its program says it has ended, or is unfinished. What a
     // purge that is done leaves to forget is forgotten, whenever it ended. A purge whose program says
     // nothing in time, counted from the end of what it waits for, is given up on, and its request taken
-    // back, so that the program does not make it with the forms open; unless it pushed the source, which
-    // leaves it unfinished. One its program had begun is told as it ended after all, once it does, and
+    // back, so that the program does not make it with the forms open; unless it has begun to push the
+    // source, which leaves it unfinished. One its program had begun is told as it ended after all, once it does, and
     // is taken on again where it pushes the source. An answer to a search no one waits for any more is
     // taken, as it holds the text around the passage.
     step() {
@@ -308,7 +310,7 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, now = () =>
       } else if (state === 'running' && now().getTime() - since >= answeredWithin) {
         const begun = !control.takePurgeBack(id);
         control.takePurgeRequest(id);
-        if (pushed(id)) become({ ...current, state: 'unfinished' });
+        if (begunToPush(id)) become({ ...current, state: 'unfinished' });
         else finish({ state: 'failed', reason: begun ? 'unanswered' : 'not-begun' });
       }
     },

@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -49,7 +49,8 @@ function site() {
   content.save({ files: { 'articles/the-secret.md': null, '.post-ids.json': json({ posts: { kept: { path: 'articles/kept.md' }, [ID]: { path: null, address: '/the-secret/' } } }) }, message: `Publish ${deleted.slice(0, 12)}` });
   const asked = [];
   // `lfs`: the LFS objects each repository holds, by their oids, which `gc_lfs` lets go of.
-  const api = { failing: null, lfs: {} };
+  // `silentFor`: how many questions about a commit are not answered.
+  const api = { failing: null, lfs: {}, silentFor: 0 };
   const get = async (url, { method = 'GET', body } = {}) => {
     if (url.includes('.git/info/lfs/objects/batch')) {
       const of = url.slice(forgejo.length + 1, url.indexOf('.git/info/'));
@@ -63,7 +64,12 @@ function site() {
     asked.push(`${method} ${pathname}`);
     const answer = (status, body = {}) => ({ ok: status < 400, status, json: async () => body, arrayBuffer: async () => new ArrayBuffer(0), text: async () => JSON.stringify(body) });
     if (pathname.endsWith('/activities/feeds')) return answer(200, []);
-    if (pathname.includes('/git/commits/')) return answer(404);
+    if (pathname.includes('/git/commits/')) {
+      const looked = asked.filter((line) => line.includes('/git/commits/')).length;
+      if (api.silentFor >= looked) throw new TypeError('fetch failed');
+      return answer(404);
+    }
+    if (pathname.endsWith('/branches/main')) return answer(200, { name: 'main', protected: false });
     // Forgejo's rule of the source's main, which purge-forced.test.js looks at.
     if (pathname.includes('/branch_protections')) return answer({ GET: 200, POST: 201, DELETE: 204 }[method], []);
     if (pathname.startsWith('/api/v1/admin/cron/')) return answer(pathname.endsWith(`/${api.failing}`) ? 500 : 204);
@@ -145,6 +151,56 @@ describe('a purge in the site\'s Forgejo', () => {
     assert.deepEqual(shared.progress().steps, ['planned', 'source', 'content', 'collected', 'archives', 'log']);
   });
 
+  test('is not made where the content repository cannot be read, rather than told as made while that holds what it was to take', async () => {
+    const one = site();
+    const { work, control, shared } = parts();
+    const at = join(one.forgejo, 'org', 'content.git');
+    renameSync(at, `${at}.away`);
+    await assert.rejects(purgeOf(one, { work, control })(REQUEST, anew(shared)), /fetch/);
+    renameSync(`${at}.away`, at);
+    assert.ok(!gone(one.source.bare), 'nothing is pushed');
+    assert.equal(shared.progress(), null);
+    await purgeOf(one, { work, control })(REQUEST, anew(shared));
+    assert.ok(gone(one.source.bare) && gone(one.content.bare));
+  });
+
+  test('reads the content repository anew where a save came first, and purges it whole then', async () => {
+    const one = site();
+    const { work, control, shared } = parts();
+    const at = join(one.forgejo, 'org', 'content.git');
+    let late = false;
+    const get = async (url, options) => {
+      if (!late && url.includes('/activities/feeds')) {
+        late = true;
+        one.source.save({ files: { 'articles/late.md': 'Late.\n' } });
+        renameSync(at, `${at}.away`);
+      }
+      return one.get(url, options);
+    };
+    await assert.rejects(purgeOf({ ...one, get }, { work, control })(REQUEST, anew(shared)), /fetch/);
+    renameSync(`${at}.away`, at);
+    assert.ok(!gone(one.source.bare) && !gone(one.content.bare), 'neither, rather than the source alone');
+  });
+
+  test('asks again what Forgejo does not answer of what it has let go of, and is done once it does', async () => {
+    const one = site();
+    const { work, control, shared } = parts();
+    one.api.silentFor = 7;
+    await purgeOf(one, { work, control })(REQUEST, anew(shared));
+    assert.equal(shared.progress().steps.at(-1), 'log');
+  });
+
+  test('is unfinished where Forgejo never says what it has let go of, and says why', async () => {
+    const one = site();
+    const { work, control, shared } = parts();
+    one.api.silentFor = Infinity;
+    await assert.rejects(purgeOf(one, { work, control })(REQUEST, anew(shared)), /git_gc_repos.*fetch failed/);
+    assert.deepEqual(shared.progress().steps, ['planned', 'source', 'content']);
+    one.api.silentFor = 0;
+    await purgeOf(one, { work, control })(REQUEST, kept(shared));
+    assert.equal(shared.progress().steps.at(-1), 'log');
+  });
+
   test('takes nothing of a purge refused before it pushed, and keeps no clone', async () => {
     const one = site();
     const { work, control, shared } = parts();
@@ -190,5 +246,15 @@ describe('a search for a passage in the site\'s Forgejo', () => {
     assert.ok(found.published.includes('articles/kept.md'));
     const none = await forgejoSearch({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(newFolder(), 'work') })({ id: 's-2', passage: 'The secret' });
     assert.deepEqual(none.published, [], 'the published files hold no deleted post');
+  });
+
+  test('breaks where the content repository cannot be read, rather than say that nothing published holds it; and finds nothing published before the first build', async () => {
+    const one = site();
+    const at = join(one.forgejo, 'org', 'content.git');
+    const search = (id) => forgejoSearch({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(newFolder(), 'work') })({ id, passage: 'Kept' });
+    renameSync(at, `${at}.away`);
+    await assert.rejects(search('s-3'));
+    symlinkSync(remote().bare, at);
+    assert.deepEqual((await search('s-4')).published, []);
   });
 });

@@ -5,16 +5,19 @@
 // Git's own hook stands in for Forgejo's rule, in repositories that stand in for its own.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 
 import { savesHeldIn } from '../src/backup/marks.js';
-import { progressOf, purgeControl } from '../src/purge/control.js';
-import { forgejoPurge, mendAfterStop } from '../src/purge/forgejo.js';
+import { buildControl } from '../src/build/record.js';
+import { isUnfinished, progressOf, purgeControl } from '../src/purge/control.js';
+import { forgejoPurge, mainKept } from '../src/purge/forgejo.js';
+import { heldWhile } from '../src/purge/hold.js';
+import { pushSource, ruleOfMain } from '../src/purge/lifted.js';
 import { PURGES_BRANCH } from '../src/purge/record.js';
-import { cloned, everyPath, fileAt, remote } from './lib/repositories.js';
+import { cloned, cloneOf, everyPath, fileAt, remote } from './lib/repositories.js';
 
 const folders = [];
 after(() => {
@@ -57,16 +60,19 @@ function site() {
   const kept = join(source.bare, 'kept');
   writeFileSync(join(source.bare, 'hooks', 'pre-receive'), HOOK);
   chmodSync(join(source.bare, 'hooks', 'pre-receive'), 0o755);
-  writeFileSync(kept, '');
+  const ours = { rule_name: 'main', enable_push: true, enable_push_whitelist: false };
+  writeFileSync(kept, JSON.stringify(ours));
+  const ruleNow = () => (existsSync(kept) ? JSON.parse(readFileSync(kept, 'utf8')) : null);
   const did = [];
   const on = {};
-  const get = async (url, { method = 'GET' } = {}) => {
+  const get = async (url, { method = 'GET', body: sent } = {}) => {
     const { pathname } = new URL(url.slice(url.indexOf('/api/v1/')), 'http://forgejo');
     const answer = (status, body = {}) => ({ ok: status < 400, status, json: async () => body, arrayBuffer: async () => new ArrayBuffer(0), text: async () => JSON.stringify(body) });
     if (pathname.endsWith('/activities/feeds')) return answer(200, []);
     if (pathname.includes('/git/commits/')) return answer(404);
     if (pathname.startsWith('/api/v1/admin/cron/')) return answer(204);
-    if (pathname.endsWith('/branch_protections') && method === 'GET') return answer(200, existsSync(kept) ? [{ rule_name: 'main', enable_push: true, enable_push_whitelist: false }] : []);
+    if (pathname.endsWith('/branches/main')) return answer(200, { name: 'main', protected: existsSync(kept) || Boolean(on.otherRule), effective_branch_protection_name: existsSync(kept) ? 'main' : on.otherRule ?? '' });
+    if (pathname.endsWith('/branch_protections') && method === 'GET') return answer(200, [ruleNow(), on.otherRule && { rule_name: on.otherRule }].filter(Boolean));
     if (pathname.endsWith('/branch_protections/main') && method === 'DELETE') {
       did.push('lift');
       rmSync(kept, { force: true });
@@ -75,11 +81,11 @@ function site() {
     }
     if (pathname.endsWith('/branch_protections') && method === 'POST') {
       // What came before Forgejo has the rule again.
-      const refused = await on.putBack?.();
+      const refused = await on.putBack?.(JSON.parse(sent));
       if (refused) return answer(refused);
       did.push('put back');
-      writeFileSync(kept, '');
-      return answer(201, {});
+      writeFileSync(kept, sent);
+      return answer(201, JSON.parse(sent));
     }
     throw new Error(`nothing to say of ${method} ${pathname}`);
   };
@@ -92,7 +98,13 @@ function site() {
       return false;
     }
   };
-  return { forgejo, source, content, get, did, on, old, deleted, force, isKept: () => existsSync(kept) };
+  // Forgejo's repositories out of Git's reach, and back.
+  const away = (name) => {
+    const at = join(forgejo, 'org', `${name}.git`);
+    renameSync(at, `${at}.away`);
+    return () => renameSync(`${at}.away`, at);
+  };
+  return { forgejo, source, content, get, did, on, old, deleted, force, away, ruleNow, setRule: (rule) => (rule === null ? rmSync(kept) : writeFileSync(kept, JSON.stringify(rule))), isKept: () => existsSync(kept) };
 }
 
 const parts = () => {
@@ -100,6 +112,13 @@ const parts = () => {
   return { work: join(folder, 'work'), holds: join(folder, 'holds'), shared: purgeControl(join(folder, 'purge-control')) };
 };
 const givenOf = ({ forgejo, get }, { work, holds }, more = {}) => ({ forgejo, repository: 'org/source', token: 't', work, holds, get, sleep: async () => {}, warn: () => {}, ...more });
+// The builds of a site, built last by the version `version` as that started, and not since where `since` is false.
+const builtBy = ({ work }, { version = '9.9.9', since = true } = {}) => {
+  const control = buildControl(join(work, '..', 'control'));
+  control.noteStart(60_000, version);
+  control.writeRecord({ at: new Date(Date.now() + (since ? 1000 : -60_000)).toISOString(), outcome: 'live' });
+  return control;
+};
 const anew = (shared) => progressOf(shared, { id: REQUEST.id, request: REQUEST, steps: [] });
 const purged = (one) => {
   const fresh = cloned(one.source.bare);
@@ -242,7 +261,7 @@ describe('a purge stopped while the rule was lifted', () => {
     one.on = {};
     assert.equal(one.isKept(), false, 'the rule is left lifted');
   };
-  const mend = (one, { shared, ...rest }) => mendAfterStop({ ...givenOf(one, rest), get: (url, options) => one.get(url, options) })(shared.progress());
+  const mend = (one, { shared, ...rest }) => mainKept({ ...givenOf(one, rest), control: builtBy(rest), get: (url, options) => one.get(url, options) })(shared.progress() && progressOf(shared, shared.progress()));
 
   for (const [moment, what] of [['lift', 'before its push'], ['put back', 'after its push']]) {
     test(`${what}, has the rule put back as its program starts, and main brought back from an older commit pushed over it`, async () => {
@@ -263,26 +282,239 @@ describe('a purge stopped while the rule was lifted', () => {
       assert.equal(purged(one).settings, 'new');
     });
   }
+});
 
-  test('has the rule put back as the program starts, where no purge is at hand', async () => {
+describe('a purge\'s push, where Forgejo answers late, with an error or not at all', () => {
+  // Forgejo's source is out of reach from when the rule is put back, until it has been waited for
+  // `waits` times, or for good.
+  const outOfReach = (one, waits = Infinity) => {
+    let back = null;
+    let waited = 0;
+    one.on.putBack = () => {
+      delete one.on.putBack;
+      back = one.away('source');
+    };
+    const returns = () => {
+      back?.();
+      back = null;
+    };
+    return { returns, sleep: async () => {
+      if (back !== null && (waited += 1) >= waits) returns();
+    } };
+  };
+
+  test('is told as made once it is, though Forgejo does not say for a while where main stands', async () => {
     const one = site();
-    const both = parts();
-    rmSync(join(one.source.bare, 'kept'));
-    await mend(one, both);
-    assert.equal(one.isKept(), true);
-    assert.equal(purged(one).head, one.deleted, 'and main left as it stands');
+    const { shared, ...rest } = parts();
+    const { sleep } = outOfReach(one, 3);
+    await forgejoPurge(givenOf(one, rest, { sleep }))(REQUEST, anew(shared));
+    assert.equal(purged(one).entry, false);
+    assert.deepEqual(shared.progress().steps, ['planned', 'source', 'content', 'collected', 'archives', 'log']);
+    assert.equal(isUnfinished({ ...shared.progress(), steps: [] }), false, 'and nothing is left of the lifting');
   });
 
-  test('waits for a Forgejo that does not answer yet, as after the machine started', async () => {
+  test('is noted as soon as it has ended, before anything else is asked, so that nothing Forgejo answers after can have it told as not made', async () => {
     const one = site();
-    const { work, holds } = parts();
-    rmSync(join(one.source.bare, 'kept'));
-    let asked = 0;
-    await mendAfterStop({ ...givenOf(one, { work, holds }), get: async (url, options) => {
-      asked += 1;
-      if (asked < 5) throw new TypeError('fetch failed');
-      return one.get(url, options);
-    } })(null);
-    assert.equal(one.isKept(), true);
+    const { shared, ...rest } = parts();
+    const { sleep, returns } = outOfReach(one);
+    await assert.rejects(forgejoPurge(givenOf(one, rest, { sleep }))(REQUEST, anew(shared)));
+    assert.ok(shared.progress().steps.includes('source'));
+    returns();
+    await forgejoPurge(givenOf(one, rest))(REQUEST, progressOf(shared, shared.progress()));
+    assert.equal(purged(one).entry, false);
+    assert.equal(shared.progress().steps.at(-1), 'log', 'finished from there');
+  });
+
+  test('keeps the purge to be finished where its push failed and Forgejo never says whether it was made, and finishes it either way', async () => {
+    for (const made of [false, true]) {
+      const one = site();
+      const { shared, ...rest } = parts();
+      const folder = join(rest.work, REQUEST.id);
+      const { sleep, returns } = outOfReach(one);
+      // A push whose answer is lost, once Forgejo has taken it, or before.
+      const hook = join(one.source.bare, 'hooks', made ? 'post-receive' : 'update');
+      writeFileSync(hook, made ? '#!/bin/sh\nkill -9 $(ps -o ppid= -p $PPID)\n' : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      await assert.rejects(forgejoPurge(givenOf(one, rest, { sleep }))(REQUEST, anew(shared)));
+      assert.deepEqual(shared.progress().steps, ['planned']);
+      assert.equal(isUnfinished(shared.progress()), true, 'told as unfinished, not as failed');
+      assert.ok(existsSync(join(folder, 'content.git')), 'with its clones');
+      rmSync(hook);
+      returns();
+      assert.equal(purged(one).entry, !made);
+      await forgejoPurge(givenOf(one, rest))(REQUEST, progressOf(shared, shared.progress()));
+      assert.equal(purged(one).entry, false);
+      assert.equal(purged(one).settings, 'new');
+      assert.equal(shared.progress().steps.at(-1), 'log');
+    }
+  });
+
+  test('lets the saves go after some minutes, whatever it still waits for', async () => {
+    const { holds } = parts();
+    let go;
+    const said = [];
+    const held = heldWhile(holds, () => new Promise((end) => { go = end; }), { atMost: 60, warn: (line) => said.push(line) });
+    assert.equal(savesHeldIn(holds), true);
+    await new Promise((end) => setTimeout(end, 700));
+    assert.equal(savesHeldIn(holds), false);
+    assert.equal(said.length, 1);
+    go('done');
+    assert.equal(await held, 'done');
+  });
+
+  for (const [how, answer] of [['refuses the rule', () => 403], ['takes the question and never answers', () => new Promise(() => {})]]) {
+    test(`gives up on the rule after some minutes where Forgejo ${how}, the purge unfinished, and it is put back and the purge finished once Forgejo takes it`, async () => {
+      const one = site();
+      const { shared, ...rest } = parts();
+      one.on.putBack = answer;
+      let time = Date.now();
+      const said = [];
+      // Each wait passes at once, and so does the time an ask is given.
+      const given = givenOf(one, rest, { now: () => time, sleep: async (ms) => void (time += ms), askWithin: 5, warn: (line) => said.push(line) });
+      await assert.rejects(forgejoPurge(given)(REQUEST, anew(shared)), /rule/);
+      assert.ok(time - Date.now() < 30 * 60_000);
+      assert.ok(said.length > 0 && said.length < 20);
+      assert.equal(isUnfinished(shared.progress()), true);
+      assert.deepEqual(readdirSync(rest.holds), []);
+
+      const keeps = mainKept({ ...given, control: builtBy(rest) });
+      await assert.rejects(keeps(progressOf(shared, shared.progress())), /rule/);
+      delete one.on.putBack;
+      assert.equal(one.force(), true, 'by whoever may write, as long as Forgejo does not take the rule');
+      await keeps(progressOf(shared, shared.progress()));
+      assert.equal(one.isKept(), true);
+      assert.deepEqual({ settings: purged(one).settings, entry: purged(one).entry }, { settings: 'new', entry: false });
+      await forgejoPurge(givenOf(one, rest))(REQUEST, progressOf(shared, shared.progress()));
+      assert.equal(shared.progress().steps.at(-1), 'log');
+    });
+  }
+
+  test('ends a push Forgejo never answers, and says so', async () => {
+    const one = site();
+    const { git } = cloneOf(one.source.bare);
+    writeFileSync(join(one.source.bare, 'hooks', 'update'), '#!/bin/sh\nsleep 5\n', { mode: 0o755 });
+    await git(['fetch', '--quiet', 'origin', 'main']);
+    const from = Date.now();
+    await assert.rejects(git(['push', '--quiet', 'origin', 'FETCH_HEAD:refs/heads/other'], { within: 200 }), /push.*0\.2 s/);
+    assert.ok(Date.now() - from < 3000);
+  });
+});
+
+describe('the rule of main that stands as a purge comes', () => {
+  const THEIRS = { rule_name: 'main', enable_push: true, enable_push_whitelist: true, push_whitelist_usernames: ['ebba', 'konzilo'], protected_file_patterns: 'settings.json', required_approvals: 1 };
+
+  test('is put back as it was, where whoever runs the server made it', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    one.setRule({ branch_name: 'main', ...THEIRS, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' });
+    await forgejoPurge(givenOf(one, rest))(REQUEST, anew(shared));
+    assert.deepEqual(one.ruleNow(), THEIRS);
+  });
+
+  test('gives way to the seed\'s where Forgejo no longer takes it as it was, as where it names somebody who has gone', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    one.setRule(THEIRS);
+    one.on.putBack = (sent) => (sent.enable_push_whitelist ? 422 : null);
+    await forgejoPurge(givenOf(one, rest))(REQUEST, anew(shared));
+    assert.deepEqual(one.ruleNow(), { rule_name: 'main', enable_push: true, enable_push_whitelist: false });
+  });
+
+  test('is made by no purge where none stood, as before an update has passed', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    one.setRule(null);
+    await forgejoPurge(givenOf(one, rest))(REQUEST, anew(shared));
+    assert.equal(purged(one).entry, false);
+    assert.equal(one.isKept(), false);
+    assert.deepEqual(one.did, []);
+  });
+
+  test('refuses the purge at once, by its name, where it is another that holds for main too, by a pattern', async () => {
+    const one = site();
+    const { shared, ...rest } = parts();
+    one.on.otherRule = 'ma*';
+    await assert.rejects(forgejoPurge(givenOf(one, rest))(REQUEST, anew(shared)), (error) => error.reason === 'protected' && /ma\*/.test(error.message));
+    assert.deepEqual(one.did, ['lift', 'put back'], 'once');
+    assert.equal(purged(one).head, one.deleted);
+    assert.equal(isUnfinished(shared.progress()), false);
+  });
+});
+
+describe('the rule of main, which the purge\'s program makes once an update has passed', () => {
+  const VERSION = '9.9.9';
+  const AFTER = 10 * 60_000;
+  // A site that an earlier version ran, whose main has no rule, and what the program sees to between
+  // purges, looked at after `ms`.
+  const looked = (control, one, both) => {
+    let time = Date.now();
+    const keeps = mainKept({ ...givenOf(one, both), control, version: VERSION, now: () => time });
+    return async (ms = 0) => {
+      time += ms;
+      await keeps(null);
+      return one.isKept();
+    };
+  };
+  const unruled = () => {
+    const one = site();
+    one.setRule(null);
+    return { one, both: parts() };
+  };
+
+  test('is made ten minutes after no update claims the builds and this version has built the site, and not before', async () => {
+    const { one, both } = unruled();
+    const control = builtBy(both, { version: VERSION });
+    const claim = control.beginUpdate();
+    const look = looked(control, one, both);
+    assert.equal(await look(), false);
+    assert.equal(await look(60 * 60_000), false, 'however long the update takes');
+    claim.release();
+    assert.equal(await look(), false);
+    assert.equal(await look(AFTER - 1000), false);
+    assert.equal(await look(1000), true);
+  });
+
+  test('waits anew where an update claims the builds again meanwhile', async () => {
+    const { one, both } = unruled();
+    const control = builtBy(both, { version: VERSION });
+    const look = looked(control, one, both);
+    assert.equal(await look(), false);
+    const claim = control.beginUpdate();
+    assert.equal(await look(AFTER), false);
+    claim.release();
+    assert.equal(await look(), false);
+    assert.equal(await look(AFTER), true);
+  });
+
+  for (const [how, given] of [['another version was the last to start building', { version: '9.9.8' }], ['this version has not built it yet, as where its update was stopped', { version: VERSION, since: false }]]) {
+    test(`is not made where ${how}`, async () => {
+      const { one, both } = unruled();
+      const look = looked(builtBy(both, given), one, both);
+      await look();
+      assert.equal(await look(24 * AFTER), false);
+      builtBy(both, { version: VERSION });
+      await look();
+      assert.equal(await look(AFTER), true, 'and is once it has');
+    });
+  }
+
+  test('is asked for again where Forgejo does not take it', async () => {
+    const { one, both } = unruled();
+    const look = looked(builtBy(both, { version: VERSION }), one, both);
+    await look();
+    one.on.putBack = () => 500;
+    await assert.rejects(look(AFTER));
+    delete one.on.putBack;
+    assert.equal(await look(), true);
+  });
+
+  test('leaves one that stands as it is, and does not look again once it has seen one', async () => {
+    const one = site();
+    const both = parts();
+    const look = looked(builtBy(both, { version: VERSION }), one, both);
+    await look();
+    assert.equal(await look(AFTER), true);
+    one.setRule(null);
+    assert.equal(await look(AFTER), false, 'whoever runs the server took it away since');
+    assert.deepEqual(one.did, []);
   });
 });

@@ -79,6 +79,10 @@ test('keeps of a site whose data a backup takes the place of the purge asked for
     control.writeProgress({ id: 'p1', request: ASKED, steps: ['planned', 'source'], planned: {} });
   }), each(ASKED), 'one that is unfinished');
   assert.deepEqual(left((control) => {
+    control.writePurgeState({ id: 'p1', state: 'unfinished' });
+    control.writeProgress({ id: 'p1', request: ASKED, steps: ['planned'], planned: {}, lifting: { rule: null } });
+  }), each(ASKED), 'one of which it is not known whether it pushed the source');
+  assert.deepEqual(left((control) => {
     control.askPurge(ASKED);
     control.takeUpPurge();
     control.writePurgeState({ id: 'p1', state: 'done' });

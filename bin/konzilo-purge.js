@@ -22,7 +22,8 @@ import { purgesRecord } from '../src/backup/purges.js';
 import { buildControl } from '../src/build/record.js';
 import { heldIn, makeAgain, sayMadeAgain } from '../src/purge/again.js';
 import { isPurgeId, purgeControl } from '../src/purge/control.js';
-import { forgejoPurge, forgejoSearch, mendAfterStop } from '../src/purge/forgejo.js';
+import { forgejoPurge, forgejoSearch, mainKept } from '../src/purge/forgejo.js';
+import { patiently } from '../src/purge/lifted.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 
 const { forgejo: FORGEJO, secrets, work } = arrangement();
@@ -31,7 +32,8 @@ const { KONZILO_REPOSITORY: repository } = process.env;
 if (process.argv[2] === 'again') {
   const token = readFileSync('/state/instance-token', 'utf8').trim();
   const record = purgesRecord(await text(process.stdin));
-  const made = await makeAgain({ record, held: heldIn({ forgejo: FORGEJO, repository, token }), purge: forgejoPurge({ forgejo: FORGEJO, repository, token, work, again: true }) });
+  const held = heldIn({ forgejo: FORGEJO, repository, token });
+  const made = await makeAgain({ record, held: () => patiently(held, (ms) => new Promise((go) => setTimeout(go, ms))), purge: forgejoPurge({ forgejo: FORGEJO, repository, token, work, again: true }) });
   sayMadeAgain('/purge-control', made);
   const shown = ({ at, by, request }) => ({ at, by, ...(request.path ? { path: request.path } : { passage: true }) });
   process.stdout.write(`${JSON.stringify({ made: made.made.map(shown), found: made.found.map(shown) })}\n`);
@@ -61,7 +63,7 @@ await purgeOnRequest({
   control,
   purgeControl: purgeControl('/purge-control'),
   purge: forgejoPurge({ forgejo: FORGEJO, repository, token, work, holds: HOLDS, control }),
-  mend: mendAfterStop({ forgejo: FORGEJO, repository, token, work, holds: HOLDS }),
+  seeTo: mainKept({ forgejo: FORGEJO, repository, token, work, holds: HOLDS, control }),
   search: forgejoSearch({ forgejo: FORGEJO, repository, token, work }),
   made: handOver,
   going: () => !stopping,

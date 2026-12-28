@@ -7,13 +7,14 @@
 // starts again from what is there now, and nothing of that save is lost. The source is pushed
 // first, with the record; what each push is to be is said before it, and each push once it is
 // made, so that a purge stopped after the first is finished from where it was (pushContent()).
+// Where Forgejo does not answer before the first, nothing is changed, and the purge ends as not made.
 //
 // It works on two clones it is handed, each a bare repository whose `origin` is Forgejo's.
 
 import { IDENTITY } from '../build/repositories.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { MAIN } from '../source-branches.js';
-import { NO_RULE, originHead, pushSource } from './lifted.js';
+import { NO_RULE, originHead, OtherRule, patiently, pushSource } from './lifted.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord, recordFile } from './record.js';
 import { rewriteHistory } from './rewrite.js';
 
@@ -22,13 +23,17 @@ export const BRANCH = MAIN;
 const TRIES = 4;
 // Blobs are read this many at a time.
 const BATCH = 500;
+// How long Forgejo is given to hand over a repository, and to take the content repository, whose files
+// are many.
+const HANDED_WITHIN = 30 * 60_000;
 
 // Why a purge is not made: `not-deleted`, the entry is in the source as it stands; `not-found`,
-// no commit of either history holds what is to go; and `current`, a passage is in the current
-// version of the files `paths` names.
+// no commit of either history holds what is to go; `current`, a passage is in the current version of
+// the files `paths` names; and `protected`, a rule in Forgejo that whoever runs the server has made, which
+// `why` names, lets nobody change the history.
 export class PurgeRefusal extends Error {
-  constructor(reason, { paths = null } = {}) {
-    super(`the purge is refused: ${reason}`);
+  constructor(reason, { paths = null, why = null } = {}) {
+    super(`the purge is refused: ${reason}${why === null ? '' : `, since ${why}`}`);
     this.reason = reason;
     if (paths) this.paths = paths;
   }
@@ -55,7 +60,7 @@ export async function blobsOf(git, shas) {
 // What Git wrote, as text, by `git` as gitRunner() gives it.
 export const gitText = async (git, args, options) => (await git(args, options)).toString('utf8');
 // No tag comes with the branches, since Git would read one before a branch of the same name.
-const fetchAll = (git) => git(['fetch', '--quiet', '--force', '--prune', '--no-tags', 'origin', '+refs/heads/*:refs/heads/*']);
+const fetchAll = (git) => git(['fetch', '--quiet', '--force', '--prune', '--no-tags', 'origin', '+refs/heads/*:refs/heads/*'], { within: HANDED_WITHIN });
 const headOf = async (git, ref) => {
   try {
     return (await gitText(git, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`])).trim();
@@ -151,33 +156,20 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
   return { before, source: rewritten, contentHead, noteCommit, record: noted, renamed, planned, outcome };
 }
 
-// Whether the source was pushed as `planned` said it would be, by a purge stopped before it said
-// so: the record's branch stands where the purge was to put it, which only the instance's account
-// writes, and no purge but this one could have.
-export async function pushedAlready(source, planned) {
-  return planned?.after?.record != null && await originHead(source.git, PURGES_BRANCH) === planned.after.record;
-}
-
 // Pushes the content repository's history as a purge rewrote it, `after`, over `before`, as it read
-// it, with a lease on it, again where a push fails, `tries` times at most, after a wait longer each
-// time, by `sleep(ms)`: the push of a purge that runs, and of one finished after it stopped, whose
+// it, with a lease on it, again where a push fails, for half a minute in all, after a wait twice as long
+// each time, by `sleep(ms)`: the push of a purge that runs, and of one finished after it stopped, whose
 // clone holds `after` still. One that a run before made already is done. Throws where it cannot
 // be made, as where the repository stands elsewhere, which nothing but a build writes, and builds
 // are held back until the purge is done.
-export async function pushContent({ content, before, after, tries = TRIES, sleep = wait }) {
+export async function pushContent({ content, before, after, sleep = wait }) {
   if (after === null || after === before) return;
-  for (let pushed = 1; ; pushed += 1) {
-    try {
-      const stands = await originHead(content.git, BRANCH);
-      if (stands === after) return;
-      if (stands !== before) throw new Error(`the content repository stands at ${stands}, not where the purge read it`);
-      await content.git(['push', '--quiet', 'origin', `--force-with-lease=refs/heads/${BRANCH}:${before}`, `${after}:refs/heads/${BRANCH}`]);
-      return;
-    } catch (error) {
-      if (pushed >= tries) throw error;
-      await sleep(1000 * pushed);
-    }
-  }
+  await patiently(async () => {
+    const stands = await originHead(content.git, BRANCH);
+    if (stands === after) return;
+    if (stands !== before) throw new Error(`the content repository stands at ${stands}, not where the purge read it`);
+    await content.git(['push', '--quiet', 'origin', `--force-with-lease=refs/heads/${BRANCH}:${before}`, `${after}:refs/heads/${BRANCH}`], { within: HANDED_WITHIN });
+  }, sleep);
 }
 
 // Purges what `plan` says from both repositories' histories, as `by`, { login, name }, at `at`.
@@ -194,7 +186,8 @@ export async function pushContent({ content, before, after, tries = TRIES, sleep
 // source, content, record }, the source commits that held nothing but what went, `dropped`, and
 // each source commit whose identity changed, by its new one, or null where it went, `renamed`; with
 // `lifting`, `source` and `settled` as pushSource() calls it (lifted.js), and with `content` once the
-// content is pushed. `rule`: what lifts Forgejo's rule of `main` for the push, as ruleOfMain() gives
+// content is pushed. The content repository is read as the source is, and a purge that cannot read it is
+// not made: the seed makes it, so that it is there, though it holds nothing before the first build. `rule`: what lifts Forgejo's rule of `main` for the push, as ruleOfMain() gives
 // it, or none where the repository has no such rule. Gives { source: {
 // before, after, renamed, gone, dropped }, content: { before, after }, record, outcome }, `gone`
 // the source commits that are no more, and `dropped` those of them that held nothing else.
@@ -202,7 +195,7 @@ export async function pushContent({ content, before, after, tries = TRIES, sleep
 export async function purgeHistories({ source, content, by, at, pushedBy, plan, tries = TRIES, sleep = wait, noted = async () => {}, rule = NO_RULE }) {
   for (let tried = 1; ; tried += 1) {
     await fetchAll(source.git);
-    await fetchAll(content.git).catch(() => {});
+    await fetchAll(content.git);
     const made = await attempt({ source, content, by, at, pushedBy, plan });
     const { before } = made;
     const after = { source: made.source.head, content: made.contentHead, record: made.noteCommit };
@@ -213,12 +206,13 @@ export async function purgeHistories({ source, content, by, at, pushedBy, plan, 
       renamed: made.renamed,
       outcome: made.outcome,
     });
-    const { pushed, failure } = await pushSource({ git: source.git, before, after, rule, noted });
+    const { pushed, failure } = await pushSource({ git: source.git, before, after, rule, noted, sleep });
     if (!pushed) {
+      if (failure instanceof OtherRule) throw new PurgeRefusal('protected', { why: failure.message });
       if (tried >= tries) throw failure ?? new Error('a save came first each time the purge was to be pushed');
       continue;
     }
-    await pushContent({ content, before: before.content, after: made.contentHead, tries, sleep });
+    await pushContent({ content, before: before.content, after: made.contentHead, sleep });
     await noted('content');
     return {
       source: { before: before.source, after: made.source.head, renamed: made.source.renamed, gone: [...made.source.renamed.keys()].filter((commit) => made.source.renamed.get(commit) !== commit), dropped: [...made.source.gone] },

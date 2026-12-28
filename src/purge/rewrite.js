@@ -33,17 +33,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Git in `folder`, with `environment`, as a purge runs it, its arguments in one array and what it
-// is fed as `input`: run(args, { input }) gives what it wrote, as bytes, or throws with what it
-// said.
+// is fed as `input`: run(args, { input, within }) gives what it wrote, as bytes, or throws with what it
+// said, or that it did not end `within` so many ms, as where Forgejo never answers it.
 export function gitRunner(folder, environment) {
-  return (args, { input = null } = {}) => new Promise((resolve, reject) => {
+  return (args, { input = null, within = null } = {}) => new Promise((resolve, reject) => {
     const child = spawn('git', args, { cwd: folder, env: environment, stdio: ['pipe', 'pipe', 'pipe'] });
+    const late = within === null ? null : setTimeout(() => {
+      // Asked first, since Git then ends what it has started itself.
+      child.kill('SIGTERM');
+      setTimeout(() => child.kill('SIGKILL'), 5000).unref();
+      reject(new Error(`git ${args[0]}: did not end within ${within / 1000} s`));
+    }, within);
     const out = [];
     const said = [];
     child.stdout.on('data', (piece) => out.push(piece));
     child.stderr.on('data', (piece) => said.push(piece));
-    child.on('error', reject);
+    child.on('error', (error) => {
+      clearTimeout(late);
+      reject(error);
+    });
     child.on('close', (code) => {
+      clearTimeout(late);
       if (code === 0) resolve(Buffer.concat(out));
       else reject(Object.assign(new Error(`git ${args[0]}: ${Buffer.concat(said).toString('utf8').trim() || `exit ${code}`}`), { code }));
     });

@@ -10,7 +10,7 @@ import { backup, DatabaseSync } from 'node:sqlite';
 
 import { HOLDER, holderOf } from '../backup/marks.js';
 import { buildControl } from '../build/record.js';
-import { purgeControl } from '../purge/control.js';
+import { isUnfinished, purgeControl } from '../purge/control.js';
 
 // How a purge stands, in the folder the service and the purge's program share, where it holds an
 // export back: { standing: 'waits' | 'runs' | 'unfinished', what }, `what` the entry's path or `a
@@ -25,7 +25,7 @@ export function purgeStanding(folder) {
   const snapshot = JSON.stringify({ request, state, progress });
   const ran = JSON.stringify({ state, progress });
   const what = (asked) => (typeof asked?.path === 'string' ? asked.path : 'a passage');
-  if (progress?.steps?.includes('source')) return { standing: 'unfinished', what: what(progress.request), snapshot, ran };
+  if (isUnfinished(progress)) return { standing: 'unfinished', what: what(progress.request), snapshot, ran };
   if (state?.state === 'running') return { standing: 'runs', what: what(request ?? progress?.request), snapshot, ran };
   if (request !== null) return { standing: 'waits', what: what(request), snapshot, ran };
   return { standing: null, snapshot, ran };
