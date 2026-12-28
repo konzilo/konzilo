@@ -2,12 +2,14 @@
 // content folder, and what comes back to the pane.
 
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs, { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
+import { promisify } from 'node:util';
 
 import { parse } from 'yaml';
 
@@ -22,6 +24,7 @@ import { gitSource } from '../src/preview/source.js';
 import { siteDescription } from '../src/site-description.js';
 import { sharp, shortHash } from './lib/images.js';
 import { namedImages, run, sourcePost, written } from './lib/intake.js';
+import { pushedSource } from './lib/pushed-source.js';
 
 const site = {
   language: 'en_GB',
@@ -1525,33 +1528,39 @@ describe('the site\'s design', () => {
 });
 
 describe('the source, as Git gives it', () => {
-  // `fetched(args)`: what a command does to the checkout, as Git LFS's fetch puts objects in its
-  // store. `says(args)`: what Git says, where it is another than a commit. `get`: what asks Forgejo.
-  const made = ({ fails = () => false, moment = { now: 0 }, fetched = () => {}, says = () => undefined, get } = {}) => {
+  const REMOTE = 'http://forgejo:3000/a/source.git';
+  // A repository that stands in for Forgejo's, with `files`, and the source that reads it by Git itself;
+  // Git LFS, which need not be on this computer, is stood in for: `fetched(args, folder)` is what a
+  // fetch of its puts in the checkout's store. `get`: what asks Forgejo. `save(files)` saves there, and
+  // `commit` is the first save.
+  const made = ({ files = [['settings.json', '{}\n']], fails = () => false, moment = { now: 0 }, fetched = () => {}, get } = {}) => {
     const calls = [];
-    const folder = makeFolder();
+    const at = makeFolder();
+    const save = pushedSource(join(at, 'forgejo.git'));
+    const commit = save(files);
+    const folder = join(at, 'source');
     const source = gitSource({
-      remote: 'http://forgejo:3000/a/source.git',
+      remote: REMOTE,
       user: 'preview-reader',
       token: 'a-token',
       folder,
-      home: join(folder, '.home'),
+      home: join(at, 'home'),
       now: () => moment.now,
       warn: () => {},
       get,
       command: async (command, args, options) => {
         calls.push({ command, args, options });
-        if (args[0] === 'init') mkdirSync(join(folder, '.git'));
         if (fails(args)) throw new Error(`${args[0]} failed`);
+        if (args[0] !== 'lfs') return promisify(execFile)(command, args.map((arg) => (arg === REMOTE ? `file://${at}/forgejo.git` : arg)), options);
         fetched(args, folder);
-        return { stdout: says(args) ?? 'a-commit\n' };
+        return { stdout: '' };
       },
     });
-    return { source, calls, folder };
+    return { source, calls, save, commit, folder };
   };
 
   test('never writes its credential where Git keeps settings, or names it on a command line', async () => {
-    const { source, calls } = made();
+    const { source, calls, commit } = made();
     await source.refresh();
     for (const { args, options } of calls) {
       assert.doesNotMatch(args.join(' '), /a-token/);
@@ -1560,7 +1569,7 @@ describe('the source, as Git gives it', () => {
       assert.equal(options.env.GIT_TERMINAL_PROMPT, '0');
     }
     assert.ok(calls.some(({ args }) => args.join(' ') === 'remote add origin http://forgejo:3000/a/source.git'));
-    assert.equal(source.head(), 'a-commit');
+    assert.equal(source.head(), commit);
   });
 
   test('asks seldom, while a draft\'s runs come often', async () => {
@@ -1580,13 +1589,7 @@ describe('the source, as Git gives it', () => {
   // brought up to date a moment before that commit is not too old by the clock, and lacks it.
   test('is asked anew for an image a draft names that the checkout does not hold, however lately it was asked', async () => {
     const moment = { now: 0 };
-    let uploaded = false;
-    const fetched = (args, folder) => {
-      if (args[0] !== 'reset' || !uploaded) return;
-      mkdirSync(join(folder, 'media'), { recursive: true });
-      writeFileSync(join(folder, 'media/new-one.webp'), 'bytes');
-    };
-    const { source, calls } = made({ moment, fetched });
+    const { source, calls, save } = made({ moment });
     const preview = previewRunner({
       site: { ...site, types: { post: { ...site.types.post, elements: ['paragraph', 'image'] } } },
       content: makeFolder(),
@@ -1598,7 +1601,7 @@ describe('the source, as Git gives it', () => {
       source,
     });
     await preview.take({ path: 'pages/one.md', fields: { title: 'One', status: 'published', body: 'Words.' } });
-    uploaded = true;
+    save([['media/new-one.webp', 'bytes']]);
     moment.now = 400;
     const shown = await preview.take({ path: 'pages/one.md', fields: { title: 'One', status: 'published', body: '![A](/media/new-one.webp)' } });
     assert.deepEqual(shown.refusals, []);
@@ -1607,12 +1610,12 @@ describe('the source, as Git gives it', () => {
 
   test('goes on with what it has when Forgejo does not answer, and asks again', async () => {
     let down = false;
-    const { source, calls } = made({ fails: (args) => down && args[0] === 'fetch' });
+    const { source, calls, commit } = made({ fails: (args) => down && args[0] === 'fetch' });
     await source.refresh();
     down = true;
     await source.refresh();
     await source.refresh();
-    assert.equal(source.head(), 'a-commit');
+    assert.equal(source.head(), commit);
     assert.ok(calls.filter(({ args }) => args[0] === 'fetch').length >= 1);
   });
 
@@ -1623,26 +1626,19 @@ describe('the source, as Git gives it', () => {
 
   test('fetches no document\'s original as it is brought up to date, and an image\'s object where Forgejo has it', async () => {
     const pointer = (digit) => `version https://git-lfs.github.com/spec/v1\noid sha256:${digit.repeat(64)}\nsize 1234\n`;
-    const files = { 'documents/annual-0123456789.pdf': pointer('a'), 'media/photo.webp': pointer('b') };
+    const files = [['documents/annual-0123456789.pdf', pointer('a')], ['media/photo.webp', pointer('b')]];
     const asked = [];
     const get = async (address, { body }) => {
       asked.push([address, JSON.parse(body).objects]);
       return Response.json({ objects: JSON.parse(body).objects.map((object) => ({ ...object, actions: { download: {} } })) });
     };
     const { source, calls } = made({
+      files,
       get,
-      says: (args) => (args[0] === 'ls-tree' ? Object.keys(files).map((path) => `100644 blob ${'0'.repeat(40)} 130\t${path}\0`).join('') : undefined),
       fetched: (args, folder) => {
-        if (args[0] === 'reset') {
-          for (const [path, contents] of Object.entries(files)) {
-            mkdirSync(dirname(join(folder, path)), { recursive: true });
-            writeFileSync(join(folder, path), contents);
-          }
-        }
-        if (args[0] === 'lfs' && args[1] === 'fetch') {
-          mkdirSync(join(folder, '.git/lfs/objects/bb/bb'), { recursive: true });
-          writeFileSync(join(folder, '.git/lfs/objects/bb/bb', 'b'.repeat(64)), 'the photo');
-        }
+        if (args[1] !== 'fetch') return;
+        mkdirSync(join(folder, '.git/lfs/objects/bb/bb'), { recursive: true });
+        writeFileSync(join(folder, '.git/lfs/objects/bb/bb', 'b'.repeat(64)), 'the photo');
       },
     });
     await source.refresh();
@@ -1656,17 +1652,15 @@ describe('the source, as Git gives it', () => {
     const pathOf = (name) => `documents/${name}-0123456789.pdf`;
     const objectOf = (oid) => `.git/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}`;
     const fetched = (args, folder) => {
-      if (args[0] !== 'lfs' || args[1] !== 'fetch') return;
+      if (args[1] !== 'fetch') return;
       for (const path of args[2].slice('--include='.length).split(',')) {
         const oid = oids[/documents\/(\w+)-/.exec(path)[1]];
         mkdirSync(dirname(join(folder, objectOf(oid))), { recursive: true });
         writeFileSync(join(folder, objectOf(oid)), '%PDF-1.7\n');
       }
     };
-    const { source, calls, folder } = made({ fetched });
+    const { source, calls, folder } = made({ files: Object.entries(oids).map(([name, oid]) => [pathOf(name), `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 1234\n`]), fetched });
     await source.refresh();
-    mkdirSync(join(folder, 'documents'));
-    for (const [name, oid] of Object.entries(oids)) writeFileSync(join(folder, pathOf(name)), `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 1234\n`);
     mkdirSync(dirname(join(folder, objectOf(oids.other))), { recursive: true });
     writeFileSync(join(folder, objectOf(oids.other)), '%PDF-1.7\n');
     const fetches = () => calls.filter(({ args }) => args[0] === 'lfs' && args[1] === 'fetch').map(({ args }) => args.join(' '));
@@ -1679,7 +1673,7 @@ describe('the source, as Git gives it', () => {
 
   test('reads the checkout, with originals apart, and nothing of Git\'s', async () => {
     const { source, folder } = made();
-    mkdirSync(join(folder, 'pages'));
+    mkdirSync(join(folder, 'pages'), { recursive: true });
     mkdirSync(join(folder, 'media'));
     writeFileSync(join(folder, 'pages/a.md'), 'a page');
     writeFileSync(join(folder, 'settings.json'), '{}');

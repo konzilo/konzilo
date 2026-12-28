@@ -15,7 +15,7 @@ import { readDatasets } from '../src/intake/datasets.js';
 import { reader } from '../src/intake/reader.js';
 import { sha256 } from '../src/intake/source.js';
 import { siteDescription } from '../src/site-description.js';
-import { named as refusalOf, say } from '../src/intake/words.js';
+import { named as refusalOf, say, sayInFull } from '../src/intake/words.js';
 import { namedImages, run, sourcePost } from './lib/intake.js';
 
 const site = Object.freeze({
@@ -210,7 +210,7 @@ const unnamed = pushed(null);
 
 // A run in which the checkout says `name`, with its values, of one file: `kind`, refusals or warnings.
 const AMISS = 'articles/a file';
-const ofCheckout = (kind, name, values) => run({}, site, { amiss: { refusals: [], warnings: [], [kind]: [{ path: AMISS, reason: say(name, values) }] } });
+const ofCheckout = (kind, name, values) => run({}, site, { amiss: { refusals: [], warnings: [], [kind]: [{ path: AMISS, reason: sayInFull(name, values) }] } });
 
 const cases = {
   'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
