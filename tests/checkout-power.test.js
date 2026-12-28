@@ -214,8 +214,9 @@ test('Git has the disk keep what it writes, in every command run there', async (
     writeFileSync(told, '');
     await program().refresh();
     const events = readFileSync(told, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
-    // The repository itself is another's, on this computer: what serves it a fetch writes nothing.
-    const commands = events.filter(({ event, argv }) => event === 'start' && !/upload-pack|pack-objects/.test(argv.join(' ')));
+    // The repository itself is another's, on this computer: what serves it a fetch writes nothing. Nor does
+    // `git lfs`, which only starts Git LFS, and is told its settings in newer versions of Git alone.
+    const commands = events.filter(({ event, argv }) => event === 'start' && argv[1] !== 'lfs' && !/upload-pack|pack-objects/.test(argv.join(' ')));
     assert.ok(commands.length > 10);
     for (const { sid, argv } of commands) {
       const settings = Object.fromEntries(events.filter((one) => one.event === 'def_param' && one.sid === sid).map(({ param, value }) => [param, value]));
