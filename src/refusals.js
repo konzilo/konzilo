@@ -9,7 +9,8 @@
 // catalogues: it carries its texts with it, `texts`, the three parts as the site or its package
 // declares them, { short, what, how }, each one text or texts by language, and is shown by them,
 // the language's own or else the source language's, its one sentence what is wrong and then what
-// to do. So whoever shows a refusal needs nothing of the site's but the refusal.
+// to do. So whoever shows a refusal needs nothing of the site's but the refusal. What another version
+// of Konzilo may read carries the texts of the catalogues' own reasons so too (carryingWords()).
 //
 // A value is given as it is, a text or a number; or as a text by name of its own,
 // `{ name, values }`, in the same language; or as a label, one text or texts by language:
@@ -25,7 +26,7 @@
 // This module imports nothing but the catalogues, so that the editor's code in the
 // browser shows a refusal as the intake and the build write it.
 
-import { CATALOGUES, interfaceLanguageTag, labelIn, labelInPhrase, languageNameIn, SOURCE_LANGUAGE, text } from './catalogues.js';
+import { CATALOGUES, INTERFACE_LANGUAGES, interfaceLanguageTag, labelIn, labelInPhrase, languageNameIn, SOURCE_LANGUAGE, text } from './catalogues.js';
 
 // The sign of a refusal, a red triangle, as the live preview's page draws it on a refused block
 // and the structure field on a refused block's row: a drawing beside words, which says nothing
@@ -55,6 +56,25 @@ const valuesIn = (language, values) => Object.fromEntries(Object.entries(values 
 
 // Whether a reason carries texts of its own, as one a site's check gives by name does.
 const hasTexts = (about) => about?.texts !== null && typeof about?.texts === 'object';
+
+// Whether these catalogues have a text by the name of `about`, a reason or a value of one.
+const isKnown = (about) => typeof CATALOGUES[SOURCE_LANGUAGE][about?.name] === 'string';
+
+// What JSON.stringify() asks of each value of what another version of Konzilo may read: each reason in
+// it by a name of these catalogues, and each text by name among a reason's values, carries its words in
+// every language of the interface, its one sentence, by which a version without that name shows it as
+// this one does. So is the last build's record written, which an update that is undone leaves the
+// version before, and so does a trial answer the version that made it (ADR 0013).
+export const carryingWords = (_, value) => (isKnown(value) ? { ...value, texts: { what: Object.fromEntries(INTERFACE_LANGUAGES.map((language) => [language, CATALOGUES[language][value.name]])) } } : value);
+
+// `value`, read of what was written so, without the words of each reason these catalogues have, which
+// is shown by them; one of another version's that they lack keeps its own.
+export function withoutWords(value) {
+  if (value === null || typeof value !== 'object') return value;
+  if (isKnown(value)) delete value.texts;
+  for (const one of Object.values(value)) withoutWords(one);
+  return value;
+}
 
 // Where a text a reason carries takes one of the reason's values: `{key}`.
 const PLACEHOLDER = /\{(\w+)\}/g;

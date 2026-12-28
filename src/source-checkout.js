@@ -29,7 +29,7 @@ import { lfsObject, MOST_POINTER, objectIn } from './format/lfs.js';
 import { MEDIA_FOLDER } from './format/masters.js';
 import { MOST_BYTES } from './format/originals.js';
 import { firstBytes, savedFile, walk } from './intake/content-folder.js';
-import { sayInFull } from './intake/words.js';
+import { say } from './intake/words.js';
 
 const HEAD = 1024;
 
@@ -145,9 +145,9 @@ const GITS_OWN = /^(?:\.git|git~1)[ .]*(?::|$)/i;
 // Why no checkout can hold a file by its name, given as filesOfTree() gives it, or null.
 function nameProblem({ path, name }) {
   const parts = path.split('/');
-  if (!isUtf8(name) || parts.some((part) => ['', '.', '..'].includes(part)) || path.split(/[/\\]/).some((part) => GITS_OWN.test(part))) return sayInFull('refusal.file-name');
-  if (parts.some((part) => Buffer.byteLength(part) > MOST_NAME)) return sayInFull('refusal.file-name-long', { most: { number: MOST_NAME } });
-  return name.length > MOST_PATH ? sayInFull('refusal.file-path-long', { most: { number: MOST_PATH } }) : null;
+  if (!isUtf8(name) || parts.some((part) => ['', '.', '..'].includes(part)) || path.split(/[/\\]/).some((part) => GITS_OWN.test(part))) return say('refusal.file-name');
+  if (parts.some((part) => Buffer.byteLength(part) > MOST_NAME)) return say('refusal.file-name-long', { most: { number: MOST_NAME } });
+  return name.length > MOST_PATH ? say('refusal.file-path-long', { most: { number: MOST_PATH } }) : null;
 }
 
 // A path as a refusal names it: whole, but for the end of one longer than any the site reads.
@@ -167,7 +167,7 @@ export function pushedAmiss(checkout) {
   const files = isTopOfGit(checkout) && isBorn(checkout) ? filesOfTree(gitIn(checkout, 'ls-tree', '-r', '-z', 'HEAD')) : [];
   return {
     refusals: files.filter(isFile).map((file) => ({ path: told(file.path), reason: nameProblem(file) })).filter(({ reason }) => reason !== null),
-    warnings: files.filter(({ path }) => SETTINGS_OF_GIT.includes(path)).map(({ path }) => ({ path, reason: sayInFull('warning.git-settings') })),
+    warnings: files.filter(({ path }) => SETTINGS_OF_GIT.includes(path)).map(({ path }) => ({ path, reason: say('warning.git-settings') })),
   };
 }
 

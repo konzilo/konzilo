@@ -2,22 +2,20 @@
 // and the live preview's: an update that is undone leaves the earlier version one this version has made,
 // and an update leaves this version one the earlier has. Each reads what is saved, no less and no more,
 // its images, its documents and its texts, with nobody doing anything, wherever the other was stopped
-// (ADR 0013, ADR 0027). The earlier version is the last release's own code, of this repository's history;
-// Git LFS, which need not be on this computer, is stood in for (lib/git-lfs.js).
+// (ADR 0013, ADR 0027). The earlier version is the last release's own code (lib/last-release.js); Git LFS,
+// which need not be on this computer, is stood in for (lib/git-lfs.js).
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { gitWithLfs } from './lib/git-lfs.js';
+import { lastRelease, thisVersion } from './lib/last-release.js';
 import { gitAt, pushedSource } from './lib/pushed-source.js';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ACCESS = { user: 'builder', token: 'a-token' };
 const DOCUMENT = 'documents/annual-0123456789.pdf';
 const LIBRARY = 'document-library/dddddddddddd.json';
@@ -31,20 +29,12 @@ describe('a checkout one version of Konzilo leaves another', () => {
   let count = 0;
 
   // What of a version's code makes a checkout and reads it.
-  const codeAt = async (root) => {
-    const from = (path) => import(pathToFileURL(join(root, 'src', path)).href);
-    return { ...await from('build/repositories.js'), ...await from('preview/source.js'), ...await from('source-checkout.js'), ...await from('refusals.js') };
-  };
+  const codeOf = async (from) => ({ ...await from('src/build/repositories.js'), ...await from('src/preview/source.js'), ...await from('src/source-checkout.js') });
 
   before(async () => {
     folder = mkdtempSync(join(tmpdir(), `konzilo-earlier-${process.pid}-`));
     keep = gitWithLfs({ bin: join(folder, 'bin'), objects: join(folder, 'objects') });
-    const release = execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v*'], { cwd: ROOT, encoding: 'utf8' }).trim();
-    const earlier = join(folder, 'earlier');
-    mkdirSync(earlier);
-    execFileSync('tar', ['-x', '-C', earlier], { input: execFileSync('git', ['archive', release, 'src', 'package.json'], { cwd: ROOT, maxBuffer: 1 << 28 }) });
-    symlinkSync(join(ROOT, 'node_modules'), join(earlier, 'node_modules'));
-    versions = { earlier: await codeAt(earlier), now: await codeAt(ROOT) };
+    versions = { earlier: await codeOf(lastRelease(join(folder, 'earlier'))), now: await codeOf(thisVersion) };
     process.env.PATH = `${join(folder, 'bin')}:${PATH}`;
     // Forgejo, as it says of each LFS object that it has it. Git itself reads the repository's folder.
     server = createServer(async (request, response) => {
@@ -125,22 +115,6 @@ describe('a checkout one version of Konzilo leaves another', () => {
     ['media/2026/new.webp', { lfs: 'a new photo' }],
     ['media/plain.svg', null],
   ];
-
-  test('is told of in the last build\'s record by words the earlier version shows as this one does', async () => {
-    const source = newSource('builder');
-    source.save([...FIRST, ['.lfsconfig', ''], [`articles/${'n'.repeat(300)}.md`, ''], [`${'n/'.repeat(600)}one.md`, ''], ['articles/GIT~1/one.md', '']]);
-    await source.refresh('now');
-    const { refusals, warnings } = versions.now.pushedAmiss(source.checkout);
-    assert.equal(refusals.length, 3);
-    assert.equal(warnings.length, 1);
-    for (const { path, reason } of [...refusals, ...warnings]) {
-      const told = JSON.parse(JSON.stringify({ file: path, ...reason }));
-      for (const language of ['en', 'sv']) {
-        assert.ok(versions.now.reasonIn(language, told).length > 40);
-        assert.equal(versions.earlier.messageIn(language, told), versions.now.messageIn(language, told));
-      }
-    }
-  });
 
   for (const kind of ['builder', 'preview']) {
     test(`is read by the earlier version, taken over from this one, as it is saved: the ${kind}'s`, async () => {

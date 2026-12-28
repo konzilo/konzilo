@@ -5,18 +5,23 @@
 // A refusal or a warning the catalogues gain needs its case here.
 
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+
 import { CATALOGUES } from '../src/catalogues.js';
 import { checkBody } from '../src/format/body.js';
 import { embedOf } from '../src/format/embeds.js';
 import rules from '../src/format/rules.json' with { type: 'json' };
-import { messageIn, PARTS, partsIn, placeIn, reasonIn } from '../src/refusals.js';
+import { carryingWords, messageIn, PARTS, partsIn, placeIn, reasonIn, withoutWords } from '../src/refusals.js';
 import { readDatasets } from '../src/intake/datasets.js';
 import { reader } from '../src/intake/reader.js';
 import { sha256 } from '../src/intake/source.js';
 import { siteDescription } from '../src/site-description.js';
-import { named as refusalOf, say, sayInFull } from '../src/intake/words.js';
+import { named as refusalOf, say } from '../src/intake/words.js';
 import { namedImages, run, sourcePost } from './lib/intake.js';
+import { lastRelease } from './lib/last-release.js';
 
 const site = Object.freeze({
   language: 'en_GB',
@@ -210,7 +215,7 @@ const unnamed = pushed(null);
 
 // A run in which the checkout says `name`, with its values, of one file: `kind`, refusals or warnings.
 const AMISS = 'articles/a file';
-const ofCheckout = (kind, name, values) => run({}, site, { amiss: { refusals: [], warnings: [], [kind]: [{ path: AMISS, reason: sayInFull(name, values) }] } });
+const ofCheckout = (kind, name, values) => run({}, site, { amiss: { refusals: [], warnings: [], [kind]: [{ path: AMISS, reason: say(name, values) }] } });
 
 const cases = {
   'document-gone': [() => withDocument({ file: 'd0c00000000f' }), { field: 'file' }],
@@ -828,6 +833,24 @@ for (const [key, [make, about, kind = 'refusal']] of Object.entries(cases)) {
     }
   });
 }
+
+// A build's record holds each as it is made, and the version before reads it there where an update is
+// undone (ADR 0013), so each kind of value a reason is given is one it can show too.
+test('every refusal and warning is said by the version before too, by what the build\'s record holds of it, as this one says it', async () => {
+  const folder = mkdtempSync(join(tmpdir(), `konzilo-refusals-${process.pid}-`));
+  try {
+    const { messageIn: before } = await lastRelease(folder)('src/refusals.js');
+    for (const [key, [make, , kind = 'refusal']] of Object.entries(cases)) {
+      const { refusals = [], warnings = [] } = make();
+      const found = (kind === 'warning' ? warnings : refusals).find((one) => one.name === nameOf(key, kind));
+      const held = JSON.stringify(found, carryingWords);
+      for (const language of Object.keys(CATALOGUES)) assert.equal(before(language, JSON.parse(held)), messageIn(language, found), `${language} ${key}`);
+      assert.deepEqual(withoutWords(JSON.parse(held)), JSON.parse(JSON.stringify(found)), `${key}, as this version reads it again`);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
 
 // A refusal of the body check is told in three parts where there is room for them, in a block's
 // form: a short name of a few words, what is wrong, and what to do, each a text of the catalogues
