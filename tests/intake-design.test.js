@@ -15,6 +15,7 @@ import { drawnDesign, heldDesign, servedDesign } from '../src/astro/drawn-design
 import { storedFiles } from '../src/design/files.js';
 import { siteDesign, wholeDesign } from '../src/design/index.js';
 import { checkedDesign } from '../src/design/read.js';
+import { runningRelease } from '../src/design/steps.js';
 import { designStore } from '../src/design/store.js';
 import { unzip } from '../src/design/zip.js';
 import { sourceFilesIn, writeContent } from '../src/intake/content-folder.js';
@@ -30,7 +31,8 @@ const description = {
 };
 const FONT = readFileSync(new URL('../src/design/default/typefaces/MonaSansMono-VF.woff2', import.meta.url));
 const VALUE = '--kz-page-text-light';
-const design = (value = '#123456', more = {}) => `${JSON.stringify({ konzilo: '0.45', values: { [VALUE]: value }, ...more }, null, 2)}\n`;
+// Made for the release that runs, whichever it is, so that the intake brings it no further.
+const design = (value = '#123456', more = {}) => `${JSON.stringify({ konzilo: runningRelease(), values: { [VALUE]: value }, ...more }, null, 2)}\n`;
 const FACE = { family: 'Quay', weight: '400', upright: 'typefaces/quay.woff2', license: 'typefaces/OFL.txt' };
 const withFace = { 'design/design.json': design('#123456', { assets: { typefaces: [FACE] } }), 'design/typefaces/quay.woff2': FONT, 'design/typefaces/OFL.txt': 'The licence.\n' };
 const FILES = ['design/design.json', 'design/typefaces/OFL.txt', 'design/typefaces/quay.woff2'];
@@ -234,7 +236,7 @@ describe('the site\'s design', () => {
       return build.refusals.map(({ name }) => name);
     };
     const asBo = (color) => forgejo.push({ 'design/design.json': design(color), 'design/saved.json': `"${color}"` }, { login: 'bo', message: `Import the design ${color}.zip` });
-    const store = () => designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: '0.45', known: forgejo.known({ built: () => build?.design ?? null }), get: forgejo.get, pause: async () => {} });
+    const store = () => designStore({ forgejo: 'http://forgejo', repository: 'harbour/source', token: 'secret', runs: runningRelease(), known: forgejo.known({ built: () => build?.design ?? null }), get: forgejo.get, pause: async () => {} });
     const standing = async () => {
       const { now, before, inUse } = await store().standingDesign();
       return [now.file ?? null, before?.file ?? null, inUse];
