@@ -18,6 +18,7 @@ import { commandTimeLimit } from '../arrangement.js';
 import { isLocked, lockFile } from '../file-lock.js';
 import { grantedOf } from '../granted.js';
 import { removeMarkIf } from '../mark-file.js';
+import { carryingWords, withoutWords } from '../refusals.js';
 
 const REQUEST = 'build-request';
 const RECORD = 'published.json';
@@ -58,7 +59,7 @@ export function buildControl(folder) {
   const madeAt = (name) => statOf(name)?.mtimeMs ?? null;
   const record = () => {
     try {
-      return JSON.parse(readFileSync(place(RECORD), 'utf8'));
+      return withoutWords(JSON.parse(readFileSync(place(RECORD), 'utf8')));
     } catch (error) {
       if (error.code === 'ENOENT') return null;
       throw error;
@@ -98,7 +99,8 @@ export function buildControl(folder) {
     last,
     // When the last build was recorded, or null before a first.
     recordAt: () => last()?.at ?? null,
-    writeRecord: (record) => whole(RECORD, `${JSON.stringify(record, null, 2)}\n`),
+    // With the words of each reason in it, for another version to read (refusals.js).
+    writeRecord: (record) => whole(RECORD, `${JSON.stringify(record, carryingWords, 2)}\n`),
 
     confirm: (code) => whole(CONFIRMED, `${code}\n`),
     // Holds for the next build alone, whatever that build finds (ADR 0028).

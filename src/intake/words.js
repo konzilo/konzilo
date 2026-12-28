@@ -24,11 +24,6 @@ export function say(name, values = {}) {
   return { name, values };
 }
 
-// The same with its words in every interface language beside its name, as a site's own reason carries
-// its texts, so that whoever reads the last build's record can say it, also an earlier version of
-// Konzilo that has no such name, where an update is undone (ADR 0013).
-export const sayInFull = (name, values) => ({ ...say(name, values), texts: { what: catalogueLabel(name) } });
-
 // Why a build made no release, shaped as a refusal is, with nothing to name but itself:
 // its name in the catalogues, `failure.…`, its values, and its words in British English.
 export function failure(name, values = {}) {
