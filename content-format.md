@@ -2440,7 +2440,7 @@ Each source file is read as it was saved, byte by byte. What a file in the repos
 
 A source file is read alone, and one that is past a limit is refused alone, with what to do. Each limit is far above what anybody writes:
 
-- At most 100 levels one within another: quotes, lists, components and styles of text in a body, the MathML of a formula, a post's fields, and what a file of JSON holds.
+- At most 100 levels one within another, a list and its item a level each: quotes, lists, components and styles of text in a body, the MathML of a formula, a post's fields, and what a file of JSON holds.
 - At most two million characters in a post, and ten million in a file of JSON, which are some 80,000 redirect rules.
 - At most 30 MB, 30,000,000 bytes, in a dataset's source file, three times what its content file may take ([Datasets](#datasets)).
 - At most 1,000 columns in a table.
