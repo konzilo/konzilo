@@ -223,14 +223,13 @@ describe('the purge\'s program', () => {
     control.writePurgeState({ id: 'p1', state: 'unfinished', at: '2026-11-26T09:00:00Z' });
     control.writeProgress({ id: 'p1', request, steps: ['planned'], planned: {}, lifting: { rule: null } });
     let asked = 0;
-    await running(control, async () => assert.fail('nothing is asked for'), { clear, seeTo: async (progress) => {
+    let time = Date.parse('2026-11-26T10:00:00Z');
+    await running(control, async () => assert.fail('nothing is asked for'), { clear, looks: 3, now: () => new Date(time), during: () => (time += 10_000), seeTo: async (progress) => {
       asked += 1;
       if (asked === 1) throw new Error('Forgejo does not answer yet');
       if (progress?.lifting) await progress.keep({ lifting: null });
     } });
-    assert.deepEqual(left, ['p1'], 'one that may be finished yet');
-    await running(control, async () => assert.fail('nothing is asked for'), { clear, seeTo: (progress) => progress?.keep({ lifting: null }) });
-    assert.equal(left.at(-1), null, 'which turned out to have changed nothing');
+    assert.deepEqual(left, ['p1', null], 'one that may be finished yet, until it turns out to have changed nothing');
     await running(control, async () => assert.fail('nothing is asked for'), { clear: () => {
       throw new Error('the disk does not answer');
     } });

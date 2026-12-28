@@ -281,6 +281,16 @@ describe('a purge where something beside main holds what is to go', () => {
     await purging(one, rest)(REQUEST, anew(shared));
     assert.ok(one.asked.includes(`GET /api/v1/repos/org/source/git/commits/${first}`));
     assert.ok(one.asked.includes(`GET /api/v1/repos/org/content/git/commits/${published}`));
+
+    // Also one that held something else beside, which stays under a new identity.
+    const [path, beside] = ['articles/cccccccccccc.md', 'articles/dddddddddddd.md'];
+    const both = one.source.git('fetch', '--quiet', 'origin') + one.source.git('reset', '--quiet', '--hard', 'origin/main') || one.source.save({ files: { [path]: 'Goes.\n', [beside]: 'Stays.\n' } });
+    one.source.save({ files: { [beside]: 'Stays, changed.\n' } });
+    one.source.save({ files: { [path]: null } });
+    const again = parts();
+    const request = { ...REQUEST, id: 'p-4', path };
+    await purging(one, again)(request, anew(again.shared, request));
+    assert.ok(one.asked.includes(`GET /api/v1/repos/org/source/git/commits/${both}`));
   });
 
   test('is made again at a restore all the same, which names what still holds it, as nobody can take that away before the site opens', async () => {
