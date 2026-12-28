@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Before you update from 0.45.0
+
+No server takes this version by itself: it waits until you ask for it. It mends several weaknesses that 0.45.0 and earlier versions have, so take it soon. They are under *Security* below.
+
+- **On a server,** run `konzilo update --major 0.46`. Where the site's files come from a repository, have its developer name `"0.46"` there first, as `engines.konzilo` in `package.json`. A site on the built-in templates needs nothing else, and looks as it did.
+- **A site with templates of its own** is tried by its developer first, on a computer: name `"0.46"` as `engines.konzilo` in the site's `package.json`, run `konzilo up`, and look the site over. Nothing in the templates has to change.
+- **Read what the update says at its end.** It names anybody whose second factor could not be opened before either, with the command that has them set up another, and says why if the site could not be given a key of its own.
+- **Then renew the site's secrets if one of these holds:** somebody else may have read an archive or a backup of the site that was not locked; others have accounts on the server; or somebody who may save to the site, today or earlier, is not to be trusted with it. [The guide says how](compose/README.md#renewing-a-sites-secrets).
+- **A site with redirect patterns:** look at *Redirects* for a pattern that is meant to lead visitors away from a page or a document that is still online. It no longer does, until you take that off the site.
+- **A site whose backup goes to a storage by rclone, or to a REST server,** and has the settings or the password written in `KONZILO_BACKUP_1`, `_2` or `_3` itself: where rclone or restic cannot read what is written, the update is undone, the site goes on as it was, and the reason says what to write instead. Every backup to such a place has failed until now, which the *Publishing* page says to an Admin, so look there first.
+
 ### Added
 
 - For a developer: a site's own template can draw its fields as cards, in the design's one look of a card, with no stylesheet of its own. The parts `page-parts/CardGrid.astro` and `page-parts/Card.astro` in `@konzilo/core/astro/` take a picture or none, an eyebrow, a heading with its level, lines of text, contacts, each a telephone number, an email address or a postal address, and actions. A card of the site's and one of a post stand side by side in one grid, and both change when an Admin imports another design. [How they are used](docs/site-design.md#cards-of-a-templates-own).
