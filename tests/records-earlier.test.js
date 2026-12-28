@@ -7,7 +7,7 @@
 // languages. So a reason added to the catalogues is held to them too, with nothing to add here.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -269,16 +269,22 @@ describe('the small pictures of originals, as the version before finds them', ()
       },
     });
     const now = over(thumbnails);
-    const read = async ({ read: stream }) => Buffer.concat(await stream().toArray());
+    // The last release answers with the picture's bytes, up to 0.45.0, or with what reads them, as this
+    // version does, which is itself the last release once it is tagged.
+    const read = async ({ bytes, read: stream }) => bytes ?? Buffer.concat(await stream().toArray());
     const pictures = { 'photo.jpg': await read(await now.of('photo.jpg')), 'drawing.svg': await read(await now.of('drawing.svg')) };
     assert.equal((await over(thumbnails, { limits: { memory: 200 } }).of('heavy.png')).status, 413);
+    // This version has the last release's number until it is released, and by it a release knows its own mark.
+    const mark = join(at, 'a3.too-large');
+    assert.ok(readFileSync(mark, 'utf8').length > 0);
+    writeFileSync(mark, 'the next release');
     // One the version before opens at a fraction of the memory, so that the test does.
     originals['heavy.png'].bytes = photo;
 
     const { thumbnails: before } = await earlier('src/service/thumbnails.js');
     const fetched = [];
     const theirs = over(before, { fetched });
-    for (const [name, bytes] of Object.entries(pictures)) assert.deepEqual((await theirs.of(name)).bytes, bytes, name);
+    for (const [name, bytes] of Object.entries(pictures)) assert.deepEqual(await read(await theirs.of(name)), bytes, name);
     assert.deepEqual(fetched, [], 'none is made again');
     assert.equal((await theirs.of('heavy.png')).status, 200);
     assert.deepEqual(fetched, ['heavy.png']);
