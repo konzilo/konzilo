@@ -20,7 +20,7 @@
 
 - One file per post is what Astro's glob loader reads, and what a reader of the content repository expects.
 - JSON's string escapes are a subset of YAML's double-quoted ones, so every title is written one way, whatever it holds.
-- A disk takes 255 bytes for the name of a file, its ending among them, and a slug's letters are one byte each. A longer one stopped the whole build, and the live preview of every form with it. No slug that went out before the limit is longer than 234, so 240 moves none.
+- A disk takes 255 bytes for the name of a file, its ending among them, and a slug's letters are one byte each. A longer one stopped the whole build, and the live preview of every form with it. From 0.17.0 on no slug longer than 234 could go out, so 240 moves none of those. A post first published by an earlier release may have one of up to 252: it stays online as it is, and is refused, with the reason, when it is next changed, until its slug is cut, which leaves the old address leading to the new.
 - Editors know a made slug that is cut and a typed one that is refused: WordPress cuts a slug at 200, with room for the number after it, and Drupal, Django and Wagtail refuse a typed one that is too long, saying the most. Cutting what somebody has typed would give an address nobody chose.
 - A sitemap takes addresses of fewer than 2,048 characters, and 2,000 leaves room for the folders before it on a server's disk, which takes 4,096 bytes for a whole path.
 - A UTC timestamp is the same on every server, and Astro's schema can require a date.

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Before you update from 0.45.0
+
+No server takes this version by itself: it waits until you ask for it. It mends several weaknesses that 0.45.0 and earlier versions have, so take it soon. They are under *Security* below.
+
+- **On a server,** run `konzilo update --major 0.46`. Where the site's files come from a repository, have its developer name `"0.46"` there first, as `engines.konzilo` in `package.json`. A site on the built-in templates needs nothing else, and looks as it did.
+- **A site with templates of its own** is tried by its developer first, on a computer: name `"0.46"` as `engines.konzilo` in the site's `package.json`, run `konzilo up`, and look the site over. Nothing in the templates has to change.
+- **Read what the update says at its end.** It names anybody whose second factor could not be opened before either, with the command that has them set up another, and says why if the site could not be given a key of its own.
+- **Then renew the site's secrets if one of these holds:** somebody else may have read an archive or a backup of the site that was not locked; others have accounts on the server; or somebody who may save to the site, today or earlier, is not to be trusted with it. [The guide says how](compose/README.md#renewing-a-sites-secrets).
+- **A site with redirect patterns:** look at *Redirects* for a pattern that is meant to lead visitors away from a page or a document that is still online. It no longer does, until you take that off the site.
+- **A site whose backup goes to a storage by rclone, or to a REST server,** and has the settings or the password written in `KONZILO_BACKUP_1`, `_2` or `_3` itself: where rclone or restic cannot read what is written, the update is undone, the site goes on as it was, and the reason says what to write instead. Every backup to such a place has failed until now, which the *Publishing* page says to an Admin, so look there first.
+
 ### Added
 
 - For a developer: a site's own template can draw its fields as cards, in the design's one look of a card, with no stylesheet of its own. The parts `page-parts/CardGrid.astro` and `page-parts/Card.astro` in `@konzilo/core/astro/` take a picture or none, an eyebrow, a heading with its level, lines of text, contacts, each a telephone number, an email address or a postal address, and actions. A card of the site's and one of a post stand side by side in one grid, and both change when an Admin imports another design. [How they are used](docs/site-design.md#cards-of-a-templates-own).
@@ -20,7 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Where whoever runs the server moves a site's content back to an earlier save in Forgejo, the *Publishing* page says so for a week, and the build's log says from which save to which. (ADR 0008)
 - A save made in the few seconds a purge changes the site's history waits, and then goes through. (ADR 0078)
 - While an Admin's purge waits, the *Deleted* page and the notice in an open form say what it waits for: a backup, an export, an update, a build, or the forms that are open. (ADR 0078)
-- A server whose `KONZILO_BACKUP_1`, `_2` or `_3` writes settings of an rclone remote in a way rclone cannot read, as with a quote that is not closed, is refused at its start, with what to write instead. Every backup there failed. (ADR 0099)
+- A server whose `KONZILO_BACKUP_1`, `_2` or `_3` writes settings of an rclone remote in a way rclone cannot read, as with a quote that is not closed, is refused at its start, with what to write instead. Every backup there failed. So is one that names a REST server without `https://`, or by `HTTP://` in capitals, which was taken though a backup never goes over plain HTTP. (ADR 0099)
 
 ### Fixed
 
@@ -40,7 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A redirect pattern written with a character percent-encoded, as Konzilo asks for `%C3%A9` for é, answers on the web server too, and not in the local copy alone. (ADR 0036)
 - A redirect pattern whose target begins with what a group matched, such as `/$1/`, no longer stops every publish. (ADR 0036)
 - An address with a query that a rule says is gone answers so also where a pattern would lead it on. (ADR 0036)
-- On the web server too, a redirect pattern answers only an address where the site has nothing else, as in the local copy and as the *Redirects* page says. A wide pattern, such as `^/(.*)$`, took the visitor from pages the site has. (ADR 0034)
+- On the web server too, a redirect pattern answers only an address where the site has nothing else, as in the local copy and as the *Redirects* page says. A wide pattern, such as `^/(.*)$`, took the visitor from pages the site has. To lead visitors away from a page or a document that is still online, take it off the site; the pattern then answers there. (ADR 0034)
 - In the local copy a redirect pattern with `\s` answers an address with a space in it, as on the web server, and the first pattern in the list that matches an address answers in both. (ADR 0036)
 - A redirect to a place on a page, such as `/prices/#spring`, keeps the visitor's query and reaches the place. The web server put the query after the place, where no browser reads it as one. (ADR 0036)
 - A post, a topic or an author with a very long title or name and no slug of its own gets a slug cut at a word. A slug that is written and is longer than 240 characters is refused, a document's too, and the form says so before you save. What is published keeps its address. (ADR 0017)
@@ -69,7 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - People's second factors are locked in the site's data with a key of the site's own. They were locked with one that is the same at every site, so whoever had a copy of the data, such as a whole archive that was not locked, could read them. Each site gets its key at its first start on this version, and there is nothing to do: everybody signs in with the authenticator they have, also once an earlier backup is restored. Should a site not get one, it goes on as before, and `konzilo start`, `konzilo up` and `konzilo update` say why. They also name anybody whose second factor could not be opened before this version either, with the command that has them set up another. An archive or a backup made before stays as it is. If somebody else may have read one, [renew the site's secrets](compose/README.md#renewing-a-sites-secrets). (ADR 0007)
 - No password or token of the site's is in the arguments of a command any longer, where every account of the server could read it while the command ran: the password of Forgejo's administrator and Konzilo's own token there, at a site's first start; that password at each import and restore; and, at each backup, a password written into the destination itself, such as in `KONZILO_BACKUP_1`, as one of rclone's can have it, rather than into its access file. If others have accounts on the server, [renew the site's secrets](compose/README.md#renewing-a-sites-secrets), that administrator's password among them. (ADR 0005)
-- A password written into a backup destination itself is no longer in the backup's log, on the *Publishing* page or in what `konzilo restore --list` says. One that rclone reaches is named there by its remote and path alone. (ADR 0099)
+- A password written into a backup destination itself is no longer in the backup's log, on the *Publishing* page or in what `konzilo restore --list` says. One that rclone reaches is named there by its remote and path alone, and any other without what stands before its host, but for an SFTP user's name. (ADR 0099)
 - What only an Admin may change, such as the site's settings, menus, redirects, services and design, stays as it was whichever way an Editor pushes a change of it by Git. In some cases such a change was taken as an Admin's. An Editor who works in the editor alone could not make one. (ADR 0008, ADR 0100)
 - The account a data source saves by changes nothing but what the source writes, also where a file's name has other letters than a to z. (ADR 0008)
 - An Editor's account can no longer be used to bring back an older version of what only an Admin may change. What has been saved to a site now stands in the order it was saved, whoever saves, and only an Admin's purge takes anything out of it. A site made with an earlier version has this from the moment it is updated. (ADR 0008, ADR 0078)

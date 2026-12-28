@@ -1,7 +1,8 @@
 // How long a slug may be. A slug names a file and a folder, and a disk takes 255 bytes for the name of one, ending and all. A
-// slug holds a to z, digits, hyphens and underscores alone, each one byte. The most is above the length any slug published
-// before there was a limit can have, 234, so that none of them moves, and leaves room for what the core puts after it. It
-// imports nothing, so that the editor's code in the browser and the intake hold to the same number.
+// slug holds a to z, digits, hyphens and underscores alone, each one byte. The most is above 234, the longest
+// that can have been published since the core began to write each file beside the one it replaces, so that none of those
+// moves, and leaves room for what the core puts after it (ADR 0017). It imports nothing, so that the editor's code in the
+// browser and the intake hold to the same number.
 export const LONGEST_SLUG = 240;
 
 // The longest address of a post or a term's page: its steps are folders within folders, and a disk takes 4,096 bytes for a
