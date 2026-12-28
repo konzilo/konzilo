@@ -6,7 +6,9 @@
 // through its steps, takes it from every old revision. Afterwards neither repository, cloned anew
 // from Forgejo, holds it in any file or message, Forgejo answers for none of the commits that went,
 // no answer of the service holds it, and the post's History shows the same revisions, moments and
-// accounts as before. An Editor has no way in. All this in Chromium, as the service's (ADR 0014);
+// accounts as before. Where old versions of what was published alone hold it again, as a purge that
+// never reached the content repository leaves them, the page says so, names the file, and purges
+// it from them by the same steps. An Editor has no way in. All this in Chromium, as the service's (ADR 0014);
 // in the other engines, the page and the purge's first steps by the keyboard, in the dialog
 // purge.test.js purges by, in Chromium alone.
 
@@ -100,6 +102,24 @@ describe('an Admin\'s purge of a passage', () => {
     return { id, post, entry, title };
   };
 
+  // Old versions of what was published, given the passage again, in the file at `path`: a commit that
+  // holds it, and one after it as the published site stands.
+  const leaveInContent = (path, passage) => site.compose('run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'purge', '-c', [
+    'set -e',
+    'cd /tmp',
+    `H="Authorization: Basic $(printf 'konzilo:%s' "$(cat /secret/token)" | base64 -w0)"`,
+    `git -c http.extraHeader="$H" clone --quiet --bare http://forgejo:3000/${site.name}/content.git r`,
+    'cd r',
+    'export GIT_AUTHOR_NAME=k GIT_AUTHOR_EMAIL=k@localhost GIT_COMMITTER_NAME=k GIT_COMMITTER_EMAIL=k@localhost GIT_INDEX_FILE=/tmp/index',
+    'SAID=$(git log -1 --format=%s main)',
+    'git read-tree main',
+    `BLOB=$(printf 'For bookings, call %s.\\n' '${passage}' | git hash-object -w --stdin)`,
+    `git update-index --add --cacheinfo "100644,$BLOB,${path}"`,
+    'HELD=$(git commit-tree "$(git write-tree)" -p main -m "$SAID")',
+    'NOW=$(git commit-tree "main^{tree}" -p "$HELD" -m "$SAID")',
+    'git -c http.extraHeader="$H" push --quiet origin "$NOW:refs/heads/main"',
+  ].join('\n'));
+
   const pageOf = async (engine, login) => {
     const session = await sessionAs(engine, site, login);
     session.page.on('dialog', (dialog) => dialog.accept());
@@ -113,7 +133,7 @@ describe('an Admin\'s purge of a passage', () => {
     await page.keyboard.press(key);
   };
   // The page's search, by the keyboard: the passage written in its field, and Enter.
-  const searchFor = async (page, passage) => {
+  const ask = async (page, passage) => {
     await go(page, '#/pages/purge-passage');
     const field = page.getByRole('searchbox', { name: 'Passage' });
     await field.waitFor({ timeout: 60_000 });
@@ -121,6 +141,10 @@ describe('an Admin\'s purge of a passage', () => {
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type(passage);
     await page.keyboard.press('Enter');
+  };
+  // The same, until it has found something.
+  const searchFor = async (page, passage) => {
+    await ask(page, passage);
     await page.locator('.kz-passage-found, .kz-passage-state:not([role="status"])').first().waitFor({ timeout: 120_000 });
     return page.locator('.kz-passage');
   };
@@ -223,18 +247,22 @@ describe('an Admin\'s purge of a passage', () => {
           assert.ok(held.source.messages > 0, 'and a save\'s message names it');
           assert.ok(held.content.marked.length > 0, 'the content\'s history holds it');
 
-          const dialog = await purgeBySteps(anna.page, passage);
-          await press(anna.page, dialog.getByRole('button', { name: 'Purge for good now' }));
-          const deadline = Date.now() + PURGED_WITHIN;
-          const said = () => `${JSON.stringify(purge)}\n${site.compose('logs', '--no-color', '--tail=60', 'purge')}`;
-          let purge;
-          for (;;) {
-            purge = (await service('anna', '/_konzilo/purge')).body?.purge;
-            if (['done', 'failed'].includes(purge?.state)) break;
-            assert.ok(Date.now() < deadline, `the purge did not end in time: ${said()}`);
-            await new Promise((go) => setTimeout(go, 2000));
-          }
-          assert.deepEqual(purge, { id: purge.id, state: 'done', changed: { files: 2, revisions: 3, messages: 1 } }, said());
+          // The purge by the page's steps, to its end, `last` the name of the one before it.
+          const said = (purge) => `${JSON.stringify(purge)}\n${site.compose('logs', '--no-color', '--tail=60', 'purge')}`;
+          const purgeNow = async (last = null) => {
+            const dialog = await purgeBySteps(anna.page, passage);
+            await press(anna.page, dialog.getByRole('button', { name: 'Purge for good now' }));
+            const deadline = Date.now() + PURGED_WITHIN;
+            for (;;) {
+              const { purge } = (await service('anna', '/_konzilo/purge')).body ?? {};
+              if (purge?.id !== last && ['done', 'failed'].includes(purge?.state)) return purge;
+              assert.ok(Date.now() < deadline, `the purge did not end in time: ${said(purge)}`);
+              await new Promise((go) => setTimeout(go, 2000));
+            }
+          };
+          const purge = await purgeNow();
+          assert.ok(purge.changed?.published > 0, 'and it went from what was published');
+          assert.deepEqual(purge, { id: purge.id, state: 'done', changed: { files: 2, revisions: 3, messages: 1, published: purge.changed.published } }, said(purge));
           const purged = anna.page.getByText(/^The passage was purged\. Revisions changed: 3\. Files: 2\. Messages of saves changed: 1\.$/);
           await purged.waitFor({ timeout: 60_000 }).catch(async (error) => {
             throw new Error(`${error.message}\nThe page said: ${await anna.page.locator('body').textContent()}`);
@@ -256,6 +284,24 @@ describe('an Admin\'s purge of a passage', () => {
           assert.ok(!JSON.stringify(deleted.body).includes(passage));
           const latest = await built();
           assert.equal(latest.outcome, 'live');
+
+          // Old versions of what was published hold it again, and nothing else does.
+          leaveInContent('articles/left.md', passage);
+          const stands = await head();
+          shown = await searchFor(anna.page, passage);
+          const left = anna.page.getByRole('region', { name: 'In old versions of what was published' });
+          await left.waitFor();
+          assert.match(await left.textContent(), /old versions of what was published still do, in these files/);
+          assert.equal(await left.locator('li[data-path="articles/left.md"]').count(), 1);
+          assert.doesNotMatch(await shown.textContent(), /Revisions that hold it/);
+          const second = await purgeNow(purge.id);
+          assert.deepEqual(second, { id: second.id, state: 'done', changed: { files: 0, revisions: 0, messages: 0, published: 1 } }, said(second));
+          await anna.page.getByText('The passage was purged from old versions of what was published. Files: 1.', { exact: true }).waitFor({ timeout: 60_000 });
+          assert.deepEqual(clonedAnew(site, 'content', passage, { anyCase: true }).marked, []);
+          assert.equal(await head(), stands, 'the source stands as it did');
+          await ask(anna.page, passage);
+          await anna.page.getByText('No revision holds it, nor any old version of what was published, and no save names it in its message.').waitFor({ timeout: 60_000 });
+          assert.equal((await built()).outcome, 'live');
         });
       } else {
         test('finds a passage by the keyboard, and takes the purge\'s first steps', { timeout: 600_000 }, async () => {

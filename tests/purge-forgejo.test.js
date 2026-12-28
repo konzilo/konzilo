@@ -14,7 +14,9 @@ import { after, describe, test } from 'node:test';
 import { buildControl } from '../src/build/record.js';
 import { progressOf, purgeControl } from '../src/purge/control.js';
 import { forgejoPurge, forgejoSearch } from '../src/purge/forgejo.js';
-import { cloned, everyPath, everyText, remote } from './lib/repositories.js';
+import { purgeOnRequest } from '../src/purge/program.js';
+import { PURGES_BRANCH, PURGES_FILE, purgeRecord } from '../src/purge/record.js';
+import { cloned, everyPath, everyText, fileAt, remote } from './lib/repositories.js';
 
 const folders = [];
 after(() => {
@@ -238,6 +240,68 @@ describe('a purge of a document in the site\'s Forgejo', () => {
   });
 });
 
+// A passage old versions of what was published hold, and no revision of the source: what a purge
+// that never reached the content repository left.
+const LEFT = 'Ebba Svensson, 070-123 45 67';
+const leftInContent = ({ content }) => {
+  content.save({ files: { 'articles/late.md': `Ask ${LEFT}.\n` } });
+  content.save({ files: { 'articles/late.md': 'Ask the office.\n' } });
+};
+
+describe('a purge of a passage that old versions of what was published alone hold', () => {
+  const asked = { id: 'p-2', passage: LEFT, by: REQUEST.by, at: REQUEST.at };
+  // The purge's program, as it runs until it has nothing asked of it, over the site `one`.
+  const begun = (one) => {
+    const folder = newFolder();
+    const control = buildControl(join(folder, 'control'));
+    const shared = purgeControl(join(folder, 'purge-control'));
+    control.writeRecord({ at: '2026-11-26T09:00:00.000Z', outcome: 'live' });
+    const made = [];
+    const run = (request) => {
+      shared.askPurge(request);
+      const purge = forgejoPurge({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(folder, 'work'), control, get: one.get, sleep: async () => {} });
+      return purgeOnRequest({ control, purgeControl: shared, purge, made: (done) => made.push(done), sleep: async () => {}, going: () => shared.purgeRequest() !== null, warn: () => {} });
+    };
+    return { control, shared, made, run };
+  };
+  const holdsLeft = ({ content }) => everyText(cloned(content.bare)).some((text) => text.includes(LEFT));
+
+  test('is made with nothing to change in the source, has Forgejo let go of what went, and is recorded and handed to the backups as any other', async () => {
+    const one = site();
+    leftInContent(one);
+    const before = [cloned(one.source.bare)('rev-parse', 'main'), cloned(one.content.bare)('rev-parse', 'main')];
+    const { control, shared, made, run } = begun(one);
+    await run(asked);
+    const { at, ...state } = shared.purgeState();
+    assert.ok(at);
+    assert.deepEqual(state, { id: 'p-2', state: 'done', changed: { files: 0, revisions: 0, messages: 0, published: 1 } });
+    assert.equal(cloned(one.source.bare)('rev-parse', 'main'), before[0]);
+    assert.ok(!holdsLeft(one));
+    assert.ok(one.asked.includes(`GET /api/v1/repos/org/content/git/commits/${before[1]}`), 'the content\'s old head is asked for until it is gone');
+    assert.ok(!one.asked.some((line) => line.includes('/org/source/git/commits/')), 'the source\'s, which stands, is not');
+    assert.deepEqual(purgeRecord(fileAt(cloned(one.source.bare), PURGES_BRANCH, PURGES_FILE)).purges, [{ at: REQUEST.at, by: REQUEST.by }]);
+    assert.deepEqual(made.map(({ done, ...rest }) => [typeof done, rest]), [['string', { id: 'p-2', at: REQUEST.at, by: REQUEST.by, request: asked }]]);
+    assert.ok(control.requested(), 'a build is asked for');
+    assert.equal(control.buildsHeldBy(), null, 'the builds go on');
+  });
+
+  test('is unfinished where the content is not pushed, and finished when an Admin asks', async () => {
+    const one = site();
+    leftInContent(one);
+    const { shared, made, run } = begun(one);
+    const shut = refusing(one.content);
+    await run(asked);
+    assert.equal(shared.purgeState().state, 'unfinished');
+    assert.ok(holdsLeft(one));
+    assert.deepEqual(made, []);
+    shut.open();
+    await run({ id: 'p-2', finish: true });
+    assert.deepEqual([shared.purgeState().state, shared.purgeState().changed], ['done', { files: 0, revisions: 0, messages: 0, published: 1 }]);
+    assert.ok(!holdsLeft(one));
+    assert.deepEqual(made.map(({ request }) => request), [asked]);
+  });
+});
+
 describe('a search for a passage in the site\'s Forgejo', () => {
   test('names the files of the content repository\'s head that hold it, beside every revision of the source that does', async () => {
     const one = site();
@@ -246,6 +310,28 @@ describe('a search for a passage in the site\'s Forgejo', () => {
     assert.ok(found.published.includes('articles/kept.md'));
     const none = await forgejoSearch({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(newFolder(), 'work') })({ id: 's-2', passage: 'The secret' });
     assert.deepEqual(none.published, [], 'the published files hold no deleted post');
+  });
+
+  test('names the files whose old versions still hold it where the source holds it nowhere, and says nothing of them where it does', async () => {
+    const one = site();
+    leftInContent(one);
+    const search = (id, passage) => forgejoSearch({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(newFolder(), 'work') })({ id, passage });
+    const left = await search('s-5', LEFT);
+    assert.deepEqual([left.counted, left.published, left.publishedBefore], [{ files: 0, revisions: 0, messages: 0 }, [], { paths: ['articles/late.md'], count: 1 }]);
+    assert.deepEqual((await search('s-6', 'nobody at all')).publishedBefore, { paths: [], count: 0 });
+    assert.equal((await search('s-7', 'The secret')).publishedBefore, undefined, 'its old revisions show it');
+    assert.equal((await search('s-8', 'Kept')).publishedBefore, undefined);
+  });
+
+  test('finds nothing left in old versions of what was published where that has one version alone', async () => {
+    const one = site();
+    const at = join(one.forgejo, 'org', 'content.git');
+    rmSync(at);
+    const content = remote();
+    content.save({ files: { 'articles/kept.md': 'Kept.\n' } });
+    symlinkSync(content.bare, at);
+    const found = await forgejoSearch({ forgejo: one.forgejo, repository: 'org/source', token: 't', work: join(newFolder(), 'work') })({ id: 's-9', passage: LEFT });
+    assert.deepEqual(found.publishedBefore, { paths: [], count: 0 });
   });
 
   test('breaks where the content repository cannot be read, rather than say that nothing published holds it; and finds nothing published before the first build', async () => {

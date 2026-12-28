@@ -28,6 +28,7 @@ import { pipeline } from 'node:stream/promises';
 import { ADMINS_TEAM } from '../build/roles.js';
 import { movedBackLately, publishStatus, wentOutAs } from '../build/status.js';
 import { accountsControl } from '../accounts/control.js';
+import { coreVersion } from '../archive/version.js';
 import { localeTextIn } from '../catalogues.js';
 import { accessTo, accountName, CREDENTIAL, mayWrite, organisationTeams } from '../forgejo.js';
 import { VERSION_OF } from '../format/coming-version.js';
@@ -437,7 +438,7 @@ export function editorsService({ forgejo, repository, token, rolesToken = null, 
   // identity keeps who pushed it (ADR 0074) and an Admin's yes to the data source's run it is (ADR
   // 0028), and a purged post's share links go, and a purged coming version's, and their builds with
   // them (ADR 0032).
-  const purge = purgeKeeper({ table, control: shared, heldUpBy: () => heldUpBy(control, now().valueOf()), now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
+  const purge = purgeKeeper({ table, control: shared, heldUpBy: () => heldUpBy(control, now().valueOf()), keepsWaits: () => control.builtBy?.(coreVersion()) ?? true, now, warn, ...purgeOptions, onDone: (addresses, renamed, entry) => {
     history.purgesChanged(renamed);
     control.grantsRenamed(renamed);
     if (entry?.path && (isPost(entry.path) || isVersionFile(entry.path))) shareLinksOf?.forgetPost(postOf(entry.path).post);

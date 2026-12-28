@@ -21,7 +21,7 @@ import { isPurgeId } from './control.js';
 import { purgeEntry } from './entry.js';
 import { pushContent } from './histories.js';
 import { originHead, patiently, ruleOfMain, settle } from './lifted.js';
-import { findPassage, headHolding, passageMatcher, purgePassage } from './passage.js';
+import { findPassage, headHolding, passageMatcher, publishedBefore, purgePassage } from './passage.js';
 import { gitRunner } from './rewrite.js';
 
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
@@ -37,6 +37,8 @@ const LOOK = 2000;
 const ASK_WITHIN = 60_000;
 // How long it is given to hand a search the source; the service waits a minute for an answer.
 const SEARCHED_WITHIN = 5 * 60_000;
+// The depth by which Git fetches every commit, also into a clone that holds the newest alone.
+const EVERY_COMMIT = 2 ** 31 - 1;
 // Of the commits that went, Forgejo is asked about this many at most each time.
 const MOST_LOOKED_AT = 20;
 
@@ -271,8 +273,10 @@ export function mainKept({ forgejo, repository, token, work, holds = null, contr
 
 // The search for a passage in the site's Forgejo (ADR 0078): the source cloned anew, by the
 // instance's account, and every file and revision that holds the passage found in it
-// (passage.js), with the files of the content repository's head that hold it, `published`, which
-// it reads alone; nothing of the clones stays. `forgejo`, `repository`, `token` and `work` as
+// (passage.js), with the files of the content repository's head that hold it, `published`; and where
+// neither does, those whose old versions still do, `publishedBefore`, as a purge that did not reach
+// the content repository leaves them, whose whole history it reads only then, since the source shows
+// them otherwise. Nothing of the clones stays. `forgejo`, `repository`, `token` and `work` as
 // forgejoPurge() takes them.
 export function forgejoSearch({ forgejo, repository, token, work, user = INSTANCE_ACCOUNT }) {
   return async (request) => {
@@ -282,7 +286,9 @@ export function forgejoSearch({ forgejo, repository, token, work, user = INSTANC
     const home = join(folder, 'home');
     mkdirSync(home, { recursive: true });
     const environment = gitEnvironment({ user, token, home, to: forgejo });
-    const fetched = async (name, of, depth = []) => {
+    // `main` of a repository, its newest commit alone, or, by default, every one.
+    const fetchMain = (git, depth = EVERY_COMMIT) => git(['fetch', '--quiet', '--no-tags', `--depth=${depth}`, 'origin', '+refs/heads/main:refs/heads/main'], { within: SEARCHED_WITHIN });
+    const fetched = async (name, of, depth) => {
       const git = gitRunner(join(folder, name), environment);
       mkdirSync(join(folder, name));
       await git(['init', '--quiet', '--bare', '--initial-branch=main']);
@@ -290,13 +296,17 @@ export function forgejoSearch({ forgejo, repository, token, work, user = INSTANC
       await git(['remote', 'add', 'origin', at]);
       // A content repository no build has written yet publishes nothing.
       if (await originHead(git, 'main') === null) return null;
-      await git(['fetch', '--quiet', '--no-tags', ...depth, 'origin', '+refs/heads/main:refs/heads/main'], { within: SEARCHED_WITHIN });
+      await fetchMain(git, depth);
       return git;
     };
     try {
       const found = await findPassage({ git: await fetched('source.git', repository), passage: request.passage });
-      const content = await fetched('content.git', `${repository.split('/')[0]}/content`, ['--depth=1']);
-      return { ...found, published: content === null ? [] : await headHolding(content, request.passage) };
+      const content = await fetched('content.git', `${repository.split('/')[0]}/content`, 1);
+      const published = content === null ? [] : await headHolding(content, request.passage);
+      if (found.counted.files > 0 || found.counted.messages > 0 || published.length > 0) return { ...found, published };
+      if (content === null) return { ...found, published, publishedBefore: { paths: [], count: 0 } };
+      await fetchMain(content);
+      return { ...found, published, publishedBefore: await publishedBefore(content, request.passage) };
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
