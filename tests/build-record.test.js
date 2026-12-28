@@ -1,15 +1,17 @@
 // Since when a build is asked for, runs or is held back, and when the builder started, as the files
 // the builder and the service share say it (src/build/record.js), by which the site's status address
-// tells a build that takes too long (ADR 0031).
+// tells a build that takes too long (ADR 0031); and the words the last build's record holds.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { ARRANGEMENT, commandTimeLimit } from '../src/arrangement.js';
 import { buildControl } from '../src/build/record.js';
+import { CATALOGUES } from '../src/catalogues.js';
+import { reasonIn } from '../src/refusals.js';
 
 const withControl = (work) => () => {
   const folder = mkdtempSync(join(tmpdir(), `konzilo-build-record-${process.pid}-`));
@@ -70,4 +72,17 @@ test('gives when the last build was recorded, its outcome and the next scheduled
   assert.ok(statSync(join(folder, 'published.json')).size > 0);
   control.writeRecord({ at: '2026-12-23T11:00:00.000Z', outcome: 'live', next: null, posts: {} });
   assert.deepEqual(control.last(), { at: '2026-12-23T11:00:00.000Z', outcome: 'live', next: null });
+}));
+
+// Another version of Konzilo may write the record or read it, where an update is made or undone (ADR 0013).
+test('holds the words of each reason for a version without its name, and gives them of a reason this version has no name of', withControl((control, { folder }) => {
+  const known = { name: 'refusal.title-empty', values: {}, reason: 'give it a title' };
+  const own = { name: 'wrong-look', values: {}, texts: { short: 'Wrong look', what: 'It cannot be drawn.', how: 'Take it out.' } };
+  const unknown = { name: 'refusal.of-another-version', values: { count: 3 }, reason: 'there are 3', texts: { what: { en: 'there are {count}', sv: 'det finns {count}' } } };
+  control.writeRecord({ posts: { 'articles/aaaaaaaaaaaa.md': { refusals: [known, own, unknown] } } });
+  const written = JSON.parse(readFileSync(join(folder, 'published.json'), 'utf8')).posts['articles/aaaaaaaaaaaa.md'].refusals;
+  assert.deepEqual(written, [{ ...known, texts: { what: { en: CATALOGUES.en[known.name], sv: CATALOGUES.sv[known.name] } } }, own, unknown]);
+  const read = control.record().posts['articles/aaaaaaaaaaaa.md'].refusals;
+  assert.deepEqual(read, [known, own, unknown], 'its own reasons by its own texts, in their parts');
+  assert.deepEqual(read.map((one) => reasonIn('sv', one)).at(-1), 'det finns 3');
 }));

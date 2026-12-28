@@ -56,6 +56,7 @@ import { waitTeller } from '../src/backup/waiting.js';
 import { nodeOptions } from '../src/build/command.js';
 import { buildControl } from '../src/build/record.js';
 import { siteCommands, siteFolderIn } from '../src/build/site-commands.js';
+import { carryingWords } from '../src/refusals.js';
 import { prepareSiteCode } from '../src/site-code.js';
 import { readSiteDescription } from '../src/site-description.js';
 import { lackingIn } from '../src/trial/addresses.js';
@@ -76,7 +77,8 @@ const RESULT = join(WORK, 'result.json');
 // npm's words where the network or a registry failed it.
 const NETWORK = /\b(?:ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ERR_SOCKET_TIMEOUT|E5\d\d|E429)\b/;
 
-const say = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
+// With the words of each reason, which the release that asks may have none for (refusals.js).
+const say = (value) => process.stdout.write(`${JSON.stringify(value, carryingWords)}\n`);
 const described = (folder) => readSiteDescription(join(folder, 'site-description.json'));
 const endWithInput = () => {
   process.stdin.on('close', () => process.exit(1));
