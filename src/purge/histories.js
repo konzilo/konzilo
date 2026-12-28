@@ -15,6 +15,7 @@ import { IDENTITY } from '../build/repositories.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { MAIN } from '../source-branches.js';
 import { NO_RULE, originHead, OtherRule, patiently, pushSource } from './lifted.js';
+import { EVERY_REF, othersReaching } from './others.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord, recordFile } from './record.js';
 import { rewriteHistory } from './rewrite.js';
 
@@ -29,8 +30,9 @@ const HANDED_WITHIN = 30 * 60_000;
 
 // Why a purge is not made: `not-deleted`, the entry is in the source as it stands; `not-found`,
 // no commit of either history holds what is to go; `current`, a passage is in the current version of
-// the files `paths` names; and `protected`, a rule in Forgejo that whoever runs the server has made, which
-// `why` names, lets nobody change the history.
+// the files `paths` names; `protected`, a rule in Forgejo that whoever runs the server has made, which
+// `why` names, lets nobody change the history; and `elsewhere`, what `paths` names beside `main`, as
+// others.js does, would hold it still.
 export class PurgeRefusal extends Error {
   constructor(reason, { paths = null, why = null } = {}) {
     super(`the purge is refused: ${reason}${why === null ? '' : `, since ${why}`}`);
@@ -59,8 +61,9 @@ export async function blobsOf(git, shas) {
 
 // What Git wrote, as text, by `git` as gitRunner() gives it.
 export const gitText = async (git, args, options) => (await git(args, options)).toString('utf8');
-// No tag comes with the branches, since Git would read one before a branch of the same name.
-const fetchAll = (git) => git(['fetch', '--quiet', '--force', '--prune', '--no-tags', 'origin', '+refs/heads/*:refs/heads/*'], { within: HANDED_WITHIN });
+// No tag comes with the branches, since Git would read one before a branch of the same name; every ref
+// comes below a name of its own besides (others.js).
+const fetchAll = (git) => git(['fetch', '--quiet', '--force', '--prune', '--no-tags', 'origin', '+refs/heads/*:refs/heads/*', EVERY_REF], { within: HANDED_WITHIN });
 const headOf = async (git, ref) => {
   try {
     return (await gitText(git, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`])).trim();
@@ -97,13 +100,20 @@ function unnamedCarriedOver(bytes, renamed) {
   return `${JSON.stringify(ledger, null, 2)}\n`;
 }
 
+// Each commit of `main`, newest first, with its parents.
+const linesOfMain = async (git) => (await gitText(git, ['rev-list', '--parents', BRANCH])).split('\n').filter(Boolean).map((line) => line.split(' '));
+// Of the commits whose identity a rewrite changed, `changed`, a set, those none of whose parents' did: the
+// first to hold what went, which whatever reaches any of them reaches too.
+const firstOf = (lines, changed) => lines.filter(([commit, ...parents]) => changed.has(commit) && !parents.some((parent) => changed.has(parent))).map(([commit]) => commit);
+
 // One attempt, from what the clones hold: the rewrites made in the clones, and what the pushes
 // need.
-async function attempt({ source, content, by, at, pushedBy, plan }) {
+async function attempt({ source, content, by, at, pushedBy, plan, again }) {
   const before = { source: await headOf(source.git, BRANCH), content: await headOf(content.git, BRANCH), record: await headOf(source.git, PURGES_BRANCH) };
   const planned = await plan({ before });
   const record = purgeRecord(before.record === null ? null : (await source.git(['show', `${before.record}:${PURGES_FILE}`]).catch(() => null))?.toString('utf8'));
-  const oldCommits = (await gitText(source.git, ['rev-list', BRANCH])).split('\n').filter(Boolean);
+  const oldLines = await linesOfMain(source.git);
+  const oldCommits = oldLines.map(([commit]) => commit);
   const pushes = await pushedBy(oldCommits.filter((commit) => !Object.hasOwn(record.pushes, commit)));
 
   const rewritten = await rewriteHistory({ git: source.git, branch: BRANCH, ...planned.source });
@@ -132,7 +142,10 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
   // The content repository, by its own rules, each commit naming the source commit it publishes
   // by its new identity, and its ledger those of the entries no one was named for.
   let contentHead = null;
+  let contentLines = [];
+  let contentChanged = new Set();
   if (before.content !== null) {
+    contentLines = await linesOfMain(content.git);
     const rules = planned.content({ published: publishedIn(oldCommits) });
     const done = await rewriteHistory({
       git: content.git,
@@ -150,10 +163,20 @@ async function attempt({ source, content, by, at, pushedBy, plan }) {
       },
     });
     contentHead = done.head;
+    contentChanged = new Set([...done.renamed].filter(([commit, now]) => commit !== now).map(([commit]) => commit));
   }
+  // What would hold it still, beside `main`, or holds it alone.
+  const sourceChanged = new Set(Object.keys(renamed));
+  const elsewhere = [...new Set([
+    ...planned.elsewhere ?? [],
+    ...await othersReaching(source.git, 'source', sourceChanged),
+    ...await othersReaching(content.git, 'content', contentChanged),
+  ])].sort();
+  if (elsewhere.length > 0 && !again) throw new PurgeRefusal('elsewhere', { paths: elsewhere, why: `${elsewhere.join(', ')} would hold it still, beside main, which whoever runs the server takes away (compose/README.md, "What keeps a purge from being made")` });
   if (rewritten.head === before.source && (contentHead === null || contentHead === before.content)) throw new PurgeRefusal('not-found');
-  const outcome = await planned.outcome();
-  return { before, source: rewritten, contentHead, noteCommit, record: noted, renamed, planned, outcome };
+  const outcome = { ...await planned.outcome(), ...(elsewhere.length > 0 ? { elsewhere } : {}) };
+  const first = { source: firstOf(oldLines, sourceChanged), content: firstOf(contentLines, contentChanged) };
+  return { before, source: rewritten, contentHead, noteCommit, record: noted, renamed, planned, outcome, first };
 }
 
 // Pushes the content repository's history as a purge rewrote it, `after`, over `before`, as it read
@@ -180,37 +203,52 @@ export async function pushContent({ content, before, after, sleep = wait }) {
 // rewritten by, as rewriteHistory() takes them, `content({ published })` those of the content
 // repository's, `published(message)` giving the source commit a content commit's message says it
 // publishes, as it was, and `outcome()` what the purge gives once done beside the histories, as
-// JSON, asked once both histories are rewritten in the clones, before they are pushed.
+// JSON, asked once both histories are rewritten in the clones, before they are pushed, and
+// `elsewhere`, where it finds any, what beside `main` holds what is to go, as others.js names it, beside
+// what reaches a commit that changed. `again`: whether the purge is made though something does, as at a
+// restore, before anybody can take that away: `outcome` then names it, `elsewhere`.
 // `noted(step, more)`: called with `planned` before the source is pushed, `more` { before, after,
-// dropped, renamed, outcome }, the heads each branch had and is to have, `before` and `after`, {
-// source, content, record }, the source commits that held nothing but what went, `dropped`, and
+// first, dropped, renamed, outcome }, the heads each branch had and is to have, `before` and `after`, {
+// source, content, record }, the first commits of each history that changed, `first`, { source, content },
+// the source commits that held nothing but what went, `dropped`, and
 // each source commit whose identity changed, by its new one, or null where it went, `renamed`; with
 // `lifting`, `source` and `settled` as pushSource() calls it (lifted.js), and with `content` once the
 // content is pushed. The content repository is read as the source is, and a purge that cannot read it is
-// not made: the seed makes it, so that it is there, though it holds nothing before the first build. `rule`: what lifts Forgejo's rule of `main` for the push, as ruleOfMain() gives
-// it, or none where the repository has no such rule. Gives { source: {
+// not made: the seed makes it, so that it is there, though it holds nothing before the first build.
+// `rule`: what lifts Forgejo's rule of `main` for the push, as ruleOfMain() gives it, or none where the
+// repository has no such rule. A push given up on that Forgejo makes later still, which the record's
+// branch tells at the next attempt, is gone on from. Gives { source: {
 // before, after, renamed, gone, dropped }, content: { before, after }, record, outcome }, `gone`
 // the source commits that are no more, and `dropped` those of them that held nothing else.
 // Throws a PurgeRefusal where nothing is to be purged, or where `plan` throws one.
-export async function purgeHistories({ source, content, by, at, pushedBy, plan, tries = TRIES, sleep = wait, noted = async () => {}, rule = NO_RULE }) {
+export async function purgeHistories({ source, content, by, at, pushedBy, plan, tries = TRIES, sleep = wait, noted = async () => {}, rule = NO_RULE, again = false }) {
+  const earlier = [];
   for (let tried = 1; ; tried += 1) {
     await fetchAll(source.git);
     await fetchAll(content.git);
-    const made = await attempt({ source, content, by, at, pushedBy, plan });
+    const record = await headOf(source.git, PURGES_BRANCH);
+    const late = earlier.find(({ noteCommit }) => noteCommit === record);
+    const made = late ?? await attempt({ source, content, by, at, pushedBy, plan, again });
+    earlier.push(made);
     const { before } = made;
     const after = { source: made.source.head, content: made.contentHead, record: made.noteCommit };
     await noted('planned', {
       before,
       after,
+      first: made.first,
       dropped: [...made.source.gone],
       renamed: made.renamed,
       outcome: made.outcome,
     });
-    const { pushed, failure } = await pushSource({ git: source.git, before, after, rule, noted, sleep });
-    if (!pushed) {
-      if (failure instanceof OtherRule) throw new PurgeRefusal('protected', { why: failure.message });
-      if (tried >= tries) throw failure ?? new Error('a save came first each time the purge was to be pushed');
-      continue;
+    if (late) {
+      await noted('source');
+    } else {
+      const { pushed, failure } = await pushSource({ git: source.git, before, after, rule, noted, sleep });
+      if (!pushed) {
+        if (failure instanceof OtherRule) throw new PurgeRefusal('protected', { why: failure.message });
+        if (tried >= tries) throw failure ?? new Error('a save came first each time the purge was to be pushed');
+        continue;
+      }
     }
     await pushContent({ content, before: before.content, after: made.contentHead, sleep });
     await noted('content');

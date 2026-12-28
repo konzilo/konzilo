@@ -406,7 +406,13 @@ describe('an Admin\'s purge', () => {
           // As an Editor signed in, from outside.
           const ebbas = JSON.parse(sessions.ebba).token;
           const asEbba = async (method, path, body) => (await get(`${site.origin.git}/api/v1${repository()}${path}`, { method, headers: { authorization: `token ${ebbas}`, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })).status;
-          assert.equal(await asEbba('POST', '/branches', { new_branch_name: 'older', old_ref_name: older }), 201);
+          // No Editor makes a branch or a pull request, which would keep what a purge takes. One stands all the
+          // same, as in a site that had it before, older than what is purged below.
+          assert.notEqual(await asEbba('POST', '/branches', { new_branch_name: 'mine', old_ref_name: older }), 201);
+          assert.deepEqual((await api(`${repository()}/branches`)).map(({ name }) => name).filter((name) => name === 'mine'), []);
+          assert.equal(await asEbba('POST', '/pulls', { head: 'mine', base: 'main', title: 'Mine' }), 404);
+          assert.equal(await asEbba('POST', '/forks', { name: `mine-${process.pid}` }), 404);
+          await api(`${repository()}/branches`, { method: 'POST', body: JSON.stringify({ new_branch_name: 'older', old_ref_name: older }) });
           const force = () => asEbba('POST', '/contents', { branch: 'older', new_branch: 'main', force_overwrite_new_branch: true, message: 'x', files: [{ operation: 'create', path: `x-${randomBytes(4).toString('hex')}.txt`, content: base64('x') }] });
           assert.equal(await force(), 403);
           assert.equal(await asEbba('DELETE', '/branches/main'), 403);

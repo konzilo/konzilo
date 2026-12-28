@@ -15,7 +15,7 @@ import { signedInCredential } from '../credential.js';
 import { say } from '../interface-language.js';
 import { wordsShown } from '../refusals.js';
 import { savedWords } from '../history/words.js';
-import { PurgeDialog, UnfinishedPurge } from '../deleted/purge-dialog.js';
+import { Holders, PurgeDialog, UnfinishedPurge } from '../deleted/purge-dialog.js';
 import { fetchedEntry } from '../deleted/client.js';
 import { purgeService } from '../deleted/purge.js';
 import { PASSAGE_LEAST, PASSAGE_MOST, passageOf } from '../../purge/passage-text.js';
@@ -67,7 +67,7 @@ function PublishedFiles({ paths }) {
 // A passage as the purge's steps purge it, from every old revision. `collections`: Sveltia's,
 // whose forms the files a refusal names are linked to.
 function passageSubject(passage, service, collections) {
-  const failed = { current: 'passage.purgeFailed-current', published: 'passage.purgeFailed-published', 'not-found': 'passage.purgeFailed-not-found', unanswered: 'passage.purgeFailed-unanswered', 'not-begun': 'passage.purgeFailed-not-begun', protected: 'passage.purgeFailed-protected' };
+  const failed = { current: 'passage.purgeFailed-current', published: 'passage.purgeFailed-published', 'not-found': 'passage.purgeFailed-not-found', unanswered: 'passage.purgeFailed-unanswered', 'not-begun': 'passage.purgeFailed-not-begun', protected: 'passage.purgeFailed-protected', elsewhere: 'passage.purgeFailed-elsewhere' };
   return {
     heading: say('passage.purgeTitle'),
     during: say('passage.purgeOf'),
@@ -90,6 +90,7 @@ function passageSubject(passage, service, collections) {
       const { createElement: h } = react();
       if (!Array.isArray(purge?.paths) || purge.paths.length === 0) return null;
       if (purge.reason === 'current') return h(RefusedFiles, { key: 'paths', paths: purge.paths, collections });
+      if (purge.reason === 'elsewhere') return h(Holders, { key: 'paths', names: purge.paths });
       return purge.reason === 'published' ? h(PublishedFiles, { key: 'paths', paths: purge.paths }) : null;
     },
     doneWords: say('passage.purgeDone'),
@@ -145,10 +146,11 @@ function FileFound({ file, collections }) {
 // What the search found: the files whose current version holds the passage, the files of the
 // published site that still do, those whose old revisions alone do, and the saves whose message
 // names it, or, where none of these holds it, the files whose old versions as they were published
-// still do; and the way to purge it, where neither a current version nor the published site holds it.
+// still do; what beside `main` holds it, such as a branch; and the way to purge it, where none of these, no
+// current version and not the published site hold it.
 function Found({ found, collections, onPurge }) {
   const { createElement: h } = react();
-  const { current, old, published, before, nothing, purges } = shownOf(found);
+  const { current, old, published, before, elsewhere, nothing, purges } = shownOf(found);
   const { counted } = found;
   if (nothing) return h('p', { className: 'kz-passage-state', role: 'status' }, say('passage.none'));
   return h('div', { className: 'kz-passage-found' },
@@ -170,6 +172,12 @@ function Found({ found, collections, onPurge }) {
         h('h2', { id: 'konzilo-passage-published' }, say('passage.publishedHeading')),
         h('p', { role: 'alert', className: 'kz-passage-refusal' }, say('passage.publishedWords')),
         h(PublishedFiles, { paths: published }))
+      : null,
+    elsewhere.length > 0
+      ? h('section', { 'aria-labelledby': 'konzilo-passage-elsewhere' },
+        h('h2', { id: 'konzilo-passage-elsewhere' }, say('passage.elsewhereHeading')),
+        h('p', { role: 'alert', className: 'kz-passage-refusal' }, say('passage.elsewhereWords')),
+        h(Holders, { names: elsewhere }))
       : null,
     purges
       ? h('div', { className: 'kz-deleted-ways' },

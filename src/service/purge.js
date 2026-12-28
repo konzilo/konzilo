@@ -217,7 +217,7 @@ export function purgeKeeper({ table, control, heldUpBy = () => null, keepsWaits 
     // What an Admin is told of the purge that runs, `path` its entry's, or `passage` where it is
     // of one, which is not told, and `waitsFor`, where it waits for that and for no form;
     // or of the last that ended, with what it `changed`, or why it failed and, where a
-    // current file holds its passage, which `paths` do, or that it was stopped; or null.
+    // refusal names what is in the way, its `paths`, or that it was stopped; or null.
     forAdmin() {
       if (current === null) return last();
       return { id: current.id, ...standing(), ...what(current), forms: ['waiting', 'warning'].includes(current.state) ? formsOpen() : [] };

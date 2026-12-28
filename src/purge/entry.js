@@ -440,6 +440,7 @@ async function entryPlan({ source, content, entry, before, again = false }) {
 // the current version too, every revision of it.
 export async function purgeEntry({ source, content, entry, by, at, pushedBy, tries, sleep, noted, rule, again = false }) {
   const result = await purgeHistories({
+    again,
     source,
     content,
     by,

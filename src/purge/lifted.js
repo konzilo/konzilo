@@ -94,8 +94,10 @@ export class OtherRule extends Error {
 // `was`, as mainRule() gave it, or null for none, asked for again for some minutes, or `once`, and throws
 // where Forgejo has not taken it then; and `lifted(noted, work)` holds the saves while `work(open)`
 // runs, `open(push)` running `push()` with the rule lifted, as often as `work` calls it, once
-// `noted('lifting', { rule })` has noted which rule that is.
-export function ruleOfMain({ call, repository, holds = null, sleep, now = Date.now, warn = console.error }) {
+// `noted('lifting', { rule })` has noted which rule that is. `every`: whether another rule that holds for
+// `main` is lifted too, and put back after, as where a site is restored and not open yet, so that nobody
+// can take it away; or else the push is refused by an OtherRule.
+export function ruleOfMain({ call, repository, holds = null, sleep, now = Date.now, warn = console.error, every = false }) {
   const putBack = async (was, { once = false } = {}) => {
     if (was === null) return;
     const from = now();
@@ -112,7 +114,19 @@ export function ruleOfMain({ call, repository, holds = null, sleep, now = Date.n
       }
     }
   };
+  // Lifts each other rule that holds for `main`, adding it to `lifted`, or throws an OtherRule.
+  const liftOthers = async (lifted) => {
+    for (;;) {
+      const name = await patiently(() => heldFrom(call, repository), sleep);
+      if (name === null) return;
+      const other = every && lifted.length < TRIES ? await patiently(() => mainRule(call, repository, name), sleep) : null;
+      if (other === null) throw new OtherRule(name);
+      lifted.push(other);
+      await patiently(() => liftMain(call, repository, name), sleep);
+    }
+  };
   const openBy = (noted) => async (push) => {
+    const others = [];
     const was = await patiently(() => mainRule(call, repository), sleep);
     await noted('lifting', { rule: was });
     try {
@@ -125,10 +139,10 @@ export function ruleOfMain({ call, repository, holds = null, sleep, now = Date.n
           throw error;
         }
       }
-      const other = await patiently(() => heldFrom(call, repository), sleep);
-      if (other !== null) throw new OtherRule(other);
+      await liftOthers(others);
       return await push();
     } finally {
+      for (const other of others) await putBack(other);
       await putBack(was);
     }
   };
