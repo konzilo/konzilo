@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { PurgeRefusal } from '../src/purge/histories.js';
-import { findPassage, passageMatcher, passageOf, purgePassage } from '../src/purge/passage.js';
+import { findPassage, passageMatcher, passageOf, publishedBefore, purgePassage } from '../src/purge/passage.js';
 import { PURGES_BRANCH, PURGES_FILE, purgeRecord } from '../src/purge/record.js';
 import { cloned, cloneOf, everyText, fileAt, remote } from './lib/repositories.js';
 
@@ -134,6 +134,35 @@ describe('finding a passage', () => {
   });
 });
 
+describe('finding a passage in old versions of what was published', () => {
+  test('names each file once, a deleted one too, and counts those it does not name', async () => {
+    const content = remote();
+    content.save({ files: { 'articles/gone.md': `Ask ${PASSAGE}.\n`, 'articles/kept.md': `Ask ${PASSAGE}.\n`, 'articles/other.md': 'Nothing.\n' }, message: 'Publish 0123456789ab' });
+    content.save({ files: { 'articles/kept.md': `Ask ${PASSAGE}, or the office.\n` }, message: 'Publish 1123456789ab' });
+    content.save({ files: { 'articles/gone.md': null, 'articles/kept.md': 'Ask the office.\n' }, message: 'Publish 2123456789ab' });
+    const { git } = await fetched(content.bare);
+    assert.deepEqual(await publishedBefore(git, PASSAGE), { paths: ['articles/kept.md', 'articles/gone.md'], count: 2 });
+    assert.deepEqual(await publishedBefore(git, 'nobody at all'), { paths: [], count: 0 });
+    assert.deepEqual(await publishedBefore(git, '123456789'), { paths: [], count: 0 }, 'a commit\'s name in a message is no text of anybody\'s');
+  });
+
+  test('names no file that holds it as it was last published', async () => {
+    const content = remote();
+    content.save({ files: { 'articles/kept.md': `Ask ${PASSAGE}.\n`, 'articles/left.md': `Ask ${PASSAGE}.\n` } });
+    content.save({ files: { 'articles/kept.md': `Call ${PASSAGE}.\n`, 'articles/left.md': 'Ask the office.\n' } });
+    assert.deepEqual(await publishedBefore((await fetched(content.bare)).git, PASSAGE), { paths: ['articles/left.md'], count: 1 });
+  });
+
+  test('reads every version, however many they are, and names a hundred files at most', async () => {
+    const content = remote();
+    const files = (text) => Object.fromEntries(Array.from({ length: 403 }, (_, at) => [`articles/a${at}.md`, text(at)]));
+    content.save({ files: files((at) => `${at}: ${PASSAGE}`) });
+    content.save({ files: files(() => null) });
+    const { paths, count } = await publishedBefore((await fetched(content.bare)).git, PASSAGE);
+    assert.deepEqual([paths.length, count], [100, 403]);
+  });
+});
+
 describe('a purge of a passage', () => {
   // The source and the content repository: a first save without the passage, then the source's
   // saves above, each published but the last, the hand-made one, which no build has read yet; with
@@ -201,7 +230,7 @@ describe('a purge of a passage', () => {
     const before = { moments: cloned(source.bare)('log', '--format=%cI %s', 'main'), files: cloned(source.bare)('log', '--format=%H', '--', 'articles/cccccccccccc.md').split('\n').length };
 
     const result = await purging(site);
-    assert.deepEqual(result.changed, { files: 3, revisions: 3, messages: 1 });
+    assert.deepEqual(result.changed, { files: 3, revisions: 3, messages: 1, published: 3 });
 
     const fresh = cloned(source.bare);
     const freshContent = cloned(content.bare);
@@ -231,6 +260,30 @@ describe('a purge of a passage', () => {
       assert.deepEqual(record.pushes[now[index]], pushers[commit], `who pushed save ${index}`);
     }
     assert.ok(!holds(fileAt(fresh, PURGES_BRANCH, PURGES_FILE)), 'the record says nothing of what');
+  });
+
+  test('takes it from old versions of what was published where they alone still hold it, leaves the source as it is, and records the purge', async () => {
+    const { source, content } = { source: remote(), content: remote() };
+    const saved = source.save({ files: { 'articles/kept.md': post('Kept', 'Ask the office.') } });
+    content.save({ files: { 'articles/kept.md': `Ask ${PASSAGE}.\n`, 'articles/gone.md': `Ask ${PASSAGE}.\n` }, message: `Publish ${saved.slice(0, 12)}` });
+    content.save({ files: { 'articles/kept.md': 'Ask the office.\n', 'articles/gone.md': null }, message: `Publish ${saved.slice(0, 12)}` });
+    const result = await purging({ source, content, pushers: {} });
+    assert.deepEqual(result.changed, { files: 0, revisions: 0, messages: 0, published: 2 });
+    assert.deepEqual([result.source.before, result.source.after], [saved, saved]);
+    const [fresh, freshContent] = [cloned(source.bare), cloned(content.bare)];
+    assert.equal(fresh('rev-parse', 'main'), saved, 'the source stands as it did');
+    assert.ok(everyText(freshContent).every((text) => !holds(text)));
+    assert.deepEqual(freshContent('log', '--format=%s', 'main').split('\n'), [`Publish ${saved.slice(0, 12)}`, `Publish ${saved.slice(0, 12)}`]);
+    assert.deepEqual(purgeRecord(fileAt(fresh, PURGES_BRANCH, PURGES_FILE)).purges, [{ at: '2026-11-26T10:00:00Z', by: ADMIN }]);
+    await assert.rejects(purging({ source, content, pushers: {} }), (error) => error instanceof PurgeRefusal && error.reason === 'not-found', 'and is found nowhere then');
+  });
+
+  test('leaves the name of the save a published commit is of whole, though the passage is a part of it', async () => {
+    const { source, content } = { source: remote(), content: remote() };
+    const first = source.save({ files: { 'articles/kept.md': post('Kept', 'Ask the office.') } });
+    content.save({ files: { 'articles/kept.md': 'Ask the office.\n' }, message: `Publish ${first.slice(0, 12)}` });
+    await assert.rejects(purging({ source, content, pushers: {} }, first.slice(2, 8)), (error) => error instanceof PurgeRefusal && error.reason === 'not-found');
+    assert.equal(cloned(content.bare)('log', '-1', '--format=%s', 'main'), `Publish ${first.slice(0, 12)}`);
   });
 
   test('names each commit no one was named for of a document, by which whose it is may still be learned, by its new identity', async () => {

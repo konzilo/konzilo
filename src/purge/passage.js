@@ -1,7 +1,7 @@
 // A passage purged from every old revision (ADR 0078), such as a person's name and telephone
 // number: found in the text of every source file as written, in each revision, and taken out of
-// every old one, and out of every content file and every save's message, in both repositories'
-// histories, once no current source file holds it.
+// every old one, and out of every save's message, and out of every old content file in the content
+// repository's history, once no current source file holds it.
 //
 // A passage is found case-insensitively, any run of whitespace in it matching any run of
 // whitespace, a line break as JSON writes it or Markdown's hard one among them, and any of its
@@ -73,6 +73,9 @@ const REVISIONS_SHOWN = 20;
 const FILES_SHOWN = 100;
 const MESSAGES_SHOWN = 20;
 const PLACES_SHOWN = 3;
+// The text of this many versions of files is held at a time, as a long history holds more than the
+// program may.
+const READ_AT_ONCE = 200;
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
@@ -130,9 +133,12 @@ async function headOn(git, branch) {
 // Of the blobs given, the text of each that holds the passage.
 async function textsHolding(git, shas, holds) {
   const found = new Map();
-  for (const [sha, bytes] of await blobsOf(git, [...new Set(shas)])) {
-    const text = textOf(bytes);
-    if (text !== null && holds(text)) found.set(sha, text);
+  const each = [...new Set(shas)];
+  for (let from = 0; from < each.length; from += READ_AT_ONCE) {
+    for (const [sha, bytes] of await blobsOf(git, each.slice(from, from + READ_AT_ONCE))) {
+      const text = textOf(bytes);
+      if (text !== null && holds(text)) found.set(sha, text);
+    }
   }
   return found;
 }
@@ -154,6 +160,16 @@ export async function headHolding(git, passage, { branch = BRANCH } = {}) {
   const head = await headOn(git, branch);
   const holding = await textsHolding(git, [...head.values()], passageMatcher(passage).holds);
   return [...head].filter(([, blob]) => holding.has(blob)).map(([path]) => path);
+}
+
+// The files of the content repository whose old versions alone hold a passage, as a purge that did not
+// reach it leaves them: { paths, count }, `paths` those changed last first, a hundred at most, and
+// `count` how many they are.
+export async function publishedBefore(git, passage, { branch = BRANCH } = {}) {
+  const { versions, head } = await versionsOn(git, branch);
+  const holding = await textsHolding(git, [...versions.map(({ blob }) => blob), ...head.values()], passageMatcher(passage).holds);
+  const paths = [...new Set(versions.filter(({ blob }) => holding.has(blob)).map(({ path }) => path))].filter((path) => !holding.has(head.get(path)));
+  return { paths: paths.slice(0, FILES_SHOWN), count: paths.length };
 }
 
 // What of a branch holds a passage: the versions of files that do, `holding`, blob to text; the
@@ -213,14 +229,19 @@ function rulesWithout({ matcher, holding }) {
   };
 }
 
+// How many files the versions that hold a passage are of.
+const filesOf = ({ versions }) => new Set(versions.map(({ path }) => path)).size;
+
 // Purges `passage` from every old revision of both repositories, as `by`, { login, name }, at `at`,
 // as purgeHistories() does, `source`, `content` and `pushedBy` as it takes them: every version of
 // every file of the source but an image's that holds it, and every message, and every content file
-// of an old revision and every message of the content repository, since each is built from the
-// source; never a file of either head, as an editor's save changes the published text first. Gives
+// of an old revision, since each is built from the source, also where these alone hold it still; a
+// message of the content repository is Konzilo's own, and names nothing but a save of the source;
+// never a file of either head, as an editor's save changes the published text first. Gives
 // what purgeHistories() gives, which takes `tries`, `sleep`, `noted` and `rule`, with `changed`, in
-// `outcome` and beside it, { files, revisions, messages }, how many files of the source, revisions
-// of them and saves' messages it was taken from. Throws a PurgeRefusal: `current`, with the `paths`
+// `outcome` and beside it, { files, revisions, messages, published }, how many files of the source,
+// revisions of them and saves' messages it was taken from, and how many files of the content
+// repository. Throws a PurgeRefusal: `current`, with the `paths`
 // of the files of the source as it stands that hold it, which an Admin saves without it first;
 // `published`, with the `paths` of the files of the content repository's head that do, which a
 // build makes again from such a save, or which a post the build refused keeps until one of it is
@@ -247,8 +268,8 @@ export async function purgePassage({ source, content, passage, by, at, pushedBy,
       if (!again && published?.current.length > 0) throw new PurgeRefusal('published', { paths: published.current });
       return {
         source: rulesWithout(found),
-        content: () => rulesWithout(published),
-        outcome: async () => ({ changed: { files: new Set(found.versions.map(({ path }) => path)).size, revisions: found.versions.length, messages: found.messages.length } }),
+        content: () => ({ ...rulesWithout(published), message: null }),
+        outcome: async () => ({ changed: { files: filesOf(found), revisions: found.versions.length, messages: found.messages.length, published: published === null ? 0 : filesOf(published) } }),
       };
     },
   });

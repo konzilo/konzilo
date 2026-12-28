@@ -1,7 +1,8 @@
 // The *Purge a passage* page (ADR 0078), for an Admin alone: a passage, such as a person's name and
 // telephone number, found in every revision of every file of the source that holds it, the files
 // whose current version holds it first and marked, each linked to its form, every revision with the
-// text around the passage, and the saves whose message names it. While a current version holds it,
+// text around the passage, and the saves whose message names it, or, where the source holds it
+// nowhere, the files whose old versions as they were published still do. While a current version holds it,
 // it cannot be purged: the Admin takes it out there by hand and saves, so that an editor sees the
 // published text change, and finds it again; nor while the published site does, until the build
 // has published those saves. Then it is purged from every old revision, in the
@@ -19,6 +20,7 @@ import { fetchedEntry } from '../deleted/client.js';
 import { purgeService } from '../deleted/purge.js';
 import { PASSAGE_LEAST, PASSAGE_MOST, passageOf } from '../../purge/passage-text.js';
 import { formOfPath } from './forms.js';
+import { changedIn, shownOf } from './found.js';
 import '../deleted/deleted.css';
 import './passage.css';
 
@@ -45,9 +47,6 @@ function purgingBefore() {
 
 const same = (one, other) => passageOf(one)?.toLocaleLowerCase() === passageOf(other)?.toLocaleLowerCase();
 
-// What the purge changed, in words, nothing of the passage among them.
-const changedWords = (name, changed) => wordsShown({ name, values: { revisions: changed?.revisions ?? 0, files: changed?.files ?? 0, messages: changed?.messages ?? 0 } });
-
 // The files a refusal names, each linked to its form, as the search names them: those whose
 // current version holds the passage, by `paths`.
 function RefusedFiles({ paths, collections }) {
@@ -58,8 +57,8 @@ function RefusedFiles({ paths, collections }) {
   }));
 }
 
-// The files of the published site that hold the passage, by their paths in the content
-// repository, which no form edits.
+// The files of the published site that hold the passage, or whose old versions do, by their paths in
+// the content repository, which no form edits.
 function PublishedFiles({ paths }) {
   const { createElement: h } = react();
   return h('ul', { className: 'kz-passage-files' }, paths.map((path) => h('li', { key: path, className: 'kz-passage-file', 'data-path': path }, h('code', null, path))));
@@ -145,17 +144,21 @@ function FileFound({ file, collections }) {
 
 // What the search found: the files whose current version holds the passage, the files of the
 // published site that still do, those whose old revisions alone do, and the saves whose message
-// names it, and the way to purge it, where neither a current version nor the published site holds
-// it.
+// names it, or, where none of these holds it, the files whose old versions as they were published
+// still do; and the way to purge it, where neither a current version nor the published site holds it.
 function Found({ found, collections, onPurge }) {
   const { createElement: h } = react();
-  const current = found.files.filter((file) => file.current);
-  const old = found.files.filter((file) => !file.current);
-  const published = Array.isArray(found.published) ? found.published : [];
+  const { current, old, published, before, nothing, purges } = shownOf(found);
   const { counted } = found;
-  if (counted.files === 0 && counted.messages === 0 && published.length === 0) return h('p', { className: 'kz-passage-state', role: 'status' }, say('passage.none'));
+  if (nothing) return h('p', { className: 'kz-passage-state', role: 'status' }, say('passage.none'));
   return h('div', { className: 'kz-passage-found' },
-    h('p', { role: 'status' }, changedWords('passage.found', counted)),
+    before === null
+      ? h('p', { role: 'status' }, wordsShown({ name: 'passage.found', values: counted }))
+      : h('section', { 'aria-labelledby': 'konzilo-passage-before' },
+        h('h2', { id: 'konzilo-passage-before' }, say('passage.beforeHeading')),
+        h('p', { role: 'status' }, say('passage.beforeWords')),
+        h(PublishedFiles, { paths: before.paths }),
+        before.count > before.paths.length ? h('p', { className: 'kz-passage-note' }, wordsShown({ name: 'passage.moreFiles', values: { count: before.count - before.paths.length } })) : null),
     current.length > 0
       ? h('section', { 'aria-labelledby': 'konzilo-passage-current' },
         h('h2', { id: 'konzilo-passage-current' }, say('passage.currentHeading')),
@@ -168,7 +171,7 @@ function Found({ found, collections, onPurge }) {
         h('p', { role: 'alert', className: 'kz-passage-refusal' }, say('passage.publishedWords')),
         h(PublishedFiles, { paths: published }))
       : null,
-    current.length === 0 && published.length === 0
+    purges
       ? h('div', { className: 'kz-deleted-ways' },
         h('button', { type: 'button', className: 'kz-deleted-button kz-purge-open', onClick: onPurge }, say('passage.purge')))
       : null,
@@ -240,7 +243,7 @@ export function passagePage({ config }) {
     else if (answer?.refused) told = h('p', { className: 'kz-passage-state', role: 'alert' }, wordsShown({ name: 'passage.refused', values: { least: PASSAGE_LEAST, most: PASSAGE_MOST } }));
     else if (answer?.busy) told = h('p', { className: 'kz-passage-state', role: 'alert' }, say('passage.busy'));
     return page(
-      outcome ? h('p', { className: 'kz-passage-told', role: 'status' }, changedWords('passage.purgedNow', outcome.changed)) : null,
+      outcome ? h('p', { className: 'kz-passage-told', role: 'status' }, wordsShown(changedIn(outcome.changed))) : null,
       standing.purge?.state === 'unfinished' ? h(UnfinishedPurge, { purge: standing.purge, service, collectionOf }) : null,
       purging ? h(PurgeDialog, { subject: passageSubject(sought, service, collections), service, collectionOf, onClose: closePurge }) : null,
       h('p', { className: 'kz-passage-note' }, say('passage.about')),

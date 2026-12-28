@@ -8,7 +8,7 @@
 // the purge changed, or the current files that hold it, told, and nothing of the passage kept.
 
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +17,7 @@ import { after, before, describe, test } from 'node:test';
 import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { buildControl } from '../src/build/record.js';
 import { purgeControl } from '../src/purge/control.js';
+import { coreVersion } from '../src/archive/version.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 import { recordFile } from '../src/purge/record.js';
 import { saveMessage } from '../src/format/version-save.js';
@@ -71,9 +72,9 @@ describe('an Admin\'s purge', () => {
   // O3. With `storeFile`, the service's data is kept in that file, as across a restart.
   // With `later`, { commits, feed }, saves after those, as of coming versions. With `shares`, the
   // service keeps share links, in its data, and knows a post's file from a coming version's. `built`:
-  // whether the site has been built. `after`: a service that ran before, as running() gave it, whose
+  // whether the site has been built, by a builder of this version where `builtByThis`. `after`: a service that ran before, as running() gave it, whose
   // folders this one takes over, as where the service starts again.
-  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null, shares = false, built = true, after: earlier = null } = {}) => {
+  const running = async ({ record = null, before: unpurged = false, storeFile = null, clock = { at: Date.parse('2026-11-26T10:00:00Z') }, notFound = false, ended = null, progress = null, forget = null, later = null, shares = false, built = true, builtByThis = true, after: earlier = null } = {}) => {
     const [s2, s3] = unpurged ? [O2, O3] : [C2, C3];
     const commits = [
       { sha: C1, date: '2026-11-01T08:00:00Z', files: { [ARTICLE]: '---\ntitle: The meadow\n---\n', [KEPT]: '---\ntitle: Kept\n---\n' } },
@@ -140,6 +141,11 @@ describe('an Admin\'s purge', () => {
     // What it shares with the builder.
     const builds = earlier?.builds ?? buildControl(join(folder, `control-${count}`));
     if (built && !earlier) builds.writeRecord({ at: '2026-11-26T09:00:00Z', outcome: 'published', posts: {} });
+    const builderStarted = (at) => {
+      builds.noteStart(90_000, coreVersion());
+      utimesSync(join(folder, `control-${count}`, 'builder-started'), new Date(at), new Date(at));
+    };
+    if (!earlier) builderStarted(builtByThis ? '2026-11-26T08:59:00Z' : '2026-11-26T09:59:00Z');
     if (ended) control.writePurgeState(ended);
     if (progress) control.writeProgress(progress);
     let notFoundShown = null;
@@ -543,6 +549,33 @@ describe('an Admin\'s purge', () => {
       assert.deepEqual(control.purgeRequest(), { id, path: ARTICLE, collection: 'articles', kind: 'post', by: { login: 'anna', name: 'Anna Admin' }, at: '2026-11-26T10:00:00.000Z' });
       assert.equal(control.waitingPurge(), null);
     });
+  });
+
+  // Until then an update may bring back a version that knows of no purge written down, and would leave
+  // the passage where nobody looks.
+  test('is written down only once a builder of this version has built the site, and waits all the same until then', async () => {
+    let id;
+    const first = await running({ builtByThis: false });
+    const said = {};
+    try {
+      await first.hold(KEPT_FORM, 'ebba', TAB_B);
+      ({ id } = (await first.purge('anna', { passage: 'Ebba Svensson', course: 'wait' })).body.purge);
+      first.step();
+      said.before = first.control.waitingPurge();
+      said.state = (await first.shown('anna')).body.purge.state;
+      first.builds.writeRecord({ at: '2026-11-26T10:00:30Z', outcome: 'published', posts: {} });
+      first.step();
+      said.after = first.control.waitingPurge();
+    } finally {
+      await startedAgain(first, {}, async ({ shown }) => {
+        said.again = (await shown('anna')).body.purge?.id;
+      });
+    }
+    assert.deepEqual([said.before, said.state], [null, 'waiting']);
+    const { held, ...rest } = said.after;
+    assert.deepEqual(rest, { id, passage: 'Ebba Svensson', by: { login: 'anna', name: 'Anna Admin' }, at: '2026-11-26T10:00:00.000Z', course: 'wait' });
+    assert.deepEqual(held.map(({ form }) => form), [KEPT_FORM]);
+    assert.equal(said.again, id);
   });
 
   test('runs once a tab it waited for has not come back after the service started again, and is of a passage as it was asked for', async () => {
