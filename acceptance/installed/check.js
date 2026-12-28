@@ -70,6 +70,13 @@ export async function checkIn(session, { site, source, post, signsIn = signIn })
   await page.evaluate((hash) => {
     window.location.hash = hash;
   }, `#/collections/articles/entries/${post.id}`);
+  // The form is read-only until the service has answered for its lock, and a key pressed before that
+  // changes nothing (ADR 0073). No person types so soon after a form opens, but a driven browser does
+  // on the line to a server, whose answer takes longer than a copy's on this computer.
+  await until('the form to take what is typed, its lock answered for', () => page.evaluate(() => {
+    const field = document.querySelector('[data-mode="edit"] input[aria-label="Main headline"]');
+    return field !== null && field.getAttribute('aria-readonly') !== 'true';
+  }));
   // Key by key, as a person types: Playwright's fill() in an installed Firefox sets a field's value by
   // a script, which React, whose field this is, takes for no change.
   const headline = page.getByRole('textbox', { name: 'Main headline' });
