@@ -41,6 +41,8 @@ test('names a purge that waits, runs or is unfinished, and none where none does'
   control.takePurgeRequest('p1');
   control.writePurgeState({ id: 'p1', state: 'unfinished', at: '2026-12-08T09:02:00Z' });
   assert.deepEqual({ ...purgeStanding(shared), snapshot: undefined, ran: undefined }, { standing: 'unfinished', what: 'articles/gone.md', snapshot: undefined, ran: undefined });
+  control.writeProgress({ id: 'p1', request: { id: 'p1', path: 'articles/gone.md' }, steps: ['planned'], lifting: { rule: null } });
+  assert.equal(purgeStanding(shared).standing, 'unfinished', 'also where it is not known whether it pushed the source');
   const passage = fresh();
   purgeControl(passage).askPurge({ id: 'p2', passage: 'a secret', course: 'wait' });
   assert.equal(purgeStanding(passage).what, 'a passage');

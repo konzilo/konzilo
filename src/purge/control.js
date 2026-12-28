@@ -22,6 +22,11 @@ const PROGRESS = 'purge-progress.json';
 const SEARCH_REQUEST = 'passage-search.json';
 const SEARCH_ANSWER = 'passage-found.json';
 
+// Whether a purge, by its progress as progressOf() keeps it, or null, has begun to change the source's
+// history and is not done: its source is pushed, or it was lifting Forgejo's rule of `main` to push it,
+// from which on it is not known, until all is seen to, what became of either (lifted.js).
+export const isUnfinished = (progress) => progress?.steps?.includes('source') === true || Boolean(progress?.lifting);
+
 // The name the service gives a purge or a search, which names the program's folder for it.
 export const isPurgeId = (id) => typeof id === 'string' && /^[0-9a-z-]{1,64}$/.test(id);
 
@@ -106,14 +111,14 @@ export function purgeControl(folder) {
     // that is not done, as it was asked for first, which the program then makes over the histories the
     // backup holds, and which this gives, or null; and one that waits for forms. One that was refused is
     // not kept, nor one the service gave up on, whose request it took back and which nobody waits for any
-    // more, unless that one has pushed the source since, which leaves it unfinished.
+    // more, unless that one has begun to change the source since, which leaves it unfinished.
     // What else is said there is of the data that went, how far a purge under way had come above all. The
     // same again where it was stopped, as what it goes by goes last.
     keepAsked() {
       const request = named(REQUEST) ?? named(TAKEN_UP);
       const progress = named(PROGRESS);
       const state = named(STATE);
-      const unfinished = progress?.steps?.includes('source') ? progress.request : null;
+      const unfinished = isUnfinished(progress) ? progress.request : null;
       const first = request === null || request.finish === true ? unfinished : request;
       const asked = isPurgeId(first?.id) && !(['done', 'failed'].includes(state?.state) && state.id === first.id) ? first : null;
       if (asked === null) take(REQUEST);
@@ -126,8 +131,8 @@ export function purgeControl(folder) {
     purgeState: () => named(STATE),
     writePurgeState: (state) => write(STATE, state),
 
-    // How far the program has come with a purge, step by step, from its first push until it is
-    // done, so that one stopped or broken after that push is finished where it was.
+    // How far the program has come with a purge, step by step, from before its first push until it is
+    // done, so that one stopped or broken since is finished where it was.
     progress: () => named(PROGRESS),
     writeProgress: (progress) => write(PROGRESS, progress),
     takeProgress: (id) => takeIf(PROGRESS, id),
@@ -145,11 +150,11 @@ export function purgeControl(folder) {
 // A purge's progress, `kept`, { id, request, steps, planned, lifting }, as `control` keeps it: {
 // request, planned, lifting, has(step), did(step, more), keep(more) }, `did` writing that a step is
 // taken, with what more it learned, before it gives, and `keep` what it learned alone. `lifting`:
-// whether the purge has Forgejo's rule of `main` lifted (lifted.js), or was stopped before it had put
-// all right after it. The steps, in the order a purge takes them: what it will push,
+// { rule }, Forgejo's rule of `main` that the purge has lifted, or null in it where none stood, from
+// before it lifts it until all is as it should after its push (lifted.js), and else null. The steps, in the order a purge takes them: what it will push,
 // `planned`; the source pushed, `source`; the content pushed, `content`; what went let go by
 // Forgejo, `collected`; its archives removed, `archives`; and the build log without what went,
-// `log`. Once the source is pushed, a purge that has not taken the last is unfinished.
+// `log`. Once it has begun to push the source, a purge that has not taken the last is unfinished.
 export function progressOf(control, kept) {
   let held = { ...kept, steps: [...kept.steps] };
   const keep = async (more) => {
@@ -162,7 +167,10 @@ export function progressOf(control, kept) {
       return held.planned ?? null;
     },
     get lifting() {
-      return held.lifting === true;
+      return held.lifting ?? null;
+    },
+    get unfinished() {
+      return isUnfinished(held);
     },
     keep,
     has: (step) => held.steps.includes(step),

@@ -15,13 +15,20 @@ const TEXT = 'a purge';
 // Whether a purge holds the saves in `folder` at the moment `at`, in ms.
 export const purgeHeldIn = (folder, at = Date.now()) => heldIn(folder, PURGE_HELD, at);
 
-// Holds the saves in `folder` while `work()` runs, and gives what it gives. `folder` null: nothing
-// to hold, as in a site that is not open.
-export async function heldWhile(folder, work, { now = Date.now, renew = RENEW } = {}) {
+// Holds the saves in `folder` while `work()` runs, though for `atMost` ms at most, and gives what it
+// gives. `folder` null: nothing to hold, as in a site that is not open.
+export async function heldWhile(folder, work, { atMost = Infinity, now = Date.now, renew = RENEW, warn = console.error } = {}) {
   if (folder === null) return work();
   const hold = heldSeconds(folder, { name: PURGE_HELD, ahead: AHEAD, now });
   hold.begin(TEXT);
+  const from = performance.now();
   const renewing = setInterval(() => {
+    if (performance.now() - from >= atMost) {
+      clearInterval(renewing);
+      hold.release();
+      warn(`What people save was held for ${Math.round(atMost / 60_000)} minutes for a purge, and is let go, though the purge has not done what it held it for.`);
+      return;
+    }
     try {
       hold.moveOn(TEXT);
     } catch {

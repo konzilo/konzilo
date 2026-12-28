@@ -3,7 +3,7 @@
 // tells a build that takes too long (ADR 0031); and the words the last build's record holds.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -59,6 +59,21 @@ test('says when the builder started and how long it waits for a command, the def
   control.noteStart(90_000);
   madeAt('builder-started', LONG_AGO);
   assert.deepEqual([control.since().started, control.since().limit], [LONG_AGO, 90_000]);
+}));
+
+test('says whether a version has built the site since its builder started, which one of an earlier version that notes none has not', withControl((control, { folder, madeAt }) => {
+  assert.equal(control.builtBy('1.2.3'), false);
+  control.writeRecord({ at: '2026-12-23T10:00:00.000Z', outcome: 'live' });
+  assert.equal(control.builtBy('1.2.3'), false);
+  control.noteStart(90_000, '1.2.3');
+  madeAt('builder-started', Date.parse('2026-12-23T10:05:00Z'));
+  assert.equal(control.builtBy('1.2.3'), false, 'its first build is not made');
+  control.writeRecord({ at: '2026-12-23T10:06:00.000Z', outcome: 'failed' });
+  assert.equal(control.builtBy('1.2.3'), true);
+  assert.equal(control.builtBy('1.2.4'), false);
+  writeFileSync(join(folder, 'builder-started'), '90000\nlocks its builds\n');
+  madeAt('builder-started', Date.parse('2026-12-23T10:05:00Z'));
+  assert.equal(control.builtBy('1.2.3'), false, 'the version before is back');
 }));
 
 // The record holds every post, so what a monitor may ask for each second reads it once a build.

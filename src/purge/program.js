@@ -5,10 +5,10 @@
 // had, which the service takes out of its counts of addresses not found, and then writes the state
 // again without either (ADR 0040); a purge of a passage changes no address, and names none. Either
 // names each save whose identity it changed by its new one, which the service carries who pushed it
-// over to (ADR 0074). A purge that pushed the source and then stopped or broke is unfinished: the
-// builds stay held back, as the history is half rewritten, no other purge is made, and once the
-// service asks for it to be finished, by its name, it goes on from the first step it had not taken,
-// as it was asked for. Between purges it answers the service's search for a passage, which holds no
+// over to (ADR 0074). A purge that stopped or broke once it had begun to push the source is unfinished
+// (control.js): the builds stay held back, as the history is half rewritten, or may be, no other purge
+// is made, and once the service asks for it to be finished, by its name, it goes on from the first step
+// it had not taken, as it was asked for. Between purges it answers the service's search for a passage, which holds no
 // build back. A purge waits while a backup or an
 // export collects the site's parts, which hold the builds by the same mark, since it rewrites the
 // refs and objects a collection bundles (ADR 0099); one stopped before it ended is taken over. A
@@ -23,14 +23,19 @@
 // program takes a purge up once it holds the builds and none runs, and until then the service may
 // take it back, as when an Admin stops it; the program then lets the builds go, and makes nothing of
 // it. One it was making as it was stopped, and that the service has given up on since, it does not make
-// as it starts again, and says so.
+// as it starts again, and says so. As it starts, and between purges, it sees to what a purge left that
+// was stopped, or gave up on a Forgejo that did not answer, as it lifted Forgejo's rule of the source's
+// `main`, and to that rule itself (forgejo.js); a purge that turns out by that to have changed nothing is
+// then said not to have been made.
 
 import { HOLDER, holderOf } from '../backup/marks.js';
-import { progressOf } from './control.js';
+import { isUnfinished, progressOf } from './control.js';
 import { PurgeRefusal } from './histories.js';
 
-// Whether a purge's progress, as control.js keeps it, says it is unfinished: its source pushed.
-const unfinished = (progress) => progress !== null && progress.steps.includes('source');
+// How often it sees to Forgejo's rule and what a purge left, at most, in ms, and how long it is before it
+// says again what it could not.
+const SEEN_TO_EVERY = 10_000;
+const SAID_EVERY = 10 * 60_000;
 
 // `control`: as build/record.js gives it, for the builds. `purgeControl`: as control.js gives it,
 // for what the service asks. `purge(request, progress)`: the purge itself, `progress` as
@@ -40,10 +45,11 @@ const unfinished = (progress) => progress !== null && progress.steps.includes('s
 // `search(request)`: the files and revisions that hold the passage a request names, as passage.js
 // finds them. `made(purge)`: hands the backup each purge once it is done, { id, at, done, by,
 // request }, for each destination's record of purges, which a restore makes again (ADR 0099).
-// `mend(progress)`: what is done as the program starts, before anything else, with the progress of the
-// purge under way, or null, since the program may have been stopped with Forgejo's rule of the
-// source's `main` lifted (forgejo.js).
-export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, mend = async () => {}, made: handOver = () => {}, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
+// `seeTo(progress)`: what is done as the program starts, before anything else, and every ten seconds
+// between purges, `progress` that of a purge under way, or null: Forgejo's rule of the source's `main`
+// seen to, and what a purge left that had it lifted, as forgejo.js's mainKept() does, which throws where
+// it cannot be done yet.
+export async function purgeOnRequest({ control, purgeControl, purge, search = async () => null, seeTo = async () => {}, made: handOver = () => {}, every = 1000, sleep = (ms) => new Promise((go) => setTimeout(go, ms)), going = () => true, now = () => new Date(), warn = console.error }) {
   const holder = () => holderOf(control.buildsHeldBy(), now().valueOf());
   // Holds the builds for a purge, at once where nothing holds them, and over its own mark; a
   // collection's that was stopped it takes away, where it still says what was read, and then takes
@@ -67,17 +73,35 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
     return false;
   };
   const say = (state) => purgeControl.writePurgeState({ ...state, at: now().toISOString() });
-  const under = purgeControl.progress();
-  try {
-    if (await mend(under)) purgeControl.writeProgress({ ...under, lifting: false });
-  } catch (error) {
-    warn(`What a purge that was stopped left could not be put right: ${error.stack ?? error.message}`);
-  }
+  let seenTo = -Infinity;
+  let said = { what: null, at: -Infinity };
+  const sawTo = async () => {
+    const time = now().valueOf();
+    if (time - seenTo < SEEN_TO_EVERY) return;
+    seenTo = time;
+    const under = purgeControl.progress();
+    try {
+      await seeTo(under === null ? null : progressOf(purgeControl, under));
+      said = { what: null, at: -Infinity };
+    } catch (error) {
+      if (error.message !== said.what || time - said.at >= SAID_EVERY) {
+        said = { what: error.message, at: time };
+        warn(`What Forgejo is to keep of the source could not be seen to, and is tried again: ${error.stack ?? error.message}`);
+      }
+    }
+    // One left unfinished only since it was not known whether it had changed anything, and had not.
+    if (isUnfinished(under) && !isUnfinished(purgeControl.progress()) && purgeControl.purgeRequest() === null) {
+      say({ id: under.id, state: 'failed', reason: 'broke' });
+      purgeControl.takeProgress(under.id);
+      if (holder() === HOLDER.purge) control.releaseBuilds();
+    }
+  };
+  await sawTo();
   // One the program was at as it was stopped, whose request the service has taken back since, is not
   // made, and is said to have ended, as no other is begun while it is said to run.
   const stopped = purgeControl.purgeState();
   if (stopped?.state === 'running' && purgeControl.purgeRequest() === null) {
-    if (unfinished(purgeControl.progress())) {
+    if (isUnfinished(purgeControl.progress())) {
       say({ id: stopped.id, state: 'unfinished' });
     } else {
       say({ id: stopped.id, state: 'failed', reason: 'broke' });
@@ -87,7 +111,7 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
   // A program stopped after its purge, before it let the builds go on, lets them go as it starts,
   // unless the purge is unfinished, or a collection holds them; one stopped while it purged purges
   // again.
-  if (purgeControl.purgeRequest() === null && !unfinished(purgeControl.progress()) && holder() === HOLDER.purge) control.releaseBuilds();
+  if (purgeControl.purgeRequest() === null && !isUnfinished(purgeControl.progress()) && holder() === HOLDER.purge) control.releaseBuilds();
   // A search asked for, answered: whether there was one.
   const searched = async () => {
     const request = purgeControl.searchRequest();
@@ -104,7 +128,9 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
   };
   while (going()) {
     if (purgeControl.purgeRequest() === null) {
-      if (!await searched()) await sleep(every);
+      if (await searched()) continue;
+      await sawTo();
+      if (purgeControl.purgeRequest() === null) await sleep(every);
       continue;
     }
     if (!tookBuilds()) {
@@ -115,16 +141,16 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
     if (!going()) break;
     const request = purgeControl.takeUpPurge();
     if (request === null) {
-      if (!unfinished(purgeControl.progress())) control.releaseBuilds();
+      if (!isUnfinished(purgeControl.progress())) control.releaseBuilds();
       continue;
     }
     const { id } = request;
     // The purge an unfinished one left, which is finished as it was asked for; another waits.
     const kept = purgeControl.progress();
-    if ((unfinished(kept) && kept.id !== id) || (request.finish === true && kept?.id !== id)) {
-      say({ id, state: 'failed', reason: unfinished(kept) ? 'unfinished' : 'broke' });
+    if ((isUnfinished(kept) && kept.id !== id) || (request.finish === true && kept?.id !== id)) {
+      say({ id, state: 'failed', reason: isUnfinished(kept) ? 'unfinished' : 'broke' });
       purgeControl.takePurgeRequest(id);
-      if (!unfinished(kept)) control.releaseBuilds();
+      if (!isUnfinished(kept)) control.releaseBuilds();
       continue;
     }
     const progress = progressOf(purgeControl, kept?.id === id ? kept : { id, request, steps: [] });
@@ -146,9 +172,9 @@ export async function purgeOnRequest({ control, purgeControl, purge, search = as
       purgeControl.takeProgress(id);
     } catch (error) {
       const what = progress.request.path ?? 'a passage';
-      if (progress.has('source')) {
+      if (progress.unfinished) {
         left = true;
-        warn(`The purge of ${what} is unfinished, its source pushed: ${error.stack ?? error.message}`);
+        warn(`The purge of ${what} is unfinished, ${progress.has('source') ? 'its source pushed' : 'and whether its source was pushed is not known'}: ${error.stack ?? error.message}`);
         say({ id, state: 'unfinished' });
       } else {
         const reason = error instanceof PurgeRefusal ? error.reason : 'broke';

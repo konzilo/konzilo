@@ -61,7 +61,7 @@ function formShown({ form, name, since }, collectionOf) {
 }
 
 // Why a purge of an entry was not made, in words.
-const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', 'not-begun': 'deleted.purgeFailed-not-begun', unfinished: 'deleted.purgeFailed-unfinished' };
+const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', 'not-begun': 'deleted.purgeFailed-not-begun', unfinished: 'deleted.purgeFailed-unfinished', protected: 'deleted.purgeFailed-protected' };
 export const failedWords = (reason) => say(FAILED[reason] ?? 'deleted.purgeFailed-broke');
 
 // A deleted entry as the dialog purges it, `row` as the *Deleted* page lists and names it: what it

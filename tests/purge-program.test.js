@@ -27,17 +27,17 @@ const controlOf = ({ built = true } = {}) => {
 };
 
 // Runs the program until it has looked `looks` times with nothing to do.
-const running = async (control, purge, { looks = 1, during = () => {}, search = async () => ({}), mend, made = () => {} } = {}) => {
+const running = async (control, purge, { looks = 1, during = () => {}, search = async () => ({}), seeTo, made = () => {}, now = () => new Date('2026-11-26T10:00:00Z'), warn = () => {} } = {}) => {
   let left = looks;
   await purgeOnRequest({
     control,
     purgeControl: control,
     purge,
     search,
-    mend,
+    seeTo,
     made,
-    now: () => new Date('2026-11-26T10:00:00Z'),
-    warn: () => {},
+    now,
+    warn,
     sleep: async () => {
       during();
       left -= 1;
@@ -339,20 +339,73 @@ describe('the purge\'s program', () => {
     const control = controlOf();
     control.askPurge({ id: 'p22', path: 'articles/aaaaaaaaaaaa.md' });
     control.takeUpPurge();
-    control.writeProgress({ id: 'p22', request: { id: 'p22', path: 'articles/aaaaaaaaaaaa.md' }, steps: ['planned'], planned: { before: {}, after: {} }, lifting: true });
+    control.writeProgress({ id: 'p22', request: { id: 'p22', path: 'articles/aaaaaaaaaaaa.md' }, steps: ['planned'], planned: { before: {}, after: {} }, lifting: { rule: null } });
     const did = [];
-    await running(control, async (request, progress) => void did.push(['purge', progress.lifting]), { mend: async (progress) => {
-      did.push(['mend', progress.lifting]);
-      return true;
+    await running(control, async (request, progress) => void did.push(['purge', progress.lifting]), { seeTo: async (progress) => {
+      did.push(['see to', progress?.lifting]);
+      await progress?.keep({ lifting: null });
     } });
-    assert.deepEqual(did, [['mend', true], ['purge', false]]);
+    assert.deepEqual(did, [['see to', { rule: null }], ['purge', null]]);
 
     const other = controlOf();
     other.askPurge({ id: 'p23', path: 'articles/aaaaaaaaaaaa.md' });
-    await running(other, async () => ({}), { mend: async () => {
+    await running(other, async () => ({}), { seeTo: async () => {
       throw new Error('no');
     } });
     assert.equal(other.purgeState().state, 'done');
+  });
+
+  test('sees to it again every ten seconds between purges, and says once in a while that it could not', async () => {
+    const control = controlOf();
+    let time = Date.parse('2026-11-26T10:00:00Z');
+    let seen = 0;
+    const said = [];
+    await running(control, async () => assert.fail('nothing is asked for'), { looks: 1200, now: () => new Date(time), during: () => (time += 1000), warn: (line) => said.push(line), seeTo: async () => {
+      seen += 1;
+      throw new Error('Forgejo is away');
+    } });
+    assert.ok(Math.abs(seen - 120) <= 1, `${seen} times in twenty minutes`);
+    assert.equal(said.length, 2);
+  });
+
+  test('leaves a purge that broke while it is not known whether its source was pushed unfinished, and says that it was not made, and lets the builds go, where it turns out that it was not', async () => {
+    const control = controlOf();
+    control.askPurge({ id: 'p24', path: 'articles/aaaaaaaaaaaa.md' });
+    await running(control, async (request, progress) => {
+      await progress.did('planned', { planned: {} });
+      await progress.keep({ lifting: { rule: null } });
+      throw new Error('Forgejo does not answer');
+    });
+    assert.equal(control.purgeState().state, 'unfinished');
+    assert.equal(control.buildsHeld(), true);
+    assert.notEqual(control.progress(), null);
+
+    await running(control, async () => assert.fail('nothing is asked for'), { seeTo: async () => {
+      throw new Error('it does not answer yet');
+    } });
+    assert.equal(control.purgeState().state, 'unfinished');
+    await running(control, async () => assert.fail('nothing is asked for'), { seeTo: (progress) => progress.keep({ lifting: null }) });
+    assert.deepEqual(control.purgeState(), { id: 'p24', state: 'failed', reason: 'broke', at: '2026-11-26T10:00:00.000Z' });
+    assert.equal(control.progress(), null);
+    assert.equal(control.buildsHeld(), false);
+  });
+
+  test('leaves one whose source turns out to be pushed unfinished, to be finished', async () => {
+    const control = controlOf();
+    control.askPurge({ id: 'p25', path: 'articles/aaaaaaaaaaaa.md' });
+    await running(control, async (request, progress) => {
+      await progress.keep({ lifting: { rule: null } });
+      throw new Error('Forgejo does not answer');
+    });
+    await running(control, async () => assert.fail('nothing is asked for'), { seeTo: async (progress) => {
+      await progress.did('source');
+      await progress.keep({ lifting: null });
+    } });
+    assert.equal(control.purgeState().state, 'unfinished');
+    assert.equal(control.buildsHeld(), true);
+    control.askPurge({ id: 'p25', finish: true });
+    await running(control, async () => ({}));
+    assert.equal(control.purgeState().state, 'done');
   });
 
   test('takes over the mark of a collection that was stopped, and leaves a running one\'s as it starts', async () => {
