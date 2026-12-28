@@ -6,15 +6,17 @@
 // import hands Forgejo's own setup. No hook comes from the archive.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { pbkdf2Sync } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { after, before, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 
-import { forgejoParts, forgejoVolume } from '../src/archive/forgejo-data.js';
+import { forgejoKeys, forgejoParts, forgejoVolume } from '../src/archive/forgejo-data.js';
+import { settleKey, UNFINISHED } from '../src/forgejo-secrets/key.js';
+import { PUBLIC_KEY, sealed, sealedValues } from '../src/forgejo-secrets/sealed.js';
 
 const folder = mkdtempSync(join(tmpdir(), `konzilo-archive-forgejo-${process.pid}-`));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -150,6 +152,93 @@ test('takes no key where the archive keeps none', async () => {
   await forgejoVolume(into, volume);
   assert.equal(existsSync(join(volume, 'jwt')), false);
   assert.equal(existsSync(join(volume, '.konzilo-import')), false);
+});
+
+describe('of a site whose key is being changed', () => {
+  const PEOPLE = ['the key of anna', 'the key of erik'];
+  const bound = (id) => Buffer.concat([Buffer.from('secret:'), Buffer.from([0, 0, 0, 0, 0, 0, 0, id])]);
+  // Forgejo's volume at `volume`, of a site made before it had a key of its own, whose people have a
+  // second factor each.
+  const older = (volume) => {
+    for (const one of ['data', 'custom/conf']) mkdirSync(join(volume, one), { recursive: true });
+    writeFileSync(join(volume, 'custom/conf/app.ini'), APP_INI, { mode: 0o600 });
+    const database = new DatabaseSync(join(volume, 'data/gitea.db'));
+    database.exec('PRAGMA journal_mode = WAL; CREATE TABLE user (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE two_factor (id INTEGER PRIMARY KEY, uid INTEGER, secret BLOB); CREATE TABLE forgejo_migration (id TEXT PRIMARY KEY NOT NULL, created_unix INTEGER); CREATE TABLE repository (id INTEGER PRIMARY KEY, owner_name TEXT, lower_name TEXT, name TEXT, default_branch TEXT)');
+    for (const [at, words] of PEOPLE.entries()) {
+      database.prepare('INSERT INTO user VALUES (?, ?)').run(at + 1, words.split(' ').at(-1));
+      database.prepare('INSERT INTO two_factor VALUES (?, ?, ?)').run(at + 1, at + 1, sealed(Buffer.from(words), { key: PUBLIC_KEY, context: 'totp', bound: bound(at + 1) }));
+    }
+    database.close();
+  };
+  const stoppedAt = (volume, point) => spawnSync(process.execPath, ['--input-type=module', '-e', `import { settleKey } from ${JSON.stringify(new URL('../src/forgejo-secrets/key.js', import.meta.url).href)}; let at = 0; await settleKey({ folder: ${JSON.stringify(volume)}, at: () => { at += 1; if (at === ${point}) process.kill(process.pid, 'SIGKILL'); } });`], { encoding: 'utf8' });
+  const asked = (file, ask) => {
+    const database = new DatabaseSync(file, { readOnly: true });
+    try {
+      return ask(database);
+    } finally {
+      database.close();
+    }
+  };
+  const marks = (file) => asked(file, (database) => database.prepare("SELECT COUNT(*) AS count FROM forgejo_migration WHERE id LIKE 'konzilo%'").get().count);
+  const opensBy = (file, key) => asked(file, (database) => sealedValues(database).map((one) => one.open(key)?.toString('utf8') ?? null));
+
+  test('goes in whole wherever the change was stopped, and is a site with a key of its own once brought back', async () => {
+    const seen = new Set();
+    let point = 1;
+    for (; ; point += 1) {
+      const volume = join(folder, `changing-${point}`);
+      older(volume);
+      const run = stoppedAt(volume, point);
+      if (run.signal !== 'SIGKILL') {
+        assert.equal(run.status, 0, run.stderr);
+        break;
+      }
+      seen.add(marks(join(volume, 'data/gitea.db')));
+      const into = join(folder, `changing-${point}-parts`);
+      await forgejoParts(volume, into, { keys: true });
+      assert.equal(marks(join(into, 'forgejo/forgejo.db')), 0, `stopped at ${point}`);
+      const back = join(folder, `changing-${point}-back`);
+      await forgejoVolume(into, back);
+      // As Forgejo's own setup takes the keys, before the first start.
+      const key = readFileSync(join(back, '.konzilo-import/keys/security__SECRET_KEY'), 'utf8');
+      mkdirSync(join(back, 'custom/conf'), { recursive: true });
+      writeFileSync(join(back, 'custom/conf/app.ini'), APP_INI.replace('SECRET_KEY = ', `SECRET_KEY = ${key}`), { mode: 0o600 });
+      await settleKey({ folder: back });
+      const [, own] = /^SECRET_KEY = ([0-9a-f]{64})$/m.exec(readFileSync(join(back, 'custom/conf/app.ini'), 'utf8'));
+      assert.deepEqual(opensBy(join(back, 'data/gitea.db'), own), PEOPLE, `stopped at ${point}`);
+      assert.deepEqual(opensBy(join(back, 'data/gitea.db'), PUBLIC_KEY), [null, null], `stopped at ${point}`);
+      // One that holds no key, as a scrubbed one does, starts too.
+      const keyless = join(folder, `changing-${point}-keyless`);
+      await forgejoParts(volume, keyless, { keys: false });
+      assert.equal(marks(join(keyless, 'forgejo/forgejo.db')), 0, `stopped at ${point}`);
+    }
+    assert.ok(point > 5, `stopped at ${point - 1} points`);
+    assert.deepEqual([...seen].sort(), [0, 1]);
+  });
+
+  test('is refused where the key is gone, since nobody could sign in to it', async () => {
+    const volume = join(folder, 'keyless-half');
+    older(volume);
+    const database = new DatabaseSync(join(volume, 'data/gitea.db'));
+    database.prepare('INSERT INTO forgejo_migration VALUES (?, 1)').run(UNFINISHED);
+    database.close();
+    await assert.rejects(forgejoParts(volume, join(folder, 'keyless-half-parts'), { keys: true }), { name: 'Refusal', message: /latest backup/ });
+  });
+});
+
+test('carries a key that Forgejo reads in quotes as Forgejo reads it', async () => {
+  const volume = join(folder, 'quoted');
+  mkdirSync(join(volume, 'custom/conf'), { recursive: true });
+  for (const [written, key] of [['""', ''], ["'a key'", 'a key'], ['`a # key`', 'a # key']]) {
+    writeFileSync(join(volume, 'custom/conf/app.ini'), APP_INI.replace('SECRET_KEY = ', `SECRET_KEY = ${written}`));
+    const into = join(folder, `quoted-parts-${key.length}`);
+    mkdirSync(join(into, 'forgejo'), { recursive: true });
+    await forgejoKeys(volume, into);
+    writeFileSync(join(into, 'forgejo/forgejo.db'), readFileSync(join(folder, 'parts/forgejo/forgejo.db')));
+    const back = join(folder, `quoted-back-${key.length}`);
+    await forgejoVolume(into, back);
+    assert.equal(readFileSync(join(back, '.konzilo-import/keys/security__SECRET_KEY'), 'utf8'), key);
+  }
 });
 
 test('gives the site\'s organisation the importing folder\'s name, where the site was renamed on the move', async () => {

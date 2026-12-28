@@ -63,6 +63,7 @@ import { restoreSite } from '../archive/restore.js';
 import { ARCHIVE_WITHOUT_RELEASE, BACKUP_REFUSED, BACKUP_SAYS, waitsToldTo } from '../backup/diagnostics.js';
 import { NUMBERS } from '../backup/destinations.js';
 import { holdsOwnTemplates } from '../built-in-templates.js';
+import { saidAtStart } from '../forgejo-secrets/said.js';
 import { momentOf } from '../format/moment.js';
 import { AddressSilence, listedReleases, RELEASE_ADDRESS } from '../launcher/address.js';
 import { SERVER_KEY } from '../launcher/main.js';
@@ -332,6 +333,8 @@ export function serverOf({ folder, key = SERVER_KEY, env = process.env, docker, 
     // no other container is touched, whatever has changed in the settings since.
     startBuilder: (at) => projectAt(at).compose('up', '--detach', '--no-deps', '--no-recreate', 'builder'),
     failing: (at = core) => failingOf(projectAt(at)),
+    // What was said of the key Forgejo locks by as the release in `at` was last started, a line each.
+    saidOfKey: (at) => saidAtStart(projectAt(at)),
     // The services of the site that are down as it runs, by their names.
     down: () => failedOf(current).map(({ Service }) => Service),
     // What of the release in `at` is not up, as up.js gives it, nothing where the site runs on it:
@@ -502,7 +505,11 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
     if (met && !met.finished) await bringBack(server, met.state, { log, command: 'konzilo start', resetsFiles: met.resetsFiles, opening: met.opening, freeing, closing: (text) => log(text) });
     return met;
   });
-  if (resumed) return { release: resumed.finished ? resumed.state.version : resumed.state.inUse };
+  if (resumed) {
+    const release = resumed.finished ? resumed.state.version : resumed.state.inUse;
+    server.saidOfKey(server.coreOf(release)).forEach((line) => log(line));
+    return { release };
+  }
   const files = await checkImages(server, { log });
   log('starting the site, which waits until every container is up');
   try {
@@ -517,6 +524,7 @@ export async function startSite(server, { log = () => {}, replace = false } = {}
   // One killed before its mark, or refused as the site had been stopped, left its word to the backup,
   // and no update may come for months.
   server.keepNoLonger();
+  server.saidOfKey(server.core).forEach((line) => log(line));
   return { release: releaseOf(files[0]) };
 }
 
@@ -598,6 +606,7 @@ export async function updateSite(server, { tidy = true, ...options } = {}) {
     const done = await update(server, options);
     ended = done.updated;
     passed = done.updated;
+    if (done.updated) server.saidOfKey(server.coreOf(done.release)).forEach((line) => options.log?.(line));
     return done;
   } catch (error) {
     ended = error instanceof TrialFailure || (error instanceof UpdateFailure && error.broughtBack);

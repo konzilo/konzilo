@@ -5,7 +5,8 @@
 // was made before, whose Forgejo locked people's second factors with the key its own source holds for
 // anyone to read, takes a key of its own at its next start: each person signs in with the authenticator
 // they had, there, after a restart, and once an archive made before is brought back, and the public key
-// opens nothing any longer. Everything locked here the real Forgejo locks, and opens again.
+// opens nothing any longer. One whose second factor Forgejo could not open itself is named as the site
+// starts, and has another by the command it names. Everything locked here the real Forgejo locks, and opens again.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -202,11 +203,11 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
     writeFileSync(before, AS_BEFORE);
     site.env.COMPOSE_FILE = `${join(core, 'compose/compose.yaml')}:${before}`;
     site.up();
-    // Two more, who set their second factor up by Forgejo's own page, one of whom is gone again.
+    // Three more, who set their second factor up by Forgejo's own page, one of whom is gone again.
     const asked = (path, method, body) => fetch(`${site.origin.git}/api/v1/admin/users${path}`, { method, headers: { authorization: `token ${site.state('instance-token')}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const password = randomBytes(18).toString('base64url');
     const keys = {};
-    for (const login of ['greta', 'erik']) {
+    for (const login of ['greta', 'erik', 'olof']) {
       const made = await asked('', 'POST', { username: login, email: `${login}@example.org`, password, must_change_password: false });
       assert.equal(made.status, 201);
       ({ key: keys[login] } = await enrolSecondFactor({ forgejo: site.origin.git }, login, password));
@@ -228,9 +229,18 @@ describe('a site\'s own secrets', { skip: machineNeeded('it reads the processes 
     assert.equal(exported.status, 0, exported.stderr);
     archive = join(work, 'before.konzilo');
 
+    // What Forgejo cannot open itself, olof's, keeps nobody else's under the public key; whoever starts
+    // the site is told, and one command mends it.
+    site.compose('stop');
+    inVolume("const database = new (require('node:sqlite').DatabaseSync)('/v/data/gitea.db'); const { id, secret } = database.prepare(\"SELECT two_factor.id, secret FROM two_factor JOIN user ON user.id = uid WHERE lower_name = 'olof'\").get(); secret[secret.length - 1] ^= 1; database.prepare('UPDATE two_factor SET secret = ? WHERE id = ?').run(secret, id); console.log(true)");
     site.env.COMPOSE_FILE = '';
-    site.up();
-    assert.match(site.compose('logs', 'forgejo-secrets'), /with a key of this site's own from now on\. Everybody signs in as before\./);
+    const up = konzilo('up', '--wait-timeout', '600');
+    assert.equal(up.status, 0, up.stderr);
+    assert.match(up.stderr, /with a key of this site's own from now on\. Everybody signs in as before\./);
+    assert.match(up.stderr, /^konzilo: The second factor of olof opens with no key .+ run konzilo first-password olof\.$/m);
+    assert.deepEqual((await locked()).shut, ['olof']);
+    const mended = konzilo('first-password', 'olof');
+    assert.equal(mended.status, 0, mended.stderr);
     await hasItsOwnKey('after the start');
     assert.equal(leftOf(secrets), 0, 'nothing the public key opens is in the database\'s file, that of the account that is gone among it');
   }, { timeout: 900_000 });

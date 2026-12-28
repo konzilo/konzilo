@@ -11,6 +11,8 @@
 
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
+import { isCoreAccount } from '../people.js';
+
 // The key Forgejo falls back on where its settings give none, which its source holds for anyone to read.
 export const PUBLIC_KEY = '!#@FDEWREWR&*(';
 
@@ -84,7 +86,7 @@ const byId = (name, id) => {
 // by, and what a person calls the row `id`, `who` the name of the account it is of. A column whose text
 // is JSON has `fields`, each sealed for itself and written as text.
 const SEALED = [
-  { table: 'two_factor', column: 'secret', context: 'totp', bound: 'secret', account: 'uid', what: ({ id, who }) => `the second factor ${who === null ? id : `of ${who}`}`, mend: ({ who }) => who && `To have ${who} set up a new one, run konzilo first-password ${who}.` },
+  { table: 'two_factor', column: 'secret', context: 'totp', bound: 'secret', account: 'uid', what: ({ id, who }) => `the second factor ${who === null ? id : `of ${who}`}`, mend: ({ who }) => who && !isCoreAccount(who) && `To have ${who} set up a new second factor, run konzilo first-password ${who}.` },
   { table: 'webhook', column: 'header_authorization_encrypted', context: 'webhook', bound: 'header_authorization_encrypted', what: ({ id }) => `the authorization of webhook ${id}` },
   { table: 'push_mirror', column: 'private_key', context: 'pushmirror', bound: 'private_key', what: ({ id }) => `the key of push mirror ${id}` },
   { table: 'mirror', column: 'encrypted_remote_address', context: 'pullmirror', bound: 'remote_address_auth', what: ({ id }) => `the address of mirror ${id}` },
@@ -119,7 +121,7 @@ export function sealedValues(database) {
     for (const { id, who: name, value } of database.prepare(`SELECT id, ${who} AS who, ${column} AS value FROM ${table} ORDER BY id`).all()) {
       const add = (held, by, put) => values.push({
         what: what({ id, who: name }),
-        mend: mend({ who: name }),
+        mend: mend({ who: name }) || null,
         open: (key) => (aes ? openedByAes(held, key) : opened(held, { key, context, bound: by })),
         put: (plain, key) => put(aes ? sealedByAes(plain, key) : sealed(plain, { key, context, bound: by })),
       });

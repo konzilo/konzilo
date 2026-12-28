@@ -62,7 +62,7 @@ describe('the key Forgejo seals what it holds by', () => {
     const key = keyNow();
     assert.match(key, /^[0-9a-f]{64}$/);
     assert.deepEqual(opensBy(key), words);
-    assert.deepEqual(new Set(opensBy(PUBLIC_KEY)), new Set([null]));
+    assert.ok(opensBy(PUBLIC_KEY).every((one) => one === null));
     assert.equal(readFileSync(join(conf, 'app.ini'), 'utf8'), settings(key), 'no other setting is changed');
     assert.equal(statSync(join(conf, 'app.ini')).mode & 0o777, 0o600);
     assert.deepEqual(readdirSync(conf), ['app.ini']);
@@ -176,8 +176,37 @@ describe('the key Forgejo seals what it holds by', () => {
     assert.notEqual(settledWith(), first);
   });
 
-  test('stays none where one thing sealed does not open by the public one, and the site is told so', async () => {
-    site({ people: { anna: PUBLIC_KEY, erik: 'the key of another site' } });
+  const second = (id) => read((opened) => Buffer.from(opened.prepare('SELECT secret FROM two_factor WHERE id = ?').get(id).secret));
+
+  // What opens by no key is lost to Forgejo already, and keeps nobody else's under the public one.
+  test('is made the site\'s own where one thing sealed opens by no key, which is left as it was, and the site is told whose it is', async () => {
+    site({ people: { anna: PUBLIC_KEY, erik: 'the key of another site', konzilo: 'the key of another site' } });
+    const before = [second(2), second(3)];
+    await settle();
+    assert.deepEqual([second(2), second(3)], before);
+    settledWith(['the key of anna', null, null]);
+    assert.equal(said.length, 3);
+    assert.match(said[0], /key of this site's own/);
+    assert.match(said[1], /^The second factor of erik .+ konzilo first-password erik\.$/);
+    // No person signs in as it, and the command gives it no password.
+    assert.match(said[2], /^The second factor of konzilo /);
+    assert.doesNotMatch(said[2], /first-password/);
+    // It is said at each start until erik has a new one, which takes the row away first.
+    const [, ofErik] = said;
+    said = [];
+    await settle();
+    assert.deepEqual(said, [ofErik]);
+    said = [];
+    const opened = new DatabaseSync(database());
+    opened.prepare('DELETE FROM two_factor WHERE id = 2').run();
+    opened.close();
+    await settle();
+    assert.deepEqual(said, []);
+  });
+
+  // As where Forgejo's settings have lost the key they had.
+  test('stays none where nothing sealed opens by the public one, and the site is told so', async () => {
+    site({ people: { anna: 'the key of another site', erik: 'the key of another site' } });
     const as = () => [readFileSync(join(conf, 'app.ini'), 'utf8'), read((opened) => opened.prepare('SELECT * FROM two_factor').all())];
     const before = as();
     await settle();
@@ -185,9 +214,90 @@ describe('the key Forgejo seals what it holds by', () => {
     assert.deepEqual(readdirSync(conf), ['app.ini']);
     assert.deepEqual(migrations(), ['v14a_migrate_task_secrets']);
     assert.equal(said.length, 1);
-    assert.match(said[0], /^The second factor of erik does not open with the key Forgejo has/);
+    assert.match(said[0], /^Nothing that Forgejo keeps locked opens with the key it has/);
     assert.match(said[0], /Nothing is changed, and the site starts as it was\./);
-    assert.match(said[0], /konzilo first-password erik/);
+  });
+
+  test('is made the site\'s own where the settings hold it empty in quotes, or hold the public one', async () => {
+    for (const none of ['""', "''", '``', `\`${PUBLIC_KEY}\``]) {
+      site();
+      writeFileSync(join(conf, 'app.ini'), settings(none));
+      await settle();
+      settledWith();
+    }
+  });
+
+  test('stays as it is where the settings hold it in quotes', async () => {
+    site({ people: { anna: 'a # key', erik: 'a # key' } });
+    for (const own of ['"a # key"', '`a # key`']) {
+      writeFileSync(join(conf, 'app.ini'), settings(own));
+      await settle();
+      assert.equal(keyNow(), own);
+      assert.deepEqual(opensBy('a # key'), PEOPLE);
+      assert.deepEqual(said, []);
+    }
+  });
+
+  test('is written where Forgejo reads it in settings with two such sections', async () => {
+    for (const twice of [
+      (line) => `[security]\n${line}[server]\nA = 1\n[security]\nINSTALL_LOCK = true\n`,
+      (line) => `[security]\nINSTALL_LOCK = true\n[server]\nA = 1\n[security]\n${line}`,
+      (line) => `[security]\nSECRET_KEY = \n[server]\nA = 1\n[security]\n${line}`,
+    ]) {
+      site();
+      writeFileSync(join(conf, 'app.ini'), twice('SECRET_KEY = \n'));
+      await settle();
+      const [key] = /[0-9a-f]{64}/.exec(readFileSync(join(conf, 'app.ini'), 'utf8'));
+      assert.equal(readFileSync(join(conf, 'app.ini'), 'utf8'), twice(`SECRET_KEY = ${key}\n`));
+      assert.deepEqual(opensBy(key), PEOPLE);
+    }
+  });
+
+  // The settings are made whole, with the key, before the database is changed.
+  test('stays none where the settings cannot be given it, and the site starts as it was', async () => {
+    const cases = [
+      () => writeFileSync(join(conf, 'app.ini'), '[server]\nA = `a value that never ends\n'),
+      // A folder in the way stands in for whatever keeps a file from being written there.
+      () => mkdirSync(join(conf, 'app.ini.new')),
+    ];
+    for (const spoil of cases) {
+      site();
+      spoil();
+      const before = readFileSync(join(conf, 'app.ini'), 'utf8');
+      await settle();
+      assert.equal(readFileSync(join(conf, 'app.ini'), 'utf8'), before);
+      assert.deepEqual(opensBy(PUBLIC_KEY), PEOPLE);
+      assert.deepEqual(migrations(), ['v14a_migrate_task_secrets']);
+      assert.equal(existsSync(join(conf, KEY_ON_ITS_WAY)), false);
+      assert.match(said.join('\n'), /^Forgejo could not be given a key of its own: .+ Nothing is changed, and the site starts as it was\./);
+      said = [];
+    }
+  });
+
+  test('keeps no site from starting where its database cannot be looked in, and says so', async () => {
+    site();
+    writeFileSync(database(), 'no database');
+    await settle();
+    assert.equal(readFileSync(database(), 'utf8'), 'no database');
+    assert.deepEqual(readdirSync(conf), ['app.ini']);
+    assert.match(said.join('\n'), /^Forgejo could not be given a key of its own: .+ Nothing is changed, and the site starts as it was\./);
+  });
+
+  test('says that nothing is lost where a change begun cannot be ended, and ends it at the next start', async () => {
+    site({ people: { anna: 'the new key', erik: 'the new key' } });
+    const opened = new DatabaseSync(database());
+    opened.prepare('INSERT INTO forgejo_migration VALUES (?, 1)').run(UNFINISHED);
+    opened.close();
+    writeFileSync(join(conf, KEY_ON_ITS_WAY), 'the new key\n');
+    const inTheWay = join(conf, 'app.ini.new');
+    mkdirSync(inTheWay);
+    await assert.rejects(settle(), /Nothing is lost\. .+ start the site again, which goes on from there/);
+    rmSync(inTheWay, { recursive: true });
+    await settle();
+    assert.equal(keyNow(), 'the new key');
+    assert.deepEqual(opensBy('the new key'), PEOPLE);
+    assert.deepEqual(migrations(), ['v14a_migrate_task_secrets']);
+    assert.deepEqual(readdirSync(conf), ['app.ini']);
   });
 
   test('takes in what the public one still opens, where the site has a key of its own', async () => {
@@ -257,7 +367,12 @@ describe('the key Forgejo seals what it holds by', () => {
       assert.ok(opensAll(key || PUBLIC_KEY) || unfinished, `stopped at ${point}`);
       if (unfinished) assert.ok(waiting, `stopped at ${point}`);
       if (!unfinished && key !== '') assert.equal(locked.filter(isLeft).length, 0, `stopped at ${point}`);
-      if (unfinished && key === '') assert.ok(opensAll(readFileSync(join(conf, KEY_ON_ITS_WAY), 'utf8').trim()), `stopped at ${point}`);
+      if (unfinished && key === '') {
+        const next = readFileSync(join(conf, KEY_ON_ITS_WAY), 'utf8').trim();
+        assert.ok(opensAll(next), `stopped at ${point}`);
+        // The settings are written, and only have to take the others' place, which needs no room.
+        assert.equal(readFileSync(join(conf, 'app.ini.new'), 'utf8'), settings(next), `stopped at ${point}`);
+      }
       await settle();
       settledWith();
       assert.equal(locked.filter(isLeft).length, 0, `stopped at ${point}, and gone on with`);
@@ -276,6 +391,13 @@ describe('the key Forgejo seals what it holds by', () => {
     assert.equal(keyNow(), '');
     assert.deepEqual(opensBy(PUBLIC_KEY), PEOPLE);
     assert.match(said.join(), /database or disk is full. Nothing is changed/);
+    // A disk that failed as the transaction ended may hold it all the same, sealed by this key.
+    const key = readFileSync(join(conf, KEY_ON_ITS_WAY), 'utf8').trim();
+    const mended = new DatabaseSync(database());
+    mended.exec('DROP TRIGGER full');
+    mended.close();
+    await settle();
+    assert.equal(settledWith(), key);
   });
 
   test('is not started over where it was stopped half-way and the key on its way is gone', async () => {

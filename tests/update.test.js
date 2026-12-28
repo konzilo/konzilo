@@ -499,6 +499,8 @@ function standIn(script = {}) {
         if (tries === 1 && script.upAgain instanceof Error) throw script.upAgain;
       },
       failing: () => step('failing', script.failing ?? []),
+      // What the start of the release in `core` said of the key Forgejo locks by.
+      saidOfKey: (core) => (script.ofKey ?? []).map((line) => `${line}, in ${versionAt(core)}`),
       // What was down before anything was done, the services' names.
       down: () => script.wasDown ?? [],
       // Whether the store holds an update's release, taken again where it does not.
@@ -808,6 +810,18 @@ async function started(server, options = {}) {
     return { said, error };
   }
 }
+
+test('says last what the site said of its key as it started, after a start and after an update', async () => {
+  const ofKey = ['Forgejo could not be given a key of its own', 'The second factor of erik opens with no key'];
+  const saidIn = (release) => ofKey.map((line) => `${line}, in ${release}`);
+  assert.deepEqual((await started(standIn({ ofKey }).server)).said.slice(-2), saidIn('0.43.0'));
+  assert.deepEqual((await updated(standIn({ ofKey }).server)).said.slice(-2), saidIn('0.43.1'));
+  // One that finishes an update, or brings the version before back, starts the site too.
+  assert.deepEqual((await started(standIn({ ofKey, updating: UPDATING, down: [] }).server)).said.slice(-2), saidIn('0.43.1'));
+  assert.deepEqual((await started(standIn({ ofKey, updating: { ...UPDATING, failed: true } }).server)).said.slice(-2), saidIn('0.43.0'));
+  // With nothing to take, the site was not started.
+  assert.ok(!(await updated(standIn({ ofKey, upstream: AT, inUse: '0.43.1' }).server)).said.some((line) => line.includes('second factor')));
+});
 
 test('finishes an update begun on the server that was stopped before it had passed, but came up, so that what was saved since stays', async () => {
   const later = 'https://git.example.org/later.git';

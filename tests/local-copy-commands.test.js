@@ -35,6 +35,20 @@ if (process.argv.includes('config') && process.argv.includes('json')) {
   process.stdout.write(readFileSync(join(__dirname, 'config'), 'utf8'));
   process.exit(0);
 }
+// Asked what forgejo-secrets wrote as the copy started, it gives the file \`of-key\` beside it.
+const asked = process.argv.slice(2).join(' ');
+if (/ ps --all --format json forgejo-secrets$/.test(asked)) {
+  process.stdout.write('{"ID":"0f3c","Service":"forgejo-secrets"}\\n');
+  process.exit(0);
+}
+if (asked === 'inspect --type container --format {{.State.StartedAt}} 0f3c') {
+  process.stdout.write('2026-12-28T05:02:11.1Z\\n');
+  process.exit(0);
+}
+if (/ logs --no-color --no-log-prefix --since 2026-12-28T05:02:11.1Z forgejo-secrets$/.test(asked)) {
+  if (existsSync(join(__dirname, 'of-key'))) process.stdout.write(readFileSync(join(__dirname, 'of-key'), 'utf8'));
+  process.exit(0);
+}
 if (process.argv.includes('--remove-orphans')) rmSync(developing, { force: true });
 const pick = ['KONZILO_CORE', 'KONZILO_SITE_DIR', 'COMPOSE_FILE', 'COMPOSE_ENV_FILES'];
 appendFileSync(join(__dirname, 'calls'), JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), env: Object.fromEntries(pick.map((name) => [name, process.env[name]])) }) + '\\n');
@@ -106,6 +120,20 @@ describe('a local copy\'s commands', () => {
       'The mailbox:   http://localhost:20105, every mail the copy sends',
       '',
     ].join('\n'));
+  });
+
+  test('konzilo up says what the copy said of its key as it started, beside the addresses and not among them', () => {
+    writeFileSync(join(bin, 'of-key'), 'Forgejo could not be given a key of its own: no room.\n');
+    try {
+      const up = run(['up']);
+      assert.equal(up.status, 0, up.stderr);
+      assert.match(up.stderr, /^konzilo: Forgejo could not be given a key of its own: no room\.$/m);
+      assert.match(up.stdout, /^The site: /);
+      writeFileSync(join(bin, 'status'), '1');
+      assert.doesNotMatch(run(['up']).stderr, /key of its own/, 'a copy that did not come up says why first');
+    } finally {
+      rmSync(join(bin, 'of-key'));
+    }
   });
 
   test('konzilo up takes Compose\'s own options, and the names and ports the shell sets go first', () => {

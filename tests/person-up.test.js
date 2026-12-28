@@ -63,8 +63,9 @@ describe('a local copy of a person of another user ID than the containers\' user
   });
 
   const calls = () => (existsSync(join(bin, 'calls')) ? readFileSync(join(bin, 'calls'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
-  // What Compose is asked to do, but its version and how it resolves the project.
-  const composed = () => calls().filter(({ args }) => args[0] === 'compose' && args[1] !== 'version' && !args.includes('config'));
+  // What Compose is asked to do, but its version, how it resolves the project and what the copy said of
+  // its key.
+  const composed = () => calls().filter(({ args }) => args[0] === 'compose' && args[1] !== 'version' && !args.includes('config') && args.at(-1) !== 'forgejo-secrets');
   const saying = (name, text) => writeFileSync(join(bin, name), text);
   const asked = () => calls().filter(({ args }) => args[0] === 'info').length;
   const quiet = { log: () => {}, say: () => {} };
