@@ -3,7 +3,7 @@
 // Forgejo after the purge, with what every commit of it holds.
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after } from 'node:test';
@@ -22,17 +22,24 @@ const newFolder = () => {
 const environmentOf = (home) => ({ PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' });
 
 // A repository as Forgejo holds it, and a working copy that saves to it, commit by commit, each
-// { files, message }, a file's text, or null for one removed, a minute after the last.
-export function remote() {
+// { files, message }, a file's text, or null for one removed, a minute after the last. `copy()` gives
+// another as this one stands, in far less time than it takes to save to one anew.
+export function remote(from = null) {
   const home = newFolder();
   const bare = join(home, 'remote.git');
   const work = join(home, 'work');
   const environment = environmentOf(home);
-  execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=main', bare], { env: environment });
-  execFileSync('git', ['clone', '--quiet', bare, work], { env: environment, stdio: 'ignore' });
   const git = (...args) => execFileSync('git', args, { cwd: work, env: environment, encoding: 'utf8' }).trim();
-  git('checkout', '--quiet', '-B', 'main');
-  let count = 0;
+  if (from === null) {
+    execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=main', bare], { env: environment });
+    execFileSync('git', ['clone', '--quiet', bare, work], { env: environment, stdio: 'ignore' });
+    git('checkout', '--quiet', '-B', 'main');
+  } else {
+    cpSync(from.home, home, { recursive: true });
+    const config = join(work, '.git', 'config');
+    writeFileSync(config, readFileSync(config, 'utf8').replaceAll(from.home, home));
+  }
+  let count = from?.count ?? 0;
   const save = ({ files, message = `Save ${count + 1}` }) => {
     for (const [path, text] of Object.entries(files)) {
       if (text === null) {
@@ -52,7 +59,7 @@ export function remote() {
     git('push', '--quiet', 'origin', 'main');
     return git('rev-parse', 'HEAD');
   };
-  return { bare, save, git };
+  return { bare, save, git, copy: () => remote({ home, count }) };
 }
 
 // A clone of a repository as the purge makes one, bare, with every branch.

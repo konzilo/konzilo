@@ -9,6 +9,11 @@
 //   a version that knows of no rule leaves Forgejo as it is, and that version could make no purge.
 // - `konzilo-purges`, the record of purges, only the instance's account writes. The rule holds for
 //   the name whether or not the branch is there yet, so that nobody else can make it first.
+// - Any other branch only the instance's account makes, which makes none, and a pull request nobody:
+//   what stands beside `main` at an older save keeps all that a purge takes (purge/others.js), and
+//   nothing here uses either. One a site has already stays, and is in the way of a purge of what it holds,
+//   as is one whose name differs from `main` in its capitals alone: Forgejo reads a rule without regard to
+//   them, so that it goes by the rule of `main`, and none can tell the two apart.
 // - A tag only the instance's account makes, which makes none: Git and Forgejo alike read a tag before a
 //   branch of the same name, so that a tag called `main` would be read in its place.
 //
@@ -22,6 +27,10 @@ import { PURGES_BRANCH } from './purge/record.js';
 
 export const MAIN = 'main';
 const EVERY_TAG = '*';
+// Every name but `main`, as Forgejo reads a pattern, which has no way to say all but one: each name that
+// parts from it at its first letter, its second, and so on, and each longer one, `**` going past a `/`.
+// Forgejo goes by a rule of a branch's own name before one of a pattern.
+const EVERY_OTHER = `{m,ma,mai,[!m]**,m[!a]**,ma[!i]**,mai[!n]**,${MAIN}?**}`;
 
 const same = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b);
 const holds = (found, wanted) => Object.entries(wanted).every(([key, value]) => (Array.isArray(value) ? same(found[key], value) : (found[key] ?? false) === value));
@@ -35,12 +44,13 @@ const makeRule = async (call, repository, rule) => must(`making the rule of the 
 // of Forgejo's for a branch sees to.
 const MAIN_RULE = Object.freeze({ rule_name: MAIN, enable_push: true, enable_push_whitelist: false });
 
-// The rule of `main` that stands, as Forgejo is to be given it to make the same again, or null.
-export async function mainRule(call, repository) {
-  const found = await ruleOf(call, repository, MAIN);
+// The rule of `main` that stands, or that of the name `name`, as Forgejo is to be given it to make the
+// same again, or null.
+export async function mainRule(call, repository, name = MAIN) {
+  const found = await ruleOf(call, repository, name);
   if (found === null) return null;
   const { branch_name: _named, created_at: _made, updated_at: _changed, ...rule } = found;
-  return { ...rule, rule_name: MAIN };
+  return { ...rule, rule_name: name };
 }
 
 // Makes the rule of `main` where none stands.
@@ -49,16 +59,16 @@ export async function keepMain(call, repository) {
 }
 
 // Takes that rule away, for the one push that putBackMain() then puts it back after.
-export async function liftMain(call, repository) {
-  must('lifting the rule of the branch main', await call('DELETE', `${rulesOf(repository)}/${MAIN}`), 204, 404);
+export async function liftMain(call, repository, name = MAIN) {
+  must(`lifting the rule of the branch ${name}`, await call('DELETE', `${rulesOf(repository)}/${encodeURIComponent(name)}`), 204, 404);
 }
 
 // Puts back the rule of `main` that stood, `rule`, as mainRule() gave it, or, where Forgejo does not take
-// it as it was, as where it names somebody whose account has gone, the seed's.
+// it as it was, as where it names somebody whose account has gone, the seed's, of the same name.
 export async function putBackMain(call, repository, rule) {
-  if (await ruleOf(call, repository, MAIN) !== null) return;
+  if (await ruleOf(call, repository, rule.rule_name) !== null) return;
   const { status } = await call('POST', rulesOf(repository), rule);
-  if (status !== 201) await makeRule(call, repository, MAIN_RULE);
+  if (status !== 201) await makeRule(call, repository, { ...MAIN_RULE, rule_name: rule.rule_name });
 }
 
 // The name of a rule that holds for `main` though none of its own name stands, as one of a pattern does,
@@ -68,7 +78,8 @@ export async function heldFrom(call, repository) {
   return branch?.protected === true ? branch.effective_branch_protection_name || 'of a pattern' : null;
 }
 
-async function keepPurges(call, repository) {
+// Lets the instance's account alone write the branches `name` names.
+async function keepToKonzilo(call, repository, name) {
   const wanted = {
     enable_push: true,
     enable_push_whitelist: true,
@@ -76,9 +87,14 @@ async function keepPurges(call, repository) {
     push_whitelist_teams: [],
     push_whitelist_deploy_keys: false,
   };
-  const found = await ruleOf(call, repository, PURGES_BRANCH);
-  if (found === null) await makeRule(call, repository, { rule_name: PURGES_BRANCH, ...wanted });
-  else if (!holds(found, wanted)) must(`keeping the rule of the branch ${PURGES_BRANCH}`, await call('PATCH', `${rulesOf(repository)}/${PURGES_BRANCH}`, wanted), 200);
+  const found = await ruleOf(call, repository, name);
+  if (found === null) await makeRule(call, repository, { rule_name: name, ...wanted });
+  else if (!holds(found, wanted)) must(`keeping the rule of the branch ${name}`, await call('PATCH', `${rulesOf(repository)}/${encodeURIComponent(name)}`, wanted), 200);
+}
+
+async function keepFromPulls(call, repository) {
+  const found = must('reading the source', await call('GET', `/repos/${repository}`), 200);
+  if (found.has_pull_requests !== false) must('switching pull requests of the source off', await call('PATCH', `/repos/${repository}`, { has_pull_requests: false }), 200);
 }
 
 // A tag by the name of a branch Konzilo reads goes, once nobody can make it again.
@@ -95,6 +111,8 @@ async function keepTags(call, repository) {
 // version has run.
 export async function keepSource(call, repository, { isNew = true } = {}) {
   if (isNew) await keepMain(call, repository);
-  await keepPurges(call, repository);
+  await keepToKonzilo(call, repository, PURGES_BRANCH);
+  await keepToKonzilo(call, repository, EVERY_OTHER);
+  await keepFromPulls(call, repository);
   await keepTags(call, repository);
 }

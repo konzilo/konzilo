@@ -402,6 +402,8 @@ test('says which snapshot it restored and each purge it made again, each moment 
     'found nothing of the purge of a passage, asked for by ebba at 2026-12-17T11:00:00Z, in the snapshot',
     'start it with: konzilo up',
   ]);
+  const [said] = restoreSaid({ ...restored, made: [{ ...restored.made[0], elsewhere: ['source refs/heads/mine'] }], found: [] }, 2).filter((line) => line.includes('refs/heads/mine'));
+  assert.match(said, /still holds what .* took: take it away before you start the site/);
   assert.deepEqual(restoreSaid({ ...restored, made: [], found: [] }, 2).slice(1), ['no purge was made since the snapshot', 'start it with: konzilo up']);
   assert.equal(restoreSaid({ ...restored, made: [], found: [] }, 2, { server: true }).at(-1), 'start it with: konzilo start', 'on a server, whose site\'s folder holds none of the release\'s Compose files');
 });

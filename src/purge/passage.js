@@ -12,6 +12,7 @@
 
 import { MEDIA_FOLDER } from '../format/masters.js';
 import { blobsOf, BRANCH, purgeHistories, PurgeRefusal } from './histories.js';
+import { othersThat } from './others.js';
 import { passageOf } from './passage-text.js';
 
 export { PASSAGE_LEAST, PASSAGE_MOST, passageOf } from './passage-text.js';
@@ -130,14 +131,17 @@ async function headOn(git, branch) {
   return head;
 }
 
-// Of the blobs given, the text of each that holds the passage.
-async function textsHolding(git, shas, holds) {
+// Of the blobs given, the text of each that holds the passage. `known`: what was found of each blob looked
+// at before, its text or null, to be added to.
+async function textsHolding(git, shas, holds, known = new Map()) {
   const found = new Map();
-  const each = [...new Set(shas)];
+  for (const sha of shas) if (known.get(sha)) found.set(sha, known.get(sha));
+  const each = [...new Set(shas)].filter((sha) => !known.has(sha));
   for (let from = 0; from < each.length; from += READ_AT_ONCE) {
     for (const [sha, bytes] of await blobsOf(git, each.slice(from, from + READ_AT_ONCE))) {
       const text = textOf(bytes);
-      if (text !== null && holds(text)) found.set(sha, text);
+      known.set(sha, text !== null && holds(text) ? text : null);
+      if (known.get(sha) !== null) found.set(sha, text);
     }
   }
   return found;
@@ -170,6 +174,18 @@ export async function publishedBefore(git, passage, { branch = BRANCH } = {}) {
   const holding = await textsHolding(git, [...versions.map(({ blob }) => blob), ...head.values()], passageMatcher(passage).holds);
   const paths = [...new Set(versions.filter(({ blob }) => holding.has(blob)).map(({ path }) => path))].filter((path) => !holding.has(head.get(path)));
   return { paths: paths.slice(0, FILES_SHOWN), count: paths.length };
+}
+
+// What beside `main` holds a passage in the repository `name`, by others.js's names: in any version of a
+// file, or, in the source, in the message of a save.
+export async function passageBeside(git, name, passage) {
+  const { holds } = passageMatcher(passage);
+  const known = new Map();
+  return othersThat(git, name, async (ref) => {
+    const { versions, head } = await versionsOn(git, ref);
+    if ((await textsHolding(git, [...versions.map(({ blob }) => blob), ...head.values()], holds, known)).size > 0) return true;
+    return name === 'source' && (await messagesHolding(git, ref, holds)).length > 0;
+  });
 }
 
 // What of a branch holds a passage: the versions of files that do, `holding`, blob to text; the
@@ -252,6 +268,7 @@ const filesOf = ({ versions }) => new Set(versions.map(({ path }) => path)).size
 // nothing in its place, as no editor's save can take it out before the site opens.
 export async function purgePassage({ source, content, passage, by, at, pushedBy, tries, sleep, noted, rule, again = false }) {
   const result = await purgeHistories({
+    again,
     source,
     content,
     by,
@@ -267,6 +284,7 @@ export async function purgePassage({ source, content, passage, by, at, pushedBy,
       const published = before.content === null ? null : await passageIn(content.git, passage);
       if (!again && published?.current.length > 0) throw new PurgeRefusal('published', { paths: published.current });
       return {
+        elsewhere: [...await passageBeside(source.git, 'source', passage), ...await passageBeside(content.git, 'content', passage)],
         source: rulesWithout(found),
         content: () => ({ ...rulesWithout(published), message: null }),
         outcome: async () => ({ changed: { files: filesOf(found), revisions: found.versions.length, messages: found.messages.length, published: published === null ? 0 : filesOf(published) } }),

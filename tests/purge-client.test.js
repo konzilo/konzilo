@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 import { collectionFor, collectionMark } from '../src/backup/marks.js';
 import { purgeService } from '../src/cms/deleted/purge.js';
-import { failedWords, PurgeStanding, standingWords, standsNow } from '../src/cms/deleted/purge-dialog.js';
+import { failedWords, PurgeStanding, standingWords, standsNow, holderWords } from '../src/cms/deleted/purge-dialog.js';
 import { useInterfaceLanguage } from '../src/cms/interface-language.js';
 import { PURGE_WAITS_FOR } from '../src/cms/purge-waits.js';
 import { heldUpBy } from '../src/purge/waits.js';
@@ -162,6 +162,8 @@ test('says of a purge that never began that nothing was purged, in English and i
   try {
     assert.equal(failedWords(never.reason), 'It was not purged: the purge never began. Try again, or ask whoever runs the site.');
     assert.match(failedWords('protected'), /a rule in Forgejo/);
+    assert.match(failedWords('elsewhere'), /whoever runs the site/);
+    assert.deepEqual(['source refs/heads/mine', 'source refs/pull/12/head', 'source refs/tags/v1', 'content refs/heads/a/b'].map(holderWords), ['The branch mine', 'The pull request 12', 'The tag v1', 'content refs/heads/a/b']);
     useInterfaceLanguage('sv');
     assert.equal(failedWords(never.reason), 'Den rensades inte: rensningen kom aldrig igång. Försök igen, eller fråga den som driver webbplatsen.');
   } finally {

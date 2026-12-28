@@ -327,6 +327,7 @@ export function restoreSaid({ manifest, snapshot, made, found }, destination, { 
   return [
     `restored the site ${manifest.site} from the snapshot ${shortOf(snapshot)} of destination ${destination}, taken ${momentOf(snapshot.time)}`,
     ...made.map((purge) => `made again ${what(purge)}, asked for by ${who(purge)} at ${momentOf(purge.at)}`),
+    ...made.filter(({ elsewhere }) => elsewhere?.length > 0).map((purge) => `${purge.elsewhere.join(', ')} in Forgejo still holds what ${what(purge)} took: take it away before you start the site, as compose/README.md says, "What keeps a purge from being made"`),
     ...found.map((purge) => `found nothing of ${what(purge)}, asked for by ${who(purge)} at ${momentOf(purge.at)}, in the snapshot`),
     ...(made.length === 0 && found.length === 0 ? ['no purge was made since the snapshot'] : []),
     ...(Array.isArray(manifest.holds) && !manifest.holds.includes('release') ? ['the snapshot holds no release in use, as the site\'s had been built before a purge or there was none: the site answers once its first build has made one'] : []),

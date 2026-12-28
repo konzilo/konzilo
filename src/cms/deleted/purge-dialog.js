@@ -61,8 +61,20 @@ function formShown({ form, name, since }, collectionOf) {
 }
 
 // Why a purge of an entry was not made, in words.
-const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', 'not-begun': 'deleted.purgeFailed-not-begun', unfinished: 'deleted.purgeFailed-unfinished', protected: 'deleted.purgeFailed-protected' };
+const FAILED = { 'not-deleted': 'deleted.purgeFailed-not-deleted', 'not-found': 'deleted.purgeFailed-not-found', unanswered: 'deleted.purgeFailed-unanswered', 'not-begun': 'deleted.purgeFailed-not-begun', unfinished: 'deleted.purgeFailed-unfinished', protected: 'deleted.purgeFailed-protected', elsewhere: 'deleted.purgeFailed-elsewhere' };
 export const failedWords = (reason) => say(FAILED[reason] ?? 'deleted.purgeFailed-broke');
+
+// What stands beside the history that is purged and holds what was to go, `name` as the purge's program
+// names it, `source refs/heads/mine`, in words; one of the published content's repository by that name.
+export function holderWords(name) {
+  const [, kind, called] = /^source refs\/(heads|pull|tags)\/(.+?)(?:\/head)?$/.exec(name) ?? [];
+  const words = { heads: 'deleted.holderBranch', pull: 'deleted.holderPull', tags: 'deleted.holderTag' }[kind];
+  return words ? wordsShown({ name: words, values: { name: called } }) : name;
+}
+export function Holders({ names }) {
+  const { createElement: h } = react();
+  return h('ul', { className: 'kz-purge-forms' }, names.map((name) => h('li', { key: name, 'data-holder': name }, holderWords(name))));
+}
 
 // A deleted entry as the dialog purges it, `row` as the *Deleted* page lists and names it: what it
 // is called, what goes, and how it is confirmed and asked for, kept for the page from the moment it
@@ -82,6 +94,7 @@ function entrySubject(row, service) {
       return answer;
     },
     failed: (purge) => failedWords(purge?.reason),
+    failedFiles: (purge) => (purge.reason === 'elsewhere' && Array.isArray(purge.paths) ? react().createElement(Holders, { names: purge.paths }) : null),
     doneWords: say('deleted.purgeDone'),
   };
 }
@@ -159,8 +172,8 @@ export function PurgeStanding({ purge, subject, service, collectionOf, onPurge, 
 // `subject`: what is purged, as the dialog says it, { heading, during, what, noWayBack, write,
 // doneWords }, its words, `matches(written)`, whether what is written confirms it, `start(course)`,
 // which asks for it as purge.js answers and keeps what the page says of it once it loads again,
-// `failed(purge)`, why it was not made, in words, and `failedFiles(purge)`, where it has one, the
-// files a refusal names, drawn, and `unknownWords`, where it has its own, what is said where the service
+// `failed(purge)`, why it was not made, in words, and `failedFiles(purge)`, where it has one, what
+// a refusal names, drawn, and `unknownWords`, where it has its own, what is said where the service
 // no longer knows of it; or `row`, the entry, as the *Deleted* page
 // lists it, which it is made from. `started`: a purge asked for already, as the service tells it,
 // whose progress alone it shows. `service`: as purge.js gives it. `onClose()`: closes it.

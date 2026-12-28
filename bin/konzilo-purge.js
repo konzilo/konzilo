@@ -22,7 +22,7 @@ import { purgesRecord } from '../src/backup/purges.js';
 import { buildControl } from '../src/build/record.js';
 import { heldIn, makeAgain, sayMadeAgain } from '../src/purge/again.js';
 import { isPurgeId, purgeControl } from '../src/purge/control.js';
-import { forgejoPurge, forgejoSearch, mainKept } from '../src/purge/forgejo.js';
+import { clonesLeft, forgejoPurge, forgejoSearch, mainKept } from '../src/purge/forgejo.js';
 import { patiently } from '../src/purge/lifted.js';
 import { purgeOnRequest } from '../src/purge/program.js';
 
@@ -35,7 +35,7 @@ if (process.argv[2] === 'again') {
   const held = heldIn({ forgejo: FORGEJO, repository, token });
   const made = await makeAgain({ record, held: () => patiently(held, (ms) => new Promise((go) => setTimeout(go, ms))), purge: forgejoPurge({ forgejo: FORGEJO, repository, token, work, again: true }) });
   sayMadeAgain('/purge-control', made);
-  const shown = ({ at, by, request }) => ({ at, by, ...(request.path ? { path: request.path } : { passage: true }) });
+  const shown = ({ at, by, request, elsewhere }) => ({ at, by, ...(elsewhere ? { elsewhere } : {}), ...(request.path ? { path: request.path } : { passage: true }) });
   process.stdout.write(`${JSON.stringify({ made: made.made.map(shown), found: made.found.map(shown) })}\n`);
   process.exit(0);
 }
@@ -66,5 +66,6 @@ await purgeOnRequest({
   seeTo: mainKept({ forgejo: FORGEJO, repository, token, work, holds: HOLDS, control }),
   search: forgejoSearch({ forgejo: FORGEJO, repository, token, work }),
   made: handOver,
+  clear: clonesLeft(work),
   going: () => !stopping,
 });

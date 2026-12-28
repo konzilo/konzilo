@@ -11,7 +11,7 @@ const NONE = { files: 0, revisions: 0, messages: 0 };
 const file = (path, current) => ({ path, current, revisions: [], more: 0 });
 
 test('offers no purge where nothing is found, or a current version or the published site holds it', () => {
-  assert.deepEqual(shownOf({ files: [], messages: [], counted: NONE, published: [], publishedBefore: { paths: [], count: 0 } }), { current: [], old: [], published: [], before: null, nothing: true, purges: false });
+  assert.deepEqual(shownOf({ files: [], messages: [], counted: NONE, published: [], publishedBefore: { paths: [], count: 0 } }), { current: [], old: [], published: [], before: null, elsewhere: [], nothing: true, purges: false });
   const held = shownOf({ files: [file('articles/a.md', true), file('articles/b.md', false)], messages: [], counted: { files: 2, revisions: 2, messages: 0 }, published: [] });
   assert.deepEqual([held.current.map(({ path }) => path), held.old.map(({ path }) => path), held.nothing, held.purges], [['articles/a.md'], ['articles/b.md'], false, false]);
   const published = shownOf({ files: [], messages: [], counted: NONE, published: ['articles/a.md'] });
@@ -22,7 +22,14 @@ test('offers the purge where old revisions hold it, a save\'s message names it, 
   assert.equal(shownOf({ files: [file('articles/b.md', false)], messages: [], counted: { files: 1, revisions: 1, messages: 0 }, published: [] }).purges, true);
   assert.equal(shownOf({ files: [], messages: [{}], counted: { files: 0, revisions: 0, messages: 1 }, published: [] }).purges, true);
   const before = { paths: ['articles/a.md'], count: 1 };
-  assert.deepEqual(shownOf({ files: [], messages: [], counted: NONE, published: [], publishedBefore: before }), { current: [], old: [], published: [], before, nothing: false, purges: true });
+  assert.deepEqual(shownOf({ files: [], messages: [], counted: NONE, published: [], publishedBefore: before }), { current: [], old: [], published: [], before, elsewhere: [], nothing: false, purges: true });
+});
+
+test('offers no purge while something beside main holds it, which it names', () => {
+  const elsewhere = ['source refs/heads/mine'];
+  const alone = shownOf({ files: [], messages: [], counted: NONE, published: [], elsewhere });
+  assert.deepEqual([alone.elsewhere, alone.nothing, alone.purges], [elsewhere, false, false]);
+  assert.equal(shownOf({ files: [file('articles/b.md', false)], messages: [], counted: { files: 1, revisions: 1, messages: 0 }, published: [], elsewhere }).purges, false);
 });
 
 test('tells what a purge changed, by the files published before where it changed those alone', () => {
