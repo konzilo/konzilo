@@ -83,6 +83,17 @@ describe('konzilo-intake', () => {
     assert.deepEqual(report.written.sort(), files);
   });
 
+  test('puts a master right that is not whole, as where the server lost its power', async () => {
+    const photo = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#a33' } }).jpeg().toBuffer();
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first', { image: { src: '/media/photo.jpg', alt: 'A photo' } }), 'media/photo.jpg': photo });
+    intake(site);
+    const master = listing(site.content).find((path) => path.startsWith('media/'));
+    const whole = readFileSync(join(site.content, master));
+    put(site.content, { [master]: '' });
+    assert.deepEqual(intake(site).report.written, [master]);
+    assert.deepEqual(readFileSync(join(site.content, master)), whole);
+  });
+
   // One file must never keep the rest of the site from being published.
   test('refuses the post alone whose image\'s file was cut short, and one known to take too much, and publishes the others', async () => {
     const image = (background) => sharp({ create: { width: 400, height: 300, channels: 3, background } }).jpeg().toBuffer();

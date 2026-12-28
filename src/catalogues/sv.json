@@ -3406,7 +3406,7 @@
   "passage.beforeHeading": "I gamla versioner av det som har publicerats",
   "passage.beforeWords": "Ingen revision av det som redigeras här innehåller det, men gamla versioner av det som har publicerats gör det fortfarande, i de här filerna. Den publicerade webbplatsen innehåller det inte som den är nu. Rensa det för att få bort det även ur de gamla versionerna.",
   "passage.elsewhereHeading": "I en gren, en pull request eller en tagg",
-  "passage.elsewhereWords": "Det går inte att rensa så länge de här innehåller det, som finns vid sidan av historiken som redigeras här. Ingenting i redigeraren gör sådana. Be den som driver webbplatsen att ta bort dem, och sök sedan igen.",
+  "passage.elsewhereWords": "De här finns vid sidan av historiken som redigeras här, och så länge de innehåller det går det inte att rensa. Ingenting i redigeraren gör sådana. Be den som driver webbplatsen att ta bort dem, och sök sedan igen.",
   "passage.moreFiles": "Filer som innehåller det utöver dem som visas: {count}.",
   "passage.moreMessages": "Sparningar som nämner det i sitt meddelande utöver dem som visas: {count}.",
   "passage.moreRevisions": "Äldre revisioner som innehåller det utöver dem som visas: {count}.",

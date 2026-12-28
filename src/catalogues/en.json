@@ -3406,7 +3406,7 @@
   "passage.beforeHeading": "In old versions of what was published",
   "passage.beforeWords": "No revision that is edited here holds it, but old versions of what was published still do, in these files. The published site as it stands does not hold it. Purge it to take it out of the old versions too.",
   "passage.elsewhereHeading": "In a branch, a pull request or a tag",
-  "passage.elsewhereWords": "It cannot be purged while these hold it, which stand beside the history that is edited here. Nothing in the editor makes them. Ask whoever runs the site to take them away, and find it again then.",
+  "passage.elsewhereWords": "These stand beside the history that is edited here, and while they hold it, it cannot be purged. Nothing in the editor makes them. Ask whoever runs the site to take them away, and find it again then.",
   "passage.moreFiles": "Files that hold it besides those shown: {count}.",
   "passage.moreMessages": "Saves that name it in their message besides those shown: {count}.",
   "passage.moreRevisions": "Older revisions that hold it besides those shown: {count}.",

@@ -11,15 +11,16 @@ const BREAKS = { br: '\n', td: ' ', th: ' ' };
 // What holds no text to read, with where it ends.
 const NO_TEXT = new Map(['script', 'style', 'template', 'noscript', 'iframe', 'title', 'textarea', 'select', 'svg', 'math', 'object', 'canvas', 'video', 'audio'].map((name) => [name, new RegExp(`</${name}(?=[\\s/>])`, 'gi')]));
 
-const REFERENCE = /&(?:#x([0-9a-f]+);?|#([0-9]+);?|([a-z][a-z0-9]{0,40});)/gi;
+const REFERENCE = /&(?:#x([0-9a-f]+);?|#([0-9]+);?|([a-z][a-z0-9]{0,40});?)/gi;
 // The numbers 128 to 159 stand for the signs of an older alphabet, as every browser takes them.
 const older = new TextDecoder('windows-1252');
 function numbered(code) {
   if (code >= 0x80 && code < 0xa0) return older.decode(Uint8Array.of(code));
   return code === 0 || code > 0x10ffff || (code >= 0xd800 && code < 0xe000) ? '\ufffd' : String.fromCodePoint(code);
 }
-// What reads a text's character references, a name's by the parser, which has some 2,200 of them: each is
-// asked for once, and what comes after more than that many stays as it is written.
+// What reads a text's character references, a name's by the parser, which has some 2,200 of them and reads
+// some with no semicolon, as `&copy 2026`: each is asked for once, and what comes after more than that many
+// stays as it is written.
 const MOST_NAMES = 2500;
 function decoder() {
   const names = new Map();

@@ -14,6 +14,7 @@ describe('the text of HTML', () => {
     ['has a new line for a line break, and a space for a new line', 'one<br>two<br/>three\nfour', 'one\ntwo\nthree four'],
     ['has a space between a table\'s cells', '<tr><td>one</td><td>two</td></tr>', '\n\n one two \n\n'],
     ['has its character references read, by name, number and old number', 'a&nbsp;&amp;&eacute;&check;&#8217;&#x2019;&#146;&#0;&#xd800;&#99999999;', 'a &é✓’’’\ufffd\ufffd\ufffd'],
+    ['has those read that HTML takes with no semicolon, and no other', 'AT&ampT &copy 2026 &b &nosuch;', 'AT&T © 2026 &b &nosuch;'],
     ['keeps what is no reference and no tag', 'AT&T; 1 < 2 & a <3', 'AT&T; 1 < 2 & a <3'],
     ['has nothing of scripts, styles, frames, forms\' choices and drawings', 'a<script>if (1<2) "</p>"</script>b<STYLE>p{}</STYLE >c<iframe>d</iframe>e<select><option>f</select>g<svg><title>h</title></svg>i', 'abcegi'],
     ['takes a sign within a quoted value for no end of a tag', '<a title="1 > 0" href=\'x>y\'>one</a>', 'one'],

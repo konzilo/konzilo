@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { checkoutGit, clearLocks } from '../checkout-git.js';
 import { DOCUMENT_TYPES, DOCUMENTS_FOLDER } from '../format/documents.js';
+import { MEDIA_FOLDER } from '../format/masters.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
 import { namedDocumentOriginals } from '../intake/document-originals.js';
@@ -101,21 +102,34 @@ export function contentRepository({ remote, folder, access, command }) {
     isMade = true;
   }
 
+  // Puts back what the last commit holds, and removes what it does not, but for `kept`, a pattern of Git's;
+  // before the first commit, every other file.
+  async function putBack(...kept) {
+    if (await isBorn()) await git('reset', '--quiet', '--hard', 'HEAD');
+    else await git('rm', '--quiet', '--cached', '-r', '--ignore-unmatch', '.');
+    await git('clean', '--quiet', '--force', '-d', ...kept.map((pattern) => `--exclude=${pattern}`));
+  }
+  // What a program that has just started finds there beside the last commit goes, since the disk may not have
+  // had all that an intake wrote as the server lost its power, and a file left empty would be published so. The
+  // masters stay, which take long to make: the intake makes one again that is not whole (writeContent()).
+  const startOver = () => putBack(`/${MEDIA_FOLDER}/`);
+
   async function record() {
     await git('add', '--all');
     if ((await git('status', '--porcelain')).trim() !== '') await git(...IDENTITY, 'commit', '--quiet', '--message', reason);
   }
 
   // `work()`, and, where it fails since Git cannot read what it holds of the history, as after the
-  // server lost its power, once more with that taken anew. The files are this build's, and stay.
-  async function mending(work) {
+  // server lost its power, once more with that taken anew, `how` as takeAnew() has it. `then`: what is done
+  // once it is taken anew, before `work()` again.
+  async function mending(work, how, then = () => {}) {
     try {
       return await work();
     } catch (error) {
       if (!await git.isBroken()) throw error;
       rmSync(join(folder, '.git'), { recursive: true, force: true });
-      await takeAnew('--mixed');
-      await record();
+      await takeAnew(how);
+      await then();
       return work();
     }
   }
@@ -125,16 +139,19 @@ export function contentRepository({ remote, folder, access, command }) {
     // A folder that is no repository is what something else left there, as a developer's copy of
     // the demo content: this build's files are what a site publishes. One with no commit is what a builder
     // left that was stopped before it had taken the history in, or had made any, or one whose history Git
-    // cannot read: it takes the history in, and the masters an intake had made there stay. A document's
-    // file is kept in Git LFS (CONTENT_ATTRIBUTES), in a checkout made before as in a new one.
+    // cannot read: it takes the history in. A document's file is kept in Git LFS (CONTENT_ATTRIBUTES), in a
+    // checkout made before as in a new one.
     async prepare() {
       clearLocks(join(folder, '.git'));
       const isRepository = existsSync(join(folder, '.git'));
+      const hasStarted = isMade;
       if (!isRepository || !await isBorn()) {
         rmSync(isRepository ? join(folder, '.git') : folder, { recursive: true, force: true });
         await takeAnew('--hard');
-      } else if (!isMade) {
+        if (!hasStarted) await startOver();
+      } else if (!hasStarted) {
         await git.make();
+        await mending(startOver, '--hard');
         isMade = true;
       }
       const attributes = join(folder, '.gitattributes');
@@ -145,26 +162,24 @@ export function contentRepository({ remote, folder, access, command }) {
     // that and nothing a visitor can see.
     async commit(message) {
       reason = message;
+      // The files are this build's, and stay.
       const listed = await mending(async () => {
         await record();
         return git('ls-tree', '-r', 'HEAD');
-      });
+      }, '--mixed');
       return createHash('sha256').update(listed.split('\n').filter((line) => !line.endsWith(`\t${POST_IDS_FILE}`)).join('\n')).digest('hex');
     },
-    // Puts back what the last commit holds, and removes what it does not, as what an intake that
-    // was stopped may have written in part; before the first commit, every file.
+    // Undoes what an intake that was stopped may have written in part.
     async undo() {
       if (!existsSync(join(folder, '.git'))) return;
       clearLocks(join(folder, '.git'));
-      if (await isBorn()) await git('reset', '--quiet', '--hard', 'HEAD');
-      else await git('rm', '--quiet', '--cached', '-r', '--ignore-unmatch', '.');
-      await git('clean', '--quiet', '--force', '-d');
+      await putBack();
     },
     // Its LFS objects first, by name, since the checkout runs no hooks, and then the branch.
     push: () => mending(async () => {
       await git('lfs', 'push', 'origin', 'main');
       await git('push', '--quiet', 'origin', 'main');
-    }),
+    }, '--mixed', record),
     // Lets the checkout go, as after a purge, which rewrote the history it holds (ADR 0078); the
     // next build takes it anew from the repository.
     forget: () => rmSync(folder, { recursive: true, force: true }),

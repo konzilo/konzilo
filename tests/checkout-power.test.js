@@ -193,6 +193,28 @@ describe('the builder\'s checkout of the content repository', () => {
     });
   }
 
+  // Git has the disk keep its own files, and not what an intake wrote in the folder.
+  for (const [what, cut] of Object.entries({
+    'a published file': { 'articles/b.md': '' },
+    'a published document, which Git LFS holds': { 'documents/price.pdf': '' },
+    'a file an intake wrote and no build had published yet': { 'articles/b.md': '', 'documents/new.pdf': '' },
+  })) {
+    test(`publishes no file that the power cut left empty: ${what}`, async () => {
+      const { at, program, built } = await newContent();
+      const content = program();
+      await content.prepare();
+      for (const kind of ['documents', 'media']) mkdirSync(join(at, kind));
+      writeFileSync(join(at, 'documents/price.pdf'), 'Prices.\n');
+      await built(content, 'Two.\n');
+      for (const [path, text] of Object.entries(cut)) writeFileSync(join(at, path), text);
+      await built(program(), 'Three.\n');
+      const names = gitAt(`${at}.git`, ['ls-tree', '-r', '--name-only', 'main']).split('\n').filter((name) => !name.startsWith('.'));
+      assert.deepEqual(names, ['articles/a.md', 'articles/b.md', 'documents/price.pdf']);
+      assert.equal(gitAt(`${at}.git`, ['show', 'main:articles/b.md']), 'Stays.');
+      assert.equal(readFileSync(join(at, 'documents/price.pdf'), 'utf8'), 'Prices.\n');
+    });
+  }
+
   test('is left as it is where Forgejo does not answer', async () => {
     const { at, program, built } = await newContent();
     cutPower(at, EMPTIED['the index'], 0);

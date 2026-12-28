@@ -1,7 +1,7 @@
 // Git and Git LFS on the computer that runs the unit tests, where Git LFS need not be installed: a folder
-// for the PATH with a stand-in for `git-lfs`, by which Git writes the files Git LFS holds and which fetches
-// their objects from a folder that stands in for Forgejo's store, as far as a checkout of the source asks:
-// each object once, by the first pointer to it, and none by a size it does not have;
+// for the PATH with a stand-in for `git-lfs`, by which Git keeps and writes the files Git LFS holds, and
+// which fetches their objects from a folder that stands in for Forgejo's store, as far as a checkout asks:
+// each object once, by the first pointer to it, and none by a size it does not have; it sends none there;
 // and with a `git` that can be stopped where it writes the core's own checkout, as a program that is ended
 // there is.
 
@@ -11,7 +11,8 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const LFS = (objects) => `#!${process.execPath}
-const { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } = require('node:fs');
+const { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { dirname, join } = require('node:path');
 const git = (...args) => execFileSync('git', args, { maxBuffer: 1 << 28 });
@@ -32,6 +33,12 @@ if (asked === 'install') {
   git('config', '--local', 'filter.lfs.clean', 'git-lfs clean -- %f');
   git('config', '--local', 'filter.lfs.smudge', 'git-lfs smudge -- %f');
   git('config', '--local', 'filter.lfs.required', 'true');
+} else if (asked === 'clean') {
+  const bytes = readFileSync(0);
+  const oid = createHash('sha256').update(bytes).digest('hex');
+  mkdirSync(dirname(held(oid)), { recursive: true });
+  if (!isOf(held(oid), bytes.length)) writeFileSync(held(oid), bytes);
+  process.stdout.write(pointerIn(bytes)[0] ?? 'version https://git-lfs.github.com/spec/v1\\noid sha256:' + oid + '\\nsize ' + bytes.length + '\\n');
 } else if (asked === 'smudge') {
   const bytes = readFileSync(0);
   const [, oid, size] = pointerIn(bytes);

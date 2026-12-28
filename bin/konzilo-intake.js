@@ -398,7 +398,7 @@ try {
     await exitOnceWritten(STOPPED_BY_GUARD);
   }
 
-  const { written, removed } = writeContent(content, site, result);
+  const { written, removed } = writeContent(content, site, result, { mastersOnDisk: true });
   const told = known === null || parsed.values.share !== undefined ? result.design : { ...result.design, history: await historyOfDesign(known, design, result) };
   console.log(JSON.stringify({ refusals: result.refusals, warnings: result.warnings, unconfirmed: result.unconfirmed, posts: result.posts, termPages: result.termPages, written, removed, next: result.next, design: told, granted: guard.granted, grantedLeft: grantedLeft(granted, { present, datasets, files, result, site, now }), sourcesBehind: result.sourcesBehind, keptOfSources: result.keptOfSources }, null, 2));
 } catch (error) {
