@@ -16,6 +16,7 @@ import { join } from 'node:path';
 
 import { coreVersion } from '../archive/version.js';
 import { addPushers, eventsAfter } from '../build/pushers.js';
+import { clearLocks } from '../checkout-git.js';
 import { accountName, gitEnvironment, INSTANCE_ACCOUNT } from '../forgejo.js';
 import { isPurgeId } from './control.js';
 import { purgeEntry } from './entry.js';
@@ -45,6 +46,9 @@ const MOST_LOOKED_AT = 20;
 
 // Where a purge keeps its clone of `source` or `content`, in its own folder.
 const cloneIn = (folder, name) => join(folder, `${name}.git`);
+// Git tidies nothing up in a clone, which is gone once the purge is done, so that none works there once a
+// command has ended: whoever takes the clone up again may take away what one that was killed left locked.
+const UNTIDIED = { 'gc.auto': '0', 'maintenance.auto': 'false' };
 
 // `asking()`, given up on `within` so many ms, its answer's reading among them.
 const inTime = async (asking, within) => {
@@ -157,10 +161,11 @@ export function forgejoPurge({ forgejo, repository, token, work, holds: heldIn =
     if (progress.planned === null) rmSync(folder, { recursive: true, force: true });
     const home = join(folder, 'home');
     mkdirSync(home, { recursive: true });
-    const environment = gitEnvironment({ user, token, home, to: forgejo });
+    const environment = gitEnvironment({ user, token, home, to: forgejo, settings: UNTIDIED });
     const cloneOf = async (name, of) => {
       const at = cloneIn(folder, name);
       const git = gitRunner(at, environment);
+      clearLocks(at);
       if (!existsSync(at)) {
         mkdirSync(at);
         await git(['init', '--quiet', '--bare', '--initial-branch=main']);
@@ -273,7 +278,8 @@ export function mainKept({ forgejo, repository, token, work, holds = null, contr
     if (progress?.lifting) {
       const folder = join(work, progress.request.id);
       const at = cloneIn(folder, 'source');
-      const git = existsSync(at) ? gitRunner(at, gitEnvironment({ user, token, home: join(folder, 'home'), to: forgejo })) : null;
+      const git = existsSync(at) ? gitRunner(at, gitEnvironment({ user, token, home: join(folder, 'home'), to: forgejo, settings: UNTIDIED })) : null;
+      clearLocks(at);
       return settle({ git, progress, rule, noted: notedIn(progress), sleep, once: true });
     }
     if (stands) return;

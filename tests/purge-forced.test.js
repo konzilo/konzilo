@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 
 import { savesHeldIn } from '../src/backup/marks.js';
@@ -291,7 +291,7 @@ describe('a purge stopped while the rule was lifted', SIDE_BY_SIDE, () => {
     });
     while (!is) await new Promise((go) => setTimeout(go, 5));
     await new Promise((go) => setTimeout(go, 300));
-    one.on = {};
+    for (const when of Object.keys(one.on)) delete one.on[when];
     assert.equal(one.isKept(), false, 'the rule is left lifted');
   };
   const mend = (one, { shared, ...rest }) => mainKept({ ...givenOf(one, rest), control: builtBy(rest), get: (url, options) => one.get(url, options) })(shared.progress() && progressOf(shared, shared.progress()));
@@ -300,7 +300,7 @@ describe('a purge stopped while the rule was lifted', SIDE_BY_SIDE, () => {
     test(`${what}, has the rule put back as its program starts, and main brought back from an older commit pushed over it`, async () => {
       const one = site();
       const both = parts();
-      await stoppedAt({ ...one, get on() { return one.on; }, set on(value) { for (const key of Object.keys(one.on)) delete one.on[key]; Object.assign(one.on, value); } }, both, moment);
+      await stoppedAt(one, both, moment);
       assert.equal(one.force(), true);
       await mend(one, both);
       assert.equal(one.isKept(), true);
@@ -313,6 +313,36 @@ describe('a purge stopped while the rule was lifted', SIDE_BY_SIDE, () => {
       await forgejoPurge(givenOf(one, rest))(REQUEST, progressOf(shared, shared.progress()));
       assert.equal(purged(one).entry, false);
       assert.equal(purged(one).settings, 'new');
+    });
+  }
+
+  // Git makes a lock beside each file it is to write, by the file's name with `.lock`, and one that is
+  // killed leaves it: every later one then refuses.
+  const lockIn = (clone) => {
+    const files = readdirSync(clone, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)).filter((file) => !/\/objects\/[0-9a-f]{2}\//.test(file));
+    const momentary = ['packed-refs.lock', 'packed-refs.new', 'shallow.lock', 'gc.pid.lock', 'refs/remotes/origin/main.lock', 'objects/maintenance.lock'].map((name) => join(clone, name));
+    for (const lock of [...files.map((file) => `${file}.lock`), ...momentary]) {
+      mkdirSync(dirname(lock), { recursive: true });
+      writeFileSync(lock, '');
+    }
+  };
+  const locksOf = (clone) => (existsSync(clone) ? readdirSync(clone, { recursive: true }).filter((name) => /\.lock$|packed-refs\.new$/.test(name)) : []);
+  for (const [moment, seen] of [['lift', true], ['lift', false], ['put back', true], ['put back', false]]) {
+    test(`with Git killed too, ${moment === 'lift' ? 'before' : 'after'} its push, is finished though every lock Git takes lies in its clones, ${seen ? 'once its program has seen to it' : 'also where an Admin finishes it first'}`, async () => {
+      const one = site();
+      const both = parts();
+      await stoppedAt(one, both, moment);
+      const clones = ['source', 'content'].map((name) => join(both.work, REQUEST.id, `${name}.git`));
+      clones.forEach(lockIn);
+      assert.ok(locksOf(clones[0]).length > 8);
+      if (seen) {
+        await mend(one, both);
+        assert.deepEqual([one.isKept(), locksOf(clones[0])], [true, []]);
+      }
+      const { shared, ...rest } = both;
+      await forgejoPurge(givenOf(one, rest))(REQUEST, progressOf(shared, shared.progress()));
+      assert.deepEqual([purged(one).entry, purged(one).settings, one.isKept()], [false, 'new', true]);
+      assert.equal(cloned(one.content.bare)('rev-parse', 'main'), shared.progress().planned.after.content);
     });
   }
 });
