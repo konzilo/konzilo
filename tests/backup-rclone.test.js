@@ -108,7 +108,7 @@ test('leaves a destination that sets nothing of a remote as it is', () => {
 
 // What rclone 1.76.1 refuses to read, or, the last, takes for a folder's path, a password in it shown
 // in its arguments at each try.
-const UNREAD = ['rclone::sftp,pass="a"b:site', 'rclone::sftp,pass="a', 'rclone::sftp,pass=a', 'rclone::sftp,host=x, pass=a:site', 'rclone:files,påss=a:site', 'rclone:files,pass=a/b'];
+const UNREAD = ['rclone::sftp,pass="a"b:site', 'rclone::sftp,pass="a', 'rclone::sftp,pass=a', 'rclone::sftp,host=x, pass=a:site', 'rclone:files,påss=a:site', 'rclone:files,pass=a/b', 'rclone::drive,token={"access_token":"a"}:site', 'rclone: :sftp,pass=a:site'];
 
 test('tells a destination whose settings rclone cannot read from one it can', () => {
   for (const repository of UNREAD) assert.ok(unreadSettings(repository), repository);

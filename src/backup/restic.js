@@ -35,6 +35,7 @@ import { pipeline } from 'node:stream/promises';
 
 import { lockOnceFree } from '../file-lock.js';
 import { momentOf } from '../format/moment.js';
+import { saidWithout } from './destinations.js';
 import { Unreadable } from './diagnostics.js';
 import { clearUnreadable, isUnreadable, keysIn, MADE_WITHIN, MAKING_ENDS_WITHIN, opensKey, rightKey, unreadableIn, whyKept, wrongKeyIn, wrongKeys } from './keys.js';
 import { forgetArguments } from './levels.js';
@@ -199,8 +200,11 @@ export function resticOf({ repository, key, variables = {}, cache, home, site, r
   // lock on the repository.
   const options = [...(repository.startsWith('sftp:') ? ['-o', `sftp.args=-F${sshConfigIn(home)}`] : [])];
   const call = (args, { waits = false, hint = first, words = null, input = words === null ? null : () => Readable.from([words]), output } = {}) => run(command, [...(waits ? ['--retry-lock', RETRY_LOCK] : []), ...options, ...(hint ? ['--key-hint', hint] : []), ...args], { input, output });
-  const failure = ({ status, said }) => resticFailure(status, said);
-  const files = placeOf(given.repository, { variables: given.variables, sshConfig: sshConfigIn(home), run: (args, more) => run(rclone, args, { env: { ...environment, ...more } }) });
+  const failure = ({ status, said }) => resticFailure(status, saidWithout(given.repository, said));
+  const files = placeOf(given.repository, { variables: given.variables, sshConfig: sshConfigIn(home), run: async (args, more) => {
+    const done = await run(rclone, args, { env: { ...environment, ...more } });
+    return { ...done, said: saidWithout(given.repository, done.said) };
+  } });
   // The IDs of the repository's keys, as its files say them, or null where they are not reached.
   const keysListed = async () => {
     try {

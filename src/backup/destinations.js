@@ -81,37 +81,68 @@ export function kindOf(repository) {
   return KINDS.includes(kind) ? kind : null;
 }
 
+// What of a destination is not shown.
+const LEFT_OUT = '…';
+// How a destination begins, its kind and the scheme of its address, and the rest, in which a user and a
+// password may be written before the host.
+const BEGINS = new RegExp(`^((?:(?:${KINDS.join('|')}):)?(?:(?:(?:https?|s?ftp):)?//)?)(.*)$`, 'is');
+
 // The destination `repository` as it is shown, in a log, in the backup's state and to an Admin, with no
-// password written into it: none of what one rclone reaches sets of its remote, and of a user written
-// before a host the name alone, also in what restic writes no repository to.
+// password written into it, also in what restic writes no repository to: none of what one rclone reaches
+// sets of its remote, nothing before the last `@`, since a password may hold any character, and no query
+// of an address. A lone name before an SFTP server's host is shown, as ssh takes no password there;
+// before any other it may be a token.
 export function shownOf(repository) {
   const kind = kindOf(repository);
   if (kind === 'local') return repository;
   if (kind === 'rclone') return withoutSettings(repository);
-  const address = /[a-z0-9]+:\/\/.*$/s.exec(repository)?.[0];
-  // A password that holds a `/` or the like leaves an address nothing reads, whose host begins after the last `@`.
-  if (address) return repository.replace(URL.canParse(address) ? /(:\/\/[^:@/]*):[^/]*@/ : /(:\/\/[^:@]*):.*@/s, '$1@');
-  if (kind === 'sftp') return repository.replace(/^(sftp:[^:@/]*):[^/]*@(?=[^/@]*:)/, '$1@');
-  if (kind === 's3') return repository.replace(/^(s3:[^:@/]*):[^/]*@/, '$1@');
-  return kind === null ? repository.replace(/^([^:@/]*):[^/]*@/, '$1@').replace(/,.*$/s, ',…') : repository;
+  const [, begins, rest] = BEGINS.exec(repository);
+  if (kind === 'sftp' && /^[^:@/]+@[^@]*$/.test(rest)) return repository;
+  // What a query, or the settings of a remote without its `rclone:`, begins with.
+  const more = /https?:/i.test(begins) ? /[?#].*$/s : kind === null ? /,.*$/s : null;
+  // With an `@` in it, either may be of a password.
+  if (more?.exec(rest)?.[0].includes('@')) return begins + LEFT_OUT;
+  const place = rest.replace(/^.*@/s, `${LEFT_OUT}@`);
+  return begins + (more ? place.replace(more, (found) => (found[0] === ',' ? ',' : '?') + LEFT_OUT) : place);
+}
+
+// What restic or rclone `said` of the destination `repository`, with nothing of it that is not shown:
+// they name one whole where they cannot open it.
+export function saidWithout(repository, said) {
+  const pieces = shownOf(repository).split(LEFT_OUT);
+  const hidden = new RegExp(`^${pieces.map((piece) => RegExp.escape(piece)).join('(.*)')}$`, 's').exec(repository)?.slice(1) ?? [];
+  return hidden.reduce((kept, one, at) => {
+    if (one === '') return kept;
+    // A name before the host may be any word, so it is told by the `@` after it, with the `***` restic
+    // puts for a password before that.
+    if (pieces[at + 1].startsWith('@')) return kept.replaceAll(`${one}:***@`, `${LEFT_OUT}@`).replaceAll(`${one}@`, `${LEFT_OUT}@`);
+    return kept.replaceAll(one, LEFT_OUT).replaceAll(JSON.stringify(one).slice(1, -1), LEFT_OUT);
+  }, said);
 }
 
 // The address within a repository that restic reaches over HTTP, for `rest:` and `s3:`, or null.
-const httpOf = (repository) => /^(?:rest|s3):(https?:\/\/.*)$/.exec(repository)?.[1] ?? null;
+const httpOf = (repository) => /^(?:rest|s3):(https?:\/\/.*)$/i.exec(repository)?.[1] ?? null;
+// Whether restic makes out where the destination `repository` of the kind `kind` lies, `address` as
+// httpOf() gives it: a REST server by its address, with no query, which restic would write its own paths
+// after, or by a socket.
+const isReached = (repository, kind, address) => {
+  if (address === null) return kind !== 'rest' || /^rest:http\+unix:\/\//i.test(repository);
+  return URL.canParse(address) && !(kind === 'rest' && /[?#]/.test(address));
+};
 
 // What refuses the destination `repository`, set in `setting`, or null.
 function destinationFault(setting, repository) {
   const kind = kindOf(repository);
   if (kind === null) return `${JSON.stringify(shownOf(repository))} is no destination restic writes: give a restic repository, such as ${SUCH_AS}`;
   const address = httpOf(repository);
+  if (!isReached(repository, kind, address)) return `${JSON.stringify(shownOf(repository))} names no address restic reaches: give it as ${kind === 'rest' ? 'rest:https://backup.example.org/site' : 's3:https://s3.example.com/bucket/site'}`;
   if (address !== null) {
-    if (!URL.canParse(address)) return `${JSON.stringify(shownOf(repository))} names no address restic reaches: give it as ${kind === 'rest' ? 'rest:https://backup.example.org/site' : 's3:https://s3.example.com/bucket/site'}`;
     const url = new URL(address);
     if (url.password !== '') return `${setting} holds a password, which no setting holds, since the environment is no place for a secret: give it in the destination's access file, ${kind === 'rest' ? 'RESTIC_REST_PASSWORD' : 'AWS_SECRET_ACCESS_KEY'}, and leave it out here`;
     if (url.protocol !== 'https:') return `${JSON.stringify(shownOf(repository))} is reached over plain HTTP, which a backup never is: give its https:// address`;
   }
   // Not repeated, since it may hold a password.
-  if (unreadSettings(repository)) return 'rclone cannot read what the destination sets of its remote, as where a quote is not closed or no colon ends the settings: give the remote\'s settings in the access file, a line for each, RCLONE_CONFIG_<REMOTE>_<OPTION>, such as RCLONE_CONFIG_FILES_TYPE=sftp, and only its name here, rclone:files:<path>';
+  if (unreadSettings(repository)) return 'rclone cannot read what the destination sets of its remote, as where a quote is not closed, a value that holds a quote or a colon is not quoted, or no colon ends the settings: give the remote\'s settings in the access file, a line for each, RCLONE_CONFIG_<REMOTE>_<OPTION>, such as RCLONE_CONFIG_FILES_TYPE=sftp, and only its name here, rclone:files:<path>';
   return null;
 }
 
