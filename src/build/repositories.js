@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { checkoutGit } from '../checkout-git.js';
+import { checkoutGit, clearLocks } from '../checkout-git.js';
 import { DOCUMENT_TYPES, DOCUMENTS_FOLDER } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
@@ -90,13 +90,16 @@ export function sourceRepository({ remote, folder, access, command }) {
 
 export function contentRepository({ remote, folder, access, command }) {
   const git = checkoutGit({ remote, folder, access, command });
+  const isBorn = () => git('rev-parse', '--verify', '--quiet', 'HEAD').then(() => true, () => false);
   return {
     folder,
     // A folder with no history is what something else left there, as a developer's copy of
-    // the demo content: this build's files are what a site publishes. A document's file is kept
-    // in Git LFS (CONTENT_ATTRIBUTES), in a checkout made before as in a new one.
+    // the demo content, or a builder killed before it had taken the history in: this build's files are
+    // what a site publishes. A document's file is kept in Git LFS (CONTENT_ATTRIBUTES), in a checkout
+    // made before as in a new one.
     async prepare() {
-      if (!existsSync(join(folder, '.git'))) {
+      clearLocks(join(folder, '.git'));
+      if (!existsSync(join(folder, '.git')) || !await isBorn()) {
         rmSync(folder, { recursive: true, force: true });
         await asNew(folder, remote, git);
         await git('lfs', 'install', '--local', '--skip-repo');
@@ -123,8 +126,8 @@ export function contentRepository({ remote, folder, access, command }) {
     // was stopped may have written in part; before the first commit, every file.
     async undo() {
       if (!existsSync(join(folder, '.git'))) return;
-      const committed = await git('rev-parse', '--verify', '--quiet', 'HEAD').then(() => true, () => false);
-      if (committed) await git('reset', '--quiet', '--hard', 'HEAD');
+      clearLocks(join(folder, '.git'));
+      if (await isBorn()) await git('reset', '--quiet', '--hard', 'HEAD');
       else await git('rm', '--quiet', '--cached', '-r', '--ignore-unmatch', '.');
       await git('clean', '--quiet', '--force', '-d');
     },

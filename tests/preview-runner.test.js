@@ -1568,7 +1568,7 @@ describe('the source, as Git gives it', () => {
       assert.deepEqual(settings.filter(([, value]) => /Authorization/.test(value)), [['http.http://forgejo:3000/a/source.git.extraHeader', `Authorization: Basic ${Buffer.from('preview-reader:a-token').toString('base64')}`]]);
       assert.equal(options.env.GIT_TERMINAL_PROMPT, '0');
     }
-    assert.ok(calls.some(({ args }) => args.join(' ') === 'remote add origin http://forgejo:3000/a/source.git'));
+    assert.ok(calls.some(({ args }) => args.join(' ') === 'config remote.origin.url http://forgejo:3000/a/source.git'));
     assert.equal(source.head(), commit);
   });
 

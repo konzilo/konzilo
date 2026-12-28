@@ -21,7 +21,11 @@ import { PURGES_BRANCH } from '../src/purge/record.js';
 import { cloned, cloneOf, everyPath, fileAt, remote } from './lib/repositories.js';
 
 const folders = [];
-after(() => {
+// The purges stopped midway, each ended before its folder goes, since one that waits still holds the
+// saves there, and would make the folder again.
+const stopped = [];
+after(async () => {
+  for (const end of stopped) await end();
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 const newFolder = () => {
@@ -273,11 +277,18 @@ describe('a purge stopped while the rule was lifted', SIDE_BY_SIDE, () => {
       return one.get(url, options);
     };
     // Whoever is gone tries nothing again.
+    let end;
+    const ends = new Promise((_, failed) => { end = () => failed(gone); });
     const sleep = async () => {
-      if (is) await new Promise(() => {});
+      if (is) await ends;
     };
     const running = forgejoPurge({ ...givenOf(one, rest), get, sleep })(REQUEST, anew(shared));
     running.catch(() => {});
+    ends.catch(() => {});
+    stopped.push(async () => {
+      end();
+      await running.catch(() => {});
+    });
     while (!is) await new Promise((go) => setTimeout(go, 5));
     await new Promise((go) => setTimeout(go, 300));
     one.on = {};

@@ -729,15 +729,16 @@ A scrubbed archive keeps none: Forgejo's database and the service's data are scr
 
 ### Renewing a site's secrets
 
-Where somebody else may have read a whole archive of the site, or a log that held one, count every secret in it as known to them. One of them, the token of the instance administrator, opens all that Forgejo holds from anywhere on the internet for as long as it stands, so do not wait.
+Where somebody else may have read a whole archive of the site, or a log that held one, where others have accounts on the server, or where somebody who may save to the site is not to be trusted, count every secret of the site as known to them. One of them, the token of the instance administrator, opens all that Forgejo holds from anywhere on the internet for as long as it stands, so do not wait.
 
 A scrubbed export imported over the same site renews all that Konzilo and Forgejo have made themselves. No command renews them one by one: `konzilo first-password` renews one person's sign-in, and that token goes on working. The site is down from the import until it has started, and what is saved after the export is lost, so ask people to wait. On a server, as the account `konzilo` in `/srv/konzilo/site`:
 
 1. Take a backup, which is the way back until the last step: `konzilo compose exec backup node /konzilo/bin/konzilo-backup.js now`, or, where the site has no backup destination, `konzilo export --whole --passphrase /srv/konzilo/before.konzilo.age`.
-2. `konzilo export --scrubbed --passphrase /srv/konzilo/renewed.konzilo.age`
-3. `konzilo import --replace /srv/konzilo/renewed.konzilo.age`, and then `konzilo start`.
-4. Do what the table asks of people. `konzilo compose logs seed` names whom no mail reached, and `konzilo first-password <name>` lets them in.
-5. Once people can sign in, remove the files you made. An earlier backup still holds the old secrets, and brings them back if you restore it: then renew them again.
+2. Just before the export, see who has an account: `konzilo compose exec forgejo forgejo admin user list`. The renewal keeps every account and mails each person a link to choose a password, also one that somebody has made, or given an address of their own, with a secret they read. So look for a name or an address you do not know, and for anybody but `konzilo` who is an administrator there (`IsAdmin`), whom the *Users* page does not show. `builder`, `preview-reader`, `service-reader`, `feed-reader`, `migrator`, `version-writer` and each name that begins with `source-` are Konzilo's own. Delete an account you do not know by `konzilo compose exec forgejo forgejo admin user delete --username <name>`. An Admin removes somebody who is no longer to save on *Users*, and there too somebody whose address is not theirs, whom they delete and add anew.
+3. `konzilo export --scrubbed --passphrase /srv/konzilo/renewed.konzilo.age`
+4. `konzilo import --replace /srv/konzilo/renewed.konzilo.age`, and then `konzilo start`.
+5. Do what the table asks of people. `konzilo compose logs seed` names whom no mail reached, and `konzilo first-password <name>` lets them in.
+6. Once people can sign in, remove the files you made. An earlier backup still holds the old secrets, and brings them back if you restore it: then renew them again.
 
 | In a whole archive | Renewed by | What it costs |
 |---|---|---|
@@ -745,10 +746,11 @@ A scrubbed export imported over the same site renews all that Konzilo and Forgej
 | Konzilo's own tokens and second factors, and the keys Forgejo signs sign-ins with | The import, and the start after it | Everyone is signed out |
 | Share links, as digests, which open nothing | The import ends them | An editor makes each anew |
 | The mail server's password, of the *Mail* page | You, at the mail server. The import empties it, and an Admin enters the new one on *Mail* | The service sends no mail until then |
+| A password written into a backup destination itself, such as in `KONZILO_BACKUP_1`, which stands in no archive but could be read on the server | You, at the storage. Write the new one into the destination's access file, and leave it out of the destination | Nothing is backed up there until then |
 | The data sources' secret settings | You, with whoever gave them. The import empties them, and an Admin enters the new ones on *Sources* | A source that needs one brings in nothing until then |
 | What visitors have sent, the consent records, people's names and addresses, and drafts | Nothing: what has been read cannot be taken back | |
 
-The counts of addresses not found and of searches without results start over too, and the web server obtains its certificates anew. The files in the server's `secrets` folder, such as the backup's key and the password Forgejo signs in to its SMTP server with, are in no archive. The password of Forgejo's administrator, `instance-password` there, is renewed by writing another into its file before step 3: the import gives it to the account. Where that password is the same as the one on *Mail*, renew it before step 3, and write the new one into the file `KONZILO_FORGEJO_SMTP_PASSWORD_FILE` names, which Forgejo reads as it starts, or no link reaches anyone.
+The counts of addresses not found and of searches without results start over too, and the web server obtains its certificates anew. The files in the server's `secrets` folder, such as the backup's key and the password Forgejo signs in to its SMTP server with, are in no archive. The password of Forgejo's administrator, `instance-password` there, is renewed by writing another into its file before step 4: the import gives it to the account. `konzilo` may read the files in that folder and not write them, so do it as an account that may use `sudo`, which leaves the file's owner and rights as they are: `sudo sh -c "head -c 24 /dev/urandom | base64 | tr -d '/+=' > /srv/konzilo/secrets/instance-password"`. Where the password Forgejo signs in to its SMTP server with is the same as the one on *Mail*, renew it before step 4, and write the new one, by `sudo` too, into the file `KONZILO_FORGEJO_SMTP_PASSWORD_FILE` names, which Forgejo reads as it starts, or no link reaches anyone.
 
 ### From a computer to a server
 
