@@ -10,7 +10,7 @@ import { DESIGN_FILE, DESIGN_FOLDER, DESIGN_PATH, savedMark, storedFiles, versio
 import { readerApart } from '../design/read-apart.js';
 import { savedBy } from '../design/whose.js';
 import { MOST_UNPACKED } from '../design/zip.js';
-import { walk } from './content-folder.js';
+import { savedFile, walk } from './content-folder.js';
 import { sha256 } from './source.js';
 import { named, say } from './words.js';
 
@@ -34,13 +34,13 @@ const MOST_IN_FOLDER = 2 * MOST_UNPACKED;
 export async function designIn(checkout, limits = {}) {
   const folder = join(checkout, DESIGN_FOLDER);
   if (!existsSync(join(folder, DESIGN_FILE))) return null;
-  const sizes = new Map(walk(folder).map((path) => [path, statSync(path).size]));
+  const held = new Map(walk(folder).map((path) => [relative(folder, path).split(sep).join('/'), savedFile(checkout, relative(checkout, path))]));
+  const sizes = new Map([...held].map(([path, file]) => [path, statSync(file).size]));
   if ([...sizes.values()].reduce((sum, size) => sum + size, 0) > MOST_IN_FOLDER) {
-    const own = join(folder, DESIGN_FILE);
-    const hash = sizes.get(own) > MOST_IN_FOLDER ? '' : sha256(readFileSync(own));
+    const hash = sizes.get(DESIGN_FILE) > MOST_IN_FOLDER ? '' : sha256(readFileSync(held.get(DESIGN_FILE)));
     return { hashes: new Map([[DESIGN_PATH, hash]]), markOf: () => null, files: new Map(), refusals: [{ name: 'refusal.design-folder-large', values: { folder: DESIGN_FOLDER, most: MOST_IN_FOLDER / 1_000_000 } }] };
   }
-  const beside = new Map([...sizes.keys()].map((path) => [relative(folder, path).split(sep).join('/'), readFileSync(path)]));
+  const beside = new Map([...held].map(([path, file]) => [path, readFileSync(file)]));
   const file = beside.get(DESIGN_FILE);
   beside.delete(DESIGN_FILE);
   const { design, files, refusals } = await readerApart({ ...limits, gives: false }).checkedDesign(file, beside);

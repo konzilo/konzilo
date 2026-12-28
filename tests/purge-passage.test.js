@@ -110,6 +110,13 @@ describe('finding a passage', () => {
     assert.deepEqual(found.messages, [{ commit: commits[0], moment: at(0), around: [{ before: 'Add the author ', match: 'Ebba Svensson, 070-123 45 67', after: '' }] }]);
   });
 
+  test('takes no file for another by a tab in its name', async () => {
+    const source = remote();
+    source.save({ files: { 'articles/aaaaaaaaaaaa.md': post('Kept', 'Ask Ebba Svensson, 070-123 45 67.'), 'articles/aaaaaaaaaaaa.md\tof old': 'Nothing here.\n' } });
+    const found = await findPassage({ git: (await fetched(source.bare)).git, passage: PASSAGE });
+    assert.deepEqual(found.files.map(({ path, current }) => [path, current]), [['articles/aaaaaaaaaaaa.md', true]]);
+  });
+
   test('lists twenty revisions of a file at most, and says how many more hold it', async () => {
     const source = remote();
     for (let count = 0; count < 23; count += 1) source.save({ files: { 'articles/aaaaaaaaaaaa.md': post(`Version ${count}`, PASSAGE) } });

@@ -3,28 +3,19 @@
 // the published files, is written by the build alone, and lies where the site's build reads
 // them. A checkout is derived: lost, it comes back from Forgejo.
 
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
-import { gitEnvironment } from '../forgejo.js';
+import { checkoutGit } from '../checkout-git.js';
 import { DOCUMENT_TYPES, DOCUMENTS_FOLDER } from '../format/documents.js';
 import { POST_IDS_FILE } from '../format/write.js';
 import { sourceFilesIn } from '../intake/content-folder.js';
 import { namedDocumentOriginals } from '../intake/document-originals.js';
-import { checkOutLeavingDocuments, fetchDocuments } from '../source-checkout.js';
-import { BIG } from './command.js';
+import { filesOfTree, sourceCheckout } from '../source-checkout.js';
 
-const run = promisify(execFile);
 // The name and address a commit Konzilo makes itself is written with, which names no one (ADR 0008).
 export const IDENTITY = ['-c', 'user.name=Konzilo', '-c', 'user.email=konzilo@localhost.invalid'];
-
-function gitIn(folder, access, command) {
-  const environment = gitEnvironment(access);
-  return async (...args) => (await command('git', args, { cwd: folder, env: environment, maxBuffer: BIG })).stdout;
-}
 
 const asNew = async (folder, remote, git) => {
   mkdirSync(folder, { recursive: true });
@@ -37,8 +28,9 @@ const asNew = async (folder, remote, git) => {
 // history for good. Its facts and the masters stay plain Git.
 export const CONTENT_ATTRIBUTES = DOCUMENT_TYPES.map((type) => `${DOCUMENTS_FOLDER}/*.${type} filter=lfs diff=lfs merge=lfs -text\n`).join('');
 
-export function sourceRepository({ remote, folder, access, command = run }) {
-  const git = gitIn(folder, access, command);
+export function sourceRepository({ remote, folder, access, command }) {
+  const checkout = sourceCheckout({ remote, folder, access, command, options: ['--force'] });
+  const { git } = checkout;
   return {
     folder,
     // Brings the checkout to what stands in the repository, and gives its commit. A document's
@@ -46,23 +38,15 @@ export function sourceRepository({ remote, folder, access, command = run }) {
     // documents a source file names are fetched into the checkout's own store of them, which the
     // intake reads a published one's bytes from (source-checkout.js): never one nothing names.
     async refresh() {
-      if (!existsSync(join(folder, '.git'))) {
-        await asNew(folder, remote, git);
-        await git('lfs', 'install', '--local', '--skip-repo');
-      }
-      await checkOutLeavingDocuments(git, ['--force']);
-      await fetchDocuments(git, namedDocumentOriginals(sourceFilesIn(folder)));
-      return (await git('rev-parse', 'HEAD')).trim();
+      const commit = await checkout.refresh();
+      await checkout.fetchDocuments(namedDocumentOriginals(sourceFilesIn(folder)));
+      return commit;
     },
     // The commit the checkout stands at, as it is.
     head: async () => (await git('rev-parse', 'HEAD')).trim(),
     // Each file's version: Git's name for what it holds, as Forgejo's tree of it also gives it.
     async versions() {
-      const listed = await git('ls-tree', '-r', '-z', 'HEAD');
-      return Object.fromEntries(listed.split('\0').filter(Boolean).map((line) => {
-        const [about, path] = line.split('\t');
-        return [path, about.split(' ')[2]];
-      }));
+      return Object.fromEntries(filesOfTree(await git.bytes('ls-tree', '-r', '-z', 'HEAD')).map(({ path, oid }) => [path, oid]));
     },
     // Lets the checkout go, as after a purge, which may have taken what it holds (ADR 0078); the
     // next refresh makes it anew.
@@ -104,8 +88,8 @@ export function sourceRepository({ remote, folder, access, command = run }) {
   };
 }
 
-export function contentRepository({ remote, folder, access, command = run }) {
-  const git = gitIn(folder, access, command);
+export function contentRepository({ remote, folder, access, command }) {
+  const git = checkoutGit({ remote, folder, access, command });
   return {
     folder,
     // A folder with no history is what something else left there, as a developer's copy of

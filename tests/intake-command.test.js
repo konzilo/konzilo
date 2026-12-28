@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -438,6 +438,30 @@ describe('konzilo-intake', () => {
     const { report } = intake(site, '--admins', admins);
     assert.equal(report.refusals[0].file, 'settings.json');
     assert.match(report.refusals[0].reason, /^editor is no Admin/);
+  });
+
+  test('a file longer than a text can be is refused by its name, and keeps nothing else back', () => {
+    const long = ['articles/bbbbbbbbbbbb.md', 'document-library/d0c000000001.json', 'menus/main.json', 'notes.txt'];
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), ...Object.fromEntries(long.map((path) => [path, ''])) });
+    for (const path of long) truncateSync(join(site.checkout, path), 600_000_000);
+    const { status, stderr, report } = intake(site);
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(report.refusals.map(({ file, name }) => [file, name]).sort(), [['articles/bbbbbbbbbbbb.md', 'refusal.source-large'], ['menus/main.json', 'refusal.file-large']]);
+    assert.ok(existsSync(join(site.content, 'articles/first.md')));
+  });
+
+  test('what somebody pushed that no checkout holds is refused by its name, and what speaks to Git is told of', () => {
+    const site = newSite({ 'articles/aaaaaaaaaaaa.md': post('first'), '.lfsconfig': '[lfs]\n', 'menus/.gitmodules': 'no settings here' });
+    const { admins, commit, git } = inGit(site);
+    commit('admin');
+    const long = `articles/${'n'.repeat(300)}.md`;
+    git('update-index', '--add', '--cacheinfo', `100644,${git('hash-object', '-w', 'articles/aaaaaaaaaaaa.md').trim()},${long}`);
+    git('-c', 'user.name=Someone', '-c', 'user.email=editor@example.com', 'commit', '--quiet', '--message=A change');
+    const { status, stderr, report } = intake(site, '--admins', admins);
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(report.refusals.map(({ file, name, values }) => [file, name, values]), [[long, 'refusal.file-name-long', { most: { number: 255 } }]]);
+    assert.deepEqual(report.warnings.map(({ file, name }) => [file, name]), [['.lfsconfig', 'warning.git-settings'], ['settings.json', 'warning.publisher-missing']]);
+    assert.ok(existsSync(join(site.content, 'articles/first.md')));
   });
 
   // Git writes such a path between quotation marks, with its letters as numbers, unless it is asked not to.

@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { writeContent } from '../src/intake/content-folder.js';
+import { sourceFilesIn, writeContent } from '../src/intake/content-folder.js';
+import { heldInAny } from '../src/intake/document-originals.js';
 
 const site = { types: {}, taxonomies: {} };
 
@@ -60,4 +61,21 @@ test('leaves an image document alone whose facts already say its hash', (t) => {
   const { written } = writeContent(content, site, { files: [{ path: 'documents/chart.png', contents: () => { read = true; return 'another'; }, hash }], keep: ['documents/chart.json'] });
   assert.deepEqual(written, []);
   assert.equal(read, false);
+});
+
+test('reads a file that Git LFS holds as what was saved, and as its pointer where the checkout lacks the object', (t) => {
+  const checkout = contentOf(t);
+  const pointerTo = (oid) => `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 6\n`;
+  const [held, gone] = ['a'.repeat(64), 'b'.repeat(64)];
+  mkdirSync(join(checkout, '.git/lfs/objects/aa/aa'), { recursive: true });
+  writeFileSync(join(checkout, '.git/lfs/objects/aa/aa', held), '{"a":1}');
+  writeFileSync(join(checkout, 'settings.json'), pointerTo(held));
+  writeFileSync(join(checkout, 'redirects.json'), pointerTo(gone));
+  assert.deepEqual(sourceFilesIn(checkout).sort((a, b) => (a.path < b.path ? -1 : 1)), [{ path: 'redirects.json', contents: pointerTo(gone) }, { path: 'settings.json', contents: '{"a":1}' }]);
+});
+
+test('looks through more text than one text can hold', () => {
+  const long = 'x'.repeat(200_000_000);
+  const held = heldInAny([long, `${long}first`, long, `second${long}`]);
+  assert.deepEqual(['first', 'second', 'third'].map(held), [true, true, false]);
 });

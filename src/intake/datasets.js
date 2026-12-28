@@ -78,7 +78,7 @@ export function readDatasets(files, site, { now = new Date(), ledger = { dataset
       refuse([held]);
       continue;
     }
-    const bytes = source ? Buffer.byteLength(source.contents) : 0;
+    const bytes = source ? source.size ?? Buffer.byteLength(source.contents) : 0;
     if (bytes > MOST_SOURCE_BYTES) {
       refuse([{ reason: say('refusal.dataset-bytes', { bytes: { number: bytes }, most: { number: MOST_DATASET_BYTES } }) }]);
       continue;

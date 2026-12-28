@@ -7,11 +7,11 @@
 // the core's stops no build for a single post. The history is never rewritten. A build runs while the
 // builder's mark of a build is set, so no purge runs beside it (ADR 0078).
 
-import { constants, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { DESIGN_PATH } from '../design/files.js';
-import { sourceFilesIn } from '../intake/content-folder.js';
+import { savedText, sourceFilesIn } from '../intake/content-folder.js';
 import { stopReason, STOPPED_BY_GUARD } from '../intake/guard.js';
 import { failure, named, say } from '../intake/words.js';
 import { coreSteps, notesOfFiles } from '../migrations/core-steps.js';
@@ -51,11 +51,12 @@ const messageOf = (core, own, notes) => {
 // The source's files in `folder` the steps run over, each { path, text, from }, `from` the step
 // `reached`: every current file where the site's steps have something to run, `own`, or the site runs
 // the built-in templates, `builtIn`, whose posts the core's steps read too, else the settings alone,
-// beside the site's design, which the core's steps alone change.
+// beside the site's design, which the core's steps alone change. A file larger than any the site reads,
+// of which there is only the beginning (savedText()), is left to the intake, which refuses it.
 function filesIn(folder, { own, builtIn, reached }) {
-  const alone = (path) => (existsSync(join(folder, path)) ? [{ path, text: readFileSync(join(folder, path), 'utf8'), from: reached }] : []);
-  const files = own || builtIn ? sourceFilesIn(folder).map(({ path, contents }) => ({ path, text: contents, from: reached })) : alone(SETTINGS);
-  return [...files, ...alone(DESIGN_PATH)];
+  const alone = (path) => (existsSync(join(folder, path)) ? [{ path, ...savedText(folder, path) }] : []);
+  const files = own || builtIn ? sourceFilesIn(folder) : alone(SETTINGS);
+  return [...files, ...alone(DESIGN_PATH)].filter(({ size }) => size === undefined).map(({ path, contents }) => ({ path, text: contents, from: reached }));
 }
 
 // The core's pass over `files` (core-steps.js), which runs at every build, before the site's steps:
@@ -98,7 +99,7 @@ export function contentSteps({ runner, site, check, save, builtIn = false, desig
     let reached;
     try {
       steps = runner.steps();
-      reached = reachedIn(existsSync(join(folder, STEPS_RECORD)) ? readFileSync(join(folder, STEPS_RECORD), 'utf8') : null);
+      reached = reachedIn(existsSync(join(folder, STEPS_RECORD)) ? savedText(folder, STEPS_RECORD).contents : null);
     } catch (error) {
       if (error instanceof StepsRefused) return { failure: stepsRefused(error.message) };
       throw error;

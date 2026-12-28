@@ -81,9 +81,9 @@ import { componentChecksOf } from '../src/intake/component-checks.js';
 import { DESIGN_FOLDER, DESIGN_PATH, SAVED_PATH } from '../src/design/files.js';
 import { MOST_BYTES } from '../src/design/read.js';
 import { inDesign, knownHistory, savedWhole, SETTINGS_PATH } from '../src/design/whose.js';
-import { checkoutHistory } from '../src/intake/checkout-history.js';
+import { checkoutHistory, loggedCommits } from '../src/intake/checkout-history.js';
 import { designIn } from '../src/intake/design.js';
-import { documentsIn, imageOriginalsIn } from '../src/source-checkout.js';
+import { documentsIn, imageOriginalsIn, pushedAmiss } from '../src/source-checkout.js';
 import { heavyOriginals } from '../src/intake/heavy-originals.js';
 import { imagesFrom, mastersAtOnce, namedOriginals } from '../src/intake/images.js';
 import { foresee } from '../src/intake/foresee.js';
@@ -349,13 +349,8 @@ function commitsSince(hash) {
   } catch {
     return [];
   }
-  const log = execFileSync('git', ['log', '--no-renames', '--format=%x00%H', '--name-only', '-z', `${hash}..HEAD`], { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 256 });
-  const since = [];
-  for (const part of log.split('\0').map((one) => one.replace(/^\n/, ''))) {
-    if (/^[0-9a-f]{40,64}$/.test(part)) since.push({ commit: part, paths: [] });
-    else if (part !== '') since.at(-1).paths.push(part);
-  }
-  return since;
+  const git = (args) => execFileSync('git', args, { cwd: checkout, encoding: 'utf8', maxBuffer: 1024 * 1024 * 256 });
+  return loggedCommits(git, `${hash}..HEAD`).map(({ sha, changed }) => ({ commit: sha, paths: changed }));
 }
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -388,7 +383,7 @@ try {
   const asking = !parsed.values.foresee && parsed.values.share === undefined && process.env.KONZILO_VIDEO_SERVICES !== 'off';
   const asked = asking ? await askVideoFacts(videosToAsk({ files, site, ledger, changes })) : new Map();
   const videos = (key) => asked.get(key) ?? null;
-  const given = { files, site, now, ledger, changes, pushes, granted, images, documents: documentsIn(checkout), design, videos, adminHost, publicHosts, components, datasetFiles: datasets };
+  const given = { files, site, now, ledger, changes, pushes, granted, images, documents: documentsIn(checkout), design, videos, adminHost, publicHosts, components, datasetFiles: datasets, amiss: pushedAmiss(checkout) };
   if (parsed.values.foresee) {
     console.log(JSON.stringify({ foreseen: foresee(given) }, null, 2));
     await exitOnceWritten(0);

@@ -16,13 +16,13 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { DATE_BY_MOMENT, NO_POST, postFileOf, REPLACED, VERSION_MOMENT, VERSION_OF } from '../format/coming-version.js';
 import { PUBLISHED } from '../format/post-status.js';
 import { TRIGGERS } from '../format/triggers.js';
 import { saveMessage } from '../format/version-save.js';
 import { postFieldsFrom } from '../intake/coming-versions.js';
+import { savedText } from '../intake/content-folder.js';
 import { textOf, valueOf } from '../migrations/files.js';
 import { MACHINE_ACCOUNTS } from '../people.js';
 import { forgejoSourceSave } from './source-save.js';
@@ -109,7 +109,7 @@ export function versionSave({ save }) {
   return async ({ folder, versions, report, pushers = null }) => {
     const plan = planOf(report, versions, deletedSince(folder, pushers));
     if (plan === null) return { saved: false };
-    const read = (path) => readFileSync(join(folder, path), 'utf8');
+    const read = (path) => savedText(folder, path).contents;
     // Each coming version's file the save removes: the one brought into its post, each that went
     // out before it, and each whose post is gone.
     const versionFiles = [...[...plan.brought, ...plan.replaced].map((one) => one.version), ...plan.gone];

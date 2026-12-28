@@ -1501,6 +1501,7 @@ describe('the repositories and Git LFS', () => {
       'document-library/d0c000000001.json': JSON.stringify({ title: 'Named', slug: 'named', file: '/documents/named-0123456789.pdf' }),
       'document-library/d0c000000002.json': JSON.stringify({ title: 'Unnamed', slug: 'unnamed', file: '/documents/unnamed-0123456789.pdf' }),
       'reports/aaaaaaaaaaaa.md': post('report', { status: 'draft', file: 'd0c000000001' }),
+      ...Object.fromEntries(['named', 'unnamed'].map((name, at) => [`documents/${name}-0123456789.pdf`, `version https://git-lfs.github.com/spec/v1\noid sha256:${String(at).repeat(64)}\nsize 1234\n`])),
     };
     for (const [path, contents] of Object.entries(files)) {
       mkdirSync(dirname(join(writing, path)), { recursive: true });
@@ -1512,7 +1513,7 @@ describe('the repositories and Git LFS', () => {
     const { asked, command } = recording();
     const source = sourceRepository({ remote: `file://${remote}`, folder: join(folder, `source-${count}`), access: access(), command });
     await source.refresh();
-    assert.equal(git(source.folder, 'config', 'lfs.fetchexclude').trim(), 'documents/**');
+    for (const path of Object.keys(files).filter((path) => path.startsWith('documents/'))) assert.equal(readFileSync(join(source.folder, path), 'utf8'), files[path]);
     assert.deepEqual(asked, ['lfs install --local --skip-repo', 'lfs fetch --include=documents/named-0123456789.pdf --exclude= origin']);
   });
 });

@@ -112,7 +112,7 @@ export function forgejoPurge({ forgejo, repository, token, work, holds: heldIn =
     if (progress.planned === null) rmSync(folder, { recursive: true, force: true });
     const home = join(folder, 'home');
     mkdirSync(home, { recursive: true });
-    const environment = gitEnvironment({ user, token, home });
+    const environment = gitEnvironment({ user, token, home, to: forgejo });
     const cloneOf = async (name, of) => {
       const at = cloneIn(folder, name);
       const git = gitRunner(at, environment);
@@ -218,7 +218,7 @@ export function mendAfterStop({ forgejo, repository, token, work, holds = null, 
     const folder = join(work, progress.id);
     const at = cloneIn(folder, 'source');
     if (!existsSync(at)) return false;
-    await settle({ git: gitRunner(at, gitEnvironment({ user, token, home: join(folder, 'home') })), planned: progress.planned, rule });
+    await settle({ git: gitRunner(at, gitEnvironment({ user, token, home: join(folder, 'home'), to: forgejo })), planned: progress.planned, rule });
     return true;
   };
 }
@@ -235,7 +235,7 @@ export function forgejoSearch({ forgejo, repository, token, work, user = INSTANC
     rmSync(folder, { recursive: true, force: true });
     const home = join(folder, 'home');
     mkdirSync(home, { recursive: true });
-    const environment = gitEnvironment({ user, token, home });
+    const environment = gitEnvironment({ user, token, home, to: forgejo });
     const fetched = async (name, of, depth = []) => {
       const git = gitRunner(join(folder, name), environment);
       mkdirSync(join(folder, name));

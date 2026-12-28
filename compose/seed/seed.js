@@ -181,10 +181,11 @@ function sourceOfDemoContent(description) {
 // program it starts would have among its arguments.
 async function pushSource(token, files, message) {
   const folder = mkdtempSync(join(tmpdir(), 'source-'));
+  const remote = `${FORGEJO}/${site}/${REPOSITORY}.git`;
   const git = (...args) => execFileSync('git', args, {
     cwd: folder,
     stdio: ['ignore', 'pipe', 'inherit'],
-    env: gitEnvironment({ user: INSTANCE_ACCOUNT, token, home: folder }),
+    env: gitEnvironment({ user: INSTANCE_ACCOUNT, token, home: folder, to: remote }),
   });
   git('init', '--quiet', '--initial-branch=main');
   git('config', 'advice.ignoredHook', 'false');
@@ -203,7 +204,7 @@ async function pushSource(token, files, message) {
   if (highest > 0) writeFileSync(join(folder, STEPS_RECORD), recordText(highest));
   git('add', '--all');
   git('commit', '--quiet', `--message=${message}`);
-  git('remote', 'add', 'origin', `${FORGEJO}/${site}/${REPOSITORY}.git`);
+  git('remote', 'add', 'origin', remote);
   // Hooks cannot run from a noexec temporary folder, so LFS is pushed by name.
   git('lfs', 'push', '--all', 'origin', 'main');
   git('push', '--quiet', 'origin', 'main');

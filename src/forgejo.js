@@ -5,21 +5,36 @@ import { totp } from './totp.js';
 // The folder of the system's roots in the core's images, Debian's, one certificate a file.
 const SYSTEM_ROOTS = '/etc/ssl/certs';
 
-// What Git needs to reach a repository with a credential that is never written to disk, and, where
-// `environment`, the program's, names the CA's roots in KONZILO_CERTIFICATE_ROOTS, as a server
-// whose CA no system trusts does, those roots beside the system's own, which Git and Git LFS check
-// Forgejo's certificate against where an LFS answer leads to its public address, and any other
-// host's: Git takes the file in place of the system's bundle, and the system's folder of roots
-// beside it, while Git LFS adds both to the system's roots by itself.
-export const gitEnvironment = ({ user, token, home }, environment = process.env) => ({
-  PATH: environment.PATH,
-  HOME: home,
-  GIT_TERMINAL_PROMPT: '0',
-  ...(environment.KONZILO_CERTIFICATE_ROOTS ? { GIT_SSL_CAINFO: environment.KONZILO_CERTIFICATE_ROOTS, GIT_SSL_CAPATH: SYSTEM_ROOTS } : {}),
-  GIT_CONFIG_COUNT: '1',
-  GIT_CONFIG_KEY_0: 'http.extraHeader',
-  GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`,
-});
+// The credential of the account `user` whose token is `token`, as an HTTP header gives it.
+export const basicOf = ({ user, token }) => `Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`;
+
+// What Git needs to reach a repository with a credential that is never written to disk. The
+// credential is for `to` alone, a repository's address or Forgejo's own, and goes to no other host,
+// whoever names it: Git and Git LFS send it only with what is asked at `to` or below it, and Git
+// goes nowhere else than where it is told to, whatever an answer says, nor to a submodule.
+// `settings`: more settings of Git's, by their names. Where `environment`, the program's, names the
+// CA's roots in KONZILO_CERTIFICATE_ROOTS, as a server whose CA no system trusts does, those roots
+// beside the system's own, which Git and Git LFS check Forgejo's certificate against where an LFS
+// answer leads to its public address, and any other host's: Git takes the file in place of the
+// system's bundle, and the system's folder of roots beside it, while Git LFS adds both to the
+// system's roots by itself.
+export function gitEnvironment({ user, token, home, to, settings = {} }, environment = process.env) {
+  if (!to) throw new Error('Git is given a credential with no address it is for');
+  const given = Object.entries({
+    [`http.${to}.extraHeader`]: `Authorization: ${basicOf({ user, token })}`,
+    'http.followRedirects': 'false',
+    'fetch.recurseSubmodules': 'false',
+    ...settings,
+  });
+  return {
+    PATH: environment.PATH,
+    HOME: home,
+    GIT_TERMINAL_PROMPT: '0',
+    ...(environment.KONZILO_CERTIFICATE_ROOTS ? { GIT_SSL_CAINFO: environment.KONZILO_CERTIFICATE_ROOTS, GIT_SSL_CAPATH: SYSTEM_ROOTS } : {}),
+    GIT_CONFIG_COUNT: String(given.length),
+    ...Object.fromEntries(given.flatMap(([key, value], at) => [[`GIT_CONFIG_KEY_${at}`, key], [`GIT_CONFIG_VALUE_${at}`, value]])),
+  };
+}
 
 // The body of an answer of Forgejo's API, { status, body }, whose status is one of `expected`;
 // else throws, saying `what` was asked, with the status and the body Forgejo answered.

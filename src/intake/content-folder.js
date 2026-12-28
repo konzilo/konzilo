@@ -3,12 +3,15 @@
 // through this, so that a file that has not changed keeps its bytes and its time.
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { DESIGN_FOLDER, DESIGN_PATH } from '../design/files.js';
 import { DATASETS_FOLDER } from '../format/datasets.js';
 import { documentOfAddress, DOCUMENTS_FOLDER, factsFile, ORIGINAL_FOLDERS, readFacts } from '../format/documents.js';
+import { lfsObject, MOST_POINTER, objectIn } from '../format/lfs.js';
 import { masterName, masterStem, MEDIA_FOLDER } from '../format/masters.js';
+import { MOST_JSON } from '../format/reading-limits.js';
 import { startPageFiles } from '../format/start-page.js';
 
 export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -17,13 +20,50 @@ export const walk = (folder) => (existsSync(folder) ? readdirSync(folder, { with
   return entry.isDirectory() ? walk(path) : entry.isFile() ? [path] : [];
 }) : []);
 
-// The source files of a checkout of the source repository, each { path, contents }, its text: all
-// but the originals, an image's or a document's, and the site's design, which reach the intake through
-// a seam alone.
+// The first bytes of a file, `most` at the most.
+export function firstBytes(file, most) {
+  const handle = openSync(file, 'r');
+  try {
+    const bytes = Buffer.alloc(most);
+    let read = 0;
+    for (let more = 1; more > 0 && read < most; read += more) more = readSync(handle, bytes, read, most - read, read);
+    return bytes.subarray(0, read);
+  } finally {
+    closeSync(handle);
+  }
+}
+
+// The file that holds what was saved at `path` in a checkout of the source repository: the one there,
+// or, where that is a Git LFS pointer, the object it names, where the checkout's own store holds it.
+// Any file may be a pointer, not an original alone, since Forgejo keeps in Git LFS whatever the
+// source's `.gitattributes` say, and whoever may push writes those.
+export function savedFile(checkout, path) {
+  const file = join(checkout, path);
+  const pointer = statSync(file).size > MOST_POINTER ? null : lfsObject(readFileSync(file));
+  const object = pointer && objectIn(join(checkout, '.git', 'lfs', 'objects'), pointer.oid);
+  return object && existsSync(object) ? object : file;
+}
+
+// The most bytes of a file that are read as text: enough that it is told as longer than any file of the
+// source may be, by every rule for one, a character taking three bytes at the most for each it counts as.
+const MOST_READ = 3 * MOST_JSON + 1024;
+
+// The text saved at `path` in a checkout, { contents }, or, of a file larger than any the site reads,
+// which may be longer than a text can be at all, its beginning, { contents, size }, `size` the bytes
+// the whole takes.
+export function savedText(checkout, path) {
+  const file = savedFile(checkout, path);
+  const { size } = statSync(file);
+  return size > MOST_READ ? { contents: new StringDecoder('utf8').write(firstBytes(file, MOST_READ)), size } : { contents: readFileSync(file, 'utf8') };
+}
+
+// The source files of a checkout of the source repository, each { path, contents }, its text, as
+// savedText() gives it: all but the originals, an image's or a document's, and the site's design,
+// which reach the intake through a seam alone.
 export const sourceFilesIn = (checkout) => walk(checkout)
   .map((path) => relative(checkout, path))
   .filter((path) => ![...ORIGINAL_FOLDERS, DESIGN_FOLDER].some((folder) => path.startsWith(`${folder}/`)))
-  .map((path) => ({ path, contents: readFileSync(join(checkout, path), 'utf8') }));
+  .map((path) => ({ path, ...savedText(checkout, path) }));
 
 // The files of the site's design a content folder holds, by their paths in it.
 const designPaths = (content) => walk(join(content, DESIGN_FOLDER)).map((path) => relative(content, path));

@@ -2,6 +2,14 @@
 // reads its originals from: the Git and Git LFS commands each runs, kept apart from the
 // intake's own reading of the source's text (intake/document-originals.js), which runs none.
 //
+// Whoever may push to the source decides every file in it, and no file there changes what a checkout
+// is: not where Git LFS fetches an object from, or which (checkout-git.js), and not what another file
+// is read as. The checkout holds each file as Git does, byte by byte, by attributes of the core's own,
+// which go before every `.gitattributes`: with no other encoding or line ends, and with what Git LFS
+// holds as its pointer, which the intake reads through to the object in the checkout's own store
+// (savedFile() of intake/content-folder.js). A file whose name no folder can hold is left out, and so
+// is what is no file, a symbolic link or a submodule, and the rest is checked out without them.
+//
 // A document's original is in Git LFS, and what Git holds of it is its pointer, which says its
 // SHA-256 and its size, so that no build reads a document's bytes to learn them; the object
 // itself, where the checkout holds it, lies in its own store of LFS objects, and is read only for a
@@ -9,48 +17,73 @@
 // content folder's file is written. A folder with no Git repository, as a developer's own may be,
 // gives an original as its file there is, a pointer or its bytes.
 
+import { isUtf8 } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { checkoutGit } from './checkout-git.js';
+import { basicOf } from './forgejo.js';
 import { DOCUMENTS_FOLDER } from './format/documents.js';
-import { lfsObject } from './format/lfs.js';
+import { lfsObject, MOST_POINTER, objectIn } from './format/lfs.js';
 import { MEDIA_FOLDER } from './format/masters.js';
 import { MOST_BYTES } from './format/originals.js';
-import { walk } from './intake/content-folder.js';
+import { firstBytes, savedFile, walk } from './intake/content-folder.js';
+import { say } from './intake/words.js';
 
 const HEAD = 1024;
-
-function firstBytes(file, most = HEAD + 1) {
-  const handle = openSync(file, 'r');
-  try {
-    const bytes = Buffer.alloc(most);
-    return bytes.subarray(0, readSync(handle, bytes, 0, bytes.length, 0));
-  } finally {
-    closeSync(handle);
-  }
-}
 
 // An image's original whole, or, of a file larger than one may be, as much as tells that it is, so that a
 // file of any size, which anyone with the repository can push, takes no more memory than the largest original.
 const originalImage = (file) => (statSync(file).size > MOST_BYTES ? firstBytes(file, MOST_BYTES + 1) : readFileSync(file));
 
 // The images' originals of a checkout, each { path, contents() }, as imagesFrom() takes them.
-export const imageOriginalsIn = (checkout) => walk(join(checkout, MEDIA_FOLDER)).map((path) => ({ path: relative(checkout, path), contents: () => originalImage(path) }));
+export const imageOriginalsIn = (checkout) => walk(join(checkout, MEDIA_FOLDER)).map((file) => relative(checkout, file)).map((path) => ({ path, contents: () => originalImage(savedFile(checkout, path)) }));
 
 // Git run in `checkout`, in the C locale, so that what it says is read the same everywhere: {
-// status, stdout, stderr }. Throws where Git cannot be run at all.
-function gitRun(checkout, args) {
-  const ran = spawnSync('git', args, { cwd: checkout, env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 1024 * 1024 * 64 });
+// status, stdout, stderr }. Throws where Git cannot be run at all. `input`: what it is given to read;
+// `env`: more of its environment.
+function gitRun(checkout, args, { input, env = {} } = {}) {
+  const ran = spawnSync('git', args, { cwd: checkout, input, env: { ...process.env, LC_ALL: 'C', ...env }, maxBuffer: 1024 * 1024 * 256 });
   if (ran.error) throw ran.error;
   return ran;
 }
 
 // What Git gives in `checkout`, which throws where it fails.
-function gitIn(checkout, ...args) {
-  const ran = gitRun(checkout, args);
+function gitGives(checkout, args, options) {
+  const ran = gitRun(checkout, args, options);
   if (ran.status !== 0) throw new Error(`git ${args.join(' ')} failed in ${checkout}: ${ran.stderr.toString('utf8').trim()}`);
   return ran.stdout;
+}
+const gitIn = (checkout, ...args) => gitGives(checkout, args);
+
+// Whether `checkout` is the top of a Git repository's working tree: false for a folder in none, or
+// below the top of one. Any other failure of Git throws, so that a checkout is never read as a folder
+// of files.
+function isTopOfGit(checkout) {
+  const asked = gitRun(checkout, ['rev-parse', '--show-toplevel']);
+  if (asked.status !== 0) {
+    if (/not a git repository/i.test(asked.stderr.toString('utf8'))) return false;
+    throw new Error(`git rev-parse failed in ${checkout}: ${asked.stderr.toString('utf8').trim()}`);
+  }
+  return realpathSync(asked.stdout.toString('utf8').trim()) === realpathSync(checkout);
+}
+
+// Whether a checkout has a commit yet.
+const isBorn = (checkout) => gitRun(checkout, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).status === 0;
+
+// The files a tree of Git's holds, by what `git ls-tree -r -z` says of it, `-l` or not, in bytes or in
+// text: each { mode, type, oid, size, path, name }, `size` its bytes where it was asked for, `path` its
+// path as text, and `name` the same as Git has it, in bytes, since no name need be text. It is all that
+// follows the first tab, so that a tab in it makes no file another.
+export function filesOfTree(listed) {
+  return Buffer.from(listed).toString('latin1').split('\0').flatMap((line) => {
+    const at = line.indexOf('\t');
+    if (at === -1) return [];
+    const [mode, type, oid, size] = line.slice(0, at).split(/ +/);
+    const name = Buffer.from(line.slice(at + 1), 'latin1');
+    return [{ mode, type, oid, size: Number(size), path: name.toString('utf8'), name }];
+  });
 }
 
 // What Git holds of the checkout's originals at its HEAD, { blobs, store }: `blobs`, each original's
@@ -58,29 +91,18 @@ function gitIn(checkout, ...args) {
 // no Git repository, or in one of which it is not the top. Any other failure of Git throws, so that
 // a checkout is never read as a folder of files.
 function gitOriginals(checkout) {
-  const asked = gitRun(checkout, ['rev-parse', '--show-toplevel']);
-  if (asked.status !== 0) {
-    if (/not a git repository/i.test(asked.stderr.toString('utf8'))) return null;
-    throw new Error(`git rev-parse failed in ${checkout}: ${asked.stderr.toString('utf8').trim()}`);
-  }
-  if (realpathSync(asked.stdout.toString('utf8').trim()) !== realpathSync(checkout)) return null;
+  if (!isTopOfGit(checkout)) return null;
   const store = join(resolve(checkout, gitIn(checkout, 'rev-parse', '--git-common-dir').toString('utf8').trim()), 'lfs', 'objects');
   // A repository with no commit yet holds no original.
-  const born = gitRun(checkout, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).status === 0;
-  const listed = born ? gitIn(checkout, 'ls-tree', '-r', '-l', '-z', 'HEAD', '--', `${DOCUMENTS_FOLDER}/`).toString('utf8') : '';
-  const blobs = new Map(listed.split('\0').filter(Boolean).map((line) => {
-    const [about, path] = line.split('\t');
-    const [, type, oid, size] = about.trim().split(/\s+/);
-    return [path, type === 'blob' ? { oid, size: Number(size) } : null];
-  }).filter(([, blob]) => blob !== null));
-  return { blobs, store };
+  const listed = isBorn(checkout) ? filesOfTree(gitIn(checkout, 'ls-tree', '-r', '-l', '-z', 'HEAD', '--', `${DOCUMENTS_FOLDER}/`)) : [];
+  return { blobs: new Map(listed.filter(({ type }) => type === 'blob').map((file) => [file.path, file])), store };
 }
 
 // An original by its LFS pointer, its object looked for in `store`.
 function stored(pointer, store) {
-  const object = join(store, pointer.oid.slice(0, 2), pointer.oid.slice(2, 4), pointer.oid);
+  const object = objectIn(store, pointer.oid);
   const held = existsSync(object);
-  return { hash: pointer.oid, size: pointer.size, held, head: () => (held ? firstBytes(object).subarray(0, HEAD) : null), contents: () => (held ? readFileSync(object) : null) };
+  return { hash: pointer.oid, size: pointer.size, held, head: () => (held ? firstBytes(object, HEAD) : null), contents: () => (held ? readFileSync(object) : null) };
 }
 
 // What an original at `path` below the checkout is: { hash, size, held, head(), contents() },
@@ -94,13 +116,13 @@ export function documentsIn(checkout) {
   const fromGit = (path) => {
     const blob = git.blobs.get(path);
     if (!blob) return null;
-    const pointer = blob.size > HEAD ? null : lfsObject(gitIn(checkout, 'cat-file', 'blob', blob.oid));
+    const pointer = blob.size > MOST_POINTER ? null : lfsObject(gitIn(checkout, 'cat-file', 'blob', blob.oid));
     return pointer ? stored(pointer, git.store) : { plain: true };
   };
   const fromFolder = (path) => {
     const file = join(checkout, path);
     if (!existsSync(file)) return null;
-    const pointer = lfsObject(firstBytes(file));
+    const pointer = lfsObject(firstBytes(file, MOST_POINTER + 1));
     if (pointer) return stored(pointer, join(checkout, '.git', 'lfs', 'objects'));
     const bytes = readFileSync(file);
     return { hash: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, held: true, head: () => bytes.subarray(0, HEAD), contents: () => readFileSync(file) };
@@ -112,20 +134,168 @@ export function documentsIn(checkout) {
   };
 }
 
-// Brings a checkout, by `git(...args)` run in it, to what origin's main holds, `options` the fetch's
-// own, with each document's original left as its LFS pointer. The branch is named whole, and no tag
-// comes with it, since Git reads a tag before a branch of the same name.
-export async function checkOutLeavingDocuments(git, options = []) {
-  await git('config', 'lfs.fetchexclude', `${DOCUMENTS_FOLDER}/**`);
-  await git('fetch', '--quiet', '--no-tags', ...options, 'origin', 'refs/heads/main');
-  await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
+// The most bytes the name of a file or a folder takes on the site's server, and the most a path in the
+// source may, well below what a program there can open with the checkout's own folder before it.
+const MOST_NAME = 255;
+const MOST_PATH = 1000;
+
+// The names Git keeps for itself and lets no checkout hold, one that some computer takes for `.git` too.
+const GITS_OWN = /^(?:\.git|git~1)[ .]*(?::|$)/i;
+
+// Why no checkout can hold a file by its name, given as filesOfTree() gives it, or null.
+function nameProblem({ path, name }) {
+  const parts = path.split('/');
+  if (!isUtf8(name) || parts.some((part) => ['', '.', '..'].includes(part)) || path.split(/[/\\]/).some((part) => GITS_OWN.test(part))) return say('refusal.file-name');
+  if (parts.some((part) => Buffer.byteLength(part) > MOST_NAME)) return say('refusal.file-name-long', { most: { number: MOST_NAME } });
+  return name.length > MOST_PATH ? say('refusal.file-path-long', { most: { number: MOST_PATH } }) : null;
 }
 
-// Fetches the LFS objects of the originals at `paths` into the checkout's own store, by
-// `git(...args)` run in it, and none other. Git LFS takes the paths as a list with commas between,
-// so that a path with a comma in it cannot be named, and its post is refused as one whose original
-// could not be fetched.
-export async function fetchDocuments(git, paths) {
-  const named = paths.filter((path) => !path.includes(','));
-  if (named.length > 0) await git('lfs', 'fetch', `--include=${named.join(',')}`, '--exclude=', 'origin');
+// A path as a refusal names it: whole, but for the end of one longer than any the site reads.
+const told = (path) => (path.length > MOST_PATH ? `${path.slice(0, MOST_PATH)}…` : path);
+
+// Whether what a tree holds is a file, and no symbolic link or submodule, which nothing reads.
+const isFile = ({ type, mode }) => type === 'blob' && mode !== '120000';
+
+// The files by which a repository gives Git and Git LFS settings of their own, which have no effect.
+const SETTINGS_OF_GIT = ['.gitmodules', '.lfsconfig'];
+
+// What of the source a checkout at its HEAD holds is nothing a site can be made of, to be told:
+// { refusals, warnings }, each { path, reason }: each file left out of the checkout for its name, and
+// each by which somebody gives Git settings, which it does without. None in a folder with no Git
+// repository.
+export function pushedAmiss(checkout) {
+  const files = isTopOfGit(checkout) && isBorn(checkout) ? filesOfTree(gitIn(checkout, 'ls-tree', '-r', '-z', 'HEAD')) : [];
+  return {
+    refusals: files.filter(isFile).map((file) => ({ path: told(file.path), reason: nameProblem(file) })).filter(({ reason }) => reason !== null),
+    warnings: files.filter(({ path }) => SETTINGS_OF_GIT.includes(path)).map(({ path }) => ({ path, reason: say('warning.git-settings') })),
+  };
+}
+
+// The attributes a checkout is made by, kept where Git reads them before any `.gitattributes`.
+const ATTRIBUTES = '* -text -filter !eol !ident !working-tree-encoding\n';
+const ATTRIBUTES_FILE = join('.git', 'info', 'attributes');
+
+// How many LFS objects Forgejo is asked about at once, and how many paths Git LFS is given.
+const AT_ONCE = 100;
+const inTurns = (list) => Array.from({ length: Math.ceil(list.length / AT_ONCE) }, (_, at) => list.slice(at * AT_ONCE, (at + 1) * AT_ONCE));
+
+// A path as Git LFS takes one it is to fetch, where some characters else stand for any.
+const asPattern = (path) => path.replace(/[\\*?[\]]/g, '\\$&');
+
+/**
+ * The checkout in `folder` of the source repository at `remote`, made and brought up to date by Git and
+ * Git LFS with the credential `access`, { user, token, home }.
+ * @param {{ remote: string, folder: string, access: object, options?: string[], command?: Function, get?: typeof fetch }} given
+ *   `options`: the fetch's own. `command`: what runs a program, as checkoutGit() takes it.
+ * @returns {{ git: Function, refresh: () => Promise<string>, fetchDocuments: (paths: string[]) => Promise<void> }}
+ *   `git`, as checkoutGit() gives it.
+ */
+export function sourceCheckout({ remote, folder, access, options = [], command, get = (...asked) => fetch(...asked) }) {
+  const git = checkoutGit({ remote, folder, access, command });
+  const store = join(folder, '.git', 'lfs', 'objects');
+
+  async function make() {
+    mkdirSync(folder, { recursive: true });
+    mkdirSync(access.home, { recursive: true });
+    await git('init', '--quiet', '--initial-branch=main');
+    await git('remote', 'add', 'origin', remote);
+    await git('lfs', 'install', '--local', '--skip-repo');
+  }
+
+  // Has the checkout made by the core's attributes. What was checked out by others is taken away first,
+  // so that Git writes each file of it anew.
+  async function byOwnAttributes() {
+    const file = join(folder, ATTRIBUTES_FILE);
+    if (!existsSync(join(folder, '.git')) || (existsSync(file) && readFileSync(file, 'utf8') === ATTRIBUTES)) return;
+    for (const { name } of filesOfTree(await git.bytes('ls-files', '--stage', '-z'))) rmSync(Buffer.concat([Buffer.from(`${folder}/`), name]), { recursive: true, force: true });
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, ATTRIBUTES);
+  }
+
+  // Checks out what was fetched, and gives the files the checkout then holds. Where something is left
+  // out, what is checked out is a tree without it, while HEAD is the commit fetched all the same.
+  async function checkOut() {
+    const files = filesOfTree(await git.bytes('ls-tree', '-r', '-l', '-z', 'FETCH_HEAD'));
+    const kept = files.filter((file) => isFile(file) && nameProblem(file) === null);
+    if (kept.length === files.length) {
+      await git('reset', '--quiet', '--hard', 'FETCH_HEAD');
+      return kept;
+    }
+    const index = join(folder, '.git', 'konzilo-index');
+    const apart = { env: { GIT_INDEX_FILE: index } };
+    rmSync(index, { force: true });
+    gitGives(folder, ['update-index', '-z', '--index-info'], { ...apart, input: Buffer.concat(kept.flatMap(({ mode, oid, name }) => [Buffer.from(`${mode} ${oid}\t`), name, Buffer.from([0])])) });
+    const tree = gitGives(folder, ['write-tree'], apart).toString('utf8').trim();
+    rmSync(index, { force: true });
+    await git('read-tree', '--reset', '-u', tree);
+    await git('update-ref', 'HEAD', 'FETCH_HEAD');
+    return kept;
+  }
+
+  // The LFS objects, each { oid, size }, that the files checked out at `paths` are pointers to, of
+  // those the checkout's own store does not hold, but for one of a size no object has.
+  const lacking = (paths) => paths.flatMap((path) => {
+    const file = join(folder, path);
+    const object = existsSync(file) ? lfsObject(firstBytes(file, MOST_POINTER + 1)) : null;
+    return object === null || object.size === 0 || !Number.isSafeInteger(object.size) || existsSync(objectIn(store, object.oid)) ? [] : [object];
+  });
+
+  // Whether Forgejo has any of `objects`, and so may be asked again for one that did not come. One that
+  // it refuses for good, as an object it does not have or has in another size, no one can fetch. A
+  // repository in a folder has no Forgejo to ask.
+  async function areThere(objects) {
+    if (!/^https?:/.test(remote)) return false;
+    for (const some of inTurns(objects)) {
+      const answer = await get(`${remote}/info/lfs/objects/batch`, {
+        method: 'POST',
+        redirect: 'error',
+        headers: { authorization: basicOf(access), accept: 'application/vnd.git-lfs+json', 'content-type': 'application/vnd.git-lfs+json' },
+        body: JSON.stringify({ operation: 'download', transfers: ['basic'], objects: some }),
+      });
+      if (!answer.ok) throw new Error(`Forgejo answered ${answer.status} about LFS objects of the source`);
+      if (((await answer.json()).objects ?? []).some(({ error }) => !(error?.code >= 400 && error.code < 500))) return true;
+    }
+    return false;
+  }
+
+  // Has Git LFS fetch what the files at `paths` are pointers to into the checkout's own store, by its
+  // arguments `which`. An object no one can fetch stops nothing: what is made of its file is refused
+  // alone, by the intake. One that Forgejo has, and that did not come, throws.
+  async function fetchObjects(paths, ...which) {
+    let failed = null;
+    try {
+      await git('lfs', 'fetch', ...which, 'origin');
+    } catch (error) {
+      failed = error;
+    }
+    const missing = lacking(paths);
+    if (missing.length > 0 && await areThere(missing)) throw failed ?? new Error(`Git LFS did not fetch ${missing.length} objects of the source`);
+  }
+
+  return {
+    git,
+
+    // Brings the checkout to what stands in the repository's `main`, made where there is none, with the
+    // LFS object of each file in the checkout's own store, but for a document's original, and gives its
+    // commit. The branch is named whole, and no tag comes with it, since Git reads a tag before a branch
+    // of the same name.
+    async refresh() {
+      if (!existsSync(join(folder, '.git'))) await make();
+      await git('fetch', '--quiet', '--no-tags', ...options, 'origin', 'refs/heads/main');
+      await byOwnAttributes();
+      const paths = (await checkOut()).filter(({ path, size }) => size <= MOST_POINTER && !path.startsWith(`${DOCUMENTS_FOLDER}/`)).map(({ path }) => path);
+      const missing = lacking(paths);
+      if (missing.length > 0 && await areThere(missing)) await fetchObjects(paths, '--include=', `--exclude=${DOCUMENTS_FOLDER}/**`);
+      return (await git('rev-parse', 'HEAD')).trim();
+    },
+
+    // Fetches the LFS objects of the documents' originals at `paths` into the checkout's own store, and
+    // none other, a path that is no original's among them. Git LFS takes the paths as a list with commas
+    // between, so that a path with a comma in it cannot be named, and its post is refused as one whose
+    // original could not be fetched.
+    async fetchDocuments(paths) {
+      const named = paths.filter((path) => !path.includes(',') && lacking([path]).length > 0);
+      for (const some of inTurns(named)) await fetchObjects(some, `--include=${some.map(asPattern).join(',')}`, '--exclude=');
+    },
+  };
 }
